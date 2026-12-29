@@ -3,7 +3,7 @@
  */
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { iniciarServidor } from "../servidor.mjs";
@@ -26,6 +26,25 @@ export const AGORA = new Date("2026-12-29T09:00:00-03:00");
 
 export const CELULAR = { width: 390, height: 844 };
 
+/**
+ * Para `abrir({antes})` no modo artefato: põe documentos no banco falso antes de o app abrir.
+ * @param {Record<string, object>} documentos {"colecao/id": dados}
+ */
+export const semearBanco = (documentos) => (pagina) =>
+  pagina.addInitScript((docs) => {
+    if (!sessionStorage.getItem("__claude_falso_docs__")) sessionStorage.setItem("__claude_falso_docs__", JSON.stringify(docs));
+  }, documentos);
+
+/**
+ * Coleta real para ensaios locais: o arquivo {"colecao/id": dados} indicado pela variável GARIMPO_BANCO.
+ * Ele fica fora do repositório (anúncios são conteúdo de terceiros); as folhas de capas vão em GARIMPO_FOLHAS.
+ * @returns {Record<string, object> | null}
+ */
+export function bancoReal() {
+  const arquivo = process.env.GARIMPO_BANCO;
+  return arquivo ? JSON.parse(readFileSync(arquivo, "utf8")) : null;
+}
+
 /** Endereço do app em cada modo. */
 export function endereco(base, modo, { hash = "", parametros = "" } = {}) {
   return modo === "artefato" ? `${base}tests/artefato.html?falso=1${parametros}${hash}` : `${base}${hash}`;
@@ -46,9 +65,9 @@ export async function comNavegador(fn) {
       /**
        * Abre uma página nova (contexto limpo). `problemas` junta erros de console e pedidos que falharam.
        * @param {{modo?: "web"|"artefato", tema?: "light"|"dark", tela?: object, hash?: string, parametros?: string,
-       *          reduzido?: boolean}} opcoes
+       *          reduzido?: boolean, antes?: (pagina: object) => Promise<void>}} opcoes antes: roda antes de abrir o app
        */
-      async abrir({ modo = "web", tema = "light", tela = CELULAR, hash = "", parametros = "", reduzido = false } = {}) {
+      async abrir({ modo = "web", tema = "light", tela = CELULAR, hash = "", parametros = "", reduzido = false, antes } = {}) {
         const contexto = await navegador.newContext({
           viewport: tela,
           deviceScaleFactor: 2,
@@ -78,6 +97,7 @@ export async function comNavegador(fn) {
           if (r.status() >= 400) problemas.push(`resposta ${r.status()}: ${r.url()}`);
         });
         await pagina.clock.install({ time: AGORA });
+        if (antes) await antes(pagina);
         await pagina.goto(endereco(servidor.url, modo, { hash, parametros }));
         return {
           pagina,

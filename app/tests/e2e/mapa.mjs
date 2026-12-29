@@ -274,6 +274,23 @@ function muitos(n) {
   });
 }
 
+/** Com o mapa parado, nenhum nome aparece cortado pela borda lateral do quadro. */
+async function conferirNomes(pagina, onde) {
+  // O nome anda para dentro logo depois de o mapa parar: espera um pouco pela última posição.
+  await pagina.waitForTimeout(500);
+  const cortados = await pagina.evaluate(() => {
+    const q = document.querySelector(".mapa-quadro").getBoundingClientRect();
+    return [...document.querySelectorAll(".mapa-bolha-nome")]
+      .filter((el) => {
+        const n = el.getBoundingClientRect();
+        const atravessa = (borda) => n.left < borda && n.right > borda;
+        return n.bottom > q.top && n.top < q.bottom && (atravessa(q.left) || atravessa(q.right));
+      })
+      .map((el) => el.textContent);
+  });
+  assert.deepEqual(cortados, [], `${onde}: nome cortado na borda do mapa`);
+}
+
 async function seiscentos({ abrir }, tela, tema) {
   const nome = `mapa-600-${tela.width}`;
   const { pagina, problemas, foto, fechar } = await abrir({ tela, tema });
@@ -284,6 +301,7 @@ async function seiscentos({ abrir }, tela, tema) {
   assert.equal(total, 600);
   assert.equal(sem, 12);
   await mostrarQuadro(pagina);
+  await conferirNomes(pagina, `${nome}, enquadrado`);
   await foto(`${nome}-1-enquadrado`);
 
   // Tempo de cada quadro ao arrastar e aproximar, com o processador quatro vezes mais lento.
@@ -291,6 +309,7 @@ async function seiscentos({ abrir }, tela, tema) {
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await pagina.locator(t("mapa-mais")).click();
   await parado(pagina);
+  await conferirNomes(pagina, `${nome}, aproximado`);
   const medidas = await pagina.evaluate(async () => {
     const quadro = document.querySelector(".mapa-quadro");
     const r = quadro.getBoundingClientRect();

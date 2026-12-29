@@ -2,11 +2,11 @@
 import { html, useEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { colecao } from "../../nucleo/armazenamento.js";
-import { copiarTexto } from "../../nucleo/plataforma.js";
 import { baixarArquivo, podeBaixar } from "../../nucleo/arquivos.js";
 import { paraIso } from "../../dominio/imovel.js";
 import { dataHoraBreve, dataNumerica, plural } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
+import { copiarComAviso } from "../../ui/Copiar.js";
 import { Folha } from "../../ui/Folha.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
@@ -24,11 +24,7 @@ export function MeusDados() {
   }, []);
 
   const copia = () => montarCopia({ buscas, catalogo: catalogo.values(), config, agora: Date.now() });
-  const copiar = async () => {
-    const texto = copia();
-    if (await copiarTexto(texto)) acoes.avisar("Dados copiados. Guarde o texto em um lugar seguro.", { tom: "ok" });
-    else acoes.abrirFolha("ajustes-copia", { titulo: "Copiar meus dados", texto });
-  };
+  const copiar = () => copiarComAviso(acoes, copia(), "Dados copiados. Guarde o texto em um lugar seguro.", "Copiar meus dados");
   const baixar = async () => {
     const r = await baixarArquivo({
       nome: `garimpo-rural-${paraIso(Date.now()).slice(0, 10)}.json`,
@@ -47,8 +43,8 @@ export function MeusDados() {
     </p>
     <p class="ajustes-apoio">A cópia leva buscas, catálogo (com etapas, anotações e checklist), perfil e aparência. Pedidos e análises de due diligence não entram.</p>
     <div class="ajustes-botoes">
-      <${Botao} variante="secundario" icone="documento" onClick=${copiar} disabled=${!banco.pronto} data-teste="copiar-dados">Copiar meus dados<//>
-      ${baixavel ? html`<${Botao} variante="secundario" icone="seta-baixo" onClick=${baixar} disabled=${!banco.pronto} data-teste="baixar-dados">Baixar arquivo<//>` : null}
+      <${Botao} variante="secundario" icone="copiar" onClick=${copiar} disabled=${!banco.pronto} data-teste="copiar-dados">Copiar meus dados<//>
+      ${baixavel ? html`<${Botao} variante="secundario" icone="baixar" onClick=${baixar} disabled=${!banco.pronto} data-teste="baixar-dados">Baixar arquivo<//>` : null}
       <${Botao} variante="secundario" icone="atualizar" onClick=${() => acoes.abrirFolha("ajustes-restaurar")} disabled=${banco.somenteLeitura} data-teste="restaurar">Restaurar<//>
     </div>
   </div>`;
@@ -146,7 +142,7 @@ export function FolhaRestaurar({ aoFechar, inerte }) {
       ? html`<${Previa} copia=${copia} />${erro ? html`<p class="campo-erro" role="alert" data-teste="erro-restaurar">${erro}</p>` : null}`
       : html`<div class="ajustes-texto">
           <label for=${id}>Cole o texto gerado por "Copiar meus dados" ou escolha o arquivo baixado. Nada muda antes de você confirmar.</label>
-          <textarea id=${id} rows="7" spellcheck=${false} autocomplete="off" autocapitalize="off" value=${texto}
+          <textarea id=${id} class="campo-area" rows="7" spellcheck=${false} autocomplete="off" autocapitalize="off" value=${texto}
             aria-invalid=${erro ? "true" : undefined} aria-describedby=${erro ? `${id}-erro` : undefined}
             onInput=${(e) => { definirTexto(e.target.value); definirErro(""); }} data-teste="texto-restaurar" />
           ${erro ? html`<p class="campo-erro" role="alert" id=${`${id}-erro`} data-teste="erro-restaurar">${erro}</p>` : null}

@@ -47,6 +47,16 @@ export function novosPorBusca({ imoveis, buscas, novos, agora }) {
 }
 
 /**
+ * Número da aba Novidades: os mesmos dois contadores do alto da tela (novos nas buscas ativas, ou todos os
+ * novos quando não há busca ativa, mais as mudanças ainda não vistas nos acompanhados).
+ */
+export function contagemDaAba({ dados, buscas, novos, catalogo, vistoAte, agora }) {
+  const { ativas, total } = novosPorBusca({ imoveis: dados.imoveis, buscas, novos, agora });
+  const { recentes } = mudancasDosAcompanhados({ mudancas: dados.mudancas, catalogo, vistoAte, agora });
+  return (ativas ? total : novos.size) + recentes.length;
+}
+
+/**
  * Leilões dos imóveis acompanhados com data nos próximos dias, do mais perto para o mais longe.
  * @param {{catalogo: Map<string, object>, porId: Map<string, object>, agora: number, dias?: number}} dados
  * @returns {{imovel: object, item: object, situacao: ReturnType<typeof situacao>}[]}
@@ -183,7 +193,11 @@ export function resumoDoRelatorio(relatorio) {
   const somar = (n, singular, pluralTexto) => {
     if (Number.isInteger(n) && n >= 0) partes.push(plural(n, singular, pluralTexto));
   };
-  somar(r.novos_nas_buscas, "novo nas buscas", "novos nas buscas");
+  // O relatório que cobre a primeira coleta traz a base inteira: não são achados novos.
+  if (Number.isInteger(r.carga_inicial) && r.carga_inicial > 0) {
+    partes.push("Primeira coleta");
+    somar(r.novos_nas_buscas, "nas buscas", "nas buscas");
+  } else somar(r.novos_nas_buscas, "novo nas buscas", "novos nas buscas");
   somar(r.leiloes_7d, "leilão em 7 dias", "leilões em 7 dias");
   return partes.join(" · ");
 }

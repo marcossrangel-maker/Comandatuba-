@@ -110,14 +110,9 @@ export function areaConstruida(m2) {
   return `${numero(Math.round(m2), 0)} m²`;
 }
 
-/**
- * Preço por hectare, compacto: "R$ 62 mil/ha".
- * @param {number | null | undefined} valor
- * @returns {string}
- */
-export function precoPorHa(valor) {
-  if (!finito(valor)) return "";
-  return `${moedaCompacta(valor)}/ha`;
+/** Primeira letra maiúscula, para começar uma linha com um rótulo minúsculo. */
+export function maiuscula(texto) {
+  return texto ? texto[0].toUpperCase() + texto.slice(1) : "";
 }
 
 /**
@@ -461,7 +456,7 @@ export const ETAPAS = ["interesse", "analise", "aprovado", "lance_dado", "arrema
 const ETAPA_ROTULO = {
   interesse: "Interesse",
   analise: "Em análise",
-  aprovado: "Aprovado",
+  aprovado: "Aprovado para lance",
   lance_dado: "Lance dado",
   arrematado: "Arrematado",
   descartado: "Descartado",

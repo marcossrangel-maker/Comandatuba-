@@ -63,6 +63,9 @@ o resto são chamadas de ferramenta que só a sessão pode fazer.
 - Segunda e quinta: resumo do relatório (achados novos nas buscas, leilões em 14 dias, acompanhados com
   leilão em 7 dias, fontes com falha).
 - Qualquer dia: lote acompanhado com leilão em até 3 dias.
+- Qualquer dia: mudança em lote acompanhado (preço, data, situação, saída ou volta ao site) registrada nas
+  últimas 30 horas, para cada mudança ser avisada uma vez. Havendo leilão próximo e mudança, vai um aviso só.
+  Em dia de relatório, o que é urgente abre o texto do aviso do relatório.
 - Falha da rodada: aviso com o motivo. Nos demais dias a rodada termina sem avisar.
 
 ## 3. Rodar à mão

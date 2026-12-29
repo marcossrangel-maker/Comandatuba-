@@ -149,35 +149,6 @@ export function atributosLinkExterno(url) {
 }
 
 /**
- * Abre um endereço https fora do app. No artefato não existe window.open: usa um link temporário.
- * Chame dentro de um clique de quem usa o app.
- * @param {unknown} url
- * @returns {boolean} false quando o endereço não é https ou não foi possível abrir
- */
-export function abrirExterno(url) {
-  const href = urlSegura(url);
-  if (!href || !janela) return false;
-  try {
-    const nativo = janela.GarimpoNativo;
-    if (nativo && typeof nativo.abrirExterno === "function") {
-      nativo.abrirExterno(href);
-      return true;
-    }
-    const link = janela.document.createElement("a");
-    link.href = href;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.style.display = "none";
-    janela.document.body.appendChild(link);
-    link.click();
-    link.remove();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Copia um texto. Só funciona dentro de um clique; em caso de bloqueio devolve false.
  * @param {string} texto
  * @returns {Promise<boolean>}
@@ -212,6 +183,23 @@ export const ponteAndroid = {
       return false;
     }
   },
+  /** @returns {boolean} o aplicativo sabe salvar arquivos gerados pela página */
+  salvaArquivos() {
+    return Boolean(janela && janela.GarimpoNativo && typeof janela.GarimpoNativo.salvarArquivo === "function");
+  },
+  /**
+   * Pede ao aplicativo para salvar um arquivo de texto. A função nativa recebe (nome, conteudo, tipo) e
+   * devolve false quando não salvou.
+   * @returns {boolean}
+   */
+  salvarArquivo(nome, conteudo, tipo) {
+    if (!this.salvaArquivos()) return false;
+    try {
+      return janela.GarimpoNativo.salvarArquivo(nome, conteudo, tipo) !== false;
+    } catch {
+      return false;
+    }
+  },
 };
 
 const raiz = janela ? janela.document.documentElement : null;
@@ -226,21 +214,8 @@ export function aplicarTema(tema) {
   if (tema === "claro") raiz.setAttribute("data-theme", "light");
   else if (tema === "escuro") raiz.setAttribute("data-theme", "dark");
   else if (ambiente() === "artefato" && temaDoHospedeiro) raiz.setAttribute("data-theme", temaDoHospedeiro);
-  else if (ambiente() !== "artefato") raiz.removeAttribute("data-theme");
+  else raiz.removeAttribute("data-theme");
   sincronizarCorDoTema(tema === "claro" || tema === "escuro");
-}
-
-/** @returns {"claro" | "escuro"} */
-export function temaEfetivo() {
-  if (!raiz || !janela) return "claro";
-  const forcado = raiz.getAttribute("data-theme");
-  if (forcado === "dark") return "escuro";
-  if (forcado === "light") return "claro";
-  try {
-    return janela.matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro";
-  } catch {
-    return "claro";
-  }
 }
 
 /**

@@ -7,7 +7,6 @@ import {
   moeda,
   area,
   areaConstruida,
-  precoPorHa,
   percentualDesagio,
   dataCurta,
   dataLonga,
@@ -110,8 +109,6 @@ test("area em hectares, com metros quadrados abaixo de 1 ha", () => {
 });
 
 test("preço por hectare e deságio", () => {
-  assert.equal(precoPorHa(62000), "R$ 62 mil/ha");
-  assert.equal(precoPorHa(null), "");
   assert.equal(percentualDesagio(50), "-50%");
   assert.equal(percentualDesagio(-10), "+10%");
   assert.equal(percentualDesagio(0), "0%");

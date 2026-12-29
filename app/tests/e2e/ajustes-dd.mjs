@@ -175,8 +175,8 @@ async function analiseArtefato(abrir, { tema, tela, nome }) {
   // Sem permissão para a área de transferência: a folha mostra o texto para seleção.
   await pagina.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("bloqueado")); });
   await pagina.locator(t("copiar-memorando")).click();
-  await pagina.waitForSelector(t("folha-texto"));
-  assert.match(await pagina.locator(`${t("folha-texto")} textarea`).inputValue(), /# Memorando/);
+  await pagina.waitForSelector(t("folha-copiar"));
+  assert.match(await pagina.locator(`${t("folha-copiar")} textarea`).inputValue(), /# Memorando/);
   await conferirTela(pagina, `${nome} folha de texto`);
   await foto(`dd-${nome}-10-copia`);
   await pagina.locator(t("folha-fechar")).click();
@@ -263,6 +263,8 @@ async function ajustesArtefato(abrir, { tema, tela, nome }) {
   const aberto = await abrir({ modo: "artefato", tema, tela, hash: "#ajustes" });
   const { pagina, foto } = aberto;
   await pagina.waitForSelector(t("rotina-indisponivel"));
+  // No artefato o app consulta o banco antes de cair nos dados de demonstração: espera a carga terminar.
+  await pagina.waitForSelector(t("faixa-exemplo"));
   assert.equal(await pagina.locator(t("faixa-exemplo")).count(), 1);
   assert.match(await pagina.locator(t("secao-dados")).innerText(), /29\/12 às 07h/);
   assert.equal(await pagina.locator(t("atualizar-agora")).count(), 0, "sem gatilho não há botão");
@@ -331,8 +333,8 @@ async function ajustesArtefato(abrir, { tema, tela, nome }) {
   // Área de transferência bloqueada: folha com o texto.
   await pagina.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("bloqueado")); });
   await pagina.locator(t("copiar-dados")).click();
-  await pagina.waitForSelector(t("folha-texto"));
-  assert.match(await pagina.locator(`${t("folha-texto")} textarea`).inputValue(), /"app": "garimpo-rural"/);
+  await pagina.waitForSelector(t("folha-copiar"));
+  assert.match(await pagina.locator(`${t("folha-copiar")} textarea`).inputValue(), /"app": "garimpo-rural"/);
   await pagina.locator(t("folha-fechar")).click();
 
   // Rotina configurada: botão aparece ao reabrir, dispara uma vez e diz o resultado.

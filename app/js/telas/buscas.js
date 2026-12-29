@@ -31,17 +31,12 @@ function rotuloVer(contagem) {
 }
 
 function CartaoBusca({ busca, contagem, aoEditar }) {
-  const { nomeMunicipio, avisos, acoes } = usarEstado();
+  const { nomeMunicipio, acoes } = usarEstado();
   const ativa = busca.ativo !== false;
   const idNome = `busca-nome-${busca.id}`;
   const ver = () => {
     acoes.definirFiltro(busca, busca.id);
     navegar("explorar");
-  };
-  const maisOpcoes = () => {
-    // Um aviso antigo cobriria as opções da folha.
-    for (const aviso of avisos) acoes.dispensarAviso(aviso.id);
-    acoes.abrirFolha("buscas-mais", { id: busca.id });
   };
   return html`<article
     class=${classes("buscas-cartao", !ativa && "buscas-inativa")}
@@ -86,7 +81,7 @@ function CartaoBusca({ busca, contagem, aoEditar }) {
         tamanho="pequeno"
         variante="fantasma"
         aria-haspopup="dialog"
-        onClick=${maisOpcoes}
+        onClick=${() => acoes.abrirFolha("buscas-mais", { id: busca.id })}
         data-teste="mais-busca"
         >Mais<span class="so-leitor"> opções de ${busca.nome}</span><//
       >

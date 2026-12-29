@@ -2,14 +2,13 @@
 import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { regrasDosSinais, usarRegras } from "../../nucleo/regras.js";
-import { plural, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
+import { maiuscula, plural, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
 import { AvisoCatalogo, gravidadeInfo } from "../../ui/Referencias.js";
 import { Botao } from "../../ui/Botao.js";
 import { Icone } from "../../ui/icones.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { Secao } from "./Secao.js";
 
-const maiuscula = (texto) => (texto ? texto[0].toUpperCase() + texto.slice(1) : "");
 
 /** @param {{imovel: object}} props */
 export function Nota({ imovel }) {

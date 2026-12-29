@@ -5,9 +5,12 @@
  *   App:               http://127.0.0.1:4173/
  *   Artefato simulado: http://127.0.0.1:4173/tests/artefato.html?falso=1
  * Módulo: const s = await iniciarServidor({porta: 0}); s.url; await s.parar();
+ *
+ * Arquivos enviados ao artefato (as folhas de capas) são servidos em /_blob/<id>, como na página
+ * hospedada: ficam na pasta indicada pela variável GARIMPO_FOLHAS, com o nome <id> ou <id>.<extensão>.
  */
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -38,6 +41,18 @@ const CSP_ARTEFATO = [
   "connect-src 'self'",
 ].join("; ");
 
+const RE_ID_DE_ARQUIVO = /^[A-Za-z0-9_-]{8,128}$/;
+
+/** Arquivo enviado ao artefato: {corpo, tipo}, ou null quando não existe. */
+async function arquivoEnviado(id) {
+  const pasta = process.env.GARIMPO_FOLHAS;
+  if (!pasta || !RE_ID_DE_ARQUIVO.test(id)) return null;
+  const nomes = await readdir(pasta).catch(() => []);
+  const nome = nomes.find((n) => n === id || n.startsWith(`${id}.`));
+  if (!nome) return null;
+  return { corpo: await readFile(join(pasta, nome)), tipo: TIPOS[extname(nome).toLowerCase()] ?? "application/octet-stream" };
+}
+
 /**
  * @param {{porta?: number, raiz?: string}} [opcoes] porta 0 escolhe uma livre
  * @returns {Promise<{url: string, porta: number, parar: () => Promise<void>}>} url termina com "/"
@@ -50,6 +65,10 @@ export async function iniciarServidor({ porta = 0, raiz = RAIZ } = {}) {
     };
     try {
       let caminho = decodeURIComponent(new URL(pedido.url, "http://local").pathname);
+      if (caminho.startsWith("/_blob/")) {
+        const enviado = await arquivoEnviado(caminho.slice("/_blob/".length));
+        return enviado ? responder(200, enviado.tipo, enviado.corpo) : responder(404, TIPOS[".txt"], "Não encontrado");
+      }
       if (caminho.endsWith("/")) caminho += "index.html";
       const arquivo = normalize(join(raiz, caminho));
       if (!arquivo.startsWith(raiz + sep)) return responder(403, TIPOS[".txt"], "Fora da pasta do app");

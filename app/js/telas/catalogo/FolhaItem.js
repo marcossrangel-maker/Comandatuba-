@@ -18,7 +18,7 @@ import { Marcacao } from "../../ui/Interruptor.js";
 import { AvisoCatalogo } from "../../ui/Referencias.js";
 import { Selo } from "../../ui/Selo.js";
 import { itensDoChecklist, progresso, textoDaData, textoDaOrigem } from "./agenda.js";
-import { usarCampoAutomatico } from "./usarCampoAutomatico.js";
+import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
 import { usarItens } from "./usarItens.js";
 
 const SITUACOES = { salvando: "Salvando", salvo: "Salvo", erro: "Não salvo" };
@@ -121,7 +121,7 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
   }, []);
 
   const minimo = moeda(sit.lance);
-  const rotuloMinimo = item.imovel?.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo";
+  const rotuloMinimo = item.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo";
   const abaixo = sit.status === "aberto" && lance.valor !== null && sit.lance !== null && lance.valor < sit.lance;
   const ajudaLance = minimo
     ? `${rotuloMinimo}${item.origem === "resumo" ? " da última coleta" : ""}: ${minimo}.${abaixo ? " Seu limite está abaixo." : ""}`
@@ -173,7 +173,7 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
         <label class="campo-rotulo" for="catalogo-campo-notas">Anotações</label>
         <textarea
           id="catalogo-campo-notas"
-          class="catalogo-notas"
+          class="campo-area"
           rows="4"
           maxlength=${LIMITE_NOTAS}
           value=${notas.valor}
@@ -190,7 +190,7 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
 
 function Checklist({ item, regras, analise, aoMarcar }) {
   const marcas = item.doc.checklist ?? {};
-  const itens = itensDoChecklist(regras.catalogo, item.imovel?.modalidade, analise);
+  const itens = itensDoChecklist(regras.catalogo, item.modalidade, analise);
   const { feitos, total } = progresso(itens, marcas);
   return html`<section class="catalogo-folha-secao" data-teste="catalogo-lista-antes">
     <div class="catalogo-checklist-topo">
@@ -205,7 +205,7 @@ function Checklist({ item, regras, analise, aoMarcar }) {
           <span>Não foi possível carregar a lista de conferência. Suas marcações continuam guardadas. Feche e abra de novo para tentar outra vez.</span>
         </p>`
       : null}
-    ${itens.length && !item.imovel?.modalidade
+    ${itens.length && !item.modalidade
       ? html`<p class="catalogo-folha-apoio">Modalidade do leilão não informada: a lista mostra todos os itens.</p>`
       : null}
     <ul class="catalogo-checklist">

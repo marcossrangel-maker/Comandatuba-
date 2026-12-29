@@ -116,7 +116,7 @@ test("cópia: recusa o que não é cópia e limpa o que é suspeito", () => {
     buscas: [{ id: "../x", nome: "mau" }, { id: "b2", nome: " " }, { ...busca, tipos: "sitio", nome: "x".repeat(200) }],
     catalogo: [
       { ...item, etapa: "comprado" },
-      { ...item, id: "demo-002", lance_max: "mil", notas: 5, foto: "javascript:alert(1)", checklist: { a: 1, b: true }, resumo: { url: "javascript:alert(1)" }, adicionado_em: "ontem" },
+      { ...item, id: "demo-002", lance_max: "mil", notas: 5, foto: "javascript:alert(1)", checklist: { a: 1, b: true }, resumo: { url: "javascript:alert(1)", tipo: "castelo", modalidade: 5, ibge: "x" }, adicionado_em: "ontem" },
       "texto",
     ],
     config: { tema: "roxo", ordenacao: "x", fonte_remota: "https://mau.example.com/", perfil: [] },
@@ -129,6 +129,7 @@ test("cópia: recusa o que não é cópia e limpa o que é suspeito", () => {
   assert.equal(limpo.lance_max, null);
   assert.equal(limpo.notas, "");
   assert.equal(limpo.resumo.url, null);
+  assert.deepEqual([limpo.resumo.tipo, limpo.resumo.modalidade, limpo.resumo.ibge], [undefined, undefined, undefined]);
   assert.equal("foto" in limpo, false);
   assert.equal("adicionado_em" in limpo, false);
   assert.deepEqual(limpo.checklist, { b: true });

@@ -235,6 +235,27 @@ test("ehNovo usa o instante exato do histórico quando informado", () => {
   assert.equal(ehNovo({}, "2026-12-28T06:00:00-03:00", opcoes), true);
 });
 
+test("ehNovo com a base inicial: a primeira coleta nunca é novidade", () => {
+  const baseEm = "2026-12-27T16:45:00-03:00";
+  const agora = "2026-12-29T10:00:00-03:00";
+  const daBase = { primeira_vez: "2026-12-27" };
+  // registro da base, com e sem o instante exato do histórico, com e sem visita
+  assert.equal(ehNovo(daBase, null, { baseEm, agora, quandoNovo: baseEm }), false);
+  assert.equal(ehNovo(daBase, null, { baseEm, agora }), false);
+  assert.equal(ehNovo(daBase, "2026-12-26T08:00:00-03:00", { baseEm, agora, quandoNovo: baseEm }), false);
+  assert.equal(ehNovo({ primeira_vez: "2026-12-20" }, null, { baseEm, agora }), false, "anterior à base");
+  // segunda coleta no mesmo dia da base: só o histórico distingue
+  assert.equal(ehNovo(daBase, null, { baseEm, agora, quandoNovo: "2026-12-27T18:02:00-03:00" }), true);
+  // dias seguintes: novo até a pessoa visitar
+  const depois = { primeira_vez: "2026-12-28" };
+  assert.equal(ehNovo(depois, null, { baseEm, agora }), true);
+  assert.equal(ehNovo(depois, "2026-12-26T08:00:00-03:00", { baseEm, agora }), true, "visita anterior à base não esconde");
+  assert.equal(ehNovo(depois, "2026-12-29T09:00:00-03:00", { baseEm, agora }), false);
+  // sem base, nada muda
+  assert.equal(ehNovo(daBase, null, { agora }), true);
+  assert.equal(ehNovo(daBase, null, { agora, baseEm: "lixo" }), true);
+});
+
 test("ehNovo sem visto_ate: janela de dias a partir de agora", () => {
   const agora = "2026-12-29T10:00:00-03:00";
   assert.equal(ehNovo({ primeira_vez: "2026-12-29" }, null, { agora }), true);

@@ -8,7 +8,8 @@
  */
 import { normalizarFiltro, CRITERIOS_ORDENACAO } from "../../dominio/filtros.js";
 import { deIso, paraIso } from "../../dominio/imovel.js";
-import { ETAPAS } from "../../dominio/formato.js";
+import { ETAPAS, MODALIDADES, TIPOS } from "../../dominio/formato.js";
+import { pecaValida } from "../../nucleo/imagens.js";
 import { fotoValida, urlSegura } from "../../nucleo/plataforma.js";
 import { normalizarPerfil } from "./perfil.js";
 
@@ -81,8 +82,14 @@ function lerItem(bruto) {
     },
     checklist: Object.fromEntries(Object.entries(objeto(i.checklist) ?? {}).filter(([k, v]) => RE_ID.test(k) && typeof v === "boolean")),
   };
+  // Só os itens mais novos têm estes três; sem valor válido, ficam de fora.
+  if (!TIPOS.includes(r.tipo)) delete saida.resumo.tipo;
+  if (!MODALIDADES.includes(r.modalidade)) delete saida.resumo.modalidade;
+  if (!Number.isInteger(r.ibge)) delete saida.resumo.ibge;
   delete saida.foto;
   if (fotoValida(i.foto)) saida.foto = fotoValida(i.foto);
+  delete saida.capa;
+  if (pecaValida(i.capa)) saida.capa = pecaValida(i.capa);
   for (const campo of ["adicionado_em", "atualizado_em"]) {
     if (data(i[campo])) saida[campo] = i[campo];
     else delete saida[campo];

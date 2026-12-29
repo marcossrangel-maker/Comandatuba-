@@ -229,6 +229,32 @@ def aviso_de_leilao(rel: dict) -> dict | None:
             + " leilão em até 3 dias: " + ", ".join(nomes) + resto + "."}
 
 
+_NOME_DA_MUDANCA = {"preco": "preço", "data": "data", "status": "situação", "removido": "saiu do site",
+                    "voltou": "voltou ao site"}
+JANELA_DE_MUDANCA = dt.timedelta(hours=30)  # desde a rodada do dia anterior, com folga
+
+
+def aviso_de_mudanca(rel: dict, agora: dt.datetime) -> dict | None:
+    """Mudança recente (preço, data, situação, saída do site) em lote acompanhado."""
+    recentes = [e for e in rel.get("mudancas_acompanhados") or []
+                if (q := _instante(e.get("quando"))) is not None and agora - JANELA_DE_MUDANCA <= q <= agora]
+    if not recentes:
+        return None
+    nomes = [f"{e.get('municipio') or 'lote'} ({_NOME_DA_MUDANCA.get(e.get('tipo'), 'mudança')})" for e in recentes[:3]]
+    resto = f" e mais {len(recentes) - 3}" if len(recentes) > 3 else ""
+    return {"titulo": "Garimpo Rural: mudança em lote acompanhado",
+            "texto": _plural(len(recentes), "mudança", "mudanças") + " nos lotes que você acompanha: "
+            + ", ".join(nomes) + resto + ". Veja em Novidades."}
+
+
+def aviso_do_dia(rel: dict, agora: dt.datetime) -> dict | None:
+    """Aviso dos dias sem relatório: leilão em até 3 dias e mudança nos acompanhados, juntos se houver os dois."""
+    leilao, mudanca = aviso_de_leilao(rel), aviso_de_mudanca(rel, agora)
+    if leilao and mudanca:
+        return {"titulo": leilao["titulo"], "texto": leilao["texto"] + " " + mudanca["texto"]}
+    return leilao or mudanca
+
+
 def fechar(a: argparse.Namespace) -> dict:
     trabalho = a.trabalho.resolve()
     dados, saida, estado = trabalho / "data", trabalho / "banco", trabalho / "estado"
@@ -292,7 +318,10 @@ def fechar(a: argparse.Namespace) -> dict:
         velhos = sorted(i for i in relatorios if i != hoje.isoformat())[: max(0, sobra)]
         apagar += [{"op": "delete", "path": f"relatorios/{i}", "ifVersion": int(relatorios[i]["version"])}
                    for i in velhos if relatorios[i].get("version")]
-    notificar = notificar or aviso_de_leilao(rel_dia)
+    do_dia = aviso_do_dia(rel_dia, agora)
+    if notificar and do_dia:  # dia de relatório com algo urgente: o urgente vai junto
+        notificar = {"titulo": notificar["titulo"], "texto": do_dia["texto"] + " " + notificar["texto"]}
+    notificar = notificar or do_dia
 
     # due diligence pedida no app
     anexos: dict[str, list[str]] = {}

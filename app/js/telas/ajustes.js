@@ -8,11 +8,10 @@ import { AvisoCatalogo } from "../ui/Referencias.js";
 import { Icone } from "../ui/icones.js";
 import { Segmentado } from "../ui/Segmentado.js";
 import { Dados } from "./ajustes/Dados.js";
-import { FolhaTexto } from "./ajustes/FolhaTexto.js";
 import { FolhaRestaurar, MeusDados } from "./ajustes/MeusDados.js";
 import { Perfil } from "./ajustes/SecaoPerfil.js";
 
-export const folhas = { "ajustes-restaurar": FolhaRestaurar, "ajustes-copia": FolhaTexto };
+export const folhas = { "ajustes-restaurar": FolhaRestaurar };
 
 const TEMAS = [
   { valor: "auto", rotulo: "Automático" },
@@ -32,38 +31,47 @@ function Avisos() {
   const comAviso = buscas.filter((b) => b.ativo !== false && b.notificar === true).length;
   const situacao = buscas.length === 0 ? "Nenhuma busca salva" : `${comAviso} de ${buscas.length} com aviso ligado`;
   return html`<div class="ajustes-cartao">
-    <p class="ajustes-apoio">O que vira aviso em cada rodada automática:</p>
+    <p class="ajustes-apoio">O que vira aviso depois da rodada automática de cada manhã:</p>
     <ul class="ajustes-lista">
-      <li><${Icone} nome="novidades" tamanho=${20} /><span>Imóvel novo em uma busca salva com aviso ligado</span></li>
-      <li><${Icone} nome="calendario" tamanho=${20} /><span>Leilão de imóvel acompanhado em até 3 dias</span></li>
-      <li><${Icone} nome="atualizar" tamanho=${20} /><span>Mudança em imóvel acompanhado: preço, data, situação ou saída do site</span></li>
+      <li><${Icone} nome="novidades" tamanho=${20} /><span>Às segundas e quintas: relatório com os achados novos das buscas com aviso ligado e os próximos leilões</span></li>
+      <li><${Icone} nome="calendario" tamanho=${20} /><span>Em qualquer dia: leilão de imóvel acompanhado em até 3 dias</span></li>
+      <li><${Icone} nome="atualizar" tamanho=${20} /><span>Em qualquer dia: mudança em imóvel acompanhado (preço, data, situação ou saída do site)</span></li>
     </ul>
     <a class="ajustes-link" href=${hrefDe("buscas")} data-teste="ir-buscas">
       <span><strong>Buscas salvas</strong><span class="ajustes-apoio">${situacao}</span></span>
       <${Icone} nome="seta-direita" tamanho=${20} />
     </a>
-    <p class="ajustes-apoio">Os avisos não são em tempo real. Perto do leilão, confira data e situação no site do leiloeiro.</p>
+    <p class="ajustes-apoio">Os avisos chegam como notificação do Claude e não são em tempo real. Perto do leilão, confira data e situação no site do leiloeiro.</p>
   </div>`;
 }
 
 function Widget() {
   const noAplicativo = ambiente() === "android";
-  const passos = [
-    noAplicativo ? null : "Instale e abra uma vez o aplicativo Garimpo Rural para Android.",
-    "Na tela inicial do celular, toque e segure em uma área vazia.",
-    "Toque em Widgets e procure Garimpo Rural.",
-    "Segure o widget, arraste para o lugar e ajuste o tamanho.",
-  ].filter(Boolean);
+  const passos = noAplicativo
+    ? [
+        "Na tela inicial do celular, toque e segure em uma área vazia.",
+        "Toque em Widgets e procure Garimpo Rural.",
+        "Segure o widget, arraste para o lugar e ajuste o tamanho.",
+      ]
+    : [
+        "No celular (Android 12 ou mais novo), abra no app do Claude a conversa em que o widget Garimpo Rural foi criado.",
+        "No cartão do widget, toque em Permitir e depois em Adicionar à tela inicial.",
+        "Se o cartão não aparecer: toque e segure uma área vazia da tela inicial, abra Widgets, escolha Claude, adicione o item Widget e selecione Garimpo Rural.",
+      ];
   return html`<div class="ajustes-cartao" data-teste="widget">
     <p class="ajustes-apoio">
       ${noAplicativo
         ? ponteAndroid.disponivel()
           ? "O widget recebe seu catálogo e suas buscas sempre que você abre o app."
           : "Este aplicativo não respondeu ao pedido do widget. Atualize o aplicativo se o widget ficar vazio."
-        : "O widget faz parte do aplicativo Android. Esta página, sozinha, não cria widget."}
+        : "O widget é criado à parte, em uma conversa do Claude: esta página, sozinha, não o instala. Para colocá-lo na tela inicial:"}
     </p>
     <ol class="ajustes-passos">${passos.map((p) => html`<li key=${p}>${p}</li>`)}</ol>
-    <p class="ajustes-apoio">Os nomes dos menus variam conforme o fabricante.</p>
+    <p class="ajustes-apoio">
+      ${noAplicativo
+        ? "Os nomes dos menus variam conforme o fabricante."
+        : "Ele mostra os achados novos e os próximos leilões e é atualizado uma vez por dia, depois da coleta da manhã. Não é em tempo real. Os nomes dos menus variam conforme o fabricante."}
+    </p>
   </div>`;
 }
 
@@ -97,16 +105,10 @@ function Sobre() {
 
 export default function TelaAjustes() {
   const { config, acoes } = usarEstado();
-  const mudarTema = (tema) => {
-    // No artefato, aplicarTema("auto") não desfaz um tema escolhido antes quando o hospedeiro não definiu
-    // o dele. Sem o atributo vale o sistema; se havia tema do hospedeiro, aplicarTema o repõe em seguida.
-    if (tema === "auto") document.documentElement.removeAttribute("data-theme");
-    acoes.configurar({ tema });
-  };
   return html`<header class="topo-app"><h1 class="titulo-tela">Ajustes</h1></header>
     <div class="ajustes">
       <${Secao} titulo="Aparência">
-        <${Segmentado} rotulo="Aparência" opcoes=${TEMAS} valor=${config.tema} aoMudar=${mudarTema} data-teste="tema" />
+        <${Segmentado} rotulo="Aparência" opcoes=${TEMAS} valor=${config.tema} aoMudar=${(tema) => acoes.configurar({ tema })} data-teste="tema" />
       <//>
       <${Secao} titulo="Dados" data-teste="secao-dados"><${Dados} /><//>
       <${Secao} titulo="Meu perfil de busca"><${Perfil} /><//>

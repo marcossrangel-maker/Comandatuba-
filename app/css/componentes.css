@@ -452,6 +452,32 @@
   font-weight: 500;
 }
 
+/* Texto de várias linhas (<textarea>) */
+.campo-area {
+  width: 100%;
+  min-height: 104px;
+  padding: 12px 14px;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: 1rem;
+  line-height: 1.45;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+
+.campo-area::placeholder {
+  color: var(--tinta-2);
+  opacity: 1;
+}
+
+.campo-area:focus-visible {
+  border-color: var(--mata);
+  outline: 2px solid var(--mata);
+  outline-offset: 1px;
+}
+
 /* ------------------------------------------------------------------ folha (painel que sobe) */
 
 .folha-camada {
@@ -657,6 +683,28 @@
   }
 }
 
+/*
+ * Com uma folha aberta, os avisos sobem para não cobrir opções nem botões da base. O recuo à esquerda
+ * deixa livre o botão de fechar da folha.
+ */
+#app .folha-camada ~ .avisos {
+  bottom: auto;
+  top: calc(24px + env(safe-area-inset-top));
+  padding-left: 60px;
+  padding-right: 12px;
+}
+
+/* Sobra espaço ao lado do diálogo: o aviso fica no canto. */
+@media (min-width: 1240px) {
+  #app .folha-camada ~ .avisos {
+    top: auto;
+    bottom: 24px;
+    align-items: flex-start;
+    width: calc(50vw - 320px);
+    padding: 0 24px;
+  }
+}
+
 /* ------------------------------------------------------------------ esqueleto e estado vazio */
 
 .esqueleto {
@@ -664,10 +712,6 @@
   background: linear-gradient(90deg, var(--superficie-2) 25%, var(--linha) 45%, var(--superficie-2) 65%);
   background-size: 200% 100%;
   animation: brilho 1.4s linear infinite;
-}
-
-.esqueleto-linha {
-  height: 12px;
 }
 
 .estado-vazio {
@@ -893,6 +937,11 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Capa recortada de uma folha (ui/Imagem.js): o SVG preenche o espaço como uma foto. */
+.imagem-peca {
+  display: block;
 }
 
 .cartao-encaixe {

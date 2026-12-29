@@ -21,10 +21,11 @@ import {
   tituloCurto,
 } from "../dominio/formato.js";
 import { hrefDe } from "../nucleo/rotas.js";
-import { fotosExibiveis } from "../nucleo/plataforma.js";
+import { imagensExibiveis } from "../nucleo/imagens.js";
 import { Icone } from "./icones.js";
 import { Selo } from "./Selo.js";
 import { Contagem } from "./Contagem.js";
+import { Imagem } from "./Imagem.js";
 import { MapaVinheta } from "./MapaVinheta.js";
 import { classes, memo } from "./util.js";
 
@@ -85,7 +86,7 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
     quando = dataCurta(ultimaData(imovel), { comAno: true });
   }
 
-  const foto = fotosExibiveis(imovel)[fotosComFalha] ?? null;
+  const foto = imagensExibiveis(imovel)[fotosComFalha] ?? null;
   const sinais = sinaisOrdenados(imovel.sinais);
   const sinaisVisiveis = sinais.slice(0, 2);
   const rotuloLance = imovel.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo";
@@ -108,15 +109,12 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
   >
     <div class="cartao-heroi">
       ${foto
-        ? html`<img
-              class="cartao-foto"
+        ? html`<${Imagem}
+              key=${foto.chave}
+              imagem=${foto}
+              classe="cartao-foto"
               data-teste="cartao-foto"
-              src=${foto}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              referrerpolicy="no-referrer"
-              onError=${() => definirFotosComFalha((n) => n + 1)}
+              aoFalhar=${() => definirFotosComFalha((n) => n + 1)}
             />
             <div class="cartao-encaixe"><${MapaVinheta} ibge=${imovel.ibge} pequeno=${true} /></div>`
         : html`<${MapaVinheta} ibge=${imovel.ibge} km=${imovel.dist_capital_km} />`}

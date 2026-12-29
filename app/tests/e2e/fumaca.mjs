@@ -5,12 +5,9 @@
  * Rodar: node app/tests/e2e/fumaca.mjs        (imagens em app/tests/saida/)
  */
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { comNavegador } from "./apoio.mjs";
 
 const t = (nome) => `[data-teste="${nome}"]`;
-const TEM_MAPA = existsSync(fileURLToPath(new URL("../../js/telas/explorar-mapa.js", import.meta.url)));
 
 const rolagemDe = (p) => p.evaluate(() => document.getElementById("principal").scrollTop);
 const cartoes = (p) => p.locator(t("cartao")).count();
@@ -131,19 +128,10 @@ async function percorrer({ abrir }, modo, tema) {
   await pagina.waitForSelector(t("folha-ordenar"), { state: "detached" });
   assert.match(await pagina.locator(t("ordenar")).innerText(), /Menor preço/);
 
-  // Mapa: enquanto o módulo não existe, o navegador registra o arquivo ausente. Só essa falha é tolerada.
-  const antesDoMapa = problemas.length;
+  // Mapa e de volta à lista.
   await pagina.locator(`${t("visao")} [data-valor="mapa"]`).click();
-  if (TEM_MAPA) {
-    await pagina.waitForFunction((s) => document.querySelectorAll(s).length === 0, t("cartao"));
-  } else {
-    await pagina.waitForSelector(t("mapa-em-construcao"));
-    const doMapa = problemas.splice(antesDoMapa);
-    assert.ok(
-      doMapa.every((p) => p.includes("explorar-mapa.js") || /console error: Failed to load resource.*404/.test(p)),
-      `${nome}: ${doMapa.join(" | ")}`,
-    );
-  }
+  await pagina.waitForSelector(t("mapa-quadro"));
+  assert.equal(await cartoes(pagina), 0);
   await pagina.locator(`${t("visao")} [data-valor="lista"]`).click();
   await pagina.waitForSelector(t("cartao"));
 

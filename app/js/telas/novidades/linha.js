@@ -4,7 +4,8 @@
  */
 import { html, useState } from "../../lib/preact-htm.js";
 import { hrefDe } from "../../nucleo/rotas.js";
-import { fotosExibiveis } from "../../nucleo/plataforma.js";
+import { imagensExibiveis } from "../../nucleo/imagens.js";
+import { Imagem } from "../../ui/Imagem.js";
 import { situacao } from "../../dominio/imovel.js";
 import { area, dataCurta, distancia, moeda, percentualDesagio, tituloCurto } from "../../dominio/formato.js";
 import { Contagem } from "../../ui/Contagem.js";
@@ -12,10 +13,10 @@ import { MapaVinheta } from "../../ui/MapaVinheta.js";
 
 function Miniatura({ imovel }) {
   const [falhas, definirFalhas] = useState(0);
-  const foto = fotosExibiveis(imovel)[falhas] ?? null;
+  const foto = imagensExibiveis(imovel)[falhas] ?? null;
   return html`<div class="novidades-mini">
     ${foto
-      ? html`<img src=${foto} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError=${() => definirFalhas((n) => n + 1)} />`
+      ? html`<${Imagem} key=${foto.chave} imagem=${foto} aoFalhar=${() => definirFalhas((n) => n + 1)} />`
       : html`<${MapaVinheta} ibge=${imovel.ibge} pequeno=${true} />`}
   </div>`;
 }

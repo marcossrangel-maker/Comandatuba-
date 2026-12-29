@@ -55,6 +55,24 @@ await comNavegador(async ({ abrir }) => {
     assert.equal(await focoEm(), "abrir", `${modo}: o foco volta para quem abriu`);
     assert.equal(await pagina.locator(t("tela-ajustes")).count(), 1, `${modo}: fechar a folha não troca de tela`);
 
+    // Esc no instante em que a folha entra na página, no primeiro quadro: fecha e devolve o foco.
+    await pagina.evaluate(() => {
+      const observador = new MutationObserver(() => {
+        if (!document.querySelector(".folha")) return;
+        observador.disconnect();
+        // Logo depois do quadro em que o fundo fica inerte e perde o foco.
+        const canal = new MessageChannel();
+        canal.port1.onmessage = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        requestAnimationFrame(() => canal.port2.postMessage(0));
+      });
+      observador.observe(document.getElementById("app"), { childList: true, subtree: true });
+      document.getElementById("abrir").focus();
+      document.getElementById("abrir").click();
+    });
+    await pagina.waitForTimeout(400);
+    assert.equal(await pagina.locator(t("um")).count(), 0, `${modo}: o Esc imediato fecha a folha`);
+    assert.equal(await focoEm(), "abrir", `${modo}: o foco volta mesmo com o Esc imediato`);
+
     // Botão voltar do aparelho fecha a folha e mantém a tela (fora do artefato).
     await pagina.locator("#abrir").click();
     await pagina.waitForSelector(t("um"));

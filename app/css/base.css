@@ -42,6 +42,7 @@ h1,
 h2,
 h3,
 h4,
+h5,
 p,
 ul,
 ol,
@@ -351,7 +352,19 @@ s {
   }
 
   .aba-icone {
+    position: static;
     width: 40px;
+  }
+
+  /* Com o nome ao lado do ícone, o número vai para o fim da linha e não encobre letra nenhuma */
+  .aba {
+    position: relative;
+  }
+
+  .aba-ponto {
+    top: calc(50% - 10px);
+    left: auto;
+    right: 12px;
   }
 
   .aba[aria-current="page"] {

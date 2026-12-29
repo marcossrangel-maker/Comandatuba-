@@ -13,7 +13,7 @@ import {
   filtroEhPadrao,
   filtrosIguais,
 } from "../dominio/filtros.js";
-import { dataHoraBreve, plural, rotuloOrdenacao } from "../dominio/formato.js";
+import { dataHoraBreve, maiuscula, plural, rotuloOrdenacao } from "../dominio/formato.js";
 import { Chip } from "../ui/Chip.js";
 import { EstadoVazio } from "../ui/EstadoVazio.js";
 import { FolhaFiltros } from "../ui/FolhaFiltros.js";
@@ -53,7 +53,7 @@ function PilulaDeBusca() {
   >
     <${Icone} nome="busca" tamanho=${22} />
     <span class="explorar-pilula-texto">
-      <span class="explorar-pilula-titulo">${primeira ?? "Onde, tipo, preço..."}</span>
+      <span class="explorar-pilula-titulo">${maiuscula(primeira) || "Onde, tipo, preço..."}</span>
       <span class="explorar-pilula-apoio">${partes.length
         ? resto.join(" · ") || "Ver todos os filtros"
         : "Todo o estado de São Paulo"}</span>
@@ -190,7 +190,7 @@ function SemResultados() {
 
 let moduloDoMapa = null;
 
-/** O mapa é carregado na primeira vez que é aberto. Sem o módulo, ou com falha nele, fica o aviso. */
+/** O mapa é carregado na primeira vez que é aberto. Se o módulo não vier, fica o aviso com a lista. */
 function Mapa({ imoveis }) {
   const { acoes } = usarEstado();
   const [estado, definirEstado] = useState(moduloDoMapa ? "pronto" : "carregando");
@@ -218,10 +218,10 @@ function Mapa({ imoveis }) {
   }
   return html`<${EstadoVazio}
     icone="mapa"
-    titulo="Mapa em construção"
-    texto="Por enquanto, veja os imóveis em lista. Cada cartão mostra a posição do município."
+    titulo="O mapa não carregou"
+    texto="Confira a conexão e abra o app de novo. Na lista, cada cartão mostra a posição do município."
     acao=${{ rotulo: "Ver em lista", icone: "lista", aoAcionar: () => acoes.definirVisao("lista") }}
-    data-teste="mapa-em-construcao"
+    data-teste="mapa-indisponivel"
   />`;
 }
 

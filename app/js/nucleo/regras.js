@@ -51,12 +51,6 @@ export function prepararRegras(bruto) {
   };
 }
 
-/** Regras que se aplicam a uma modalidade (lista vazia de modalidades vale para todas). */
-export function regrasDaModalidade(catalogo, modalidade) {
-  if (!catalogo) return [];
-  return catalogo.regras.filter((r) => !r.modalidades.length || !modalidade || r.modalidades.includes(modalidade));
-}
-
 /** Itens da lista de conferência que se aplicam a uma modalidade. */
 export function checklistDaModalidade(catalogo, modalidade) {
   if (!catalogo) return [];
@@ -97,11 +91,6 @@ export function carregarRegras() {
     });
   }
   return promessa;
-}
-
-/** Catálogo já carregado, ou null. */
-export function regrasCarregadas() {
-  return carregado;
 }
 
 /**

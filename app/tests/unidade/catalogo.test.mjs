@@ -114,6 +114,14 @@ test("imóvel que saiu dos dados continua pelo resumo guardado", () => {
   assert.equal(textoDaData(vazio), "Sem data marcada");
 });
 
+test("imóvel fora dos dados mantém modalidade, tipo e município do resumo", () => {
+  const guardado = doc("a", { resumo: { titulo: "X", municipio: "Atibaia", tipo: "sitio", modalidade: "extrajudicial", ibge: 3504107 } });
+  const [novo, antigo] = montar([[guardado, null], [doc("b"), null]]);
+  assert.deepEqual([novo.tipo, novo.modalidade, novo.ibge], ["sitio", "extrajudicial", 3504107]);
+  assert.deepEqual([antigo.tipo, antigo.modalidade, antigo.ibge], [null, null, null]);
+  assert.ok(novo.checklist.total > 0 && novo.checklist.total < antigo.checklist.total, "sem modalidade entram todos os itens");
+});
+
 test("alertas: sem lance máximo até 3 dias, saída do site e análise não lida", () => {
   const analise = { id: "dd", gerado_em: "2026-12-29T07:00:00-03:00", parecer: { semaforo: "vermelho" }, checklist: [] };
   const pares = [

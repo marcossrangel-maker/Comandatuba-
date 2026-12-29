@@ -162,7 +162,12 @@ export function carregarMapa() {
         mapaPronto = prepararMapa(bruto);
         return mapaPronto;
       })
-      .catch(() => null);
+      .catch(() => null)
+      .then((pronto) => {
+        // Falha não fica guardada: o próximo pedido tenta de novo.
+        if (!pronto) promessaDoMapa = null;
+        return pronto;
+      });
   }
   return promessaDoMapa;
 }
@@ -173,7 +178,6 @@ export function mapaCarregado() {
 }
 
 let promessaDosMunicipios = null;
-let municipiosProntos = null;
 
 /**
  * Prepara a lista de municípios para busca por nome.
@@ -201,15 +205,7 @@ export function carregarMunicipios() {
     promessaDosMunicipios = fetch(urlDoApp("ref/municipios.json"))
       .then((r) => (r.ok ? r.json() : []))
       .catch(() => [])
-      .then((lista) => {
-        municipiosProntos = prepararMunicipios(lista);
-        return municipiosProntos;
-      });
+      .then(prepararMunicipios);
   }
   return promessaDosMunicipios;
-}
-
-/** Municípios já carregados, ou null se ainda não chegaram. */
-export function municipiosCarregados() {
-  return municipiosProntos;
 }

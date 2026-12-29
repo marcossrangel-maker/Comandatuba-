@@ -9,6 +9,7 @@ import { Botao } from "../../ui/Botao.js";
 import { Campo } from "../../ui/Campo.js";
 import { Folha } from "../../ui/Folha.js";
 import { Icone } from "../../ui/icones.js";
+import { maiuscula } from "../../dominio/formato.js";
 import { LIMITE_NOME, documentoDaBusca, erroDoNome, nomeDaCopia } from "./calculo.js";
 
 const usarBusca = (id) => usarEstado().buscas.find((b) => b.id === id) ?? null;
@@ -17,7 +18,7 @@ const usarBusca = (id) => usarEstado().buscas.find((b) => b.id === id) ?? null;
 export function textoDosCriterios(filtro, nomeMunicipio) {
   const partes = descreverFiltro(filtro, { nomeMunicipio });
   const texto = partes.length ? partes.join(" · ") : "todos os imóveis abertos, sem restrições";
-  return texto.charAt(0).toUpperCase() + texto.slice(1);
+  return maiuscula(texto);
 }
 
 /** A busca sumiu com a folha aberta (excluída em outro aparelho). */
@@ -28,7 +29,7 @@ function BuscaAusente({ titulo, aoFechar, inerte }) {
 }
 
 export function FolhaMais({ dados, aoFechar, inerte }) {
-  const { buscas, avisos, acoes } = usarEstado();
+  const { buscas, acoes } = usarEstado();
   const busca = usarBusca(dados?.id);
   if (!busca) return html`<${BuscaAusente} titulo="Opções" aoFechar=${aoFechar} inerte=${inerte} />`;
 
@@ -45,11 +46,7 @@ export function FolhaMais({ dados, aoFechar, inerte }) {
     if (resposta.ok) acoes.avisar(`Criada: ${copia.nome}`, { tom: "ok" });
   };
 
-  const abrir = (nome) => {
-    // Um aviso antigo cobriria os botões da folha.
-    for (const aviso of avisos) acoes.dispensarAviso(aviso.id);
-    acoes.abrirFolha(nome, { id: busca.id });
-  };
+  const abrir = (nome) => acoes.abrirFolha(nome, { id: busca.id });
 
   const opcao = (icone, rotulo, aoTocar, teste, classe = "") => html`<button
     type="button"
@@ -63,8 +60,8 @@ export function FolhaMais({ dados, aoFechar, inerte }) {
   return html`<${Folha} titulo="Opções da busca" aoFechar=${aoFechar} inerte=${inerte} idTeste="folha-buscas-mais">
     <p class="buscas-folha-nome">${busca.nome}</p>
     <div class="buscas-opcoes">
-      ${opcao("documento", "Renomear", () => abrir("buscas-renomear"), "renomear")}
-      ${opcao("mais", "Duplicar", duplicar, "duplicar")}
+      ${opcao("editar", "Renomear", () => abrir("buscas-renomear"), "renomear")}
+      ${opcao("copiar", "Duplicar", duplicar, "duplicar")}
       ${opcao("lixeira", "Excluir", () => abrir("buscas-excluir"), "excluir", "buscas-opcao-perigo")}
     </div>
   <//>`;
@@ -134,7 +131,7 @@ export function FolhaExcluir({ dados, aoFechar, inerte }) {
   };
 
   return html`<${Folha}
-    titulo="Excluir busca"
+    titulo="Excluir busca?"
     aoFechar=${aoFechar}
     inerte=${inerte}
     idTeste="folha-buscas-excluir"

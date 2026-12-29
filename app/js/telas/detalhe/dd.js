@@ -74,6 +74,13 @@ function ComErro({ pedido, aoPedir }) {
 }
 
 function Concluida({ id, doc, anterior }) {
+  const { catalogo, acoes } = usarEstado();
+  // Abrir a análise daqui também vale como lida: tira o alerta "Due diligence pronta" do Catálogo.
+  const marcarLida = () => {
+    const item = catalogo.get(id);
+    const marca = doc.gerado_em ?? "sem data";
+    if (item && item.alertas_vistos?.dd !== marca) acoes.atualizarCatalogo(id, { alertas_vistos: { ...item.alertas_vistos, dd: marca } });
+  };
   const semaforo = semaforoInfo(doc.parecer.semaforo);
   const { principais, outros } = achadosPrincipais(doc.achados);
   const data = dataNumerica(doc.gerado_em);
@@ -96,7 +103,7 @@ function Concluida({ id, doc, anterior }) {
         </ul>`
       : null}
     ${outros ? html`<p class="texto-apoio">${outros === 1 ? "Há mais 1 achado" : `Há mais ${outros} achados`} na análise completa.</p>` : null}
-    <${Botao} largo href=${hrefDe("dd", id)} data-teste="ver-dd">Ver análise completa<//>
+    <${Botao} largo href=${hrefDe("dd", id)} onClick=${marcarLida} data-teste="ver-dd">Ver análise completa<//>
   </div>`;
 }
 

@@ -24,7 +24,9 @@ export const NIVEIS_DD = [
 /** Resumo guardado junto do pedido, para ele continuar legível se o imóvel sair dos dados. */
 export function resumoDoImovel(imovel) {
   if (!imovel) return {};
-  const resumo = { titulo: tituloCurto(imovel) || imovel.titulo || "", municipio: imovel.municipio || "" };
+  // Imóvel que saiu dos dados chega só com o resumo guardado, sem tipo: vale o título que está nele.
+  const titulo = (imovel.tipo ? tituloCurto(imovel) : imovel.titulo) || tituloCurto(imovel) || "";
+  const resumo = { titulo, municipio: imovel.municipio || "" };
   if (typeof imovel.url === "string" && imovel.url.startsWith("https://")) resumo.url = imovel.url;
   return resumo;
 }

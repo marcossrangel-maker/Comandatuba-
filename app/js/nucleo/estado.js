@@ -21,6 +21,7 @@ import {
 } from "../lib/preact-htm.js";
 import * as armazenamento from "./armazenamento.js";
 import { carregarDados, dadosVazios } from "./dados.js";
+import { pecaValida } from "./imagens.js";
 import { carregarMunicipios } from "./mapa.js";
 import { ambiente, aplicarTema, fotoValida, ponteAndroid, urlSegura } from "./plataforma.js";
 import { rolagem, rotaAtual, assinarRota } from "./rotas.js";
@@ -93,7 +94,10 @@ function resumoDe(imovel, agora) {
   const proxima = proximaPraca(imovel, agora);
   return {
     titulo: tituloCurto(imovel),
+    tipo: imovel.tipo ?? null,
+    modalidade: imovel.modalidade ?? null,
     municipio: imovel.municipio ?? null,
+    ibge: imovel.ibge ?? null,
     area_ha: typeof imovel.area_ha === "number" ? imovel.area_ha : null,
     lance_min: lanceVigente(imovel, agora),
     proxima_data: proxima && proxima.data ? proxima.data : null,
@@ -278,7 +282,11 @@ export function ProvedorEstado({ inicial, children }) {
       return carregando;
     };
 
-    const definirFiltro = (filtro, buscaAtivaId = null) => despachar({ tipo: "filtro", filtro, buscaAtivaId });
+    const definirFiltro = (filtro, buscaAtivaId = null) => {
+      // Filtro trocado em outra tela: a lista é outra, então Explorar abre do começo.
+      if (rotaAtual().nome !== "explorar") rolagem.guardar("explorar", 0);
+      despachar({ tipo: "filtro", filtro, buscaAtivaId });
+    };
 
     return {
       /** Busca de novo os arquivos do coletor. @returns {Promise<object>} */
@@ -316,6 +324,8 @@ export function ProvedorEstado({ inicial, children }) {
           checklist: {},
         };
         if (foto) documento.foto = foto;
+        const capa = pecaValida(imovel.capa);
+        if (capa) documento.capa = capa;
         conferir(catalogo.gravar(imovel.id, documento));
         return true;
       },
@@ -503,13 +513,17 @@ export function ProvedorEstado({ inicial, children }) {
     return mapa;
   }, [dados.mudancas]);
 
+  /** Instante da primeira coleta: o que veio com ela forma a base e não conta como novidade. */
+  const baseEm = dados.meta?.base_em ?? null;
+
   const novos = useMemo(() => {
     const ids = new Set();
     for (const imovel of dados.imoveis) {
-      if (ehNovo(imovel, config.visto_ate, { quandoNovo: quandoNovo.get(imovel.id) ?? null, agora })) ids.add(imovel.id);
+      const opcoes = { quandoNovo: quandoNovo.get(imovel.id) ?? null, agora, baseEm };
+      if (ehNovo(imovel, config.visto_ate, opcoes)) ids.add(imovel.id);
     }
     return ids;
-  }, [dados.imoveis, quandoNovo, config.visto_ate, agora]);
+  }, [dados.imoveis, quandoNovo, config.visto_ate, baseEm, agora]);
 
   const resultados = useMemo(
     () => ordenar(filtrar(dados.imoveis, filtro, agora), ordenacao, agora),

@@ -186,6 +186,18 @@
   padding-left: 22px;
 }
 
+.md ul {
+  list-style: disc;
+}
+
+.md ol {
+  list-style: decimal;
+}
+
+.md li::marker {
+  color: var(--tinta-3);
+}
+
 .md li > ul,
 .md li > ol {
   margin-top: 6px;

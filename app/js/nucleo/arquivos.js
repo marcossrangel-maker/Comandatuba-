@@ -1,13 +1,15 @@
 /**
  * Arquivos gerados pelo app (agenda .ics, catálogo .csv, memorando .md, cópia dos dados .json).
  *
- * No artefato, salvar depende da capacidade "downloads" e do aceite da pessoa. Fora dele, usa um link
- * de download comum. Toda tela que oferece "Baixar" oferece também "Copiar".
+ * No artefato, salvar depende da capacidade "downloads" e do aceite da pessoa. No aplicativo Android, da
+ * ponte `GarimpoNativo.salvarArquivo`: o WebView não salva sozinho um arquivo gerado pela página. No site
+ * comum, usa um link de download. Toda tela que oferece "Baixar" oferece também "Copiar".
  */
-import { ambiente, usar } from "./plataforma.js";
+import { ambiente, ponteAndroid, usar } from "./plataforma.js";
 
 /** @returns {Promise<boolean>} true quando o botão "Baixar" pode ser mostrado */
 export async function podeBaixar() {
+  if (ambiente() === "android") return ponteAndroid.salvaArquivos();
   if (ambiente() !== "artefato") return typeof document !== "undefined" && typeof Blob === "function";
   const d = await usar("downloads", { limiteMs: 6000 });
   return Boolean(d && typeof d.save === "function");
@@ -30,6 +32,7 @@ export async function baixarArquivo({ nome, conteudo, tipo = "text/plain;charset
       return "recusado";
     }
   }
+  if (ambiente() === "android") return ponteAndroid.salvarArquivo(nomeSeguro, String(conteudo), tipo) ? "salvo" : "indisponivel";
   try {
     const url = URL.createObjectURL(new Blob([String(conteudo)], { type: tipo }));
     const a = document.createElement("a");
@@ -80,12 +83,13 @@ function carimboUtc(ms) {
 }
 
 /**
- * Evento de calendário (.ics) para um leilão, com lembretes na véspera e uma hora antes.
- * @param {{id: string, titulo: string, inicioMs: number, duracaoMin?: number, descricao?: string, url?: string,
- *   local?: string, agoraMs: number}} evento
+ * Evento de calendário (.ics) para um leilão, com lembretes na véspera e uma hora antes. Com `diaInteiro`
+ * ("AAAAMMDD", para anúncio sem hora) o compromisso ocupa o dia e só tem o lembrete da véspera.
+ * @param {{id: string, titulo: string, inicioMs: number, duracaoMin?: number, diaInteiro?: string, descricao?: string,
+ *   url?: string, local?: string, agoraMs: number}} evento
  * @returns {string | null} null quando a data é inválida
  */
-export function eventoIcs({ id, titulo, inicioMs, duracaoMin = 60, descricao = "", url = "", local = "", agoraMs }) {
+export function eventoIcs({ id, titulo, inicioMs, duracaoMin = 60, diaInteiro = "", descricao = "", url = "", local = "", agoraMs }) {
   if (!Number.isFinite(inicioMs)) return null;
   const linhas = [
     "BEGIN:VCALENDAR",
@@ -96,26 +100,18 @@ export function eventoIcs({ id, titulo, inicioMs, duracaoMin = 60, descricao = "
     "BEGIN:VEVENT",
     `UID:${String(id).replace(/[^A-Za-z0-9-]/g, "")}-${carimboUtc(inicioMs)}@garimpo-rural`,
     `DTSTAMP:${carimboUtc(Number.isFinite(agoraMs) ? agoraMs : inicioMs)}`,
-    `DTSTART:${carimboUtc(inicioMs)}`,
-    `DTEND:${carimboUtc(inicioMs + duracaoMin * 60000)}`,
+    ...(diaInteiro
+      ? [`DTSTART;VALUE=DATE:${diaInteiro}`]
+      : [`DTSTART:${carimboUtc(inicioMs)}`, `DTEND:${carimboUtc(inicioMs + duracaoMin * 60000)}`]),
     `SUMMARY:${textoIcs(titulo)}`,
   ];
   if (descricao) linhas.push(`DESCRIPTION:${textoIcs(descricao)}`);
   if (local) linhas.push(`LOCATION:${textoIcs(local)}`);
   if (typeof url === "string" && url.startsWith("https://")) linhas.push(`URL:${url}`);
-  linhas.push(
-    "BEGIN:VALARM",
-    "ACTION:DISPLAY",
-    "DESCRIPTION:Leilão amanhã",
-    "TRIGGER:-P1D",
-    "END:VALARM",
-    "BEGIN:VALARM",
-    "ACTION:DISPLAY",
-    "DESCRIPTION:Leilão em uma hora",
-    "TRIGGER:-PT1H",
-    "END:VALARM",
-    "END:VEVENT",
-    "END:VCALENDAR",
-  );
+  const lembrete = (texto, antes) =>
+    linhas.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${texto}`, `TRIGGER:${antes}`, "END:VALARM");
+  lembrete("Leilão amanhã", "-P1D");
+  if (!diaInteiro) lembrete("Leilão em uma hora", "-PT1H");
+  linhas.push("END:VEVENT", "END:VCALENDAR");
   return `${linhas.map(dobrarLinhaIcs).join("\r\n")}\r\n`;
 }

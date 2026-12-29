@@ -253,20 +253,6 @@
   line-height: 1.5;
 }
 
-.ajustes-texto textarea {
-  width: 100%;
-  min-height: min(320px, 40vh);
-  padding: 12px 14px;
-  border: 1px solid var(--linha-forte);
-  border-radius: var(--raio-controle);
-  background: var(--superficie);
-  /* 16 px evita o zoom automático do teclado no celular */
-  font-size: 1rem;
-  line-height: 1.4;
-  resize: vertical;
-  overflow-wrap: anywhere;
-}
-
 .ajustes-previa {
   display: grid;
   gap: 12px;

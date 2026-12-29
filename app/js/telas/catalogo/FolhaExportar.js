@@ -61,7 +61,7 @@ export function FolhaExportar({ aoFechar, inerte }) {
   >
     <div class="catalogo-exportar">
       <p>O resumo leva datas, valores e etapas, sem as suas anotações nem os descartados.</p>
-      <textarea class="catalogo-notas catalogo-exportar-texto" readonly rows="10" aria-label="Resumo do catálogo" value=${texto} ref=${area} data-teste="catalogo-texto" />
+      <textarea class="campo-area catalogo-exportar-texto" readonly rows="10" aria-label="Resumo do catálogo" value=${texto} ref=${area} data-teste="catalogo-texto" />
       <p class="catalogo-folha-apoio">
         ${baixavel === false
           ? "Este ambiente não permite salvar arquivos."

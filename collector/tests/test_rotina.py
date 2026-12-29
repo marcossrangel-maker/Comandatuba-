@@ -142,6 +142,24 @@ def test_avisos():
     assert rotina.aviso_de_leilao(perto)["texto"] == "1 lote que você acompanha tem leilão em até 3 dias: Atibaia (amanhã)."
     assert rotina.aviso_de_leilao({"proximos": []}) is None
 
+    agora = dt.datetime(2026, 12, 30, 6, 17, tzinfo=rotina.BRT)
+    mudou = {"mudancas_acompanhados": [
+        {"quando": "2026-12-30T06:15:00-03:00", "id": "a", "tipo": "preco", "municipio": "Atibaia"},
+        {"quando": "2026-12-29T06:20:00-03:00", "id": "b", "tipo": "removido", "municipio": "Itu"},
+        {"quando": "2026-12-27T06:20:00-03:00", "id": "c", "tipo": "data", "municipio": "Jarinu"},  # já avisada
+        {"quando": "lixo", "id": "d", "tipo": "status"},
+    ]}
+    assert rotina.aviso_de_mudanca(mudou, agora) == {
+        "titulo": "Garimpo Rural: mudança em lote acompanhado",
+        "texto": "2 mudanças nos lotes que você acompanha: Atibaia (preço), Itu (saiu do site). Veja em Novidades.",
+    }
+    assert rotina.aviso_de_mudanca({"mudancas_acompanhados": mudou["mudancas_acompanhados"][2:]}, agora) is None
+    juntos = rotina.aviso_do_dia({**perto, **mudou}, agora)
+    assert juntos["titulo"] == "Garimpo Rural: leilão próximo"
+    assert juntos["texto"].startswith("1 lote que você acompanha tem leilão em até 3 dias: Atibaia (amanhã). 2 mudanças")
+    assert rotina.aviso_do_dia({"proximos": []}, agora) is None
+    assert rotina.aviso_do_dia(mudou, agora)["titulo"] == "Garimpo Rural: mudança em lote acompanhado"
+
 
 def test_preparar_recusa_queda_suspeita_e_falha_de_coleta(tmp_path, capsys, monkeypatch):
     trabalho = tmp_path / "t"

@@ -5,10 +5,11 @@
 import { html, useState } from "../../lib/preact-htm.js";
 import { area, moeda, rotuloEtapa, rotuloModalidade } from "../../dominio/formato.js";
 import { hrefDe } from "../../nucleo/rotas.js";
-import { fotosExibiveis } from "../../nucleo/plataforma.js";
+import { imagensExibiveis } from "../../nucleo/imagens.js";
 import { semaforoInfo } from "../../nucleo/dd.js";
 import { Contagem } from "../../ui/Contagem.js";
 import { Icone } from "../../ui/icones.js";
+import { Imagem } from "../../ui/Imagem.js";
 import { MapaVinheta } from "../../ui/MapaVinheta.js";
 import { Selo } from "../../ui/Selo.js";
 import { classes } from "../../ui/util.js";
@@ -17,11 +18,11 @@ import { textoDaData, textoDaDd, textoDaOrigem } from "./agenda.js";
 /** Foto que pode ser mostrada neste ambiente; sem nenhuma, a vinheta do município. */
 export function Miniatura({ item }) {
   const [falhas, definirFalhas] = useState(0);
-  const foto = fotosExibiveis({ fotos: item.imovel?.fotos ?? [item.doc.foto] })[falhas] ?? null;
+  const foto = imagensExibiveis(item.imovel ?? { capa: item.doc.capa, fotos: [item.doc.foto] })[falhas] ?? null;
   return html`<div class="catalogo-miniatura" aria-hidden="true">
     ${foto
-      ? html`<img src=${foto} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError=${() => definirFalhas((n) => n + 1)} />`
-      : html`<${MapaVinheta} ibge=${item.imovel?.ibge} pequeno=${true} />`}
+      ? html`<${Imagem} key=${foto.chave} imagem=${foto} aoFalhar=${() => definirFalhas((n) => n + 1)} />`
+      : html`<${MapaVinheta} ibge=${item.ibge} pequeno=${true} />`}
   </div>`;
 }
 
@@ -35,14 +36,14 @@ export function SeloDd({ dd, ...resto }) {
 }
 
 export function ItemCatalogo({ item, acoes }) {
-  const { id, sit, imovel, lanceMax, checklist } = item;
+  const { id, sit, modalidade, lanceMax, checklist } = item;
   const aberto = sit.status === "aberto";
   const data = textoDaData(item);
   const origem = textoDaOrigem(item);
   const abaixo = aberto && lanceMax !== null && sit.lance !== null && lanceMax < sit.lance;
   const meta = [
     area(item.areaHa),
-    imovel?.modalidade && imovel.modalidade !== "outro" ? rotuloModalidade(imovel.modalidade, { curto: true }) : "",
+    modalidade && modalidade !== "outro" ? rotuloModalidade(modalidade, { curto: true }) : "",
   ].filter(Boolean);
   const abrir = (foco) => () => acoes.abrirFolha("catalogo-item", { id, foco });
 
@@ -65,7 +66,7 @@ export function ItemCatalogo({ item, acoes }) {
       : null}
     <div class="catalogo-item-valores">
       <p class="catalogo-valor">
-        <span class="catalogo-valor-rotulo">${imovel?.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo"}</span>
+        <span class="catalogo-valor-rotulo">${modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo"}</span>
         <strong class="catalogo-valor-numero">${moeda(sit.lance, { compacto: true }) || "Não informado"}</strong>
       </p>
       <button type="button" class="catalogo-valor catalogo-valor-botao" aria-haspopup="dialog" onClick=${abrir("lance")} data-teste="catalogo-maximo">

@@ -27,7 +27,9 @@ App em módulos ES puros, sem etapa de build e sem dependências externas. Roda 
 | `#imovel-<id>` | `telas/detalhe.js` | `.tela-detalhe` | `css/tela-detalhe.css` |
 | `#dd-<id>` | `telas/dd.js` | `.tela-dd` | `css/tela-dd.css` |
 
-Quem cria uma tela mexe só no módulo e na folha de estilos dela (e em módulos auxiliares novos, por exemplo `telas/explorar/filtros.js`). `index.html` e `main.js` não precisam mudar.
+As peças de cada tela ficam em uma pasta com o nome dela (`telas/detalhe/`, `telas/explorar/`...); as contas puras, nos arquivos `calculo*.js`, `*-calculo.js`, `agenda.js`, `analise.js`, `copia.js` e afins, com teste de unidade.
+
+Em tela interna (imóvel, análise, buscas) a barra destaca a aba de onde a pessoa veio.
 
 ### Contrato de um módulo de tela
 
@@ -120,17 +122,32 @@ Regras: grave só em resposta a uma ação da pessoa (nunca ao desenhar, em rel�
 `js/nucleo/plataforma.js`
 - `ambiente() -> "artefato" | "android" | "web"`; `usar(nome, {limiteMs = 8000}) -> Promise<capacidade | null>`.
 - `urlDoApp(caminho)`: use para todo arquivo próprio. `urlSegura(url) -> string | null` (só https).
-- `atributosLinkExterno(url) -> {href, target, rel} | null`; `abrirExterno(url) -> boolean`; `copiarTexto(texto) -> Promise<boolean>` (só em clique).
+- `atributosLinkExterno(url) -> {href, target, rel} | null`; `copiarTexto(texto) -> Promise<boolean>` (só em clique; nas telas prefira `copiarComAviso`, de `ui/Copiar.js`).
 - `podeCarregarImagensRemotas()`, `fotoValida(entrada) -> string | null`, `urlDaFoto(entrada) -> string | null`, `fotosExibiveis(imovel) -> string[]`.
-- `aplicarTema("auto" | "claro" | "escuro")`, `temaEfetivo()`, `ponteAndroid.disponivel()`, `ponteAndroid.salvarEstado(objeto)`.
+- `aplicarTema("auto" | "claro" | "escuro")`, `ponteAndroid.disponivel()`, `ponteAndroid.salvarEstado(objeto)`, `ponteAndroid.salvaArquivos()`, `ponteAndroid.salvarArquivo(nome, conteudo, tipo)`.
 
 `js/nucleo/rotas.js`
-- `navegar(destino, {substituir?})`, `voltar(padrao = "explorar")`, `hrefDe(nome, id?) -> "#nome-id"`, `usarRota() -> {nome, id, hash}`, `rotaAtual()`, `interpretar(hash)`, `assinarRota(fn)`, `aoSairDaRota(fn)`, `foiRetorno()`, `rolagem`, `rolagemAoEntrar()`, `ROTAS_SIMPLES`, `ROTAS_COM_ID`.
+- `navegar(destino, {substituir?})`, `voltar(padrao = "explorar")`, `hrefDe(nome, id?) -> "#nome-id"`, `usarRota() -> {nome, id, hash}`, `rotaAtual()`, `interpretar(hash)`, `assinarRota(fn)`, `aoSairDaRota(fn)`, `abaDeOrigem()`, `rolagem`, `rolagemAoEntrar()`, `ROTAS_SIMPLES`, `ROTAS_COM_ID`.
 - A rolagem é guardada e devolvida pela casca: as telas não cuidam disso.
 
 `js/nucleo/dados.js`: `carregarDados({fonteRemota?})`, `normalizarImovel(bruto)`, `dadosVazios()`. As telas usam `usarEstado().dados`.
+- No artefato a coleta vem do banco privado (coleção `dados`, lida por `dados-banco.js`): `dados.origem.tipo` é `"banco"` e cada imóvel pode ter `capa`, uma peça de uma folha de capas servida em `/_blob/<id>`. Banco sem resposta ou coleta pela metade vira `dados.fase === "erro"` (com "Tentar de novo"); os arquivos de demonstração de `data/` só entram, com aviso, quando o banco responde e ainda não tem coleta.
+- Fora do artefato: fonte remota opcional (Ajustes) e, por fim, os arquivos de `data/`.
 
-`js/nucleo/mapa.js`: `carregarMapa() -> Promise<mapa | null>`, `mapaCarregado()`, `recorte(mapa, ibge, {proporcao?, largura?})`, `estadoInteiro(mapa) -> {caixa, formas}`, `prepararMapa(bruto)`, `caixaDoCaminho(d)`, `RECORTE_LARGURA`, `RECORTE_PROPORCAO`, `carregarMunicipios()`, `municipiosCarregados()`, `prepararMunicipios(lista)`. O `mapa` pronto tem `formas` (`{i, x, y, d, caixa}`), `porIbge`, `capital` e `kmPorUnidade`.
+`js/nucleo/imagens.js`: `imagensExibiveis(imovel) -> [{chave, url, peca}]` (a capa do banco primeiro, depois as fotos que o ambiente deixa carregar), `pecaValida(capa)`, `recorteDaPeca(peca)`. Desenhe sempre com `ui/Imagem.js`.
+
+`js/nucleo/mapa.js`: `carregarMapa() -> Promise<mapa | null>`, `mapaCarregado()`, `recorte(mapa, ibge, {proporcao?, largura?})`, `estadoInteiro(mapa) -> {caixa, formas}`, `prepararMapa(bruto)`, `caixaDoCaminho(d)`, `RECORTE_LARGURA`, `RECORTE_PROPORCAO`, `carregarMunicipios()`, `prepararMunicipios(lista)`. O `mapa` pronto tem `formas` (`{i, x, y, d, caixa}`), `porIbge`, `capital` e `kmPorUnidade`. Falha não fica guardada: a chamada seguinte tenta de novo.
+
+Outros módulos do núcleo (a assinatura completa está no alto de cada arquivo):
+
+| Arquivo | Para quê |
+|---|---|
+| `regras.js` | catálogo jurídico de `data/regras.json`: `usarRegras() -> {fase, catalogo}`, `carregarRegras()`, `regrasDosSinais`, `checklistDaModalidade`. Texto jurídico só sai daqui ou do documento da análise |
+| `dd.js` | pedido e resultado da due diligence: `pedirDd(imovel, opcoes)`, `cancelarPedido(id)`, `situacaoDd`, `semaforoInfo` |
+| `rotina.js` | rodada automática: `rotinaDisponivel(tipo)`, `dispararRotina(tipo)` (só quando `config/rotina` existe), `fraseDaProximaRodada` |
+| `arquivos.js` | `podeBaixar()`, `baixarArquivo(...)`, `montarCsv`, `eventoIcs({..., diaInteiro?})` ("AAAAMMDD" quando a praça não tem horário) |
+| `colecoes.js` | `usarColecao(nome)` e `usarDocumento(nome, id)`: use estes hooks para `dd`, `dd_pedidos` e `relatorios` |
+| `dados-banco.js` | leitura da coleta a partir do banco privado (`dados/*`): `lerColecaoDeDados(db, {limiteMs})`, `montarColeta(documentos)`, `capaDoImovel(capas, id)`. Usado por `dados.js` |
 
 ## 5. Domínio (funções puras, testadas)
 
@@ -147,10 +164,12 @@ Regras: grave só em resposta a uma ação da pessoa (nunca ao desenhar, em rel�
 - `CATEGORIAS` (barra de categorias), `categoriaDoFiltro(f) -> id | null`, `CAMPOS_FILTRO`, `OCUPACOES`, `CRITERIOS_ORDENACAO`.
 
 `js/dominio/formato.js` (dado ausente vira `""`: a tela decide o que dizer)
-- Valores: `moeda(v, {compacto?})`, `area(ha)`, `areaConstruida(m2)`, `precoPorHa(v)`, `percentualDesagio(d)`, `distancia(km)`, `numero(v, casas?)`, `plural(n, singular, plural)`.
+- Valores: `moeda(v, {compacto?})`, `area(ha)`, `areaConstruida(m2)`, `percentualDesagio(d)`, `distancia(km)`, `numero(v, casas?)`, `plural(n, singular, plural)`.
 - Datas: `dataCurta(iso, {comAno?})`, `dataLonga(iso)`, `dataHoraBreve(iso)`, `dataNumerica(iso)`, `contagem(iso, agora)`.
-- Rótulos: `tituloCurto(imovel)`, `rotuloTipo`, `rotuloTipoPlural`, `iconeDoTipo`, `rotuloModalidade(m, {curto?})`, `rotuloStatus`, `rotuloPraca(n)`, `rotuloSinal(s) -> {rotulo, curto, explicacao}`, `sinaisOrdenados(lista)`, `rotuloOrdenacao(id, {curto?})`, `rotuloEtapa(e)`, `semAcento(texto)`.
+- Rótulos: `tituloCurto(imovel)`, `rotuloTipo`, `rotuloTipoPlural`, `iconeDoTipo`, `rotuloModalidade(m, {curto?})`, `rotuloStatus`, `rotuloPraca(n)`, `rotuloSinal(s) -> {rotulo, curto, explicacao}`, `sinaisOrdenados(lista)`, `rotuloOrdenacao(id, {curto?})`, `rotuloEtapa(e)`, `semAcento(texto)`, `maiuscula(texto)`.
 - Listas: `TIPOS`, `MODALIDADES`, `SINAIS`, `SINAIS_INFO`, `ORDENACOES`, `ETAPAS`.
+
+`js/dominio/custos.js`: a conta de quanto custa de verdade (itens e percentuais vêm de `regras.json`; nada de alíquota no código).
 
 ## 6. Componentes (`js/ui/`)
 
@@ -177,9 +196,14 @@ Propriedades não listadas (`onClick`, `data-teste`, `aria-*`) seguem para o ele
 | `CampoMunicipios.js` | `CampoMunicipios {lista, quantos: Map, escolhidos, aoMudar, nomeMunicipio}`; `buscarMunicipios(lista, texto, {limite, fora, quantos})` (pura) |
 | `CampoTermos.js` | `CampoTermos {rotulo, marcador, termos, aoMudar, idTeste}`: palavras viram chips; `juntarTermos(termos, texto)` (pura) |
 | `FolhaFiltros.js`, `FolhaOrdenar.js`, `FolhaSalvarBusca.js` | folhas `"filtros"`, `"ordenar"` e `"salvar-busca"`, declaradas pela tela Explorar (ver seção 10) |
+| `Copiar.js` | `copiarComAviso(acoes, texto, confirmacao, titulo?)`: copia ou abre a folha `"copiar"` com o texto selecionado |
+| `Referencias.js` | regra do catálogo na tela: `FolhaRegra` (folha `"regra"`), `BlocoRegra`, `ListaBaseLegal`, `ListaJurisprudencia`, `ListaConfirmar` (o que está entre colchetes, em destaque), `SeloGravidade` e `AvisoCatalogo` (data da conferência) |
+| `Markdown.js` | `Markdown {texto}`: subconjunto de Markdown desenhado como elementos, sem HTML |
+| `Imagem.js` | `Imagem {imagem, classe, alt, preguicosa, aoFalhar}`: foto comum em `<img>` ou peça de folha recortada em SVG (classe `imagem-peca`), preenchendo o espaço como `object-fit: cover` |
+| `usarCampoAutomatico.js` | hook de campo que se grava sozinho (anotações, lance máximo) |
 | `util.js` | `memo(Componente)`, `usarId(prefixo, fixo?)`, `classes(...nomes)` |
 
-Ícones: busca, filtros, coracao, coracao-cheio, mapa, lista, casa-campo, cerca, trator, cavalo, arvore, gleba, martelo, calendario, relogio, alerta, escudo, documento, link-externo, compartilhar, voltar, fechar, mais, check, sino, ajustes, catalogo, novidades, explorar, ordenar, localizacao, regua, cifrao, seta-direita, seta-baixo, seta-esquerda, marcador, rumo, info, atualizar, lixeira.
+Ícones: busca, filtros, coracao, coracao-cheio, mapa, lista, casa-campo, cerca, trator, cavalo, arvore, gleba, martelo, calendario, relogio, alerta, escudo, documento, link-externo, compartilhar, voltar, fechar, mais, check, sino, ajustes, catalogo, novidades, explorar, ordenar, localizacao, regua, cifrao, seta-direita, seta-baixo, seta-esquerda, marcador, rumo, info, atualizar, lixeira, editar, copiar, baixar, menos, enquadrar.
 
 `js/lib/preact-htm.js` exporta `h, html, render, Component, createContext, useState, useReducer, useEffect, useLayoutEffect, useRef, useImperativeHandle, useMemo, useCallback, useContext, useErrorBoundary`.
 
@@ -195,7 +219,7 @@ Ordem: `tokens.css`, `base.css`, `componentes.css`, `telas.css` (peças comuns),
 - Forma: `--raio-cartao` 20, `--raio-controle` 14, `--raio-pilula`, `--margem` 16, `--sombra-1`, `--sombra-2` (folha), `--sombra-flutuante`.
 - Tipografia: `--fonte-titulo`, `--fonte-texto`, `--t-12`, `--t-13`, `--t-15`, `--t-17`, `--t-20`, `--t-24`, `--t-30`. Movimento: `--rapido`, `--medio`, `--curva`; animações `aparecer`, `subir`, `pulo`.
 
-Classes prontas: `.titulo-tela`, `.titulo-secao`, `.texto-apoio`, `.so-leitor`, `.topo-app` (cabeçalho das abas), `.grade` (1, 2 ou 3 colunas), `.chips`, `.faixa`, `.faixa-ouro`, `.esqueleto`, além das classes de cada componente. Pontos de quebra: 560 (2 colunas), 900 (trilho lateral), 1080 (3 colunas), 1280 (trilho com nomes ao lado).
+Classes prontas: `.campo-area` (textarea), `.titulo-tela`, `.titulo-secao`, `.texto-apoio`, `.so-leitor`, `.topo-app` (cabeçalho das abas), `.grade` (1, 2 ou 3 colunas), `.chips`, `.faixa`, `.faixa-ouro`, `.esqueleto`, além das classes de cada componente. Pontos de quebra: 560 (2 colunas), 900 (trilho lateral), 1080 (3 colunas), 1280 (trilho com nomes ao lado).
 
 Cores sempre por token: os dois temas saem de graça. `tokens.test.mjs` confere os blocos escuros e o contraste.
 
@@ -205,7 +229,8 @@ Cores sempre por token: os dois temas saem de graça. `tokens.test.mjs` confere 
 2. **Rotas**: links com `href=${hrefDe(...)}`. Só `#nome` simples. Nunca dê a um elemento um `id` igual a uma rota (`catalogo`, `ajustes`...): o navegador rolaria até ele.
 3. **Folhas**: sempre por `acoes.abrirFolha` e pela exportação `folhas`. Trocar de rota fecha todas. Esc, véu e botão voltar já funcionam.
 4. **Conteúdo de dados nunca é HTML**: nada de `innerHTML` nem `dangerouslySetInnerHTML` com dados. Links externos só com `atributosLinkExterno(url)`; se vier null, não mostre o link.
-5. **Fotos**: um item de `imovel.fotos` que não começa por `https://` é relativo a `data/` (`fotos/x.webp`) e aparece em qualquer ambiente; item `https://` só aparece fora do artefato. Não decida isso na tela: use `fotosExibiveis(imovel)` ou `urlDaFoto(entrada)` e trate `onError`, voltando para `MapaVinheta`.
+5. **Fotos**: não decida na tela o que pode aparecer. Use `imagensExibiveis(imovel)` (de `nucleo/imagens.js`) com o componente `Imagem` e trate `aoFalhar`, voltando para `MapaVinheta`. A lista traz primeiro a capa guardada no artefato (`imovel.capa`, peça de uma folha) e depois as fotos do anúncio: item que não começa por `https://` é relativo a `data/` (`fotos/x.webp`); item `https://` só aparece fora do artefato.
+11. **Novidade**: quem decide é `estado.novos` (`ehNovo` com `visto_ate` e `meta.base_em`). O que veio com a primeira coleta nunca leva o selo "Novo".
 6. **Não existem no artefato**: `alert`, `confirm`, `prompt`, `window.open`, `window.print`, downloads diretos, fetch para outros endereços. Capacidades por `usar(nome)`, com caminho alternativo quando vier null.
 7. **Acessibilidade**: um `h1` por tela, botões e links de verdade, alvo de toque de 44 px, rótulo em botão só com ícone, foco visível.
 8. **Rolagem**: só `#principal` e as folhas rolam. Faixa horizontal interna precisa de `overflow-x: auto` próprio e `min-width: 0`.
@@ -218,22 +243,46 @@ Cores sempre por token: os dois temas saem de graça. `tokens.test.mjs` confere 
 
 ```
 node --test "app/tests/unidade/*.test.mjs"      unidade (use o padrão entre aspas, não a pasta)
-node app/tests/e2e/casca.mjs                    fumaça no navegador, imagens em app/tests/saida/
-node app/tests/e2e/fumaca.mjs                  Explorar completo: filtros, busca salva, coração, volta
+node app/tests/e2e/jornada.mjs                  uso completo, 390 e 1280 px, dois temas: comece por este
+node app/tests/e2e/casca.mjs                    navegação, recarga de versão, dados fora do ar
+node app/tests/e2e/fumaca.mjs                   Explorar completo: filtros, busca salva, coração, volta
 node app/tests/e2e/folhas.mjs                   mecanismo de folhas e tela com erro
+node app/tests/e2e/mapa.mjs [etapa]             mapa: bolhas, gestos, 600 imóveis, folha do município
+node app/tests/e2e/detalhe.mjs                  imóvel, regras, custos, pedido de due diligence
+node app/tests/e2e/catalogo.mjs                 agenda, etapas, alertas, checklist, exportação
+node app/tests/e2e/novidades-buscas.mjs         novidades, relatório, buscas salvas
+node app/tests/e2e/ajustes-dd.mjs               ajustes, cópia dos dados, análise completa
+node app/tests/e2e/banco.mjs                    coleta lida do banco: capas em folhas, base inicial, banco fora do ar
 node app/tests/servidor.mjs 4173                abre em http://127.0.0.1:4173/
 ```
 
+- `tests/dados/`: `dd-exemplo.json` e `dd-exemplo-aprofundada.json` (análises de demo-007), `relatorio-exemplo.json`.
+- Os testes no navegador deixam as imagens em `app/tests/saida/`.
 - Artefato simulado: `/tests/artefato.html?falso=1` (mesma página, com CSP e `window.claude` falso). Parâmetros `db=nulo`, `mudo`, `somente_leitura`, `revogado`, `atraso`, `latencia`, `mcp=nulo`, `tema=dark` e outros estão no alto de `tests/claude-falso.js`.
 - `window.__falso`: `violacoes` (usos proibidos do banco, deve ficar vazia), `ler(caminho)`, `definir(caminho, dados)`, `documentos()`, `chamadasMcp`, `modo(nome)`, `simularNovaVersao()`.
-- Teste novo no navegador: importe `comNavegador` de `tests/e2e/apoio.mjs`. `abrir({modo, tema, tela, hash, parametros, reduzido})` devolve `{pagina, problemas, foto(nome), fechar}`; termine com `assert.deepEqual(problemas, [])`. O relógio dos testes é fixado na manhã de 29/12/2026 e segue andando.
+- Coleta no banco falso: `abrir({modo: "artefato", antes: semearBanco(documentos)})`, com `documentos` no formato `{"dados/meta": {...}, "dados/imoveis-000": {...}}`. As folhas de capas são servidas em `/_blob/<id>` a partir da pasta da variável `GARIMPO_FOLHAS`. Para ensaiar com a coleta real, aponte `GARIMPO_BANCO` para um arquivo nesse formato (fora do repositório) e use `bancoReal()`.
+- Teste novo no navegador: importe `comNavegador` de `tests/e2e/apoio.mjs`. `abrir({modo, tema, tela, hash, parametros, reduzido, antes})` devolve `{pagina, problemas, foto(nome), fechar}`; termine com `assert.deepEqual(problemas, [])`. O relógio dos testes é fixado na manhã de 29/12/2026 e segue andando.
 
 ## 10. Tela Explorar
 
 `telas/explorar.js` monta, de cima para baixo: nome e atualização, topo fixo (`.explorar-topo`: pílula de busca e categorias), faixa de demonstração, buscas salvas, barra de resultados (contagem, ordenar, lista ou mapa) e a grade. `telas/explorar/saidas.js` calcula quais critérios tirar quando a lista fica vazia.
 
-- **Mapa**: `visao === "mapa"` carrega `telas/explorar-mapa.js` sob demanda. Basta criar o arquivo: exportação padrão, um componente que recebe `{imoveis}` (já filtrados e ordenados, nunca vazio) e pode usar `usarEstado()`. Ele é desenhado abaixo da barra de resultados. Se precisar de folhas, elas têm de entrar na exportação `folhas` de `explorar.js`. Enquanto o arquivo não existe aparece "Mapa em construção", e `fumaca.mjs` tolera só o 404 dele. A folha de estilos do mapa: os seletores entram em `css/tela-explorar.css` com `.tela-explorar .mapa-...`.
+- **Mapa**: `visao === "mapa"` carrega `telas/explorar-mapa.js` sob demanda (se não vier, aviso com saída para a lista). Peças em `telas/explorar/`: `mapa-quadro.js` (SVG, bolhas, botões), `mapa-gestos.js` (arrastar, pinça, roda), `mapa-calculo.js` (contas puras) e `mapa-folha.js` (folha do município). Bolhas próximas se juntam, com anel e "+N"; a lista "Por município", abaixo ou ao lado, é o caminho por teclado e leitor de tela.
 - **Folhas de qualquer tela**: `acoes.abrirFolha("filtros")` edita e aplica o filtro em uso. `acoes.abrirFolha("salvar-busca")` salva o rascunho, se a folha de filtros estiver aberta, ou o filtro em uso.
-- **Editar uma busca salva** (tela Buscas): `acoes.definirFiltro(busca, busca.id)`, `navegar("explorar")` e depois `abrirFolha("filtros")` (trocar de rota fecha as folhas, então navegue primeiro). Em "Salvar busca", um atalho oferece atualizar a busca ativa.
+- **Editar uma busca salva**: a tela Buscas abre a folha `"filtros"` sem sair do lugar e trata o fechamento em `telas/buscas/edicao.js`. Em "Salvar busca", um atalho oferece atualizar a busca ativa.
 - **Mudança de lugar durante o toque**: campos que mudam a altura da folha ao perder o foco (sugestões, chips de termos) esperam 300 ms. Sem isso o botão tocado sai do lugar e o toque se perde. Siga o mesmo cuidado em campos novos.
-- **Rolagem**: mudar filtro ou ordem com a lista rolada leva ao começo dos resultados.
+- **Rolagem**: mudar filtro ou ordem com a lista rolada leva ao começo dos resultados. Filtro trocado em outra tela faz Explorar abrir do começo.
+
+## 11. Folhas registradas
+
+| Registrada em | Nomes |
+|---|---|
+| `explorar.js` | `filtros`, `ordenar`, `salvar-busca`, `mapa-municipio` |
+| `detalhe.js` | `regra` (`{id}` ou `{sinal}`), `etapa`, `pedir-dd`, `copiar` (`{titulo, texto}`); todas podem ser abertas por outras telas |
+| `catalogo.js` | `catalogo-item` (`{id, foco?}`), `catalogo-remover`, `catalogo-exportar` |
+| `novidades.js` | `novidades-novos`, `novidades-relatorio` |
+| `buscas.js` | `buscas-mais`, `buscas-renomear`, `buscas-excluir`, `buscas-confirmar` |
+| `ajustes.js` | `ajustes-restaurar` |
+| `dd.js` | `dd-cancelar` |
+
+Com uma folha aberta os avisos sobem para o alto (ou vão para o canto em tela larga), para não cobrir os botões dela.

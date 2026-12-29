@@ -1,10 +1,11 @@
 /** Seções menores da análise: o que foi lido, fatos, custos e memorando. */
 import { html, useEffect, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { atributosLinkExterno, copiarTexto } from "../../nucleo/plataforma.js";
+import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { baixarArquivo, podeBaixar } from "../../nucleo/arquivos.js";
 import { moeda } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
+import { copiarComAviso } from "../../ui/Copiar.js";
 import { Icone } from "../../ui/icones.js";
 import { Markdown } from "../../ui/Markdown.js";
 import { classes } from "../../ui/util.js";
@@ -90,11 +91,7 @@ export function Memorando({ doc, aberto, aoAlternar }) {
     };
   }, []);
 
-  const copiar = async () => {
-    const texto = textoDoMemorando(doc);
-    if (await copiarTexto(texto)) acoes.avisar("Memorando copiado", { tom: "ok" });
-    else acoes.abrirFolha("dd-copia", { titulo: "Copiar memorando", texto });
-  };
+  const copiar = () => copiarComAviso(acoes, textoDoMemorando(doc), "Memorando copiado", "Copiar memorando");
   const baixar = async () => {
     const r = await baixarArquivo({ nome: `memorando-${doc.id}.md`, conteudo: textoDoMemorando(doc), tipo: "text/markdown;charset=utf-8" });
     if (r === "salvo") acoes.avisar("Memorando baixado", { tom: "ok" });
@@ -103,8 +100,8 @@ export function Memorando({ doc, aberto, aoAlternar }) {
 
   return html`<div class="dd-memorando">
     <div class="dd-memorando-acoes">
-      <${Botao} variante="secundario" tamanho="pequeno" icone="documento" onClick=${copiar} data-teste="copiar-memorando">Copiar<//>
-      ${baixavel ? html`<${Botao} variante="secundario" tamanho="pequeno" icone="seta-baixo" onClick=${baixar} data-teste="baixar-memorando">Baixar<//>` : null}
+      <${Botao} variante="secundario" tamanho="pequeno" icone="copiar" onClick=${copiar} data-teste="copiar-memorando">Copiar<//>
+      ${baixavel ? html`<${Botao} variante="secundario" tamanho="pequeno" icone="baixar" onClick=${baixar} data-teste="baixar-memorando">Baixar<//>` : null}
     </div>
     <${Expansivel} nivel="h3" titulo=${html`<span>${aberto ? "Recolher o memorando" : "Ler o memorando"}</span>`} aberto=${aberto}
       aoAlternar=${aoAlternar} data-teste="ler-memorando">

@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  contagemDaAba,
   dataDoRelatorio,
   descreverMudanca,
   faltaLanceMaximo,
@@ -58,6 +59,16 @@ test("leiloesProximos usa o relógio, o prazo e a etapa", () => {
   assert.equal(faltaLanceMaximo(r[0]), true);
   assert.equal(faltaLanceMaximo({ ...r[0], item: { lance_max: 5 } }), false);
   assert.equal(faltaLanceMaximo(r[1]), false, "só cobra perto da data");
+});
+
+test("contagemDaAba soma os contadores do alto da tela", () => {
+  const dados = {
+    imoveis: [imovel("a"), imovel("c", { tipo: "fazenda" })],
+    mudancas: [{ quando: "2026-12-28T07:00:00-03:00", id: "a", tipo: "preco", de: 2, para: 1 }],
+  };
+  const base = { dados, novos: new Set(["a", "c"]), catalogo: new Map([["a", { id: "a" }]]), vistoAte: null, agora };
+  assert.equal(contagemDaAba({ ...base, buscas: [] }), 3, "sem busca ativa valem todos os novos");
+  assert.equal(contagemDaAba({ ...base, buscas: [{ id: "b", nome: "Sítios", ativo: true, tipos: ["sitio"] }] }), 2);
 });
 
 test("mudancasDosAcompanhados separa novas e já vistas e ignora o resto", () => {

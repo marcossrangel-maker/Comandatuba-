@@ -27,6 +27,8 @@ import {
   nomeDaBolha,
   nomesSemColisao,
   rotulosDosCirculos,
+  desviosDosNomes,
+  caixasDosNomes,
   vistaDoAgrupamento,
 } from "./mapa-calculo.js";
 
@@ -58,7 +60,7 @@ function descricao(bolha) {
 }
 
 /** As bolhas ficam fora da ordem do Tab: a lista de municípios abaixo do mapa tem os mesmos caminhos. */
-const Bolhas = memo(function Bolhas({ bolhas, nomes, aoTocar }) {
+const Bolhas = memo(function Bolhas({ bolhas, nomes, desvios, aoTocar }) {
   return bolhas.map((bolha) => {
     const { faixa } = escalaDaBolha(bolha.quantidade);
     return html`<button
@@ -74,15 +76,12 @@ const Bolhas = memo(function Bolhas({ bolhas, nomes, aoTocar }) {
       onClick=${() => aoTocar(bolha)}
     >
       <span class="mapa-bolha-disco">${bolha.quantidade}</span>
-      ${nomes.has(bolha.ibge) ? html`<span class="mapa-bolha-nome">${nomeDaBolha(bolha)}</span>` : null}
+      ${nomes.has(bolha.ibge) && desvios[bolha.ibge] !== null
+        ? html`<span class="mapa-bolha-nome" style=${{ "--desvio": `${desvios[bolha.ibge] ?? 0}px` }}>${nomeDaBolha(bolha)}</span>`
+        : null}
     </button>`;
   });
 });
-
-function IconeProprio({ children }) {
-  return html`<svg class="icone" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${children}</svg>`;
-}
 
 /** No limite do zoom o botão fica esmaecido, mas continua focável: quem usa o teclado não perde o lugar. */
 function BotaoDoMapa({ rotulo, limite = false, onClick, teste, children }) {
@@ -290,12 +289,21 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
     const caixa = caixaDaCapital(mapa.capital, bolhas, escala);
     return { nomes: nomesSemColisao(bolhas, escala, caixa ? [caixa] : []), capital: Boolean(caixa) };
   }, [mapa, bolhas, nivel]);
+  // Mesma resposta, mesmo objeto: as bolhas só são redesenhadas quando algum nome muda de lugar.
+  const guardados = useRef({ texto: "{}", desvios: {} });
+  const desvios = useMemo(() => {
+    const novos = parada ? desviosDosNomes(bolhas, nomes, parada.vista, parada.quadro) : {};
+    const texto = JSON.stringify(novos);
+    if (texto !== guardados.current.texto) guardados.current = { texto, desvios: novos };
+    return guardados.current.desvios;
+  }, [bolhas, nomes, parada]);
   const rotulos = useMemo(() => {
     if (!parada) return [];
     const { vista, quadro } = parada;
     const controles = [quadro.largura - 64, 0, quadro.largura, 168];
-    return rotulosDosCirculos(mapa.capital, mapa.kmPorUnidade, [...bolhas, mapa.capital], vista, quadro, [controles]);
-  }, [mapa, bolhas, parada]);
+    const ocupadas = [controles, ...caixasDosNomes(bolhas, nomes, desvios, vista, quadro)];
+    return rotulosDosCirculos(mapa.capital, mapa.kmPorUnidade, [...bolhas, mapa.capital], vista, quadro, ocupadas);
+  }, [mapa, bolhas, nomes, desvios, parada]);
 
   // Uma referência só, para as bolhas não serem redesenhadas à toa.
   const aoAbrirAtual = useRef(aoAbrir);
@@ -331,17 +339,17 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
         (r) => html`<span key=${`km-${r.km}`} class="mapa-rotulo-km" ...${posicao(r)} data-teste="mapa-rotulo-km">${r.km} km</span>`,
       )}
       ${capital ? html`<span key="capital" class="mapa-capital" ...${posicao(mapa.capital)}>São Paulo</span>` : null}
-      <${Bolhas} key="bolhas" bolhas=${bolhas} nomes=${nomes} aoTocar=${tocar} />
+      <${Bolhas} key="bolhas" bolhas=${bolhas} nomes=${nomes} desvios=${desvios} aoTocar=${tocar} />
     </div>
     <div class="mapa-controles">
       <${BotaoDoMapa} rotulo="Aproximar" teste="mapa-mais" limite=${escala >= ESCALA_MAXIMA - 0.01} onClick=${() => operar.saltar(PASSO_DO_ZOOM)}>
         <${Icone} nome="mais" tamanho=${22} />
       <//>
       <${BotaoDoMapa} rotulo="Afastar" teste="mapa-menos" limite=${noMinimo} onClick=${() => operar.saltar(1 / PASSO_DO_ZOOM)}>
-        <${IconeProprio}><path d="M5 12h14" /><//>
+        <${Icone} nome="menos" tamanho=${22} />
       <//>
       <${BotaoDoMapa} rotulo="Enquadrar os resultados" teste="mapa-enquadrar" onClick=${() => operar.enquadrar()}>
-        <${IconeProprio}><path d="M4.5 9V6A1.5 1.5 0 0 1 6 4.5h3M15 4.5h3A1.5 1.5 0 0 1 19.5 6v3M19.5 15v3a1.5 1.5 0 0 1-1.5 1.5h-3M9 19.5H6A1.5 1.5 0 0 1 4.5 18v-3" /><circle cx="12" cy="12" r="2.25" /><//>
+        <${Icone} nome="enquadrar" tamanho=${22} />
       <//>
     </div>
   </div>`;

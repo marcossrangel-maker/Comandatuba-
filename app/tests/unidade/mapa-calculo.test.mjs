@@ -20,6 +20,8 @@ import {
   nivelDaEscala,
   nomeDaBolha,
   nomesSemColisao,
+  desviosDosNomes,
+  caixasDosNomes,
   rotulosDosCirculos,
   vistaDoAgrupamento,
 } from "../../js/telas/explorar/mapa-calculo.js";
@@ -100,6 +102,19 @@ test("nomes: o de maior quantidade fica, o que cobriria outro some, e reservas s
   );
   assert.deepEqual([...nomesSemColisao(bolhas, 1)], [1, 3]);
   assert.deepEqual([...nomesSemColisao(bolhas, 1, [[380, 10, 420, 30]])], [1]);
+});
+
+test("nome perto da borda anda para dentro do quadro, sem cobrir bolha vizinha", () => {
+  const bolha = (ibge, x, y, nome = "Caraguatatuba") => ({ ibge, nome, quantidade: 1, x, y, membros: [{}] });
+  const caixa = { largura: 300, altura: 300 };
+  const vista = { cx: 150, cy: 150, escala: 1 };
+  const bolhas = [bolha(1, 280, 100), bolha(2, 20, 100), bolha(3, 150, 200), bolha(4, 305, 100), bolha(5, 600, 100)];
+  const desvios = desviosDosNomes(bolhas, new Set([1, 2, 3, 4, 5]), vista, caixa);
+  assert.ok(desvios[1] < 0 && desvios[2] > 0);
+  assert.deepEqual([3 in desvios, desvios[4], 5 in desvios], [false, null, false]);
+  const caixas = caixasDosNomes(bolhas, new Set([1, 2]), desvios, vista, caixa);
+  assert.ok(caixas.length === 2 && caixas.every(([x0, , x1]) => x0 >= 5 && x1 <= 295), JSON.stringify(caixas));
+  assert.equal(desviosDosNomes([bolha(1, 280, 100), bolha(5, 200, 125)], new Set([1]), vista, caixa)[1], null);
 });
 
 test("níveis: a escala do nível nunca passa da escala real", () => {

@@ -247,10 +247,13 @@ export function statusEfetivo(imovel, agora) {
  *   fim do dia de `primeira_vez`, porque essa data não tem hora e assim um achado do mesmo dia não se perde.
  * - Sem `vistoAte`: é novo quando `primeira_vez` cai nos últimos `opcoes.janelaDias` dias (padrão 7).
  * - Sem `primeira_vez` e sem `quandoNovo`: false.
+ * - Com `opcoes.baseEm` (meta.base_em, o instante da primeira coleta): o que veio com a base nunca é
+ *   novo, e a base vale como "visto até" enquanto a pessoa não tiver uma marca mais recente.
  *
  * @param {{primeira_vez?: string | null}} imovel
  * @param {string | number | Date | null | undefined} vistoAte
- * @param {{quandoNovo?: string | number | null, agora?: Date | number | string, janelaDias?: number}} [opcoes]
+ * @param {{quandoNovo?: string | number | null, agora?: Date | number | string, janelaDias?: number,
+ *          baseEm?: string | null}} [opcoes]
  * @returns {boolean}
  */
 export function ehNovo(imovel, vistoAte, opcoes = {}) {
@@ -266,9 +269,16 @@ export function ehNovo(imovel, vistoAte, opcoes = {}) {
   else if (typeof vistoAte === "number") visto = Number.isFinite(vistoAte) ? vistoAte : null;
   else visto = deIso(vistoAte);
 
+  const inicioDoDia = partes ? Date.UTC(partes.ano, partes.mes - 1, partes.dia) - DESLOCAMENTO_BRT_MIN * 60000 : null;
+  const base = deIso(opcoes.baseEm);
+  if (base !== null) {
+    const surgiu = exato !== null ? exato : partes.temHora ? partes.instante : inicioDoDia;
+    if (surgiu <= base) return false;
+    if (visto === null || visto < base) visto = base;
+  }
+
   if (visto !== null) {
     if (exato !== null) return exato > visto;
-    const inicioDoDia = Date.UTC(partes.ano, partes.mes - 1, partes.dia) - DESLOCAMENTO_BRT_MIN * 60000;
     const fimDoDia = partes.temHora ? partes.instante : inicioDoDia + MS_DIA - 1;
     return fimDoDia > visto;
   }

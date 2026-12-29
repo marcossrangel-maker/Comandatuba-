@@ -13,6 +13,7 @@ import {
   rotuloPraca,
   rotuloStatus,
   tituloCurto,
+  maiuscula,
 } from "../../dominio/formato.js";
 import { eventoIcs } from "../../nucleo/arquivos.js";
 
@@ -116,7 +117,7 @@ export function rotuloDoLance(imovel) {
 /** "Judicial · 2ª praça": selo do herói. Fora do estado aberto, mostra a situação. */
 export function seloDoLeilao(imovel, s) {
   const curto = imovel.modalidade && imovel.modalidade !== "outro" ? rotuloModalidade(imovel.modalidade, { curto: true }) : "";
-  const modalidade = curto ? curto[0].toUpperCase() + curto.slice(1) : "";
+  const modalidade = maiuscula(curto);
   const praca = s.status === "aberto" ? rotuloPraca(s.praca?.n) : rotuloStatus(s.status);
   return [modalidade, praca].filter(Boolean).join(" · ");
 }
@@ -155,19 +156,17 @@ export function arquivoDoLeilao(imovel, praca, lance, agora) {
   const partes = partesIso(praca?.data);
   if (!partes) return null;
   const [, ...descricao] = textoDoLeilao(imovel, praca, lance).split("\n");
-  let conteudo = eventoIcs({
+  const dois = (n) => String(n).padStart(2, "0");
+  const conteudo = eventoIcs({
     id: imovel.id,
     titulo: tituloDoEvento(imovel, praca),
     inicioMs: partes.instante,
+    diaInteiro: partes.temHora ? "" : `${partes.ano}${dois(partes.mes)}${dois(partes.dia)}`,
     descricao: descricao.join("\n"),
     url: imovel.url,
     agoraMs: instante(agora),
   });
   if (!conteudo) return null;
-  if (!partes.temHora) {
-    const dia = `${partes.ano}${String(partes.mes).padStart(2, "0")}${String(partes.dia).padStart(2, "0")}`;
-    conteudo = conteudo.replace(/^DTSTART:.*$/m, `DTSTART;VALUE=DATE:${dia}`).replace(/^DTEND:.*\r\n/m, "");
-  }
   return { nome: `leilao-${imovel.id}.ics`, conteudo, tipo: "text/calendar;charset=utf-8" };
 }
 

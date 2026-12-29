@@ -14,7 +14,7 @@ import { Campo } from "../../ui/Campo.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
-import { usarCampoAutomatico } from "../catalogo/usarCampoAutomatico.js";
+import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
 import { enxuto, pctDaAvaliacao, rotuloDoLance } from "./calculos.js";
 import { comValor, itensDaConta, lerPercentual, lerQuantidade, partesDaNota, valorEmUso } from "./custos-calculo.js";
 import { alternarAcompanhamento, chaveDoLimite, usarCustosGuardados } from "./custos-guardados.js";

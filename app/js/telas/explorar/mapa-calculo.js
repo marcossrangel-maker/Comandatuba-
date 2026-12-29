@@ -163,6 +163,52 @@ export function nomesSemColisao(bolhas, escala, reservas = []) {
 }
 
 /**
+ * Nomes que a borda do quadro cortaria: quantos px andar para dentro, ou null quando não há como sem passar
+ * por cima de outra bolha ou quando mais da metade da bolha já está fora (aí o nome não aparece).
+ *
+ * @param {ReturnType<typeof juntarBolhas>} bolhas
+ * @param {Set<number>} nomes de nomesSemColisao
+ * @param {{cx: number, cy: number, escala: number}} vista
+ * @param {{largura: number, altura: number}} quadro
+ * @returns {Record<number, number | null>} só os que mudam, por código IBGE
+ */
+export function desviosDosNomes(bolhas, nomes, vista, quadro) {
+  const naTela = bolhas.map((b) => ({
+    b,
+    r: raioDe(b),
+    x: (b.x - vista.cx) * vista.escala + quadro.largura / 2,
+    y: (b.y - vista.cy) * vista.escala + quadro.altura / 2,
+  }));
+  const desvios = {};
+  for (const { b, r, x, y } of naTela) {
+    if (!nomes.has(b.ibge)) continue;
+    const meia = larguraDoTexto(nomeDaBolha(b)) / 2;
+    // Inteiro fora do quadro: nada a fazer, e ele já estará no lugar se o mapa for arrastado.
+    if (x + meia < 0 || x - meia > quadro.largura || y + r < 0 || y - r > quadro.altura) continue;
+    const dx = Math.round(Math.max(0, 6 - (x - meia)) - Math.max(0, x + meia - (quadro.largura - 6)));
+    if (!dx) continue;
+    const foraDaMetade = x < 0 || x > quadro.largura;
+    const caixa = [x + dx - meia, y + r + 1, x + dx + meia, y + r + 1 + ALTURA_NOME];
+    const cobre = naTela.some((o) => o.b !== b && seCruzam([o.x - o.r, o.y - o.r, o.x + o.r, o.y + o.r], caixa));
+    desvios[b.ibge] = cobre || foraDaMetade ? null : dx;
+  }
+  return desvios;
+}
+
+/** Caixas em px, a partir do canto do quadro, dos nomes que estão à mostra: outros rótulos não passam por cima. */
+export function caixasDosNomes(bolhas, nomes, desvios, vista, quadro) {
+  const caixas = [];
+  for (const b of bolhas) {
+    if (!nomes.has(b.ibge) || desvios[b.ibge] === null) continue;
+    const x = (b.x - vista.cx) * vista.escala + quadro.largura / 2 + (desvios[b.ibge] ?? 0);
+    const topo = (b.y - vista.cy) * vista.escala + quadro.altura / 2 + raioDe(b) + 1;
+    const meia = larguraDoTexto(nomeDaBolha(b)) / 2;
+    caixas.push([x - meia, topo, x + meia, topo + ALTURA_NOME]);
+  }
+  return caixas;
+}
+
+/**
  * Caixa em px do marcador da capital com o nome embaixo, ou null se alguma bolha passar por cima dele.
  * @returns {number[] | null} mesma origem da malha
  */
@@ -303,7 +349,7 @@ export function rotulosDosCirculos(capital, kmPorUnidade, bolhas, vista, quadro,
   const obstaculos = bolhas.map(naTela);
   const caixas = [...ocupadas];
   const rotulos = [];
-  // Primeiro longe das bolhas e dos nomes embaixo delas; se não houver lugar, basta não cobrir bolha.
+  // Primeiro longe das bolhas e dos nomes embaixo delas; se não houver lugar, basta não cobrir bolha nem nome.
   const longe = (p, dx, acima, abaixo) =>
     obstaculos.every((o) => Math.abs(o.x - p.x) >= dx || o.y - p.y >= acima || p.y - o.y >= abaixo);
   const procurar = (km, livre) => {

@@ -4,10 +4,10 @@
 import { html, useMemo } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { usarDocumento } from "../../nucleo/colecoes.js";
-import { copiarTexto } from "../../nucleo/plataforma.js";
 import { navegar } from "../../nucleo/rotas.js";
 import { plural } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
+import { copiarComAviso } from "../../ui/Copiar.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { Folha } from "../../ui/Folha.js";
 import { Markdown } from "../../ui/Markdown.js";
@@ -50,10 +50,7 @@ export function FolhaRelatorio({ dados, aoFechar, inerte }) {
   const { acoes } = usarEstado();
   const { doc, sincronizada } = usarDocumento("relatorios", dados?.id);
   const texto = textoSemTitulo(doc?.texto);
-  const copiar = async () => {
-    const ok = await copiarTexto(doc.texto);
-    acoes.avisar(ok ? "Relatório copiado" : "Não foi possível copiar", { tom: ok ? "ok" : "erro" });
-  };
+  const copiar = () => copiarComAviso(acoes, doc.texto, "Relatório copiado", "Copiar relatório");
 
   let corpo;
   if (texto) {
@@ -76,7 +73,7 @@ export function FolhaRelatorio({ dados, aoFechar, inerte }) {
     inerte=${inerte}
     cheia=${true}
     idTeste="folha-relatorio"
-    rodape=${texto ? html`<${Botao} variante="secundario" largo=${true} onClick=${copiar} data-teste="copiar-relatorio">Copiar texto<//>` : null}
+    rodape=${texto ? html`<${Botao} variante="secundario" icone="copiar" largo=${true} onClick=${copiar} data-teste="copiar-relatorio">Copiar texto<//>` : null}
   >
     ${doc ? html`<p class="novidades-relatorio-data">${dataDoRelatorio(doc)}</p>` : null}
     ${corpo}

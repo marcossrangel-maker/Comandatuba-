@@ -10,12 +10,12 @@ import { situacao } from "../dominio/imovel.js";
 import { distancia, tituloCurto } from "../dominio/formato.js";
 import { TopoTela } from "../ui/TopoTela.js";
 import { BotaoIcone } from "../ui/Botao.js";
+import { copiarComAviso, FolhaCopiar } from "../ui/Copiar.js";
 import { Esqueleto } from "../ui/Esqueleto.js";
 import { Icone } from "../ui/icones.js";
 import { FolhaRegra } from "../ui/Referencias.js";
 import { classes } from "../ui/util.js";
 import { lugarDe } from "./detalhe/calculos.js";
-import { copiarComAviso, FolhaCopiar } from "./detalhe/copiar.js";
 import { Heroi } from "./detalhe/Heroi.js";
 import { Fatos } from "./detalhe/Fatos.js";
 import { Leilao } from "./detalhe/Leilao.js";
@@ -28,7 +28,8 @@ import { Descricao, Documentos, Historico, OutrasFontes } from "./detalhe/Docume
 import { Barra, FolhaEtapa } from "./detalhe/Acompanhar.js";
 import { Ausente } from "./detalhe/Ausente.js";
 
-export const folhas = { regra: FolhaRegra, etapa: FolhaEtapa, "pedir-dd": FolhaPedirDd, "detalhe-copiar": FolhaCopiar };
+/** regra, pedir-dd e copiar também são abertas por outras telas. */
+export const folhas = { regra: FolhaRegra, etapa: FolhaEtapa, "pedir-dd": FolhaPedirDd, copiar: FolhaCopiar };
 
 function Carregando() {
   return html`<${TopoTela} titulo="Imóvel" />

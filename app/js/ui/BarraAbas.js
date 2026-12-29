@@ -3,7 +3,7 @@
  */
 import { html } from "../lib/preact-htm.js";
 import { Icone } from "./icones.js";
-import { hrefDe } from "../nucleo/rotas.js";
+import { abaDeOrigem, hrefDe } from "../nucleo/rotas.js";
 
 export const ABAS = [
   { rota: "explorar", rotulo: "Explorar", icone: "explorar" },
@@ -12,7 +12,7 @@ export const ABAS = [
   { rota: "ajustes", rotulo: "Ajustes", icone: "ajustes" },
 ];
 
-/** Aba a destacar em cada rota (telas internas destacam a aba de onde se chega a elas). */
+/** Aba a destacar em uma tela interna aberta direto; aberta de dentro do app, vale a aba de onde se veio. */
 const ABA_DA_ROTA = { imovel: "explorar", dd: "catalogo", buscas: "ajustes" };
 
 /**
@@ -21,7 +21,8 @@ const ABA_DA_ROTA = { imovel: "explorar", dd: "catalogo", buscas: "ajustes" };
  * @param {Record<string, number>} [props.contadores] número a mostrar sobre o ícone de uma aba ({novidades: 3})
  */
 export function BarraAbas({ rota, contadores = {} }) {
-  const ativa = ABA_DA_ROTA[rota.nome] ?? rota.nome;
+  const interna = ABA_DA_ROTA[rota.nome];
+  const ativa = interna ? (abaDeOrigem() ?? interna) : rota.nome;
   return html`<nav class="abas" aria-label="Seções do app">
     <div class="abas-marca" aria-hidden="true"><${Icone} nome="novidades" tamanho=${26} /><span>Garimpo Rural</span></div>
     ${ABAS.map((aba) => {

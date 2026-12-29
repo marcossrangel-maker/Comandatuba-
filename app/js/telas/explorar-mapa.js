@@ -4,8 +4,7 @@
  */
 import { html, useEffect, useMemo, useState } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
-import { carregarMapa, mapaCarregado, prepararMapa } from "../nucleo/mapa.js";
-import { urlDoApp } from "../nucleo/plataforma.js";
+import { carregarMapa, mapaCarregado } from "../nucleo/mapa.js";
 import { numero, plural } from "../dominio/formato.js";
 import { Botao } from "../ui/Botao.js";
 import { EstadoVazio } from "../ui/EstadoVazio.js";
@@ -17,28 +16,15 @@ import { Quadro } from "./explorar/mapa-quadro.js";
 const PRIMEIROS = 8;
 const ID_LEGENDA = "mapa-legenda";
 
-/** Malha obtida em nova tentativa: carregarMapa() guarda a primeira resposta, mesmo com falha. */
-let malhaDaNovaTentativa = null;
-
-async function tentarDeNovo() {
-  try {
-    const resposta = await fetch(urlDoApp("ref/sp-mapa.json"));
-    malhaDaNovaTentativa = resposta.ok ? prepararMapa(await resposta.json()) : null;
-  } catch {
-    malhaDaNovaTentativa = null;
-  }
-  return malhaDaNovaTentativa;
-}
-
 function usarMalha() {
-  const [mapa, definirMapa] = useState(() => mapaCarregado() ?? malhaDaNovaTentativa);
+  const [mapa, definirMapa] = useState(() => mapaCarregado());
   const [fase, definirFase] = useState(mapa ? "ok" : "carregando");
   const [tentativa, definirTentativa] = useState(0);
   useEffect(() => {
     if (mapa) return undefined;
     let vivo = true;
     definirFase("carregando");
-    (tentativa === 0 ? carregarMapa() : tentarDeNovo()).then((pronto) => {
+    carregarMapa().then((pronto) => {
       if (!vivo) return;
       if (pronto) definirMapa(pronto);
       definirFase(pronto ? "ok" : "erro");

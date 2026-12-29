@@ -1,6 +1,6 @@
 /*
  * Tela Detalhe do imóvel (js/telas/detalhe.js e js/telas/detalhe/).
- * Seletores da tela começam por .tela-detalhe. As folhas ficam fora da tela: .detalhe-etapa* e .detalhe-copiar.
+ * Seletores da tela começam por .tela-detalhe. As folhas ficam fora da tela: .detalhe-etapa*, .pedir-dd*.
  */
 
 /* ------------------------------------------------------------------ estrutura */
@@ -597,6 +597,35 @@
   margin-right: -12px;
 }
 
+/* Vários anúncios do mesmo site: a linha abre a lista. */
+.tela-detalhe .detalhe-grupo > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.tela-detalhe .detalhe-grupo > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tela-detalhe .detalhe-grupo > summary .detalhe-seta {
+  transition: transform 160ms ease;
+}
+
+.tela-detalhe .detalhe-grupo[open] > summary .detalhe-seta {
+  transform: rotate(180deg);
+}
+
+.tela-detalhe .detalhe-grupo-itens {
+  padding-left: 34px;
+  border-top: 1px solid var(--linha);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tela-detalhe .detalhe-grupo > summary .detalhe-seta {
+    transition: none;
+  }
+}
+
 /* ------------------------------------------------------------------ descrição e histórico */
 
 .tela-detalhe .detalhe-descricao {
@@ -659,7 +688,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  /* Sem largura para o prazo ao lado, ele quebra para fora da linha visível em vez de ficar sob o botão */
+  flex-wrap: wrap;
+  height: 20px;
+  overflow: hidden;
   font-size: var(--t-12);
+  line-height: 20px;
   color: var(--tinta-2);
   white-space: nowrap;
 }
@@ -754,6 +788,7 @@
 
   .tela-detalhe .detalhe-barra-rotulo {
     justify-content: space-between;
+    height: auto;
     font-size: var(--t-13);
   }
 
@@ -804,21 +839,6 @@
 
 .detalhe-etapa[aria-checked="true"] svg {
   color: var(--mata);
-}
-
-.detalhe-copiar {
-  display: grid;
-  gap: 12px;
-}
-
-.detalhe-copiar textarea {
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--linha-forte);
-  border-radius: var(--raio-controle);
-  background: var(--superficie);
-  font-size: 1rem;
-  resize: vertical;
 }
 
 /* ------------------------------------------------------------------ quanto custa */
@@ -1146,29 +1166,15 @@
   color: var(--mata);
 }
 
-.pedir-dd textarea,
 .pedir-dd select {
   width: 100%;
-  padding: 11px 14px;
+  min-height: 44px;
+  padding: 8px 12px;
   border: 1px solid var(--linha-forte);
   border-radius: var(--raio-controle);
   background: var(--superficie);
   color: var(--tinta);
   font-size: 1rem;
-}
-
-.pedir-dd textarea {
-  resize: vertical;
-}
-
-.pedir-dd textarea::placeholder {
-  color: var(--tinta-2);
-  opacity: 1;
-}
-
-.pedir-dd select {
-  min-height: 44px;
-  padding: 8px 12px;
 }
 
 .pedir-dd-anexos {

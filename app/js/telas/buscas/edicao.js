@@ -39,7 +39,7 @@ function depoisDeFechar(fn) {
 
 /** @returns {(busca: object | null) => void} abre a folha de filtros para a busca (null: busca nova) */
 export function usarEdicao() {
-  const { folhas, filtro, buscaAtivaId, buscas, campos, avisos, acoes } = usarEstado();
+  const { folhas, filtro, buscaAtivaId, buscas, campos, acoes } = usarEstado();
   const edicao = campos[CAMPO_EDICAO] ?? null;
   const aberta = folhas.some((f) => f.nome === "filtros");
   const visto = useRef(null);
@@ -70,8 +70,6 @@ export function usarEdicao() {
   }, [edicao, aberta, filtro]);
 
   return (busca) => {
-    // Um aviso antigo cobriria os botões da folha.
-    for (const aviso of avisos) acoes.dispensarAviso(aviso.id);
     const original = busca ? normalizarFiltro(busca) : filtroPadrao();
     acoes.guardarCampo(CAMPO_EDICAO, {
       id: busca ? busca.id : null,

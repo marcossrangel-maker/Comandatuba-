@@ -645,7 +645,7 @@
   content: "São Paulo";
   position: absolute;
   top: 11px;
-  left: 50%;
+  left: calc(50% + var(--desvio, 0px));
   transform: translateX(-50%);
   color: var(--tinta);
   font-size: var(--t-12);
@@ -711,7 +711,7 @@
 .tela-explorar .mapa-bolha-nome {
   position: absolute;
   top: calc(50% + var(--lado) / 2 + 2px);
-  left: 50%;
+  left: calc(50% + var(--desvio, 0px));
   transform: translateX(-50%);
   color: var(--tinta);
   font-size: var(--t-12);

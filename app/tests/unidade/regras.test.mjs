@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { prepararRegras, regrasDaModalidade, checklistDaModalidade, regrasDosSinais } from "../../js/nucleo/regras.js";
+import { prepararRegras, checklistDaModalidade, regrasDosSinais } from "../../js/nucleo/regras.js";
 import { SINAIS } from "../../js/dominio/formato.js";
 
 const caminho = fileURLToPath(new URL("../../data/regras.json", import.meta.url));
@@ -36,11 +36,6 @@ test("toda referência tem link https e resumo rotulado; nada de travessão", ()
 });
 
 test("filtros por modalidade e por sinais", () => {
-  const judicial = regrasDaModalidade(catalogo, "judicial").map((r) => r.id);
-  const direta = regrasDaModalidade(catalogo, "venda_direta").map((r) => r.id);
-  assert.ok(judicial.includes("recurso_pendente"));
-  assert.equal(direta.includes("recurso_pendente"), false);
-  assert.ok(direta.includes("venda_direta_banco"));
   const lista = checklistDaModalidade(catalogo, "extrajudicial").map((i) => i.id);
   assert.ok(lista.includes("consolidacao"));
   assert.equal(lista.includes("autos_processo"), false);

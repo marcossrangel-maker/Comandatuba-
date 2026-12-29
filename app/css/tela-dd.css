@@ -248,11 +248,6 @@
 
 /* ------------------------------------------------------------------ blocos que abrem */
 
-/* base.css só zera a margem até h4 */
-.tela-dd h5 {
-  margin-bottom: 0;
-}
-
 .tela-dd .dd-expansivel-cabeca {
   margin: 0;
   font: inherit;
@@ -663,14 +658,6 @@
 
 .tela-dd .dd-memorando .md > :first-child {
   margin-top: 0;
-}
-
-.tela-dd .dd-memorando .md ul {
-  list-style: disc;
-}
-
-.tela-dd .dd-memorando .md ol {
-  list-style: decimal;
 }
 
 .tela-dd .dd-limites {

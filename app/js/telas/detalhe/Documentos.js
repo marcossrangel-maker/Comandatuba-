@@ -3,12 +3,15 @@ import { html, useLayoutEffect, useRef, useState } from "../../lib/preact-htm.js
 import { usarEstado } from "../../nucleo/estado.js";
 import { usarRegras } from "../../nucleo/regras.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
-import { dataHoraBreve } from "../../dominio/formato.js";
+import { hrefDe } from "../../nucleo/rotas.js";
+import { dataCurta, dataHoraBreve, moeda, plural, rotuloStatus, tituloCurto } from "../../dominio/formato.js";
+import { situacao } from "../../dominio/imovel.js";
 import { Botao } from "../../ui/Botao.js";
+import { copiarComAviso } from "../../ui/Copiar.js";
 import { Icone } from "../../ui/icones.js";
 import { classes, usarId } from "../../ui/util.js";
 import { buscaNoMapa, documentosAusentes, documentosDe, dominioDe, historicoDe, processoDoTjsp } from "./calculos.js";
-import { copiarComAviso } from "./copiar.js";
+import { agruparOutrasFontes } from "./fontes-calculo.js";
 import { Secao } from "./Secao.js";
 
 function LinhaLink({ icone, titulo, apoio, url, teste }) {
@@ -140,19 +143,95 @@ export function Historico({ id, primeiraVez }) {
   <//>`;
 }
 
-/** @param {{imovel: object}} props */
+/** Vários anúncios do mesmo site: uma linha que abre a lista, para não tomar a tela. */
+function GrupoDeAnuncios({ grupo }) {
+  return html`<li>
+    <details class="detalhe-grupo" data-teste="grupo-de-anuncios">
+      <summary class="detalhe-link">
+        <${Icone} nome="link-externo" tamanho=${22} />
+        <span class="detalhe-link-texto">
+          <span class="detalhe-link-titulo">${grupo.dominio}</span>
+          <span class="texto-apoio">${grupo.resumo} do mesmo imóvel</span>
+        </span>
+        <${Icone} nome="seta-baixo" tamanho=${18} classe="detalhe-seta" />
+      </summary>
+      <ul class="detalhe-links detalhe-grupo-itens">
+        ${grupo.itens.map(
+          (item, i) => html`<${LinhaLink} key=${item.url} icone="link-externo" titulo=${`Anúncio ${i + 1}`} apoio=${item.apoio} url=${item.url} teste="outra-fonte" />`,
+        )}
+      </ul>
+    </details>
+  </li>`;
+}
+
+/** Outro registro da mesma matrícula: abre a página dele no app. */
+function LinhaRelacionado({ imovel, agora }) {
+  const s = situacao(imovel, agora);
+  const apoio = [
+    s.status !== "aberto" ? rotuloStatus(s.status) : "",
+    s.lance !== null ? moeda(s.lance, { compacto: true }) : "",
+    s.quando !== null ? dataCurta(s.praca.data, { comAno: true }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return html`<li>
+    <a class="detalhe-link" href=${hrefDe("imovel", imovel.id)} data-teste="relacionado">
+      <${Icone} nome="documento" tamanho=${22} />
+      <span class="detalhe-link-texto">
+        <span class="detalhe-link-titulo">${tituloCurto(imovel)}</span>
+        ${apoio ? html`<span class="texto-apoio">${apoio}</span>` : null}
+      </span>
+      <${Icone} nome="seta-direita" tamanho=${18} classe="detalhe-seta" />
+    </a>
+  </li>`;
+}
+
+/**
+ * Outros anúncios do mesmo imóvel, agrupados pelo site, e outros registros da mesma matrícula.
+ * @param {{imovel: object}} props
+ */
 export function OutrasFontes({ imovel }) {
-  const { dados } = usarEstado();
+  const { dados, agora } = usarEstado();
   const nomes = new Map((dados.meta?.fontes ?? []).map((f) => [f.id, f.nome]));
   const nome = (fonte) => nomes.get(fonte) ?? fonte;
-  const outras = imovel.outras_fontes.filter((o) => atributosLinkExterno(o.url));
+  const grupos = agruparOutrasFontes(imovel.outras_fontes, { lance: imovel.lance_min });
+  const total = grupos.reduce((n, g) => n + g.itens.length, 0);
+  const relacionados = (imovel.relacionados ?? []).map((id) => dados.porId.get(id)).filter(Boolean);
   const visto = dataHoraBreve(imovel.visto_em);
-  return html`${outras.length
+  return html`${grupos.length
       ? html`<${Secao} titulo="Também anunciado em" nome="outras-fontes">
+          ${total > 1
+            ? html`<p class="texto-apoio" data-teste="outras-fontes-nota">
+                É o mesmo imóvel em ${plural(total, "outro anúncio", "outros anúncios")}. Valor e data podem divergir de um para
+                outro: confira no site antes de decidir.
+              </p>`
+            : null}
           <ul class="detalhe-links">
-            ${outras.map(
-              (o) => html`<${LinhaLink} key=${o.url} icone="link-externo" titulo=${nome(o.fonte) || dominioDe(o.url)} apoio=${dominioDe(o.url)} url=${o.url} teste="outra-fonte" />`,
+            ${grupos.map((g) =>
+              g.recolhido
+                ? html`<${GrupoDeAnuncios} key=${g.dominio} grupo=${g} />`
+                : g.itens.map(
+                    (item, i) => html`<${LinhaLink}
+                      key=${item.url}
+                      icone="link-externo"
+                      titulo=${g.dominio}
+                      apoio=${[g.itens.length > 1 ? `Anúncio ${i + 1} de ${g.itens.length}` : "", item.apoio].filter(Boolean).join(" · ")}
+                      url=${item.url}
+                      teste="outra-fonte"
+                    />`,
+                  ),
             )}
+          </ul>
+        <//>`
+      : null}
+    ${relacionados.length
+      ? html`<${Secao} titulo="Mesma matrícula" nome="relacionados">
+          <p class="texto-apoio">
+            ${relacionados.length === 1 ? "Outro registro" : "Outros registros"} com a mesma matrícula neste município. Pode ser
+            outro leilão do mesmo imóvel, outra fração ou um anúncio repetido com valores diferentes.
+          </p>
+          <ul class="detalhe-links">
+            ${relacionados.map((r) => html`<${LinhaRelacionado} key=${r.id} imovel=${r} agora=${agora} />`)}
           </ul>
         <//>`
       : null}

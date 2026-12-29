@@ -230,6 +230,7 @@
 }
 
 .novidades-mini img,
+.novidades-mini .imagem-peca,
 .novidades-mini .vinheta {
   display: block;
   width: 100%;
@@ -385,19 +386,6 @@
 
 .novidades-relatorio-topo {
   margin-bottom: 14px;
-}
-
-/* A base do app tira os marcadores das listas; no texto corrido do relatório eles separam os itens */
-.novidades-relatorio .md ul {
-  list-style: disc;
-}
-
-.novidades-relatorio .md ol {
-  list-style: decimal;
-}
-
-.novidades-relatorio .md li::marker {
-  color: var(--tinta-3);
 }
 
 .novidades-folha-resumo {

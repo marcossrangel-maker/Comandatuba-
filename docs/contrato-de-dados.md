@@ -32,75 +32,30 @@ Regras gerais:
 
 Onde os dados ficam:
 - A pasta `data/` da raiz do repositório guarda o resultado real das coletas e está fora do git
-  (`.gitignore`): anúncios e fotos são conteúdo de terceiros e o repositório é público. O estado
-  durável dos dados reais é a cópia publicada no artefato privado do app (arquivos `data/*`).
-- `app/data/` no repositório contém apenas dados fictícios de demonstração (`"exemplo": true`).
-- Capas: `data/fotos/<id>.webp` (miniatura local do anúncio, quando a fonte permite obtê-la).
-  No campo `fotos` do imóvel, um item que não começa com `https://` é um caminho relativo à pasta
-  `data/` (por exemplo `fotos/ld-ab12cd.webp`); a página só exibe imagens locais, porque imagens
-  remotas não carregam dentro do artefato. Itens `https://` servem apenas como link.
+  (`.gitignore`): anúncios e fotos são conteúdo de terceiros e o repositório é público.
+- O estado durável dos dados reais é o banco do artefato privado do app, coleção `dados`
+  (gravada por `tools/plano_banco.py`, lida por `app/js/nucleo/dados-banco.js`). Os anúncios
+  nunca vão como arquivos da página:
 
-### Próxima praça (regra única, usada em Python e JS)
-Dado o instante `agora`:
-1. Considere as praças com `data` definida e `data >= agora`. A próxima praça é a de menor data.
-2. Se não houver praça futura mas houver praças sem data, a próxima é a de menor `n` sem data.
-3. Se todas as praças têm data e todas já passaram, não há próxima praça (leilão encerrado).
-4. `lance_min` vigente = `lance_min` da próxima praça; se ela não tiver valor, o menor
-   `lance_min` conhecido entre as praças; se não houver praças, o `lance_min` do imóvel.
-5. `desagio_pct = (1 - lance_min / avaliacao) * 100`, só quando ambos existem e `avaliacao > 0`,
-   arredondado para inteiro. Valores negativos são mantidos (lance acima da avaliação).
-6. `preco_ha = lance_min / area_ha`, só quando ambos existem e `area_ha > 0`.
+  | Documento | Conteúdo |
+  |---|---|
+  | `dados/meta` | `{"versao", "partes", "total", "gravado_em", "meta"}`. `meta` é o `meta.json` da coleta. É gravado por último: o app só troca de coleta quando ele chega com todas as partes da mesma `versao`. |
+  | `dados/imoveis-NNN` | `{"versao", "parte", "partes", "imoveis": [...]}`, em partes de até 180 KB. |
+  | `dados/mudancas` | `{"versao", "mudancas": [...]}`, as 600 mais recentes. |
+  | `dados/feed` | `{"versao", "feed"}` (seção 4). |
+  | `dados/capas` | `{"folhas": {id: {"asset", "colunas", "linhas", "largura", "altura", "total"}}, "capas": {imovelId: [folha, posição]}}`. |
+  | `dados/widget` | `{"versao", "widget"}`: o resumo que a tarefa do widget copia para o `data.json` dele (`tools/dados_widget.py`). |
 
-## 2. Busca salva (filtro)
-
-```json
-{
-  "id": "b1", "nome": "Sítios até 150 km", "ativo": true, "notificar": true,
-  "tipos": ["sitio", "chacara"],
-  "modalidades": [],
-  "preco_min": null, "preco_max": 1500000,
-  "area_min_ha": 1, "area_max_ha": 50,
-  "dist_max_km": 150,
-  "mesorregioes": [], "municipios": [],
-  "desagio_min_pct": null,
-  "dias_ate_leilao_max": null,
-  "ocupacao": "qualquer",
-  "com_construcao": null,
-  "nota_min": null,
-  "excluir_sinais": ["fracao_ideal", "direitos_possessorios"],
-  "texto_inclui": [], "texto_exclui": [],
-  "incluir_incompletos": true,
-  "incluir_encerrados": false
-}
-```
-
-Regras de correspondência (todas precisam passar):
-- `tipos`: vazio aceita todos **exceto** `terreno`; para incluir `terreno` ele precisa estar na lista.
-- `modalidades`, `mesorregioes`: vazio aceita todos. `municipios` é lista de códigos IBGE; vazio aceita todos.
-  Se `mesorregioes` e `municipios` vierem preenchidos, basta o imóvel estar em um dos dois conjuntos.
-- `preco_min`/`preco_max` comparam com o `lance_min` vigente (regra da seção 1). `area_*` com `area_ha`.
-  `dist_max_km` com `dist_capital_km`. `desagio_min_pct` com `desagio_pct`. `nota_min` com `nota`.
-- Quando o imóvel não tem o dado exigido por uma restrição numérica: passa se
-  `incluir_incompletos` for `true`, falha se for `false`.
-- `dias_ate_leilao_max`: a próxima praça precisa ter data e ocorrer em até N dias (contados em
-  dias corridos a partir de `agora`, fração conta: 3,5 dias passa em N=4). Sem data: segue `incluir_incompletos`.
-- `ocupacao`: `"qualquer"` aceita todos; `"desocupado"` exige `ocupacao == "desocupado"`;
-  `"nao_ocupado"` aceita desocupado ou não informado.
-- `com_construcao`: `null` ignora; `true` exige `area_construida_m2 > 0`; `false` exige ausência ou zero.
-- `excluir_sinais`: falha se o imóvel tiver qualquer um dos sinais listados.
-- `texto_inclui`: cada termo precisa aparecer em título + descrição + município + bairro
-  (comparação sem acentos e sem diferenciar maiúsculas). `texto_exclui`: nenhum termo pode aparecer.
-- `incluir_encerrados`: se `false`, só passam imóveis com `status == "aberto"` **e** com próxima
-  praça (regras 1 e 2 da seção 1) ou sem nenhuma praça cadastrada.
-
-Vetores de teste compartilhados: `collector/tests/vetores_filtros.json`
-(`{"agora": ISO, "casos": [{"nome":..., "imovel": {...}, "filtro": {...}, "passa": true|false}]}`),
-lidos pelos testes do Python e do JavaScript.
-
-### Ordenações
-`relevancia` (nota desc, depois data asc), `data` (próxima praça asc, sem data por último),
-`preco_asc`, `preco_desc`, `preco_ha` (asc), `desagio` (desc), `novos` (`primeira_vez` desc),
-`distancia` (asc). Em toda ordenação, valores ausentes vão para o fim e o desempate é por `id`.
+- Capas: o coletor guarda uma miniatura por anúncio em `data/fotos/<id>.webp`. Para o app, elas são
+  reunidas em folhas (mosaicos de 8 colunas, peças de 336 x 224, até 40 por folha), enviadas como
+  arquivos do artefato e servidas em `/_blob/<asset>`. Cada imóvel aponta para uma peça de uma folha.
+  No banco, os itens de `fotos` que não começam com `https://` são ignorados pelo app.
+- `app/data/` no repositório contém apenas dados fictícios de demonstração (`"exemplo": true`). No
+  artefato eles só aparecem, com aviso, enquanto o banco não tem coleta. Se o banco não responde, o
+  app mostra erro com "tentar de novo": dado fictício nunca toma o lugar do dado real.
+- Fora do artefato (desenvolvimento e testes), o app lê `data/*` como arquivos. No campo `fotos`, um
+  item que não começa com `https://` é um caminho relativo à pasta `data/` (por exemplo
+  `fotos/ld-ab12cd.webp`). Imagens de outros endereços não carregam dentro do artefato.
 
 ## 3. Estado privado do app
 
@@ -110,11 +65,12 @@ Nunca vai para o repositório.
 | Coleção/documento | Campos |
 |---|---|
 | `buscas/<id>` | Busca salva (seção 2) + `criada_em`. |
-| `catalogo/<imovelId>` | `{"id","etapa","lance_max","notas","adicionado_em","atualizado_em","foto"?,"resumo":{titulo,municipio,area_ha,lance_min,proxima_data,url},"checklist":{chave:bool}}`. `etapa`: `interesse`, `analise`, `aprovado`, `lance_dado`, `arrematado`, `descartado`. |
-| `dd_pedidos/<imovelId>` | `{"id","pedido_em","status","obs","anexos":[{"id","nome","tipo"}]}`. `status`: `pendente`, `em_andamento`, `concluida`, `erro`. |
+| `catalogo/<imovelId>` | `{"id","etapa","lance_max","notas","adicionado_em","atualizado_em","foto"?,"capa"?,"resumo":{titulo,municipio,area_ha,lance_min,proxima_data,url,tipo?,modalidade?,ibge?},"checklist":{chave:bool},"custos"?:{idDoItem:number},"alertas_vistos"?:{"sem_lance":ISO da praça,"dd":gerado_em da análise ou "sem data","saiu":"ausente"|"removido"}}`. `capa` é a peça da folha de capas (`{url,colunas,linhas,coluna,linha,largura,altura}`) guardada para o item continuar com imagem se sair dos dados. Em `custos`, o valor é percentual nos itens `pct_lance` de `regras.json` e reais nos itens `valor`. `etapa`: `interesse`, `analise`, `aprovado`, `lance_dado`, `arrematado`, `descartado`. |
+| `dd_pedidos/<imovelId>` | `{"id","pedido_em","status","nivel","obs","anexos":[{"id","nome","tipo"}],"resumo":{titulo,municipio,url}}`. `nivel`: `automatica` (padrão) ou `aprofundada`. `status`: `pendente`, `em_andamento`, `concluida`, `erro` (com `erro_msg`). Ver `docs/due-diligence.md`, seção 3. |
 | `dd/<imovelId>` | Resultado da due diligence (ver `docs/due-diligence.md`). |
 | `relatorios/<AAAA-MM-DD>` | `{"gerado_em","periodo":{de,ate},"resumo":{...},"novos":[...],"proximos":[...],"mudancas":[...],"texto":"markdown"}`. |
-| `config/app` | `{"visto_ate": ISO, "tema": "auto|claro|escuro", "ordenacao": "...", "perfil": {...}}`. |
+| `config/app` | `{"visto_ate": ISO, "tema": "auto|claro|escuro", "ordenacao": "...", "perfil": {orcamento_max, dist_max_km, area_min_ha, area_max_ha, preferencia: "casa"|"terreno"|"indiferente", atualizado_em}}`. O perfil fica guardado para uso futuro: hoje não altera a nota nem a lista. |
+| `config/rotina` | `{"coleta": "trig_...", "dd": "trig_...", "agenda": "...", "atualizado_em": ISO}`. Gravado pela rodada automática (`tools/rotina.py`), nunca pelo app, que o usa para oferecer "atualizar agora". |
 
 ## 4. Feed compacto (`data/feed.json`)
 

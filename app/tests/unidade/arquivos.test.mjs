@@ -35,6 +35,19 @@ test("ICS: horário em UTC, texto escapado, lembretes e linhas dobradas", () => 
   assert.equal(eventoIcs({ id: "x", titulo: "t", inicioMs: inicio, url: "http://inseguro" }).includes("URL:"), false);
 });
 
+test("ICS de dia inteiro: sem horário inventado e só com o lembrete da véspera", () => {
+  const ics = eventoIcs({ id: "a", titulo: "Leilão", inicioMs: Date.parse("2027-01-08T00:00:00-03:00"), diaInteiro: "20270108" });
+  assert.match(ics, /\r\nDTSTART;VALUE=DATE:20270108\r\n/);
+  assert.equal(/DTEND|DTSTART:/.test(ics), false);
+  assert.match(ics, /TRIGGER:-P1D/);
+  assert.equal(/-PT1H/.test(ics), false);
+});
+
+test("resumo do pedido: imóvel fora dos dados mantém o título guardado", () => {
+  assert.equal(resumoDoImovel({ id: "a", titulo: "Chácara em Cunha", municipio: "Cunha" }).titulo, "Chácara em Cunha");
+  assert.equal(resumoDoImovel({ id: "a", tipo: "sitio", titulo: "LOTE 12", municipio: "Cunha" }).titulo, "Sítio em Cunha");
+});
+
 test("situação da due diligence e semáforo", () => {
   assert.equal(situacaoDd(null, null), "sem_pedido");
   assert.equal(situacaoDd({ status: "pendente" }, null), "pendente");

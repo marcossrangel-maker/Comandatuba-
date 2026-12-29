@@ -20,7 +20,6 @@ import { Folha } from "../ui/Folha.js";
 import { Icone } from "../ui/icones.js";
 import { Selo } from "../ui/Selo.js";
 import { TopoTela } from "../ui/TopoTela.js";
-import { FolhaTexto } from "./ajustes/FolhaTexto.js";
 import { Achados } from "./dd/Achados.js";
 import { Checklist } from "./dd/Checklist.js";
 import { Custos, Fatos, Fontes, Memorando } from "./dd/Partes.js";
@@ -35,7 +34,7 @@ import {
   totalAConfirmar,
 } from "./dd/analise.js";
 
-export const folhas = { "dd-cancelar": FolhaCancelar, "dd-copia": FolhaTexto };
+export const folhas = { "dd-cancelar": FolhaCancelar };
 
 const rotuloNivel = (nivel) => NIVEIS_DD.find((n) => n.id === nivel)?.rotulo ?? "Nível não informado";
 
@@ -60,7 +59,7 @@ function textoDoPedido(pedido, situacao) {
   const quando = dataHoraBreve(pedido.pedido_em);
   const pedida = quando ? `Pedida em ${quando}` : "Pedida em data não informada";
   if (situacao === "em_andamento") return `${pedida}. A leitura dos documentos já começou.`;
-  return `${pedida}. Entra na próxima rodada automática.`;
+  return `${pedida}. Aguarda o processamento.`;
 }
 
 /** Faixa no alto da análise antiga enquanto uma nova está a caminho, ou quando a nova falhou. */

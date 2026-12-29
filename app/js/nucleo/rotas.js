@@ -42,10 +42,15 @@ export function hrefDe(nome, id = null) {
   return id ? `#${nome}-${id}` : `#${nome}`;
 }
 
+/** Rotas que têm aba própria na barra (as demais são telas internas). */
+const ABAS_PRINCIPAIS = ["explorar", "catalogo", "novidades", "ajustes"];
+
 let atual = interpretar(janela ? janela.location.hash : "");
 /** Fragmentos visitados nesta sessão, para saber se "voltar" tem para onde ir. */
 let pilha = [atual.hash];
 let ultimaFoiRetorno = false;
+/** Quantas vezes a rota mudou: diz a voltar() se o navegador já obedeceu. */
+let navegacoes = 0;
 const ouvintes = new Set();
 const antesDeSair = new Set();
 const posicoes = new Map();
@@ -73,6 +78,7 @@ function mudarPara(hash, modo) {
     ultimaFoiRetorno = false;
   }
   atual = nova;
+  navegacoes += 1;
   for (const fn of [...ouvintes]) {
     try {
       fn(atual);
@@ -91,9 +97,16 @@ export function rotaAtual() {
   return atual;
 }
 
-/** true quando a última troca de rota foi um retorno à tela anterior. */
-export function foiRetorno() {
-  return ultimaFoiRetorno;
+/**
+ * Aba de onde a pessoa chegou à tela atual: a última visitada entre as principais.
+ * @returns {string | null} null quando o app abriu direto em uma tela interna
+ */
+export function abaDeOrigem() {
+  for (let i = pilha.length - 1; i >= 0; i -= 1) {
+    const { nome } = interpretar(pilha[i]);
+    if (ABAS_PRINCIPAIS.includes(nome)) return nome;
+  }
+  return null;
 }
 
 /**
@@ -124,15 +137,17 @@ export function voltar(padrao = ROTA_PADRAO) {
     return;
   }
   const esperado = pilha[pilha.length - 2];
+  const antes = navegacoes;
   try {
     janela.history.back();
   } catch {
     navegar(esperado);
     return;
   }
-  // Se o histórico do navegador não obedecer (iframe restrito), a rota muda assim mesmo.
+  // Se o histórico do navegador não obedecer (iframe restrito), a rota muda assim mesmo. Se ela já mudou,
+  // a volta aconteceu: agir de novo desfaria a aba que a pessoa tocou em seguida.
   setTimeout(() => {
-    if (atual.hash !== esperado && pilha[pilha.length - 2] === esperado) navegar(esperado);
+    if (navegacoes === antes) navegar(esperado);
   }, 400);
 }
 

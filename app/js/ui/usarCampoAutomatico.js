@@ -2,8 +2,8 @@
  * Campo que se salva sozinho: grava pouco depois da última tecla, ao sair do campo, ao esconder o app e ao
  * fechar a folha. O texto ainda não salvo fica em `campos`, para sobreviver à recarga de versão.
  */
-import { useEffect, useRef, useState } from "../../lib/preact-htm.js";
-import { usarEstado } from "../../nucleo/estado.js";
+import { useEffect, useRef, useState } from "../lib/preact-htm.js";
+import { usarEstado } from "../nucleo/estado.js";
 
 const ESPERA_MS = 700;
 

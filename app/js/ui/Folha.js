@@ -9,7 +9,7 @@
  * As folhas são desenhadas na raiz do app (main.js), nunca dentro da área que rola. Cada tela declara as
  * suas na exportação `folhas`.
  */
-import { html, useEffect, useLayoutEffect, useRef } from "../lib/preact-htm.js";
+import { html, useLayoutEffect, useRef } from "../lib/preact-htm.js";
 import { ambiente } from "../nucleo/plataforma.js";
 import { assinarRota } from "../nucleo/rotas.js";
 import { BotaoIcone } from "./Botao.js";
@@ -36,13 +36,16 @@ export function Folha({ titulo, aoFechar, acao, rodape, cheia = false, inerte = 
   const anterior = useRef(undefined);
   if (anterior.current === undefined) anterior.current = document.activeElement;
 
-  useEffect(() => {
+  // Antes da pintura, junto com o ouvinte do Esc: fechada no mesmo instante, a folha ainda devolve o foco.
+  useLayoutEffect(() => {
     if (ref.current) ref.current.focus({ preventScroll: true });
     return () => {
       const alvo = anterior.current;
       // Espera o fundo deixar de ser inerte. Se a tela mudou, o elemento já não está na página.
       setTimeout(() => {
-        if (alvo && alvo.isConnected && typeof alvo.focus === "function") alvo.focus({ preventScroll: true });
+        // Se nesse instante o foco já foi para outro controle, ele fica onde está.
+        const livre = !document.activeElement || document.activeElement === document.body;
+        if (livre && alvo && alvo.isConnected && typeof alvo.focus === "function") alvo.focus({ preventScroll: true });
       }, 0);
     };
   }, []);
@@ -130,7 +133,8 @@ function ouvir() {
 export function usarVoltarFechaFolhas(quantidade, aoVoltar) {
   aoVoltarAtual = aoVoltar;
 
-  useEffect(() => {
+  // Antes da pintura: um Esc apertado assim que a folha aparece já encontra quem o ouça.
+  useLayoutEffect(() => {
     if (quantidade === 0) return undefined;
     const aoTeclar = (evento) => {
       if (evento.key === "Escape" && !evento.defaultPrevented) {

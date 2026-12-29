@@ -6,7 +6,7 @@
  * - folhas (opcional): {nome: Componente}, aberta com acoes.abrirFolha(nome, dados). O componente recebe
  *   {dados, aoFechar, inerte} e devolve uma <Folha>.
  */
-import { html, render, useEffect, useErrorBoundary, useLayoutEffect, useRef } from "./lib/preact-htm.js";
+import { html, render, useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef } from "./lib/preact-htm.js";
 import * as armazenamento from "./nucleo/armazenamento.js";
 import { ProvedorEstado, usarEstado } from "./nucleo/estado.js";
 import { aplicarTema } from "./nucleo/plataforma.js";
@@ -24,6 +24,7 @@ import * as ajustes from "./telas/ajustes.js";
 import * as buscas from "./telas/buscas.js";
 import * as detalhe from "./telas/detalhe.js";
 import * as dd from "./telas/dd.js";
+import { contagemDaAba } from "./telas/novidades/calculo.js";
 
 /** Nome da rota -> módulo da tela, classe CSS (.tela-<css>) e nome lido por leitores de tela. */
 const TELAS = {
@@ -117,12 +118,16 @@ function PilhaDeFolhas() {
 
 function Casca() {
   const rota = usarRota();
-  const { dados, banco, folhas, novos, avisos, acoes } = usarEstado();
+  const { dados, banco, folhas, novos, buscas, catalogo, config, agora, avisos, acoes } = usarEstado();
   const tela = TELAS[rota.nome];
   const principal = useRef(null);
   const primeira = useRef(true);
   const aoRolar = usarRolagem(principal, rota, dados.fase);
   const faixa = textoDaFaixa(banco);
+  const novidades = useMemo(
+    () => contagemDaAba({ dados, buscas, novos, catalogo, vistoAte: config.visto_ate, agora }),
+    [dados, buscas, novos, catalogo, config.visto_ate, agora],
+  );
 
   // Ao trocar de tela o foco vai para a área principal: leitores de tela anunciam o nome da tela nova.
   useEffect(() => {
@@ -131,7 +136,7 @@ function Casca() {
   }, [rota.hash]);
 
   return html`<div class=${classes("casca", tela.semAbas && "sem-abas")} inert=${folhas.some((f) => FOLHAS[f.nome])}>
-      <${BarraAbas} rota=${rota} contadores=${{ novidades: novos.size }} />
+      <${BarraAbas} rota=${rota} contadores=${{ novidades }} />
       <main class="principal" id="principal" data-rolagem tabindex="-1" aria-label=${tela.nome} ref=${principal} ...${aoRolar}>
         ${faixa
           ? html`<p class="faixa-estado" role="status" data-teste="faixa-estado">

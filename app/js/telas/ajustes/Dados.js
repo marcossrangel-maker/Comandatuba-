@@ -64,14 +64,22 @@ function Rotina() {
 
   useEffect(() => {
     let vivo = true;
-    (async () => {
-      // Sem esperar o banco, uma rotina configurada pareceria não configurada.
-      await colecao("config").aguardar(6000);
+    let lida = null;
+    const avaliar = async () => {
       const r = await rotinaDisponivel("coleta");
       if (vivo) definirRotina(r);
-    })();
+    };
+    // Sem esperar o banco, uma rotina configurada pareceria não configurada.
+    colecao("config").aguardar(6000).then(() => vivo && avaliar());
+    // A rotina pode ser registrada com esta tela aberta.
+    const parar = colecao("config").assinar((lista) => {
+      const texto = JSON.stringify(lista.find((d) => d.id === "rotina") ?? null);
+      if (lida !== null && texto !== lida) avaliar();
+      lida = texto;
+    });
     return () => {
       vivo = false;
+      parar();
     };
   }, []);
 

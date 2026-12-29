@@ -230,6 +230,7 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
           <label class="campo-rotulo" for=${idObs}>Observações (opcional)</label>
           <textarea
             id=${idObs}
+            class="campo-area"
             rows="4"
             maxlength=${MAX_OBS}
             placeholder="O que preocupa ou o que você já sabe do imóvel"

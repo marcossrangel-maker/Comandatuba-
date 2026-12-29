@@ -3,7 +3,8 @@
  * Foto que não carrega sai da lista; sem nenhuma, fica a vinheta.
  */
 import { html, useRef, useState } from "../../lib/preact-htm.js";
-import { fotosExibiveis } from "../../nucleo/plataforma.js";
+import { imagensExibiveis } from "../../nucleo/imagens.js";
+import { Imagem } from "../../ui/Imagem.js";
 import { MapaVinheta } from "../../ui/MapaVinheta.js";
 import { BotaoIcone } from "../../ui/Botao.js";
 import { Selo } from "../../ui/Selo.js";
@@ -15,7 +16,7 @@ export function Heroi({ imovel, situacao: s, novo }) {
   const [falhas, definirFalhas] = useState([]);
   const [atual, definirAtual] = useState(0);
   const trilho = useRef(null);
-  const fotos = fotosExibiveis(imovel).filter((url) => !falhas.includes(url));
+  const fotos = imagensExibiveis(imovel).filter((imagem) => !falhas.includes(imagem.chave));
   const leilao = seloDoLeilao(imovel, s);
   const posicao = Math.min(atual, Math.max(fotos.length - 1, 0));
 
@@ -40,16 +41,14 @@ export function Heroi({ imovel, situacao: s, novo }) {
             tabindex=${fotos.length > 1 ? "0" : undefined}
           >
             ${fotos.map(
-              (url, i) => html`<img
-                key=${url}
-                class="detalhe-foto"
+              (imagem, i) => html`<${Imagem}
+                key=${imagem.chave}
+                imagem=${imagem}
+                classe="detalhe-foto"
                 data-teste="detalhe-foto"
-                src=${url}
                 alt=${fotos.length > 1 ? `Foto ${i + 1} de ${fotos.length} do anúncio` : "Foto do anúncio"}
-                loading=${i === 0 ? "eager" : "lazy"}
-                decoding="async"
-                referrerpolicy="no-referrer"
-                onError=${() => definirFalhas((antes) => (antes.includes(url) ? antes : [...antes, url]))}
+                preguicosa=${i > 0}
+                aoFalhar=${() => definirFalhas((antes) => (antes.includes(imagem.chave) ? antes : [...antes, imagem.chave]))}
               />`,
             )}
           </div>

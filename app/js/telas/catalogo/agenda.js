@@ -81,7 +81,9 @@ export function montarItens({ documentos, porId, dadosOk, pedidos = [], resultad
     const resultado = resultadoDe.get(doc.id) ?? null;
     const estadoDd = situacaoDd(pedidoDe.get(doc.id) ?? null, resultado);
     const marcas = objeto(doc.checklist);
-    const itens = itensDoChecklist(regras, imovel?.modalidade, resultado);
+    // Fora dos dados, vale o que o resumo guardou (itens antigos não têm estes campos).
+    const modalidade = (imovel ? imovel.modalidade : resumo.modalidade) ?? null;
+    const itens = itensDoChecklist(regras, modalidade, resultado);
     let fora = null;
     if (imovel) fora = sit.status === "removido" ? "removido" : null;
     else if (dadosOk) fora = "ausente";
@@ -92,7 +94,10 @@ export function montarItens({ documentos, porId, dadosOk, pedidos = [], resultad
       origem: imovel ? "dados" : "resumo",
       fora,
       titulo: (imovel ? tituloCurto(imovel) : resumo.titulo) || resumo.municipio || "Imóvel sem título",
+      tipo: (imovel ? imovel.tipo : resumo.tipo) ?? null,
+      modalidade,
       municipio: (imovel ? imovel.municipio : resumo.municipio) || "",
+      ibge: (imovel ? imovel.ibge : resumo.ibge) ?? null,
       areaHa: imovel ? imovel.area_ha : resumo.area_ha,
       url: (imovel ? imovel.url : null) || resumo.url || null,
       sit,
@@ -297,10 +302,10 @@ export function linhasDoCsv(itens) {
     .map((i) => [
       i.id,
       i.titulo,
-      i.imovel ? rotuloTipo(i.imovel.tipo) : "",
+      i.tipo ? rotuloTipo(i.tipo) : "",
       i.municipio,
       decimal(i.areaHa),
-      i.imovel?.modalidade ? rotuloModalidade(i.imovel.modalidade) : "",
+      i.modalidade ? rotuloModalidade(i.modalidade) : "",
       i.fora === "ausente" ? "Fora dos dados atuais" : i.origem === "resumo" ? "" : rotuloStatus(i.sit.status),
       dataEHora(i.dataIso),
       i.sit.praca ? rotuloPraca(i.sit.praca.n) : "",

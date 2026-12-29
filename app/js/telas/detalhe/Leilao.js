@@ -2,17 +2,16 @@
 import { html, useEffect, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { baixarArquivo, podeBaixar } from "../../nucleo/arquivos.js";
-import { dataLonga, dataCurta, moeda, rotuloModalidade, rotuloStatus } from "../../dominio/formato.js";
+import { dataLonga, dataCurta, maiuscula, moeda, rotuloModalidade, rotuloStatus } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
+import { copiarComAviso } from "../../ui/Copiar.js";
 import { Selo } from "../../ui/Selo.js";
 import { Contagem } from "../../ui/Contagem.js";
 import { arquivoDoLeilao, faltam, linhaDoTempo, pctDaAvaliacao, rotuloDoLance, textoDoLeilao } from "./calculos.js";
-import { copiarComAviso } from "./copiar.js";
 import { Secao } from "./Secao.js";
 
 const TOM_STATUS = { aberto: "ok", suspenso: "atencao" };
 
-const maiuscula = (texto) => (texto ? texto[0].toUpperCase() + texto.slice(1) : "");
 
 function Praca({ item, imovel, situacao: s, agora }) {
   const proxima = item.estado === "proxima";

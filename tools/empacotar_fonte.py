@@ -28,6 +28,9 @@ RAIZ = Path(__file__).resolve().parent.parent
 LIMITE_ARQUIVO = 3_000_000
 IGNORAR_SUFIXOS = (".mht",)
 NOME_PACOTE = "codigo-fonte.json"
+# Pastas ignoradas pelo git (dados coletados e amostras reais de terceiros) que entram
+# na cópia privada, mas nunca no repositório.
+EXTRAS = ("data", "collector/tests/amostras_reais")
 
 TRECHO_RESTAURAR = r'''python3 -I - "ARQUIVO_SALVO" /home/user/Comandatuba- <<'PY'
 import base64, json, os, sys
@@ -62,8 +65,14 @@ def _git(*args: str) -> str:
 
 def listar_arquivos() -> list[str]:
     saida = _git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    caminhos = sorted({c for c in saida.split("\0") if c})
-    return [c for c in caminhos if not c.lower().endswith(IGNORAR_SUFIXOS)]
+    caminhos = {c for c in saida.split("\0") if c}
+    for extra in EXTRAS:
+        pasta = RAIZ / extra
+        if pasta.is_dir():
+            for arquivo in pasta.rglob("*"):
+                if arquivo.is_file():
+                    caminhos.add(arquivo.relative_to(RAIZ).as_posix())
+    return [c for c in sorted(caminhos) if not c.lower().endswith(IGNORAR_SUFIXOS)]
 
 
 def empacotar(pasta_saida: Path) -> dict:

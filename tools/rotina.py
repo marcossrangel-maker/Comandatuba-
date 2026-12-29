@@ -201,11 +201,13 @@ def _plural(n: int, um: str, varios: str) -> str:
 
 def aviso_do_relatorio(rel: dict, dia: str) -> dict:
     r = rel.get("resumo") or {}
+    # Sem busca salva ativa vale o filtro padrão: o aviso não fala em "suas buscas" que não existem
+    onde = "nas suas buscas" if r.get("buscas_ativas") else "no filtro padrão"
     if r.get("carga_inicial"):
         abre = (f"Primeira coleta: {_plural(r.get('abertos', 0), 'anúncio aberto', 'anúncios abertos')}, "
-                f"{r.get('novos_nas_buscas', 0)} nas suas buscas")
+                f"{r.get('novos_nas_buscas', 0)} {onde}")
     else:
-        abre = _plural(r.get("novos_para_notificar", 0), "achado novo nas suas buscas", "achados novos nas suas buscas")
+        abre = _plural(r.get("novos_para_notificar", 0), f"achado novo {onde}", f"achados novos {onde}")
     partes = [abre, _plural(r.get("leiloes_14d", 0), "leilão nos próximos 14 dias", "leilões nos próximos 14 dias")]
     if r.get("acompanhados"):
         partes.append(_plural(r.get("acompanhados_com_leilao_7d", 0), "lote acompanhado com leilão em 7 dias",

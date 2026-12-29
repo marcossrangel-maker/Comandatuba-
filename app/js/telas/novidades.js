@@ -244,7 +244,7 @@ function Relatorios({ lista, sincronizada }) {
       <span class="so-leitor">Carregando os relatórios</span><${Esqueleto} altura="56px" />
     </div>`;
   } else if (lista.length === 0) {
-    corpo = html`<${Nada}>Nenhum relatório ainda. Cada rodada automática grava um aqui.<//>`;
+    corpo = html`<${Nada}>Nenhum relatório ainda. A rodada automática grava um aqui às segundas e quintas.<//>`;
   } else {
     const visiveis = tudo ? lista : lista.slice(0, POR_LISTA);
     corpo = html`<ul class="novidades-linhas">

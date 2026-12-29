@@ -511,6 +511,7 @@ def para_markdown(rel: dict) -> str:
     desde = _instante(rel["periodo"]["de"])
     r = rel["resumo"]
     carga = r.get("carga_inicial", 0)
+    onde = "nas buscas" if r.get("buscas_ativas") else "no filtro padrão"
     linhas = [
         "# Relatório Garimpo Rural",
         "",
@@ -520,14 +521,17 @@ def para_markdown(rel: dict) -> str:
         "",
         f"- {_plural(r['abertos'], 'anúncio aberto', 'anúncios abertos')}",
         (f"- Primeira coleta: {_plural(carga, 'anúncio forma', 'anúncios formam')} a base inicial, "
-         f"{r['novos_nas_buscas']} nas buscas. Daqui em diante só conta como novo o que surgir depois"
+         f"{r['novos_nas_buscas']} {onde}. Daqui em diante só conta como novo o que surgir depois"
          if carga else
          f"- {_plural(r['novos_no_periodo'], 'novo', 'novos')} no período, "
-         f"{r['novos_nas_buscas']} nas buscas"),
+         f"{r['novos_nas_buscas']} {onde}"),
         f"- {_plural(r['leiloes_7d'], 'leilão', 'leilões')} em 7 dias, {r['leiloes_14d']} em 14 dias",
         f"- {_plural(r['acompanhados'], 'lote acompanhado', 'lotes acompanhados')}, "
         f"{r['acompanhados_com_leilao_14d']} com leilão em 14 dias",
     ]
+    if not r.get("buscas_ativas"):
+        linhas.append(f'- Nenhuma busca salva ativa: vale o filtro padrão "{NOME_SEM_BUSCA}". '
+                      "Salve uma busca no app para o relatório seguir os seus critérios")
     if r["fontes_com_erro"]:
         linhas.append("- Fontes com erro: "
                       + ", ".join(_limpo(f["nome"]) for f in r["fontes_com_erro"]))
@@ -535,7 +539,10 @@ def para_markdown(rel: dict) -> str:
     linhas += ["", "## Alertas", ""]
     linhas += [f"- {a}" for a in rel["alertas"]] or ["Nenhum alerta no período."]
 
-    linhas += ["", "## Destaques da base inicial nas buscas" if carga else "## Novos nas buscas", ""]
+    if not r.get("buscas_ativas"):
+        linhas += ["", "## Destaques da base inicial" if carga else "## Novos no filtro padrão", ""]
+    else:
+        linhas += ["", "## Destaques da base inicial nas buscas" if carga else "## Novos nas buscas", ""]
     if not any(b["total"] for b in rel["novos"]):
         linhas.append("Nenhum imóvel novo no período atende às buscas.")
     else:

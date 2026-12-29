@@ -130,10 +130,14 @@ def test_avisos():
     rel = {"resumo": {"abertos": 172, "carga_inicial": 172, "novos_nas_buscas": 111, "leiloes_14d": 31, "acompanhados": 0}}
     assert rotina.aviso_do_relatorio(rel, "segunda") == {
         "titulo": "Garimpo Rural: relatório de segunda",
-        "texto": "Primeira coleta: 172 anúncios abertos, 111 nas suas buscas; 31 leilões nos próximos 14 dias. O relatório está no app.",
+        "texto": "Primeira coleta: 172 anúncios abertos, 111 no filtro padrão; 31 leilões nos próximos 14 dias. O relatório está no app.",
     }
+    rel["resumo"]["buscas_ativas"] = 2
+    assert rotina.aviso_do_relatorio(rel, "segunda")["texto"].startswith("Primeira coleta: 172 anúncios abertos, 111 nas suas buscas;")
+    sem_busca = {"resumo": {"novos_para_notificar": 3, "leiloes_14d": 0, "buscas_ativas": 0}}
+    assert rotina.aviso_do_relatorio(sem_busca, "quinta")["texto"].startswith("3 achados novos no filtro padrão;")
     rel = {"resumo": {"novos_para_notificar": 1, "leiloes_14d": 1, "acompanhados": 2, "acompanhados_com_leilao_7d": 1,
-                      "fontes_com_erro": ["caixa"]}}
+                      "buscas_ativas": 1, "fontes_com_erro": ["caixa"]}}
     assert rotina.aviso_do_relatorio(rel, "quinta")["texto"] == (
         "1 achado novo nas suas buscas; 1 leilão nos próximos 14 dias; 1 lote acompanhado com leilão em 7 dias; "
         "1 fonte com falha na coleta. O relatório está no app.")

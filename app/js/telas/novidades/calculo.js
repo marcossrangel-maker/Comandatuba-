@@ -193,11 +193,13 @@ export function resumoDoRelatorio(relatorio) {
   const somar = (n, singular, pluralTexto) => {
     if (Number.isInteger(n) && n >= 0) partes.push(plural(n, singular, pluralTexto));
   };
+  // Sem busca salva ativa o relatório usa o filtro padrão: a linha não fala em buscas que não existem.
+  const onde = r.buscas_ativas === 0 ? "no filtro padrão" : "nas buscas";
   // O relatório que cobre a primeira coleta traz a base inteira: não são achados novos.
   if (Number.isInteger(r.carga_inicial) && r.carga_inicial > 0) {
     partes.push("Primeira coleta");
-    somar(r.novos_nas_buscas, "nas buscas", "nas buscas");
-  } else somar(r.novos_nas_buscas, "novo nas buscas", "novos nas buscas");
+    somar(r.novos_nas_buscas, onde, onde);
+  } else somar(r.novos_nas_buscas, `novo ${onde}`, `novos ${onde}`);
   somar(r.leiloes_7d, "leilão em 7 dias", "leilões em 7 dias");
   return partes.join(" · ");
 }

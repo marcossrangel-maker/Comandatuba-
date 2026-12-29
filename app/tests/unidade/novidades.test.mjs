@@ -117,6 +117,13 @@ test("relatórios: ordem, data, resumo e texto", () => {
   assert.equal(dataDoRelatorio({ id: "x" }), "Sem data");
   assert.equal(resumoDoRelatorio({ resumo: { novos_nas_buscas: 1, leiloes_7d: 5 } }), "1 novo nas buscas · 5 leilões em 7 dias");
   assert.equal(resumoDoRelatorio({}), "", "número ausente não é suposto");
+  assert.equal(
+    resumoDoRelatorio({ resumo: { carga_inicial: 172, novos_nas_buscas: 111, buscas_ativas: 0, leiloes_7d: 19 } }),
+    "Primeira coleta · 111 no filtro padrão · 19 leilões em 7 dias",
+    "sem busca salva, a linha fala do filtro padrão",
+  );
+  assert.equal(resumoDoRelatorio({ resumo: { novos_nas_buscas: 2, buscas_ativas: 0 } }), "2 novos no filtro padrão");
+  assert.equal(resumoDoRelatorio({ resumo: { carga_inicial: 4, novos_nas_buscas: 4, buscas_ativas: 1 } }), "Primeira coleta · 4 nas buscas");
   assert.equal(relatorioEhNovo(lista[1], "2026-12-29T07:00:00-03:00", agora), true);
   assert.equal(relatorioEhNovo(lista[1], "2026-12-29T08:00:00-03:00", agora), false);
   assert.equal(textoSemTitulo("# Relatório\n\nPeríodo\n\n## Resumo"), "Período\n\n## Resumo");

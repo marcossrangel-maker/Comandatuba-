@@ -93,7 +93,7 @@ function Rotina() {
   return html`<div class="ajustes-rotina" data-teste="rotina">
     <h3 class="ajustes-subtitulo">Rotina automática</h3>
     <p class="ajustes-apoio">
-      Cada rodada procura leilões nas fontes, recalcula as notas, processa os pedidos de análise e escreve o relatório que aparece em Novidades.
+      Cada rodada procura leilões nas fontes, recalcula as notas e processa os pedidos de análise. Às segundas e quintas ela também escreve o relatório que aparece em Novidades.
     </p>
     ${rotina === null
       ? html`<${Esqueleto} largura="70%" altura="18px" />`

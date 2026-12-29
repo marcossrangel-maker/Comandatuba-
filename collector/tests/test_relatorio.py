@@ -238,6 +238,12 @@ def test_primeira_coleta_e_base_inicial_e_nao_novidade():
     assert "## Destaques da base inicial nas buscas" in md and "## Novos nas buscas" not in md
     assert "primeira coleta: 4 imóveis nas suas buscas" in para_texto_curto(rel)
     assert "novos" not in para_texto_curto(rel)
+    # Sem busca salva o relatório não fala em "buscas" que não existem e diz como seguir critérios próprios
+    sem = para_markdown(montar(imoveis, meta=_base(dia_da_base)))
+    assert "Primeira coleta: 4 anúncios formam a base inicial, 4 no filtro padrão" in sem
+    assert 'Nenhuma busca salva ativa: vale o filtro padrão "Todos os rurais"' in sem
+    assert "## Destaques da base inicial" in sem and "nas buscas" not in sem
+    assert "Nenhuma busca salva ativa" not in md
 
 
 def test_depois_da_primeira_coleta_so_conta_o_que_surgiu_depois():

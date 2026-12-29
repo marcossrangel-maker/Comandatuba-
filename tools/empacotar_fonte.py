@@ -170,11 +170,11 @@ a {{ color: var(--mata); }}
 <body>
 <main>
 <h1>Garimpo Rural: cópia de segurança do código</h1>
-<p>Esta página guarda uma cópia integral do código do monitor de leilões de imóveis rurais (coletor, due diligence, aplicativo e testes) e dos dados públicos já coletados. Ela existe para que o trabalho não se perca enquanto o envio ao GitHub não estiver liberado.</p>
+<p>Esta página guarda uma cópia integral do código do monitor de leilões de imóveis rurais (coletor, due diligence, aplicativo, widget e testes). Os dados coletados não entram aqui: ficam no banco privado do aplicativo. O mesmo código está no GitHub; esta cópia existe para o caso de o repositório ficar fora de alcance.</p>
 <ul class="fatos">
 <li><b>{quando}</b>data da cópia</li>
 <li><b>{cab["arquivos"]}</b>arquivos</li>
-<li><b>{cab["bytes"] / 1_000_000:.2f} MB</b>de código e dados</li>
+<li><b>{cab["bytes"] / 1_000_000:.2f} MB</b>de código</li>
 <li><b>{html.escape(cab["commit"] or "sem commit")}</b>commit de referência, {estado}</li>
 </ul>
 <h2>Como restaurar</h2>

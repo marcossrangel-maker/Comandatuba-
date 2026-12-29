@@ -13,3 +13,4 @@ playwright-report/
 /data/
 .publicar/
 collector/tests/amostras_reais/
+.exemplo/

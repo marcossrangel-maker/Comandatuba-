@@ -133,9 +133,24 @@ uma cópia em `data/regras.json`). Cada regra:
 
 `grupo`: `titulo` (o que se compra), `rural` (regularidade fundiária e ambiental), `onus` (dívidas e
 gravames), `processo` (validade do leilão), `posse` (ocupação), `extrajudicial`, `custos`.
-`verificado: true` exige que a referência tenha sido conferida na fonte oficial indicada em `url`;
-com `false`, o app mostra a referência com o aviso "a conferir". Jurisprudência com
-`confirmado: false` não é exibida como precedente: vira item de `confirmar`.
+
+Significado dos marcadores, que a tela sempre mostra:
+- `verificado: true`: o teor foi conferido durante a pesquisa (data em `conferido_em`) em reprodução do
+  texto ou em fonte oficial. O link aponta para a fonte, que deve ser consultada antes de citar.
+- `verificado: false`: referência "a conferir" (citada de memória ou vista só em parte).
+- Jurisprudência com `confirmado: true` teve tribunal, órgão e número confirmados em pelo menos uma
+  fonte; `fonte_oficial: false` avisa que o link é de fonte secundária e que o inteiro teor deve ser
+  conferido no site do tribunal. Precedente sem número confirmado não entra como jurisprudência: vira
+  item de `confirmar`, com a frase "não tenho o número do julgado, confirme no site do tribunal antes de usar".
+- `controvertido: true`: entendimento disputado ou em evolução.
+
+O arquivo traz ainda `checklist` (itens de conferência antes do lance, com onde obter cada documento e
+o link da consulta pública; `url_confirmada: false` indica endereço não conferido) e `custos`
+(itens da estimativa de custo total, todos editáveis no app; percentuais são ponto de partida).
+
+O catálogo é gerado por `tools/gerar_regras.py` a partir das fichas de verificação em `docs/pesquisa/`
+(cada afirmação com dispositivo, fonte, trecho conferido e observações) e grava também
+`referencias.json`, o banco completo de referências para a análise aprofundada.
 
 ## 6. Roteiro da análise aprofundada
 

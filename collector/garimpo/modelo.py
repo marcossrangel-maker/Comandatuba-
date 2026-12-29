@@ -199,8 +199,13 @@ class Imovel:
     nota: Optional[int] = None                                # 0 a 100
     nota_fatores: list[dict] = field(default_factory=list)   # [{"fator":..., "pontos":..., "texto":...}]
 
+    # Uso interno da coleta (não é publicado): categoria que a fonte atribuiu ao anúncio
+    # ("Rural", "Imóveis Rurais", "Terrenos"...). Serve de pista para a classificação.
+    categoria_fonte: Optional[str] = None
+
     def para_dict(self) -> dict:
         d = asdict(self)
+        d.pop("categoria_fonte", None)
         return {k: v for k, v in d.items() if v not in (None, [], "")}
 
     @staticmethod

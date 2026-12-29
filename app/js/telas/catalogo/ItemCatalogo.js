@@ -1,0 +1,92 @@
+/**
+ * Item da lista do Catálogo. O corpo leva ao imóvel; "Meu máximo", a etapa e o checklist abrem a folha
+ * do item já na parte certa.
+ */
+import { html, useState } from "../../lib/preact-htm.js";
+import { area, moeda, rotuloEtapa, rotuloModalidade } from "../../dominio/formato.js";
+import { hrefDe } from "../../nucleo/rotas.js";
+import { fotosExibiveis } from "../../nucleo/plataforma.js";
+import { semaforoInfo } from "../../nucleo/dd.js";
+import { Contagem } from "../../ui/Contagem.js";
+import { Icone } from "../../ui/icones.js";
+import { MapaVinheta } from "../../ui/MapaVinheta.js";
+import { Selo } from "../../ui/Selo.js";
+import { classes } from "../../ui/util.js";
+import { textoDaData, textoDaDd, textoDaOrigem } from "./agenda.js";
+
+/** Foto que pode ser mostrada neste ambiente; sem nenhuma, a vinheta do município. */
+export function Miniatura({ item }) {
+  const [falhas, definirFalhas] = useState(0);
+  const foto = fotosExibiveis({ fotos: item.imovel?.fotos ?? [item.doc.foto] })[falhas] ?? null;
+  return html`<div class="catalogo-miniatura" aria-hidden="true">
+    ${foto
+      ? html`<img src=${foto} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError=${() => definirFalhas((n) => n + 1)} />`
+      : html`<${MapaVinheta} ibge=${item.imovel?.ibge} pequeno=${true} />`}
+  </div>`;
+}
+
+export function SeloDd({ dd, ...resto }) {
+  const texto = textoDaDd(dd);
+  if (!texto) return null;
+  const info = dd.situacao === "concluida" && dd.semaforo ? semaforoInfo(dd.semaforo) : null;
+  const tom = info ? info.tom : dd.situacao === "erro" ? "atencao" : "contorno";
+  const icone = info ? info.icone : dd.situacao === "erro" ? "alerta" : dd.situacao === "concluida" ? "check" : "relogio";
+  return html`<${Selo} tom=${tom} icone=${icone} ...${resto}>Due diligence: ${texto.toLowerCase()}<//>`;
+}
+
+export function ItemCatalogo({ item, acoes }) {
+  const { id, sit, imovel, lanceMax, checklist } = item;
+  const aberto = sit.status === "aberto";
+  const data = textoDaData(item);
+  const origem = textoDaOrigem(item);
+  const abaixo = aberto && lanceMax !== null && sit.lance !== null && lanceMax < sit.lance;
+  const meta = [
+    area(item.areaHa),
+    imovel?.modalidade && imovel.modalidade !== "outro" ? rotuloModalidade(imovel.modalidade, { curto: true }) : "",
+  ].filter(Boolean);
+  const abrir = (foco) => () => acoes.abrirFolha("catalogo-item", { id, foco });
+
+  return html`<li class=${classes("catalogo-item", !aberto && "catalogo-item-encerrado")} data-teste="catalogo-item" data-id=${id}>
+    <div class="catalogo-item-corpo">
+      <${Miniatura} item=${item} />
+      <div class="catalogo-item-texto">
+        <h3 class="catalogo-item-titulo">
+          <a class="catalogo-item-link" href=${hrefDe("imovel", id)} data-teste="catalogo-link">${item.titulo}</a>
+        </h3>
+        ${meta.length ? html`<p class="catalogo-item-meta">${meta.join(" · ")}</p>` : null}
+        <p class="catalogo-item-data">
+          ${data ? html`<span>${data}</span>` : null}
+          <${Contagem} urgencia=${sit.urgencia} />
+        </p>
+      </div>
+    </div>
+    ${origem
+      ? html`<p class="catalogo-item-origem" data-teste="catalogo-origem"><${Icone} nome="info" tamanho=${16} /><span>${origem}</span></p>`
+      : null}
+    <div class="catalogo-item-valores">
+      <p class="catalogo-valor">
+        <span class="catalogo-valor-rotulo">${imovel?.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo"}</span>
+        <strong class="catalogo-valor-numero">${moeda(sit.lance, { compacto: true }) || "Não informado"}</strong>
+      </p>
+      <button type="button" class="catalogo-valor catalogo-valor-botao" aria-haspopup="dialog" onClick=${abrir("lance")} data-teste="catalogo-maximo">
+        <span class="catalogo-valor-rotulo">Meu máximo</span>
+        <span class=${classes("catalogo-valor-numero", lanceMax === null && "catalogo-valor-definir")}>
+          ${moeda(lanceMax, { compacto: true }) || "Definir"}
+        </span>
+        ${abaixo ? html`<span class="catalogo-valor-alerta">Abaixo do mínimo</span>` : null}
+      </button>
+    </div>
+    ${item.dd.situacao !== "sem_pedido"
+      ? html`<p class="catalogo-item-dd"><${SeloDd} dd=${item.dd} data-teste="catalogo-dd" /></p>`
+      : null}
+    <div class="catalogo-item-pe">
+      <button type="button" class="catalogo-pe-botao" aria-haspopup="dialog" onClick=${abrir("etapa")} data-teste="catalogo-etapa">
+        <span class="so-leitor">Etapa: </span><span>${rotuloEtapa(item.etapa)}</span><${Icone} nome="seta-baixo" tamanho=${18} />
+      </button>
+      <button type="button" class="catalogo-pe-botao" aria-haspopup="dialog" onClick=${abrir("checklist")} data-teste="catalogo-checklist">
+        <span>Checklist ${checklist.total === null ? checklist.feitos : `${checklist.feitos}/${checklist.total}`}</span>
+        <${Icone} nome="seta-direita" tamanho=${18} />
+      </button>
+    </div>
+  </li>`;
+}

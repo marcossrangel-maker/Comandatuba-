@@ -1,7 +1,9 @@
 """tools/montar_publicacao.py, sempre com um app de mentira em pasta temporária."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -35,9 +37,16 @@ def test_monta_app_e_dados_e_refaz_o_proprio_destino(pastas, capsys):
     assert ferramenta.main(argumentos) == 0
     nomes = {a.relative_to(destino).as_posix() for a in destino.rglob("*") if a.is_file()}
     assert nomes == {".publicacao", "index.html", "js/main.js", "data/imoveis.json", "data/meta.json",
-                     "data/mudancas.json", "data/feed.json", "data/regras.json", "data/fotos/a.webp"}
+                     "data/mudancas.json", "data/feed.json", "data/regras.json", "data/fotos/a.webp",
+                     "data/manifesto.json"}
     assert (destino / "data" / "imoveis.json").read_bytes() == (dados / "imoveis.json").read_bytes()
-    assert "8 arquivos" in capsys.readouterr().out
+    assert "9 arquivos" in capsys.readouterr().out
+
+    manifesto = json.loads((destino / "data" / "manifesto.json").read_text("utf-8"))
+    assert manifesto["gerado_em"].endswith("-03:00")
+    assert set(manifesto["arquivos"]) == {n for n in nomes
+                                          if n.startswith("data/")} - {"data/manifesto.json"}
+    assert manifesto["arquivos"]["data/fotos/a.webp"] == hashlib.sha256(b"capa").hexdigest()
 
     (destino / "sobra.txt").write_text("antigo", "utf-8")
     assert ferramenta.main(argumentos) == 0

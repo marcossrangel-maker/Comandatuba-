@@ -1,4 +1,541 @@
 /*
- * Tela Catálogo (js/telas/catalogo.js).
- * Todo seletor daqui começa por .tela-catalogo para não vazar para as outras telas.
+ * Tela Catálogo (js/telas/catalogo.js) e as folhas dela.
+ * Seletores da tela começam por .tela-catalogo. As folhas ficam fora da tela e usam .catalogo-folha,
+ * .catalogo-checklist, .catalogo-conferencia e afins, sempre com o prefixo .catalogo-.
  */
+
+/* ------------------------------------------------------------------ topo */
+
+.tela-catalogo .catalogo-topo {
+  gap: 6px;
+}
+
+.tela-catalogo .catalogo-topo-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tela-catalogo .catalogo-exportar-botao {
+  margin-right: -12px;
+}
+
+.tela-catalogo .segmentado-opcao[aria-pressed="true"] {
+  color: var(--mata-forte);
+}
+
+.tela-catalogo .catalogo-erro {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.tela-catalogo .catalogo-erro p {
+  flex: 1 1 220px;
+}
+
+/* ------------------------------------------------------------------ alertas */
+
+.tela-catalogo .catalogo-alertas {
+  margin-bottom: 20px;
+}
+
+.tela-catalogo .catalogo-alertas ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.tela-catalogo .catalogo-alerta {
+  display: flex;
+  align-items: center;
+  border-radius: var(--raio-controle);
+  background: var(--superficie-2);
+  color: var(--tinta-2);
+}
+
+.tela-catalogo .catalogo-alerta-critico {
+  background: var(--critico-suave);
+  color: var(--critico-texto);
+}
+
+.tela-catalogo .catalogo-alerta-atencao {
+  background: var(--atencao-suave);
+  color: var(--atencao-texto);
+}
+
+.tela-catalogo .catalogo-alerta-ok {
+  background: var(--ok-suave);
+  color: var(--ok-texto);
+}
+
+.tela-catalogo .catalogo-alerta-acao {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0 8px 14px;
+  border-radius: var(--raio-controle);
+  text-align: left;
+}
+
+.tela-catalogo .catalogo-alerta-texto {
+  min-width: 0;
+  display: grid;
+  font-size: var(--t-13);
+  line-height: 1.35;
+}
+
+.tela-catalogo .catalogo-alerta-texto strong {
+  font-size: var(--t-15);
+  font-weight: 600;
+  color: var(--tinta);
+  overflow-wrap: anywhere;
+}
+
+.tela-catalogo .catalogo-alerta-verbo {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tela-catalogo .catalogo-alerta .botao-icone {
+  flex: none;
+  color: inherit;
+}
+
+.tela-catalogo .catalogo-alertas-resto {
+  margin-top: 8px;
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+/* ------------------------------------------------------------------ grupos */
+
+.tela-catalogo .catalogo-grupo + .catalogo-grupo {
+  margin-top: 24px;
+}
+
+.tela-catalogo .catalogo-grupo-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-17);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.tela-catalogo .catalogo-grupo-total {
+  min-width: 24px;
+  padding: 1px 7px;
+  border-radius: var(--raio-pilula);
+  background: var(--superficie-2);
+  color: var(--tinta-2);
+  font-family: var(--fonte-texto);
+  font-size: var(--t-12);
+  line-height: 1.6;
+  text-align: center;
+}
+
+.tela-catalogo .catalogo-grupo-botao {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  border-top: 1px solid var(--linha);
+  text-align: left;
+}
+
+.tela-catalogo .catalogo-grupo-seta {
+  margin-left: auto;
+  color: var(--tinta-2);
+  transition: transform var(--rapido) ease;
+}
+
+.tela-catalogo .catalogo-grupo-seta-aberta {
+  transform: rotate(180deg);
+}
+
+.tela-catalogo .catalogo-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+
+/* ------------------------------------------------------------------ item */
+
+.tela-catalogo .catalogo-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+  box-shadow: var(--sombra-1);
+  overflow: hidden;
+}
+
+.tela-catalogo .catalogo-item-esqueleto {
+  flex-direction: row;
+  gap: 12px;
+  padding: 14px;
+}
+
+.tela-catalogo .catalogo-item-esqueleto > div:last-child {
+  flex: 1 1 auto;
+  display: grid;
+  align-content: center;
+  gap: 8px;
+}
+
+.tela-catalogo .catalogo-item-corpo {
+  display: flex;
+  gap: 12px;
+  padding: 14px 14px 10px;
+}
+
+.tela-catalogo .catalogo-miniatura {
+  flex: none;
+  width: 96px;
+  height: 72px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--mapa-fundo);
+}
+
+.tela-catalogo .catalogo-miniatura img,
+.tela-catalogo .catalogo-miniatura .vinheta {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tela-catalogo .catalogo-item-encerrado .catalogo-miniatura {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+
+.tela-catalogo .catalogo-item-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+}
+
+.tela-catalogo .catalogo-item-titulo {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-17);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+
+/* O cartão é o link do imóvel; os botões de baixo ficam por cima */
+.tela-catalogo .catalogo-item-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--raio-cartao);
+}
+
+.tela-catalogo .catalogo-item-link:focus-visible {
+  outline: none;
+}
+
+.tela-catalogo .catalogo-item-link:focus-visible::after {
+  outline: 3px solid var(--mata);
+  outline-offset: -3px;
+}
+
+.tela-catalogo .catalogo-item-meta {
+  font-size: var(--t-13);
+  line-height: 1.35;
+  color: var(--tinta-2);
+}
+
+.tela-catalogo .catalogo-item-data {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  font-size: var(--t-13);
+  font-weight: 600;
+}
+
+.tela-catalogo .catalogo-item-origem {
+  display: flex;
+  gap: 6px;
+  padding: 0 14px 10px;
+  font-size: var(--t-13);
+  line-height: 1.35;
+  color: var(--atencao-texto);
+}
+
+.tela-catalogo .catalogo-item-valores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: auto 14px 0;
+  border-top: 1px solid var(--linha);
+}
+
+.tela-catalogo .catalogo-valor {
+  display: grid;
+  align-content: start;
+  padding: 8px 0;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.tela-catalogo .catalogo-valor-botao {
+  position: relative;
+  z-index: 2;
+  padding-left: 14px;
+  border-left: 1px solid var(--linha);
+}
+
+.tela-catalogo .catalogo-valor-rotulo {
+  font-size: var(--t-12);
+  color: var(--tinta-2);
+}
+
+.tela-catalogo .catalogo-valor-numero {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-17);
+  font-weight: 700;
+}
+
+.tela-catalogo .catalogo-valor-definir {
+  color: var(--mata);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tela-catalogo .catalogo-valor-alerta {
+  font-size: var(--t-12);
+  font-weight: 600;
+  color: var(--atencao-texto);
+}
+
+.tela-catalogo .catalogo-item-dd {
+  margin: 0 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--linha);
+}
+
+.tela-catalogo .catalogo-item-pe {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--linha);
+}
+
+.tela-catalogo .catalogo-pe-botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 46px;
+  padding: 0 14px;
+  color: var(--mata-forte);
+  font-size: var(--t-13);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tela-catalogo .catalogo-pe-botao:hover,
+.tela-catalogo .catalogo-valor-botao:hover {
+  background: var(--superficie-2);
+}
+
+.tela-catalogo .catalogo-pe-botao:focus-visible,
+.tela-catalogo .catalogo-valor-botao:focus-visible {
+  outline-offset: -3px;
+}
+
+/* ------------------------------------------------------------------ folha do item */
+
+.catalogo-situacao {
+  padding-right: 8px;
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+  white-space: nowrap;
+}
+
+.catalogo-folha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.catalogo-folha-resumo {
+  display: grid;
+  gap: 4px;
+}
+
+.catalogo-folha-data {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 600;
+}
+
+.catalogo-folha-apoio {
+  font-size: var(--t-13);
+  line-height: 1.4;
+  color: var(--tinta-2);
+}
+
+.catalogo-folha-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-bottom: -10px;
+}
+
+.catalogo-folha-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: var(--t-15);
+  font-weight: 600;
+  color: var(--mata-forte);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.catalogo-folha-secao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--linha);
+}
+
+.catalogo-notas {
+  width: 100%;
+  min-height: 104px;
+  padding: 12px 14px;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: 1rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.catalogo-notas:focus-visible {
+  border-color: var(--mata);
+  outline: 2px solid var(--mata);
+  outline-offset: 1px;
+}
+
+.catalogo-checklist-topo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.catalogo-checklist-titulo {
+  scroll-margin-top: 20px;
+}
+
+.catalogo-checklist-titulo:focus-visible {
+  outline: none;
+}
+
+.catalogo-checklist-total {
+  font-size: var(--t-13);
+  font-weight: 600;
+  color: var(--tinta-2);
+}
+
+.catalogo-barra {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--superficie-2);
+  overflow: hidden;
+}
+
+.catalogo-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--mata);
+  transition: width var(--medio) ease;
+}
+
+.catalogo-conferencia + .catalogo-conferencia {
+  border-top: 1px solid var(--linha);
+}
+
+.catalogo-conferencia .marcacao-rotulo {
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.catalogo-conferencia .marcacao[aria-checked="true"] .marcacao-rotulo {
+  font-weight: 500;
+  color: var(--tinta-2);
+}
+
+.catalogo-conferencia .marcacao-ajuda {
+  line-height: 1.4;
+}
+
+.catalogo-conferencia-apoio {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-top: -4px;
+  padding: 0 0 10px 36px;
+  font-size: var(--t-13);
+  line-height: 1.4;
+  color: var(--tinta-2);
+}
+
+.catalogo-conferencia-apoio .catalogo-folha-link {
+  font-size: var(--t-13);
+}
+
+.catalogo-conferencia-apoio .selo {
+  white-space: normal;
+}
+
+.catalogo-conferencia-rotulo {
+  font-weight: 600;
+  color: var(--tinta);
+}
+
+.catalogo-conferencia-alerta {
+  color: var(--atencao-texto);
+}
+
+/* ------------------------------------------------------------------ remover e exportar */
+
+.folha-rodape > .catalogo-confirmar {
+  flex: 1 1 auto;
+}
+
+.catalogo-exportar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.catalogo-exportar-texto {
+  font-size: var(--t-13);
+  white-space: pre-wrap;
+}

@@ -13,7 +13,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from PIL import Image
 
@@ -21,7 +21,7 @@ from .fontes.base import fontes_registradas
 from .fontes.leiloes_dados import FOTOS_POR_GRADE, URL_BRUTA, sem_cache
 from .modelo import Imovel
 
-__all__ = ["baixar_capas", "limpar_orfas"]
+__all__ = ["baixar_capas", "limpar_orfas", "nomes_publicados"]
 
 _log = logging.getLogger(__name__)
 
@@ -33,8 +33,26 @@ _RE_GRADE = re.compile(rf"({re.escape(URL_BRUTA)}fotos/f\d+\.webp)#p=(\d+)")
 _RE_ID = re.compile(r"[a-z0-9-]+")
 
 
+def nomes_publicados(conteudo: Any) -> set[str]:
+    """Nomes de arquivo (``x.webp``) das capas já publicadas.
+
+    Aceita a lista de nomes (com ou sem a pasta) ou o manifesto de publicação
+    (``{"arquivos": {"data/fotos/x.webp": "<sha256>", ...}}``). Levanta ``ValueError`` se não
+    for nenhum dos dois.
+    """
+    if isinstance(conteudo, dict) and isinstance(conteudo.get("arquivos"), dict):
+        caminhos = [c for c in conteudo["arquivos"] if c.startswith("data/fotos/")]
+    elif isinstance(conteudo, list) and all(isinstance(c, str) for c in conteudo):
+        caminhos = conteudo
+    else:
+        raise ValueError("esperava uma lista de nomes de capas ou o manifesto de publicação")
+    nomes = (c.replace("\\", "/").rsplit("/", 1)[-1] for c in caminhos)
+    return {n for n in nomes if n.endswith(".webp")}
+
+
 def baixar_capas(imoveis: list[Imovel], cliente: Any, dir_dados: Path, *, maximo: int = 600,
-                 confere: Optional[Callable[[], bool]] = None) -> dict:
+                 confere: Optional[Callable[[], bool]] = None,
+                 publicadas: Iterable[str] = ()) -> dict:
     """Grava as capas que faltam e ajusta ``fotos`` de cada imóvel (altera os objetos recebidos).
 
     Só mexe nas entradas que são URL de grade; as demais fotos ficam como estão. Toda entrada de
@@ -44,10 +62,14 @@ def baixar_capas(imoveis: list[Imovel], cliente: Any, dir_dados: Path, *, maximo
     não devolver verdadeiro, nada é recortado e o resultado traz ``"abortado": True``. Sem
     ``confere``, usa-se a do adaptador quando ele coletou com este mesmo ``cliente``.
 
+    ``publicadas`` são os nomes das capas que já estão na publicação (``<id>.webp``). Valem
+    como existentes mesmo sem o arquivo local: a rodada agendada começa em máquina limpa.
+
     Devolve ``{"novas", "existentes", "falhas", "grades"}``. Nunca levanta exceção.
     """
     contagem: dict = {"novas": 0, "existentes": 0, "falhas": 0, "grades": 0}
     pendentes: list[tuple[Imovel, list[tuple[str, int]]]] = []
+    ja_publicadas = set(publicadas)
 
     for imovel in imoveis:
         try:
@@ -58,7 +80,8 @@ def baixar_capas(imoveis: list[Imovel], cliente: Any, dir_dados: Path, *, maximo
             if not _RE_ID.fullmatch(imovel.id):
                 contagem["falhas"] += 1
                 _trocar(imovel, None)
-            elif _arquivo(dir_dados, imovel.id).is_file():
+            elif (f"{imovel.id}.webp" in ja_publicadas
+                  or _arquivo(dir_dados, imovel.id).is_file()):
                 contagem["existentes"] += 1
                 _trocar(imovel, f"fotos/{imovel.id}.webp")
             elif len(pendentes) < maximo:

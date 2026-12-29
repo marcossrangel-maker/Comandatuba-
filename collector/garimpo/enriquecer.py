@@ -73,20 +73,36 @@ AVISO_NOTA = (
 )
 
 PESOS_PADRAO: dict[str, float] = {
-    "base": 50,
+    # A nota mede a aderência ao objetivo (casa de campo), a oportunidade e os riscos visíveis.
+    "base": 40,
+    # tipo do imóvel
+    "tipo_sitio_chacara": 10,
+    "tipo_haras": 6,
+    "tipo_rural_generico": 3,      # fazenda, gleba ou área rural
+    "tipo_terreno": -8,            # terreno sem característica rural clara
+    "classificacao_incerta": -5,   # outros tipos com confiança de ser rural abaixo de 0,75
     # deságio: pontos por ponto percentual abaixo da avaliação, com teto
-    "desagio_por_ponto": 0.5,
-    "desagio_max": 25,
+    "desagio_por_ponto": 0.3,
+    "desagio_max": 15,
     # distância em linha reta da capital
-    "dist_ate_100": 12,
-    "dist_ate_150": 8,
-    "dist_ate_200": 4,
-    "dist_acima_300": -5,
+    "dist_abaixo_25": -6,
+    "dist_ate_120": 12,
+    "dist_ate_180": 8,
+    "dist_ate_250": 4,
+    "dist_acima_350": -5,
     # área
+    "area_abaixo_01": -10,
+    "area_abaixo_02": -5,
+    "area_02_a_05": 4,
     "area_05_a_20": 8,
     "area_20_a_50": 4,
-    "area_abaixo_02": -5,
-    "area_acima_200": -5,
+    "area_acima_100": -5,
+    "area_acima_300": -10,
+    "area_desconhecida": -4,
+    # preço e data
+    "sem_preco": -12,
+    "sem_data": -5,                # leilão aberto sem data de praça informada
+    "preco_acima_10mi": -6,
     # atributos e documentação
     "benfeitorias": 6,
     "atributos_naturais": 4,
@@ -99,13 +115,15 @@ PESOS_PADRAO: dict[str, float] = {
     "area_abaixo_fmp": -12,
     "passivo_ambiental": -10,
     "ocupado": -8,
-    "condominio_rural": -8,
+    "condominio_rural": -5,
     "arrendamento": -6,
     "debitos_arrematante": -6,
     "recurso_pendente": -6,
     "sem_matricula": -15,
     "penhoras_multiplas": -3,
 }
+
+PRECO_DE_GRANDE_PROPRIEDADE = 10_000_000.0
 
 _TEXTO_SINAL = {
     "direitos_possessorios": "o anúncio indica venda de posse ou de direitos, não da propriedade",
@@ -117,9 +135,9 @@ _TEXTO_SINAL = {
     "condominio_rural": "lote em condomínio ou loteamento de chácaras (parcelamento a verificar)",
     "arrendamento": "há menção a arrendamento, parceria ou comodato",
     "debitos_arrematante": "o anúncio atribui débitos ao comprador",
-    "recurso_pendente": "há menção a recurso ou embargos pendentes",
+    "recurso_pendente": "há menção a recurso, embargos ou ação judicial pendente",
     "sem_matricula": "o anúncio informa que o imóvel não tem matrícula",
-    "penhoras_multiplas": "há várias penhoras mencionadas",
+    "penhoras_multiplas": "há várias penhoras ou indisponibilidade de bens mencionada",
 }
 
 
@@ -339,6 +357,91 @@ _RE_RECURSO = _re(
 )
 # "recursos" no sentido de dinheiro
 _RE_RECURSO_DINHEIRO = _re(r"\brecursos?\s+(?:propri|d[oe]\s+fgts|financeir)")
+
+# ação judicial que ainda pode atingir o imóvel (acende o mesmo sinal dos recursos)
+_JUDICIAL = r"\bac(?:ao|oes)\s+judicia(?:l|is)\b"
+_ANDAMENTO = r"(?:em\s+(?:curso|andamento|tramite|tramitacao)|pendentes?|tramitando|sub[\s-]?judice)\b"
+_SOBRE_O_BEM = (
+    r"(?:ligad|relacionad|vinculad|referente|relativ|sobre\b|envolvendo|que\s+envolve|acerca|discutindo)\w*"
+    rf"[^.;]{{0,30}}?\b(?:{_BEM}|area|matricula|lote)\b"
+)
+_RE_ACAO = _re(
+    r"\bac(?:ao|oes)\s+(?:judicia(?:l|is)\s+)?(?:anulatorias?|re(?:i|in)vindicatorias?|"
+    r"de\s+(?:usucapiao|anulacao|reivindicacao))\b|"
+    r"\bembargos\s+(?:de|do)\s+terceiros?\b|"
+    # o ponto do número do processo ("4001389-94.2026.8.26.0048") não separa as duas partes
+    rf"{_JUDICIAL}(?:(?!\bleilao\b)(?:[^.;]|\.(?=\d)|(?<=\bproc)\.|(?<=\bn)\.)){{0,100}}?(?<![a-z]){_ANDAMENTO}|"
+    rf"{_JUDICIAL}(?:\s+\w+){{0,3}}?\s+{_SOBRE_O_BEM}|"
+    rf"\bpendentes?\s+(?:de\s+)?{_JUDICIAL}|"
+    rf"\bac(?:ao|oes)\s+{_ANDAMENTO}[^.;]{{0,30}}?\b(?:sobre|envolvendo|referente\s+a|relativa\s+a)o?\s+(?:o\s+)?{_BEM}\b"
+)
+# antes da menção: ação que o comprador terá de propor, ou a própria ação do leilão
+_RE_ACAO_DESCARTAR_ANTES = _re(
+    # "deverá ter ciência da ação em trâmite" afirma a ação: só valem os verbos de quem vai propor
+    r"\b(?:(?:ingressar\s+com|propor|ajuizar|promover|mediante|por\s+meio\s+de|atraves\s+de|"
+    r"(?:podera\w*|devera\w*)\s+ser)\b[^,.;]{0,50}|"
+    r"prazo\s+(?:para|de|dos?)\b[^.;]{0,40}|"
+    r"(?:decorr\w+|oriund\w+|extraid\w+|expedid\w+|nos\s+autos)\s+(?:d[aeo]s?\s+|de\s+)?)$"
+)
+# depois da menção: anulação da própria arrematação (regra do leilão) e texto de lei
+_RE_ACAO_DESCARTAR_DEPOIS = _re(
+    r"\s*(?:(?:d[aeo]|contra\s+a)\s+arrematacao\b|,?\s*(?:poderao|deverao|podem|devem)\s+ser\b|"
+    r"[^.;]{0,30}?\bart(?:igo)?\.?\s*(?:675|903)\b)"
+)
+# processo já encerrado em definitivo
+_RE_ACAO_ENCERRADA = _re(r"[^.;]{0,60}?\b(?:extint[oa]s?|arquivad[oa]s?|transitad[oa]s?\s+em\s+julgado|transito\s+em\s+julgado)\b")
+
+# indisponibilidade de bens decretada ou averbada (acende o sinal das penhoras)
+_INDISP = r"indisponibilidades?\b"
+_RE_PALAVRA_INDISP = _re(_INDISP)
+_RE_INDISPONIBILIDADE = _re(
+    rf"\b{_INDISP}\s+(?:(?:judicial|judiciais)\s+)?(?:de\s+(?:todos\s+os\s+)?(?:seus\s+)?bens\b|"
+    rf"(?:d[eo]s?|sobre\s+[oa]s?)\s+{_REFERIDO}(?:{_BEM}|matriculas?)\b)|"
+    rf"\b{_INDISP}[^.;,]{{0,30}}?\b(?:na|nas|da)\s+{_REFERIDO}matriculas?\b|"
+    rf"\b{_INDISP}\s+(?:averbad|registrad|decretad|anotad|determinad|lancad|prenotad)\w*|"
+    rf"\b(?:averbac(?:ao|oes)|averbad[oa]s?|registro|registrad[oa]s?|decretacao|decretad[oa]s?|anotacao|anotad[oa]s?|ordens?|ordem)\s+"
+    rf"(?:(?:de|da|a|uma)\s+)?{_INDISP}|"
+    rf"\b(?:consta\w*|ha|existe\w*|existencia\s+de|pesa\w*|recai\w*|possui|com)\s+"
+    rf"(?:(?:sobre\s+o\s+(?:imovel|bem)|na\s+matricula)\s+)?(?:(?:a|as|uma|varias|diversas)\s+)?{_INDISP}|"
+    rf"\b(?:av|r)\s*[.\-]?\s*\d{{1,3}}\b[^.;]{{0,40}}?\b{_INDISP}|"
+    rf"\bmatriculas?\b[^.;]{{0,60}}?\b{_INDISP}"
+)
+# indisponibilidade de outra natureza, cadastro do CNJ, consulta a fazer ou restrição ao participante
+_RE_INDISP_DE_OUTRA_COISA = _re(
+    r"indisponibilidades?\s+(?:(?:tecnica|temporaria|momentanea)\s+)?(?:(?:d[eoa]s?|n[oa]s?)\s+)?"
+    r"(?:sistema|site|internet|conexao|energia|agua|plataforma|portal|sinal|acesso|informac\w+|visita\w*|"
+    r"agendamento|fotos?|servico|rede|pagina|datas?)\b|"
+    r"indisponibilidades?\s+(?:de\s+bens\s+)?(?:(?:em\s+nome\s+)?d[oa]|contra\s+[oa])\s+(?:arrematante|licitante|comprador|interessado)\b|"
+    r"indisponibilidades?[^.;,]{0,30}?\b(?:para|a)\s+visita"
+)
+_RE_INDISP_DESCARTAR_ANTES = _re(
+    r"\b(?:central\s+(?:nacional\s+)?(?:de\s+)?|certidao\s+negativa\s+(?:de\s+)?|"
+    r"(?:consultar|verificar|pesquisar|apurar)\b[^,.;]{0,40})$"
+)
+_RE_INDISP_EXTINTA = _re(
+    r"(?:(?!\b(?:sera|serao|ser|dever\w*|ate|penhoras?|hipotecas?)\b)(?:[^.;,]|(?<=\bav)\.|\.(?=\d))){0,60}?"
+    r"\b(?:cancelad|levantad|revogad|baixad|extint)[oa]s?\b"
+)
+_RE_PARTICIPACAO_VEDADA = _re(
+    r"\b(?:nao\s+(?:podera\w*|sera\w*\s+(?:admitid|aceit)\w*)|impedid\w+|vedad\w+|proibid\w+)\b[^.;]{0,80}?\b(?:particip|arremat|ofert|habilit|lance)\w*|"
+    r"\b(?:particip|arremat|ofert|habilit)\w*[^.;]{0,80}?\b(?:nao\s+podera\w*|vedad\w+|proibid\w+)\b"
+)
+
+# proteções comuns a indisponibilidade e ações
+# nova afirmação que encerra a negação anterior ("sem benfeitorias e consta indisponibilidade")
+_RE_NOVA_AFIRMACAO = _re(r"(?:,|\be)\s*(?:consta\w*|existe\w*|ha|pesa\w*|recai\w*|com|possui\w*|tem)\b")
+_RE_NADA_CONSTA = _re(r"\bnada\s+consta\b|\bnao\s+(?:pesa\w*|se\s+encontra\w*)")
+# negação depois da menção ("indisponibilidade de bens: nada consta")
+_RE_NEGADO_DEPOIS = _re(
+    r"(?:\s+de\s+bens)?\s*(?:[:\-]\s*(?:nao\b|nada\b|nenhum\w*|inexist\w+|negativ\w+)|"
+    r"[^.;,]{0,30}?\b(?:nao\s+(?:consta\w*|ha\b|existe\w*)|inexistentes?)\b)"
+)
+# hipótese posta depois da menção ("ações pendentes, se houver")
+_RE_HIPOTESE_DEPOIS = _re(
+    r"[^.;,]{0,30}?,?\s*(?:(?:se|caso)\s+(?:houver|haja|exist\w+)|porventura|que\s+(?:venham?|vierem|possam?)\b)"
+)
+# "se encontra" não é hipótese
+_RE_SE_PRONOME = _re(r"\bse\s+(?:encontra|acha|verifica|situa)\w*")
 
 # cada menção a penhora
 _RE_PENHORA = _re(r"\bpenhoras?\b")
@@ -571,7 +674,56 @@ def _sem_georreferenciamento(frases: list[str]) -> bool:
     return False
 
 
+def _desmentida(frase: str, inicio: int, fim: int) -> bool:
+    """A menção está negada, é só hipótese ou fórmula genérica.
+
+    A negação atravessa enumerações ("livre de penhoras, hipotecas e indisponibilidades"), mas
+    acaba quando começa outra afirmação.
+    """
+    antes = frase[max(0, inicio - 100):inicio]
+    cortes = list(_RE_NOVA_AFIRMACAO.finditer(antes))
+    if cortes:
+        antes = antes[cortes[-1].start():]
+    if _negado(antes, len(antes), 100, lista=True) or _RE_NADA_CONSTA.search(antes):
+        return True
+    anterior = _RE_SE_PRONOME.sub(" ", frase[:inicio])
+    if _hipotetico(anterior, len(anterior)):
+        return True
+    return bool(_RE_NEGADO_DEPOIS.match(frase, fim) or _RE_HIPOTESE_DEPOIS.match(frase, fim))
+
+
+def _indisponibilidade(frases: list[str]) -> bool:
+    for frase in frases:
+        if _RE_PARTICIPACAO_VEDADA.search(frase):
+            continue
+        for m in _RE_INDISPONIBILIDADE.finditer(frase):
+            palavra = frase.index("indisponibilidade", m.start())
+            fim = _RE_PALAVRA_INDISP.match(frase, palavra).end()
+            if (_RE_INDISP_DE_OUTRA_COISA.match(frase, palavra)
+                    or _RE_INDISP_DESCARTAR_ANTES.search(frase[:palavra])
+                    or _RE_INDISP_EXTINTA.match(frase, fim)):
+                continue
+            # a negação pode estar antes do verbo ("não consta indisponibilidade")
+            if not _desmentida(frase, palavra, max(fim, m.end())):
+                return True
+    return False
+
+
+def _acao_pendente(frases: list[str]) -> bool:
+    for frase in frases:
+        for m in _RE_ACAO.finditer(frase):
+            if (_RE_ACAO_DESCARTAR_ANTES.search(frase[:m.start()])
+                    or _RE_ACAO_DESCARTAR_DEPOIS.match(frase, m.end())
+                    or _RE_ACAO_ENCERRADA.match(frase, m.end())):
+                continue
+            if not _desmentida(frase, m.start(), m.end()):
+                return True
+    return False
+
+
 def _penhoras_multiplas(frases: list[str]) -> bool:
+    if _indisponibilidade(frases):
+        return True
     if any(True for _ in _afirmacoes(frases, _RE_PENHORAS_DECLARADAS, lista=True)):
         return True
     atos: set[str] = set()
@@ -589,6 +741,8 @@ def _penhoras_multiplas(frases: list[str]) -> bool:
 
 
 def _recurso_pendente(frases: list[str]) -> bool:
+    if _acao_pendente(frases):
+        return True
     for frase in frases:
         for m in _RE_RECURSO.finditer(frase):
             if _RE_RECURSO_DINHEIRO.match(m.group(0)):
@@ -801,6 +955,10 @@ def calcular_nota(
 ) -> tuple[int, list[dict]]:
     """Nota de triagem (0 a 100) e os fatores que a compõem, do maior para o menor.
 
+    Mede a aderência ao objetivo de quem usa o app (um sítio ou chácara para casa de campo, a
+    uma distância que permita ir e voltar no fim de semana), a oportunidade (deságio) e os
+    riscos que o próprio anúncio deixa ver. Não considera orçamento: preço é filtro do app.
+
     Benfeitorias e atributos naturais são lidos do título e da descrição; os dois argumentos
     os afirmam quando já foram apurados num texto maior que o guardado.
     """
@@ -812,23 +970,49 @@ def calcular_nota(
         if inteiro:
             fatores.append({"fator": fator, "pontos": inteiro, "texto": explicacao})
 
+    em_loteamento = "condominio_rural" in imovel.sinais
+    if imovel.tipo in ("sitio", "chacara"):
+        somar("tipo", p["tipo_sitio_chacara"], "sítio ou chácara, o perfil de casa de campo")
+    elif imovel.tipo == "haras":
+        somar("tipo", p["tipo_haras"], "haras")
+    elif imovel.tipo == "terreno":
+        if not em_loteamento:  # lote em loteamento de chácaras já tem o seu próprio alerta
+            somar("tipo", p["tipo_terreno"], "terreno sem característica rural clara")
+    else:
+        somar("tipo", p["tipo_rural_generico"], "imóvel rural")
+    if imovel.tipo != "terreno" and 0 < imovel.confianca_rural < 0.75:
+        somar("classificacao", p["classificacao_incerta"], "não é certo que seja imóvel rural")
+
     if imovel.desagio_pct is not None and imovel.desagio_pct > 0:
         somar("desagio", min(imovel.desagio_pct * p["desagio_por_ponto"], p["desagio_max"]),
               f"{_arredondar(imovel.desagio_pct)}% abaixo da avaliação")
 
     km = imovel.dist_capital_km
     if km is not None:
-        faixa = ("dist_ate_100" if km <= 100 else "dist_ate_150" if km <= 150
-                 else "dist_ate_200" if km <= 200 else "dist_acima_300" if km > 300 else None)
+        faixa = ("dist_abaixo_25" if km < 25 else "dist_ate_120" if km <= 120
+                 else "dist_ate_180" if km <= 180 else "dist_ate_250" if km <= 250
+                 else "dist_acima_350" if km > 350 else None)
         if faixa:
             somar("distancia", p[faixa], f"a {_numero_br(km, 0)} km de São Paulo (linha reta)")
 
     ha = imovel.area_ha
-    if ha is not None:
-        faixa = ("area_abaixo_02" if ha < 0.2 else "area_05_a_20" if 0.5 <= ha <= 20
-                 else "area_20_a_50" if 20 < ha <= 50 else "area_acima_200" if ha > 200 else None)
+    if ha is None:
+        somar("area", p["area_desconhecida"], "área não informada")
+    else:
+        faixa = ("area_abaixo_01" if ha < 0.1 else "area_abaixo_02" if ha < 0.2
+                 else "area_02_a_05" if ha < 0.5 else "area_05_a_20" if ha <= 20
+                 else "area_20_a_50" if ha <= 50 else "area_acima_300" if ha > 300
+                 else "area_acima_100" if ha > 100 else None)
         if faixa:
             somar("area", p[faixa], f"área de {_numero_br(ha, 2 if ha < 1 else 1)} ha")
+
+    if imovel.lance_min is None:
+        somar("preco", p["sem_preco"], "o anúncio não informa o preço")
+    elif imovel.lance_min > PRECO_DE_GRANDE_PROPRIEDADE:
+        somar("preco", p["preco_acima_10mi"], "valor acima de R$ 10 milhões")
+    if (imovel.status == "aberto" and imovel.modalidade in ("judicial", "extrajudicial")
+            and not imovel.proxima_data and not any(q.data for q in imovel.pracas)):
+        somar("data", p["sem_data"], "o anúncio não informa a data do leilão")
 
     frases = _frases(_normalizar(imovel.titulo, imovel.descricao))
     if benfeitorias or (imovel.area_construida_m2 or 0) > 0 or _tem_benfeitoria(frases):

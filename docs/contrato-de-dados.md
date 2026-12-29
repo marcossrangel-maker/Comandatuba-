@@ -9,9 +9,10 @@ compartilhadas entre Python e JavaScript. A fonte de verdade dos campos do imóv
 | Arquivo | Conteúdo |
 |---|---|
 | `imoveis.json` | Array JSON, um imóvel por linha (campos de `Imovel.para_dict()`), só imóveis rurais em SP. Campos vazios são omitidos. |
-| `meta.json` | `{"versao_esquema":1,"gerado_em":ISO,"total":n,"abertos":n,"fontes":[SaudeFonte...],"exemplo":bool}`. `exemplo: true` indica dados fictícios de demonstração. |
+| `meta.json` | `{"versao_esquema":1,"gerado_em":ISO,"base_em":ISO,"total":n,"abertos":n,"fontes":[SaudeFonte...],"exemplo":bool}`. `exemplo: true` indica dados fictícios de demonstração. `base_em` é o momento da primeira coleta: o que ela trouxe é a base inicial, não novidade. |
 | `mudancas.json` | Array de `Mudanca` dos últimos 120 dias, mais recente primeiro. |
 | `feed.json` | Resumo compacto para o widget (ver seção 4). |
+| `manifesto.json` | Só na publicação: `{"gerado_em":ISO,"arquivos":{"data/...":sha256}}` dos arquivos de `data/`, para publicar apenas o que mudou. |
 
 Regras gerais:
 - `id` só tem `[a-z0-9-]` e é estável entre coletas.
@@ -19,6 +20,15 @@ Regras gerais:
 - `pracas` é a verdade sobre datas e lances. `proxima_data`, `lance_min`, `desagio_pct` e
   `preco_ha` são fotografias do momento da coleta; app e widget recalculam com o relógio atual.
 - Imóvel cuja fonte falhou em uma coleta não é marcado como removido.
+- Um registro é uma venda de um bem. Os outros anúncios da mesma venda ficam em `outras_fontes`:
+  `[{"fonte", "url", "id"?, "lance_min"?, "proxima_data"?}]`. `id` existe quando o anúncio foi
+  coletado como registro próprio e fundido; `lance_min` e `proxima_data` são os que aquele
+  anúncio mostra e podem divergir do registro principal (confira no site antes de decidir).
+- `relacionados` (lista de ids, omitida quando vazia) aponta outros registros da mesma matrícula
+  no mesmo município que ficaram separados: outro leilão do mesmo imóvel, outra fração ou um
+  anúncio repetido com valores diferentes.
+- Novidade: é novo o que surgiu depois de `meta.base_em` e depois da última visita
+  (`config/app.visto_ate`). A primeira coleta nunca é novidade.
 
 Onde os dados ficam:
 - A pasta `data/` da raiz do repositório guarda o resultado real das coletas e está fora do git

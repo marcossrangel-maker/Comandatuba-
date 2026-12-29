@@ -210,7 +210,7 @@ def test_coletar_baixa_capas_antes_de_consolidar_e_publica_o_aviso(tmp_path, mon
     fonte.anuncios, fonte.aviso = [_sitio("alfa")], "1 registro(s) descartado(s)"
     chamadas = []
 
-    def capas_falsas(imoveis, cliente, dados):
+    def capas_falsas(imoveis, cliente, dados, **_):
         chamadas.append(([i.id for i in imoveis], (dados / "imoveis.json").exists()))
         for imovel in imoveis:
             imovel.fotos = [f"fotos/{imovel.id}.webp"]

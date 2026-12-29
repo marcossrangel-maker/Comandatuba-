@@ -1,4 +1,741 @@
 /*
- * Tela Due diligence (js/telas/dd.js).
+ * Tela Análise completa (js/telas/dd.js).
  * Todo seletor daqui começa por .tela-dd para não vazar para as outras telas.
  */
+
+.tela-dd {
+  max-width: 820px;
+}
+
+/* ------------------------------------------------------------------ imóvel */
+
+.tela-dd .dd-imovel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: -12px 0 4px;
+  font-size: var(--t-15);
+  font-weight: 600;
+  color: var(--tinta-2);
+}
+
+.tela-dd a.dd-imovel {
+  color: var(--mata-forte);
+}
+
+.tela-dd .dd-imovel span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tela-dd .dd-saiu {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--superficie-2);
+  font-size: var(--t-15);
+}
+
+/* ------------------------------------------------------------------ estrutura */
+
+.tela-dd .dd-analise {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.tela-dd .dd-secao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.tela-dd .dd-secao > .titulo-secao {
+  font-size: var(--t-20);
+  /* O cabeçalho fixo não pode cobrir o título ao saltar para a seção */
+  scroll-margin-top: 72px;
+}
+
+.tela-dd .dd-secao > .titulo-secao:focus {
+  outline: none;
+}
+
+.tela-dd .dd-rodape {
+  font-size: var(--t-13);
+  line-height: 1.5;
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-ausente {
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-tom-critico {
+  color: var(--critico-texto);
+}
+
+.tela-dd .dd-tom-atencao {
+  color: var(--atencao-texto);
+}
+
+.tela-dd .dd-tom-ok {
+  color: var(--ok-texto);
+}
+
+.tela-dd .dd-tom-contorno {
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-carregando {
+  display: grid;
+  gap: 14px;
+  padding-top: 8px;
+}
+
+/* ------------------------------------------------------------------ parecer */
+
+.tela-dd .dd-parecer {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+}
+
+.tela-dd .dd-parecer-critico {
+  border-color: var(--critico);
+}
+
+.tela-dd .dd-parecer-atencao {
+  border-color: var(--atencao);
+}
+
+.tela-dd .dd-parecer-ok {
+  border-color: var(--ok);
+}
+
+.tela-dd .dd-parecer-selos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tela-dd .dd-parecer-selos .selo {
+  min-height: 28px;
+  padding: 3px 11px;
+  font-size: var(--t-13);
+}
+
+.tela-dd .dd-parecer-titulo {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-20);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.tela-dd .dd-parecer-resumo {
+  line-height: 1.55;
+}
+
+.tela-dd .dd-parecer-data {
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-atalhos {
+  display: flex;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--margem));
+  padding: 4px var(--margem);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.tela-dd .dd-atalhos::-webkit-scrollbar {
+  display: none;
+}
+
+.tela-dd .dd-atalhos .chip {
+  flex: none;
+}
+
+/* ------------------------------------------------------------------ faixas */
+
+.tela-dd .dd-faixa,
+.tela-dd .dd-alerta {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--mata-suave);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.tela-dd .dd-faixa-erro,
+.tela-dd .dd-alerta {
+  background: var(--atencao-suave);
+  color: var(--atencao-texto);
+}
+
+.tela-dd .dd-cancelar {
+  margin: 2px 0 -6px -12px;
+}
+
+/* ------------------------------------------------------------------ fontes */
+
+.tela-dd .dd-fontes-resumo {
+  margin-top: -6px;
+  font-weight: 600;
+}
+
+.tela-dd .dd-fontes {
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+  overflow: hidden;
+}
+
+.tela-dd .dd-fonte {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 6px 9px 14px;
+}
+
+.tela-dd .dd-fonte + .dd-fonte {
+  border-top: 1px solid var(--linha);
+}
+
+.tela-dd .dd-fonte > .icone {
+  color: var(--ok);
+}
+
+.tela-dd .dd-fonte-falta {
+  background: var(--atencao-suave);
+  color: var(--atencao-texto);
+}
+
+.tela-dd .dd-fonte-falta > .icone {
+  color: inherit;
+}
+
+.tela-dd .dd-fonte-titulo {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tela-dd .dd-fonte-detalhe {
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+  overflow-wrap: anywhere;
+}
+
+.tela-dd .dd-fonte-falta .dd-fonte-detalhe {
+  color: inherit;
+}
+
+/* ------------------------------------------------------------------ blocos que abrem */
+
+/* base.css só zera a margem até h4 */
+.tela-dd h5 {
+  margin-bottom: 0;
+}
+
+.tela-dd .dd-expansivel-cabeca {
+  margin: 0;
+  font: inherit;
+}
+
+.tela-dd .dd-expansivel-botao {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+}
+
+.tela-dd .dd-expansivel-botao > .dd-seta {
+  flex: none;
+  margin-left: auto;
+  color: var(--tinta-2);
+  transition: transform var(--medio) var(--curva);
+}
+
+.tela-dd [aria-expanded="true"] > .dd-seta,
+.tela-dd .dd-item-mais[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* ------------------------------------------------------------------ achados */
+
+.tela-dd .dd-achados,
+.tela-dd .dd-grupo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.tela-dd .dd-achados {
+  position: relative;
+  gap: 20px;
+}
+
+.tela-dd .dd-abrir-todos {
+  position: absolute;
+  top: -48px;
+  right: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: var(--t-13);
+  font-weight: 600;
+  color: var(--mata-forte);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tela-dd .dd-grupo-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-15);
+  font-weight: 700;
+}
+
+.tela-dd .dd-grupo-total {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--raio-pilula);
+  background: var(--superficie-2);
+  color: var(--tinta);
+  font-size: var(--t-12);
+  line-height: 20px;
+  text-align: center;
+}
+
+.tela-dd .dd-achado {
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+}
+
+.tela-dd .dd-achado > .dd-expansivel-cabeca > .dd-expansivel-botao {
+  padding: 14px;
+  border-radius: var(--raio-controle);
+}
+
+.tela-dd .dd-achado-icone {
+  flex: none;
+  margin-top: 1px;
+}
+
+.tela-dd .dd-achado-texto {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tela-dd .dd-achado-titulo {
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tela-dd .dd-achado-previa {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tela-dd .dd-achado-selos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.tela-dd .dd-achado > .dd-expansivel-corpo:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 0 14px 14px;
+}
+
+.tela-dd .dd-bloco {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.tela-dd .dd-bloco .ref-subtitulo {
+  margin-top: 0;
+}
+
+.tela-dd .dd-evidencias {
+  display: grid;
+  gap: 10px;
+}
+
+.tela-dd .dd-evidencia {
+  padding-left: 12px;
+  border-left: 3px solid var(--linha-forte);
+}
+
+.tela-dd .dd-evidencia blockquote {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.tela-dd .dd-evidencia-fonte {
+  margin-top: 4px;
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-lista-que-abre {
+  border-top: 1px solid var(--linha);
+}
+
+.tela-dd .dd-lista-que-abre .dd-expansivel-botao {
+  align-items: center;
+  font-weight: 600;
+  color: var(--mata-forte);
+}
+
+.tela-dd .dd-lista-que-abre + .dd-lista-que-abre {
+  margin-top: -14px;
+}
+
+.tela-dd .dd-lista-que-abre > .dd-expansivel-corpo:not([hidden]) {
+  padding: 4px 0 14px;
+}
+
+.tela-dd .dd-lista-que-abre:last-child {
+  margin-bottom: -10px;
+}
+
+/* ------------------------------------------------------------------ fatos e custos */
+
+.tela-dd .dd-fatos,
+.tela-dd .dd-custos {
+  margin: 0;
+  padding: 2px 14px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+}
+
+.tela-dd .dd-fatos > div {
+  display: grid;
+  grid-template-columns: minmax(134px, 30%) minmax(0, 1fr);
+  gap: 2px 12px;
+  padding: 10px 0;
+}
+
+.tela-dd .dd-fatos > div + div,
+.tela-dd .dd-custos > div + div {
+  border-top: 1px solid var(--linha);
+}
+
+.tela-dd .dd-fatos dt {
+  font-size: var(--t-13);
+  line-height: 1.65;
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-fatos dd {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tela-dd .dd-custos > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+}
+
+.tela-dd .dd-custos dt {
+  min-width: 0;
+}
+
+.tela-dd .dd-custos dd {
+  flex: none;
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.tela-dd .dd-custos dd.dd-ausente {
+  font-weight: 500;
+}
+
+.tela-dd .dd-custo-nota {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--t-13);
+  line-height: 1.45;
+  color: var(--tinta-2);
+  overflow-wrap: anywhere;
+}
+
+.tela-dd .dd-custos > .dd-custo-total {
+  border-top-color: var(--linha-forte);
+  font-weight: 700;
+}
+
+.tela-dd .dd-custo-total dd {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-20);
+  font-weight: 700;
+}
+
+.tela-dd .dd-marca {
+  padding: 1px 0;
+  background: var(--atencao-suave);
+  color: var(--atencao-texto);
+}
+
+/* ------------------------------------------------------------------ checklist */
+
+.tela-dd .dd-progresso {
+  display: grid;
+  gap: 8px;
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-progresso progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--superficie-2);
+  overflow: hidden;
+}
+
+.tela-dd .dd-progresso progress::-webkit-progress-bar {
+  background: var(--superficie-2);
+}
+
+.tela-dd .dd-progresso progress::-webkit-progress-value {
+  border-radius: 3px;
+  background: var(--mata);
+}
+
+.tela-dd .dd-progresso progress::-moz-progress-bar {
+  background: var(--mata);
+}
+
+.tela-dd .dd-acompanhar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--superficie-2);
+}
+
+.tela-dd .dd-acompanhar p {
+  flex: 1 1 220px;
+}
+
+.tela-dd .dd-checklist {
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+}
+
+.tela-dd .dd-item {
+  padding: 0 4px 0 14px;
+}
+
+.tela-dd .dd-item + .dd-item {
+  border-top: 1px solid var(--linha);
+}
+
+.tela-dd .dd-item-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+}
+
+.tela-dd .dd-item-titulo {
+  padding: 11px 0;
+  font-weight: 500;
+}
+
+.tela-dd .dd-item-fora .dd-item-titulo {
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-item-mais {
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-item-mais svg {
+  transition: transform var(--medio) var(--curva);
+}
+
+/* Alinha o que vem abaixo do título com o texto, depois da caixa de marcação */
+.tela-dd .dd-item:has(.marcacao) > :not(.dd-item-linha) {
+  padding-left: 36px;
+}
+
+.tela-dd .dd-item-selo {
+  margin-top: -4px;
+  padding-bottom: 10px;
+}
+
+.tela-dd .dd-item-nota,
+.tela-dd .dd-item-detalhe:not([hidden]) {
+  padding-right: 10px;
+  padding-bottom: 12px;
+  font-size: var(--t-13);
+  line-height: 1.5;
+  color: var(--tinta-2);
+  overflow-wrap: anywhere;
+}
+
+.tela-dd .dd-item-detalhe:not([hidden]) {
+  display: grid;
+  gap: 6px;
+}
+
+.tela-dd .dd-item-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.tela-dd .dd-item-aviso {
+  color: var(--atencao-texto);
+}
+
+/* ------------------------------------------------------------------ memorando, limites e ações */
+
+.tela-dd .dd-memorando {
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+}
+
+.tela-dd .dd-memorando-acoes {
+  display: flex;
+  gap: 8px;
+  padding: 14px 14px 4px;
+}
+
+.tela-dd .dd-memorando .dd-expansivel-botao {
+  align-items: center;
+  padding: 6px 14px;
+  min-height: 52px;
+  font-weight: 600;
+  color: var(--mata-forte);
+}
+
+.tela-dd .dd-memorando .dd-expansivel-corpo:not([hidden]) {
+  padding: 14px;
+  border-top: 1px solid var(--linha);
+}
+
+.tela-dd .dd-memorando .md > :first-child {
+  margin-top: 0;
+}
+
+.tela-dd .dd-memorando .md ul {
+  list-style: disc;
+}
+
+.tela-dd .dd-memorando .md ol {
+  list-style: decimal;
+}
+
+.tela-dd .dd-limites {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.tela-dd .dd-limites li::marker {
+  color: var(--tinta-3);
+}
+
+.tela-dd .dd-corte {
+  padding: 12px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--atencao-suave);
+  color: var(--atencao-texto);
+}
+
+.tela-dd .dd-acoes {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+/* ------------------------------------------------------------------ pedido sem resultado */
+
+.tela-dd .dd-pedido {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 14px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+  text-align: left;
+}
+
+.tela-dd .dd-pedido dt {
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+.tela-dd .dd-pedido dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+@media (min-width: 700px) {
+  .tela-dd .dd-parecer {
+    padding: 22px 24px;
+  }
+
+  .tela-dd .dd-parecer-titulo {
+    font-size: var(--t-24);
+  }
+
+  .tela-dd .dd-acoes {
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  }
+
+  .tela-dd .dd-atalhos {
+    flex-wrap: wrap;
+  }
+}

@@ -1,0 +1,54 @@
+/**
+ * Linha compacta de um imóvel: miniatura, título, lance e data. A linha inteira leva ao detalhe.
+ * Usada nas seções da tela Novidades e na folha "novidades-novos".
+ */
+import { html, useState } from "../../lib/preact-htm.js";
+import { hrefDe } from "../../nucleo/rotas.js";
+import { fotosExibiveis } from "../../nucleo/plataforma.js";
+import { situacao } from "../../dominio/imovel.js";
+import { area, dataCurta, distancia, moeda, percentualDesagio, tituloCurto } from "../../dominio/formato.js";
+import { Contagem } from "../../ui/Contagem.js";
+import { MapaVinheta } from "../../ui/MapaVinheta.js";
+
+function Miniatura({ imovel }) {
+  const [falhas, definirFalhas] = useState(0);
+  const foto = fotosExibiveis(imovel)[falhas] ?? null;
+  return html`<div class="novidades-mini">
+    ${foto
+      ? html`<img src=${foto} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onError=${() => definirFalhas((n) => n + 1)} />`
+      : html`<${MapaVinheta} ibge=${imovel.ibge} pequeno=${true} />`}
+  </div>`;
+}
+
+/**
+ * @param {object} props
+ * @param {object} props.imovel registro completo
+ * @param {number} props.agora
+ * @param {any} [props.extra] conteúdo abaixo dos dados (etapa, selo...)
+ */
+export function LinhaImovel({ imovel, agora, extra }) {
+  const s = situacao(imovel, agora);
+  const meta = [area(imovel.area_ha), distancia(imovel.dist_capital_km)].filter(Boolean).join(" · ");
+  const semData = s.praca ? "Data a confirmar" : "Sem data marcada";
+  const quando = s.quando !== null ? dataCurta(s.praca.data) : s.status === "aberto" ? semData : "";
+  return html`<li class="novidades-linha" data-teste="linha-imovel" data-id=${imovel.id}>
+    <${Miniatura} imovel=${imovel} />
+    <div class="novidades-linha-texto">
+      <h3 class="novidades-linha-titulo">
+        <a href=${hrefDe("imovel", imovel.id)}>${tituloCurto(imovel)}</a>
+      </h3>
+      ${meta ? html`<p class="novidades-linha-meta">${meta}</p>` : null}
+      <p class="novidades-linha-valor">
+        ${s.lance !== null ? html`<strong>${moeda(s.lance, { compacto: true })}</strong>` : html`<span>Valor não informado</span>`}
+        ${s.desagio !== null && s.desagio > 0
+          ? html`<span class="novidades-desagio">${percentualDesagio(s.desagio)}<span class="so-leitor"> da avaliação</span></span>`
+          : null}
+      </p>
+      <p class="novidades-linha-data">
+        ${quando ? html`<span>${quando}</span>` : null}
+        <${Contagem} urgencia=${s.urgencia} />
+      </p>
+      ${extra}
+    </div>
+  </li>`;
+}

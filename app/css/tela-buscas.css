@@ -1,4 +1,256 @@
 /*
  * Tela Buscas salvas (js/telas/buscas.js).
- * Todo seletor daqui começa por .tela-buscas para não vazar para as outras telas.
+ * Seletores da tela começam por .tela-buscas para não vazar. As folhas ficam fora dela e usam o prefixo
+ * .buscas- (.buscas-folha-, .buscas-opcao, .buscas-dupla, .buscas-antes-depois).
  */
+
+.tela-buscas .buscas-resumo {
+  margin-bottom: 12px;
+  color: var(--tinta-2);
+  font-size: var(--t-13);
+}
+
+.tela-buscas .buscas-inicio {
+  margin-bottom: 16px;
+  color: var(--tinta-2);
+  font-size: var(--t-15);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.tela-buscas .buscas-lista {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.tela-buscas .buscas-cartao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+  box-shadow: var(--sombra-1);
+}
+
+.tela-buscas .buscas-cabeca {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tela-buscas .buscas-cabeca .titulo-secao {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tela-buscas .buscas-cabeca .selo {
+  flex: none;
+}
+
+.tela-buscas .buscas-inativa .titulo-secao {
+  color: var(--tinta-2);
+}
+
+.tela-buscas .buscas-criterios,
+.tela-buscas .buscas-nenhum {
+  color: var(--tinta-2);
+  font-size: var(--t-13);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.tela-buscas .buscas-nenhum {
+  color: var(--tinta);
+}
+
+.tela-buscas .buscas-chaves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 4px;
+  border-top: 1px solid var(--linha);
+  padding-top: 4px;
+}
+
+.tela-buscas .interruptor:disabled {
+  opacity: 0.5;
+}
+
+.tela-buscas .buscas-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.tela-buscas .buscas-acoes .botao-fantasma {
+  margin-left: auto;
+}
+
+/* ------------------------------------------------------------------ sugestões */
+
+.tela-buscas .buscas-sugestoes {
+  display: grid;
+  gap: 10px;
+}
+
+.tela-buscas .buscas-lista + .buscas-sugestoes {
+  margin-top: 28px;
+}
+
+.tela-buscas .buscas-sugestoes-lista {
+  padding: 0 16px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+  list-style: none;
+}
+
+.tela-buscas .buscas-sugestao {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.tela-buscas .buscas-sugestao + .buscas-sugestao {
+  border-top: 1px solid var(--linha);
+}
+
+.tela-buscas .buscas-sugestao-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.tela-buscas .buscas-sugestao h3 {
+  font-size: var(--t-15);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tela-buscas .buscas-sugestao p {
+  color: var(--tinta-2);
+  font-size: var(--t-13);
+  line-height: 1.4;
+}
+
+.tela-buscas .buscas-sugestao .botao {
+  flex: none;
+}
+
+.tela-buscas .buscas-nova {
+  margin: 20px 0 8px;
+}
+
+.tela-buscas .buscas-sem-dados {
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.tela-buscas .buscas-sem-dados > span:not(.icone) {
+  flex: 1 1 auto;
+}
+
+@media (min-width: 900px) {
+  .tela-buscas .buscas-lista {
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 18px;
+  }
+
+  .tela-buscas .buscas-sugestoes,
+  .tela-buscas .buscas-inicio {
+    max-width: 640px;
+  }
+
+  .tela-buscas .buscas-nova {
+    width: auto;
+  }
+}
+
+/* ------------------------------------------------------------------ folhas */
+
+.buscas-folha-nome {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-17);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.buscas-folha-texto {
+  margin-top: 8px;
+  color: var(--tinta-2);
+  font-size: var(--t-15);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.buscas-opcoes {
+  display: grid;
+  margin-top: 8px;
+}
+
+.buscas-opcao {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  text-align: left;
+  font-size: var(--t-15);
+  font-weight: 500;
+}
+
+.buscas-opcao + .buscas-opcao {
+  border-top: 1px solid var(--linha);
+}
+
+.buscas-opcao svg {
+  color: var(--tinta-2);
+}
+
+.buscas-opcao-perigo,
+.buscas-opcao-perigo svg {
+  color: var(--critico-texto);
+}
+
+.buscas-dupla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.buscas-dupla .botao {
+  padding: 0 10px;
+}
+
+.buscas-antes-depois {
+  display: grid;
+  gap: 4px;
+  margin: 14px 0 0;
+  font-size: var(--t-15);
+  line-height: 1.45;
+}
+
+.buscas-antes-depois dt {
+  color: var(--tinta-2);
+  font-size: var(--t-13);
+  font-weight: 600;
+}
+
+.buscas-antes-depois dd {
+  margin: 0 0 10px;
+  color: var(--tinta-2);
+}
+
+.buscas-antes-depois .buscas-depois {
+  color: var(--tinta);
+  font-weight: 500;
+}

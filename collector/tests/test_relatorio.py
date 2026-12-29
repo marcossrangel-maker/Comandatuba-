@@ -217,3 +217,48 @@ def test_texto_curto_tem_no_maximo_180_caracteres():
                               "mudancas_acompanhados": [{}] * 5000})
     assert 0 < len(curto) <= 180
     assert not curto.endswith((";", " "))
+
+
+# ----- primeira coleta ----------------------------------------------------------
+
+def _base(quando):
+    return {"gerado_em": AGORA.isoformat(), "base_em": quando.isoformat()}
+
+
+def test_primeira_coleta_e_base_inicial_e_nao_novidade():
+    dia_da_base = AGORA - timedelta(days=1)
+    imoveis = [imovel(f"b{i}", primeira_vez=dia_da_base.date().isoformat(), nota=50 + i)
+               for i in range(4)]
+    buscas = [{"id": "b1", "nome": "Minha busca"}]
+    rel = montar(imoveis, buscas=buscas, meta=_base(dia_da_base))
+    assert rel["resumo"]["carga_inicial"] == 4 and rel["resumo"]["novos_no_periodo"] == 4
+    assert [i["id"] for i in rel["novos"][0]["itens"]] == ["b3", "b2", "b1", "b0"]
+    md = para_markdown(rel)
+    assert "Primeira coleta: 4 anúncios formam a base inicial, 4 nas buscas" in md
+    assert "## Destaques da base inicial nas buscas" in md and "## Novos nas buscas" not in md
+    assert "primeira coleta: 4 imóveis nas suas buscas" in para_texto_curto(rel)
+    assert "novos" not in para_texto_curto(rel)
+
+
+def test_depois_da_primeira_coleta_so_conta_o_que_surgiu_depois():
+    base = DESDE - timedelta(hours=2)           # a base foi gravada antes do início do período
+    dia = base.date().isoformat()
+    imoveis = [imovel("da-base-1", primeira_vez=dia), imovel("da-base-2", primeira_vez=dia),
+               imovel("novo", primeira_vez="2027-01-09")]
+    # o dia da base cai dentro do período (mesmo dia de DESDE), mas o momento da base não
+    assert base.date() == DESDE.date()
+    rel = montar(imoveis, meta=_base(base))
+    assert rel["resumo"]["carga_inicial"] == 0 and rel["resumo"]["novos_no_periodo"] == 1
+    assert [i["id"] for i in rel["novos"][0]["itens"]] == ["novo"]
+    assert "1 novo no período" in para_markdown(rel) and "Primeira coleta" not in para_markdown(rel)
+    # sem base_em (dados antigos), nada muda: vale só a data de primeira_vez
+    sem_base = montar(imoveis, meta={"gerado_em": AGORA.isoformat()})
+    assert sem_base["resumo"]["novos_no_periodo"] == 3 and sem_base["resumo"]["carga_inicial"] == 0
+
+
+def test_relatorio_da_base_ainda_separa_o_que_surgiu_depois():
+    base = AGORA - timedelta(days=2)
+    imoveis = [imovel("da-base", primeira_vez=base.date().isoformat()),
+               imovel("novo", primeira_vez=AGORA.date().isoformat())]
+    rel = montar(imoveis, meta=_base(base))
+    assert rel["resumo"]["novos_no_periodo"] == 2 and rel["resumo"]["carga_inicial"] == 1

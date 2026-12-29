@@ -1,0 +1,1206 @@
+"""Motor da due diligence automática: junta anúncio, documentos e consulta no resultado do contrato.
+
+O resultado é o da seção 4 de ``docs/due-diligence.md``. Três regras governam este módulo:
+
+* texto jurídico vem sempre do catálogo, copiado sem alteração; aqui só se escrevem frases
+  factuais ("O edital menciona...");
+* o que não foi lido ou consultado aparece em ``documentos``, ``consultas`` e ``limites`` e
+  impede o semáforo verde;
+* na dúvida, o risco continua no resultado, marcado como "a confirmar".
+
+Nome de pessoa só sai em ``fatos["exequente"]`` e ``fatos["executado"]``.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Iterable, Optional, TypedDict
+
+from .. import enriquecer as _enr
+from ..modelo import BRT, SINAIS, Praca, de_iso, formatar_cnj, iso
+from ..texto import cnj_valido
+from .catalogo import Catalogo, checklist_da_modalidade, regras_da_modalidade
+from .custos import estimar_custos, itens_de_custo
+from .datajud import BASE as BASE_DATAJUD
+from .datajud import CATEGORIAS_DE_ATENCAO, Consulta, descrever_movimento, nao_consultada
+from .extrair import NOME_OMITIDO, Extracao, _INSTITUICAO, _txt, extrair, mascarar_documentos
+from .pdf import DocumentoLido, ler_texto
+
+__all__ = ["DocumentoEntrada", "analisar", "numero_do_processo", "MAX_BYTES_RESULTADO"]
+
+VERSAO = 1
+MAX_BYTES_RESULTADO = 200_000  # o banco aceita 256 KiB; o contrato pede 200 KB
+MAX_EVIDENCIAS = 3
+
+_GRAVIDADES = ("critico", "atencao", "info", "favoravel")
+_TIPOS_DE_ENTRADA = ("edital", "matricula", "laudo", "certidao", "processo", "ccir", "car", "outro")
+_ROTULOS = {
+    "edital": "Edital", "matricula": "Matrícula", "laudo": "Laudo", "certidao": "Certidão",
+    "processo": "Processo", "ccir": "CCIR", "car": "CAR", "outro": "Outro documento", "anuncio": "Anúncio",
+}
+_COM_ARTIGO = {
+    "anuncio": "o anúncio", "edital": "o edital", "matricula": "a matrícula", "laudo": "o laudo",
+    "outro": "outro documento",
+}
+_MODALIDADES = ("judicial", "extrajudicial", "venda_direta", "licitacao")
+
+# quem prevalece: dados registrais (o registro manda) e dados do leilão (o edital manda)
+_REGISTRAIS = ("matricula", "edital", "laudo", "outro", "anuncio")
+_DO_LEILAO = ("edital", "outro", "laudo", "anuncio")
+_PRECEDENCIA = {
+    **{c: _REGISTRAIS for c in (
+        "matricula", "cartorio", "area_ha", "car", "ccir", "cib", "georreferenciado", "fracao_pct")},
+    **{c: _DO_LEILAO for c in (
+        "processo", "vara", "comarca", "natureza", "exequente", "executado", "avaliacao", "avaliacao_data",
+        "lance_minimo_pct", "comissao_pct", "parcelamento", "debitos", "ocupacao")},
+}
+# campos de "fatos", na ordem do contrato
+_CAMPOS_DE_FATOS = (
+    "processo", "vara", "comarca", "exequente", "executado", "natureza", "matricula", "cartorio", "area_ha",
+    "area_origem", "avaliacao", "avaliacao_data", "lance_minimo_pct", "comissao_pct", "parcelamento", "ocupacao",
+    "onus", "debitos", "car", "ccir", "cib", "georreferenciado",
+)
+_NOME_DO_CAMPO = {
+    "matricula": "matrícula", "cartorio": "cartório", "area_ha": "área", "avaliacao": "avaliação",
+    "processo": "número do processo", "ocupacao": "ocupação", "car": "CAR", "ccir": "CCIR", "cib": "CIB",
+    "parcelamento": "parcelamento", "lance_minimo_pct": "percentual do lance mínimo",
+}
+
+# o que o texto "menciona", por sinal
+_MENCAO = {
+    "fracao_ideal": "venda de parte ideal do imóvel",
+    "direitos_possessorios": "venda de posse ou de direitos, e não da propriedade",
+    "nua_propriedade": "nua-propriedade ou usufruto",
+    "arrendamento": "arrendamento, parceria ou comodato",
+    "ocupado": "imóvel ocupado",
+    "sem_matricula": "falta de matrícula",
+    "debitos_arrematante": "débitos por conta de quem arrematar",
+    "passivo_ambiental": "embargo, autuação ou outra pendência ambiental",
+    "sem_georreferenciamento": "falta de georreferenciamento ou providência a cargo do comprador",
+    "penhoras_multiplas": "outras penhoras, hipotecas ou indisponibilidades",
+    "recurso_pendente": "recurso, embargos ou ação pendente",
+    "condominio_rural": "lote em condomínio ou loteamento de chácaras",
+    "preco_vil_risco": "lance mínimo abaixo da metade da avaliação",
+    "area_abaixo_fmp": "área abaixo da fração mínima de parcelamento",
+}
+# como o risco entra no título do parecer
+_EM_POUCAS_PALAVRAS = {
+    "fracao_ideal": "venda de fração ideal",
+    "direitos_possessorios": "venda de posse ou direitos",
+    "nua_propriedade": "usufruto de terceiro",
+    "sem_matricula": "matrícula não identificada",
+    "condominio_rural": "lote em condomínio rural",
+    "area_abaixo_fmp": "área abaixo da fração mínima",
+    "sem_georreferenciamento": "georreferenciamento pendente",
+    "passivo_ambiental": "passivo ambiental",
+    "debitos_arrematante": "dívidas atribuídas ao arrematante",
+    "penhoras_multiplas": "outros gravames",
+    "recurso_pendente": "ação ou recurso pendente",
+    "preco_vil_risco": "lance abaixo da metade da avaliação",
+    "ocupado": "imóvel ocupado",
+    "arrendamento": "arrendamento",
+    "extrajudicial_consolidacao": "leilão extrajudicial a conferir",
+    "divergencia_matricula": "matrículas diferentes entre as fontes",
+    "divergencia_processo": "processos diferentes entre as fontes",
+    "datajud_movimentos": "movimentos do processo a conferir",
+}
+
+
+class DocumentoEntrada(TypedDict, total=False):
+    tipo: str
+    titulo: str
+    url: Optional[str]
+    lido: Optional[DocumentoLido]
+    obs: str
+
+
+@dataclass
+class _Doc:
+    tipo: str                 # como veio
+    base: str                 # edital | matricula | laudo | outro
+    rotulo: str
+    url: Optional[str]
+    obs: str
+    paginas: int = 0
+    lido: bool = False        # conta como lido
+    parcial: bool = False
+    varios_lotes: bool = False
+    motivo: str = ""
+    avisos: list[str] = field(default_factory=list)
+    extracao: Optional[Extracao] = None
+
+
+@dataclass
+class _Sinal:
+    origem: str               # anuncio | edital | matricula | laudo | outro | calculo
+    certeza: str
+    evidencias: list[dict]
+
+
+@dataclass
+class _Achado:
+    ordem: int
+    dados: dict
+
+
+# --------------------------------------------------------------------------- #
+# Formatação
+# --------------------------------------------------------------------------- #
+
+def _numero(valor: float, casas: int = 2) -> str:
+    texto = f"{valor:,.{casas}f}".replace(",", "#").replace(".", ",").replace("#", ".")
+    return texto.rstrip("0").rstrip(",") if "," in texto else texto
+
+
+def _pct(valor: float) -> str:
+    return _numero(valor) + "%"
+
+
+def _reais(valor: float) -> str:
+    return "R$ " + f"{valor:,.2f}".replace(",", "#").replace(".", ",").replace("#", ".")
+
+
+def _ha(valor: float) -> str:
+    return _numero(valor, 4 if valor < 1 else 2) + " ha"
+
+
+def _dia(texto: str) -> str:
+    ano, mes, dia = texto[:10].split("-")
+    return f"{dia}/{mes}/{ano}"
+
+
+def _lista(itens: list[str]) -> str:
+    if len(itens) <= 1:
+        return "".join(itens)
+    return ", ".join(itens[:-1]) + " e " + itens[-1]
+
+
+def _maiuscula(texto: str) -> str:
+    return texto[:1].upper() + texto[1:]
+
+
+def _positivo(valor: Any) -> Optional[float]:
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    return float(valor) if 0 < valor < float("inf") else None
+
+
+def _texto(valor: Any) -> str:
+    return " ".join(valor.split()) if isinstance(valor, str) else ""
+
+
+def _https(url: Any) -> Optional[str]:
+    if isinstance(url, str) and url.startswith("https://") and mascarar_documentos(url) == url:
+        return url
+    return None
+
+
+def _sem_repetir(itens: Iterable) -> list:
+    saida: list = []
+    for item in itens:
+        if item not in saida:
+            saida.append(item)
+    return saida
+
+
+# --------------------------------------------------------------------------- #
+# Documentos e anúncio
+# --------------------------------------------------------------------------- #
+
+def _ler_documentos(documentos: Iterable[DocumentoEntrada]) -> list[_Doc]:
+    docs: list[_Doc] = []
+    quantos: dict[str, int] = {}
+    for entrada in documentos or []:
+        tipo = str(entrada.get("tipo") or "").strip().lower()
+        tipo = tipo if tipo in _TIPOS_DE_ENTRADA else "outro"
+        quantos[tipo] = quantos.get(tipo, 0) + 1
+        # o título que veio de fora não é repetido: pode trazer nome de pessoa
+        rotulo = _ROTULOS[tipo] + (f" {quantos[tipo]}" if quantos[tipo] > 1 else "")
+        url = _https(entrada.get("url"))
+        d = _Doc(tipo=tipo, base=tipo if tipo in ("edital", "matricula", "laudo") else "outro",
+                 rotulo=rotulo, url=url, obs=_texto(entrada.get("obs")))
+        docs.append(d)
+        lido = entrada.get("lido")
+        if lido is None:
+            d.motivo = d.obs or "o documento não foi obtido"
+            continue
+        d.paginas = lido.total_paginas
+        d.avisos = list(lido.avisos)
+        if lido.erro:
+            d.motivo = lido.erro
+            continue
+        if lido.digitalizado:
+            d.motivo = "sem texto suficiente para a leitura automática (provável documento digitalizado)"
+            continue
+        try:
+            d.extracao = extrair(lido, d.base, titulo=rotulo, url=url)
+        except Exception as erro:  # documento estranho não derruba a análise
+            d.motivo = f"falha na leitura automática ({type(erro).__name__})"
+            continue
+        d.avisos += d.extracao.avisos
+        if not d.extracao.reconhecido:
+            d.motivo = (f"o texto não parece ser um documento do tipo informado "
+                        f"({_ROTULOS[d.base].lower()}); os dados dele não foram usados")
+            continue
+        d.lido = True
+        d.parcial = lido.parcial
+        d.varios_lotes = any("vários lotes" in a for a in d.extracao.avisos)
+    return docs
+
+
+def _ler_anuncio(imovel: dict) -> Optional[Extracao]:
+    """O anúncio passa pelos mesmos extratores só para dar trecho (sem nomes) aos sinais."""
+    texto = "\n\n".join(t for t in (_texto(imovel.get("titulo")), _texto(imovel.get("descricao"))) if t)
+    if not texto:
+        return None
+    try:
+        return extrair(ler_texto(texto), "outro", titulo="Anúncio", url=_https(imovel.get("url")))
+    except Exception:
+        return None
+
+
+def _evidencias(extracao: Optional[Extracao], lista: Iterable, anuncio: bool = False) -> list[dict]:
+    saida = []
+    for ev in lista:
+        d = ev.para_dict()
+        if anuncio:
+            d["fonte"] = "Anúncio"
+        saida.append(d)
+    return saida
+
+
+def _pracas_do_imovel(imovel: dict) -> list[Praca]:
+    pracas = []
+    for p in imovel.get("pracas") or []:
+        if not isinstance(p, dict):
+            continue
+        data = p.get("data")
+        try:
+            de_iso(data)
+        except (TypeError, ValueError):
+            data = None
+        pracas.append(Praca(n=p.get("n") if isinstance(p.get("n"), int) else 0, data=data,
+                            lance_min=_positivo(p.get("lance_min"))))
+    return pracas
+
+
+def _fatos_do_anuncio(imovel: dict) -> dict:
+    fatos: dict = {}
+    for campo in ("matricula", "cartorio", "car", "ccir", "cib"):
+        if _texto(imovel.get(campo)):
+            fatos[campo] = _texto(imovel.get(campo))
+    processo = formatar_cnj(imovel.get("processo") if isinstance(imovel.get("processo"), str) else None)
+    if processo and cnj_valido(processo):
+        fatos["processo"] = processo
+    for campo in ("area_ha", "avaliacao"):
+        if _positivo(imovel.get(campo)):
+            fatos[campo] = _positivo(imovel.get(campo))
+    if imovel.get("ocupacao") in ("ocupado", "desocupado"):
+        fatos["ocupacao"] = imovel["ocupacao"]
+    segunda = next((p for p in _pracas_do_imovel(imovel) if p.n == 2 and p.lance_min), None)
+    if segunda and fatos.get("avaliacao"):
+        pct = round(100 * segunda.lance_min / fatos["avaliacao"], 2)
+        if 0 < pct < 100:
+            fatos["lance_minimo_pct"] = pct
+    if imovel.get("aceita_parcelamento") is True:
+        fatos["parcelamento"] = "Admitido, segundo o anúncio."
+    return fatos
+
+
+# --------------------------------------------------------------------------- #
+# Junção dos fatos
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class _Juncao:
+    fatos: dict = field(default_factory=dict)
+    origem: dict[str, str] = field(default_factory=dict)         # campo -> tipo da fonte escolhida
+    evidencias: dict[str, list[dict]] = field(default_factory=dict)
+    fontes: dict[str, list[tuple[str, Any, list[dict]]]] = field(default_factory=dict)  # todas as versões
+
+    def versoes(self, campo: str) -> list[tuple[str, Any, list[dict]]]:
+        return self.fontes.get(campo, [])
+
+
+def _juntar(anuncio: dict, docs: list[_Doc]) -> _Juncao:
+    j = _Juncao()
+    for d in docs:
+        if not d.lido:
+            continue
+        for campo, valor in d.extracao.fatos.items():
+            if campo == "onus":
+                continue
+            evs = _evidencias(d.extracao, d.extracao.evidencias.get(campo, []))
+            j.fontes.setdefault(campo, []).append((d.base, valor, evs))
+    for campo, valor in anuncio.items():
+        j.fontes.setdefault(campo, []).append(("anuncio", valor, []))
+
+    for campo, versoes in j.fontes.items():
+        ordem = _PRECEDENCIA.get(campo)
+        if not ordem:
+            continue
+        validas = [v for v in versoes if v[0] in ordem]
+        if not validas:
+            continue
+        origem, valor, evs = min(validas, key=lambda v: ordem.index(v[0]))
+        j.fatos[campo], j.origem[campo], j.evidencias[campo] = valor, origem, evs
+
+    # ocupação em conflito: fica a versão que pede cuidado
+    ocupados = [v for v in j.versoes("ocupacao") if v[1] == "ocupado"]
+    if ocupados and j.fatos.get("ocupacao") != "ocupado":
+        origem, valor, evs = ocupados[0]
+        j.fatos["ocupacao"], j.origem["ocupacao"], j.evidencias["ocupacao"] = valor, origem, evs
+    if "area_ha" in j.fatos:
+        j.fatos["area_origem"] = j.origem["area_ha"]
+    # a data tem de ser a da avaliação escolhida
+    if "avaliacao_data" in j.fatos and j.origem.get("avaliacao_data") != j.origem.get("avaliacao"):
+        iguais = [v for v in j.versoes("avaliacao") if v[0] == j.origem["avaliacao_data"]]
+        if not iguais or abs(iguais[0][1] - j.fatos.get("avaliacao", 0)) > 0.01:
+            del j.fatos["avaliacao_data"]
+    return j
+
+
+def _onus(docs: list[_Doc], j: _Juncao) -> None:
+    """A lista de ônus da matrícula prevalece; sem ela, a do edital ou do laudo."""
+    for base in _REGISTRAIS[:-1]:
+        frases: list[str] = []
+        evidencias: list[dict] = []
+        for d in docs:
+            if d.lido and d.base == base and d.extracao.fatos.get("onus"):
+                frases += d.extracao.fatos["onus"]
+                evidencias += _evidencias(d.extracao, d.extracao.evidencias.get("onus", []))
+        if frases:
+            j.fatos["onus"], j.origem["onus"] = _sem_repetir(frases), base
+            j.evidencias["onus"] = _sem_repetir(evidencias)
+            return
+
+
+def _processo_da_consulta(j: _Juncao) -> Optional[str]:
+    return j.fatos.get("processo")
+
+
+def numero_do_processo(imovel: dict, documentos: Iterable[DocumentoEntrada]) -> Optional[str]:
+    """Número a consultar no DataJud: o do edital, senão o do laudo ou o do anúncio."""
+    return _processo_da_consulta(_juntar(_fatos_do_anuncio(imovel), _ler_documentos(documentos)))
+
+
+def _modalidade(imovel: dict, j: _Juncao) -> tuple[str, bool]:
+    """``(modalidade, inferida do edital)``."""
+    declarada = imovel.get("modalidade")
+    if declarada in _MODALIDADES:
+        return declarada, False
+    natureza = str(j.fatos.get("natureza") or "")
+    if "extrajudicial)" in natureza:
+        return "extrajudicial", True
+    if j.origem.get("vara") in ("edital", "outro"):
+        return "judicial", True
+    return "outro", False
+
+
+# --------------------------------------------------------------------------- #
+# Sinais
+# --------------------------------------------------------------------------- #
+
+def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Juncao,
+            modalidade: str) -> tuple[dict[str, list[_Sinal]], dict[str, str]]:
+    """Sinais por fonte e as observações que alguns deles pedem."""
+    sinais: dict[str, list[_Sinal]] = {}
+    notas: dict[str, str] = {}
+
+    def anotar(sinal: str, origem: str, certeza: str = "alta", evidencias: Optional[list[dict]] = None) -> None:
+        sinais.setdefault(sinal, []).append(_Sinal(origem, certeza, list(evidencias or [])))
+
+    for d in docs:
+        ex = d.extracao
+        if ex is None:
+            continue
+        for sinal in SINAIS:
+            if sinal in ex.sinais:
+                # documento não reconhecido pode ser de outra coisa, mas o alerta não é jogado fora
+                certeza = ex.certeza_sinais.get(sinal, "baixa") if d.lido else "baixa"
+                anotar(sinal, d.base if d.lido else "outro", certeza,
+                       _evidencias(ex, ex.evidencias_sinais.get(sinal, [])))
+
+    do_anuncio = imovel.get("sinais") if isinstance(imovel.get("sinais"), list) else []
+    for sinal in SINAIS:
+        if sinal in do_anuncio and sinal not in ("preco_vil_risco", "area_abaixo_fmp"):
+            evs = []
+            if anuncio is not None:
+                evs = _evidencias(anuncio, anuncio.evidencias_sinais.get(sinal, []), anuncio=True)
+            anotar(sinal, "anuncio", "alta", evs)
+
+    if j.fatos.get("ocupacao") == "ocupado" and "ocupado" not in sinais:
+        anotar("ocupado", j.origem["ocupacao"], "alta", j.evidencias.get("ocupacao"))
+
+    _preco_vil(imovel, j, modalidade, sinais, anotar)
+    if modalidade == "judicial" and "preco_vil_risco" in do_anuncio and "preco_vil_risco" not in sinais:
+        anotar("preco_vil_risco", "calculo", "baixa")  # o coletor viu; os valores atuais não confirmam
+
+    fmp = _enr.carregar_fmp(_enr.ARQUIVO_FMP).get(imovel.get("ibge"))
+    area = j.fatos.get("area_ha")
+    if (fmp and area and area < fmp) or "area_abaixo_fmp" in do_anuncio:
+        anotar("area_abaixo_fmp", "calculo", "alta", j.evidencias.get("area_ha"))
+        if fmp and area:
+            notas["area_abaixo_fmp"] = (f"A área informada ({_ha(area)}) é menor que a fração mínima de "
+                                        f"parcelamento do município ({_ha(fmp)}).")
+
+    tem_matricula = bool(j.fatos.get("matricula")) or any(d.lido and d.base == "matricula" for d in docs)
+    if tem_matricula:
+        sinais.pop("sem_matricula", None)
+    elif "sem_matricula" not in sinais:
+        anotar("sem_matricula", "calculo")
+        notas["sem_matricula"] = "Nenhum número de matrícula foi identificado no anúncio nem nos documentos lidos."
+
+    matriculas = [d for d in docs if d.lido and d.base == "matricula" and not d.parcial]
+    if matriculas:
+        if (any(d.extracao.fatos.get("georreferenciado") is True for d in matriculas)
+                and "sem_georreferenciamento" in sinais):
+            fontes = {s.origem for s in sinais.pop("sem_georreferenciamento")}
+            if fontes - {"matricula"}:
+                notas["divergencia_georreferenciamento"] = (
+                    f"{_maiuscula(_lista([_COM_ARTIGO[f] for f in _REGISTRAIS if f in fontes]))} trata o "
+                    "georreferenciamento como pendente, mas a matrícula lida o menciona como feito.")
+        usufruto = sinais.get("nua_propriedade")
+        if usufruto and not any("nua_propriedade" in d.extracao.sinais for d in matriculas):
+            for s in usufruto:
+                s.certeza = "baixa"
+            notas["nua_propriedade_matricula"] = (
+                "A matrícula lida não mostra usufruto em vigor: confira a data da certidão.")
+    return sinais, notas
+
+
+def _preco_vil(imovel: dict, j: _Juncao, modalidade: str, sinais: dict, anotar) -> None:
+    """Só em leilão judicial: pelo percentual do edital e pelos valores do anúncio."""
+    if modalidade != "judicial":
+        return
+    pct = j.fatos.get("lance_minimo_pct")
+    if j.origem.get("lance_minimo_pct") in ("edital", "outro") and pct < 50 and "preco_vil_risco" not in sinais:
+        anotar("preco_vil_risco", j.origem["lance_minimo_pct"], "alta", j.evidencias.get("lance_minimo_pct"))
+    lances = [p.lance_min for p in _pracas_do_imovel(imovel) if p.lance_min]
+    lances += [v for v in [_positivo(imovel.get("lance_min"))] if v]
+    avaliacao = j.fatos.get("avaliacao")
+    if lances and avaliacao and min(lances) < 0.5 * avaliacao:
+        anotar("preco_vil_risco", "calculo", "alta", j.evidencias.get("avaliacao"))
+
+
+def _frase_do_preco_vil(imovel: dict, j: _Juncao) -> str:
+    lances = [p.lance_min for p in _pracas_do_imovel(imovel) if p.lance_min]
+    lances += [v for v in [_positivo(imovel.get("lance_min"))] if v]
+    avaliacao = j.fatos.get("avaliacao")
+    partes = []
+    if lances and avaliacao and min(lances) < 0.5 * avaliacao:
+        partes.append(f"O menor lance anunciado ({_reais(min(lances))}) corresponde a "
+                      f"{_pct(100 * min(lances) / avaliacao)} da avaliação ({_reais(avaliacao)}).")
+    pct = j.fatos.get("lance_minimo_pct")
+    if j.origem.get("lance_minimo_pct") in ("edital", "outro") and pct < 50:
+        partes.append(f"O edital fixa o lance mínimo do 2º leilão em {_pct(pct)} da avaliação.")
+    if j.fatos.get("avaliacao_data"):
+        partes.append(f"A avaliação é de {_dia(j.fatos['avaliacao_data'])}.")
+    return " ".join(partes)
+
+
+# --------------------------------------------------------------------------- #
+# Achados
+# --------------------------------------------------------------------------- #
+
+def _achado_da_regra(catalogo: Catalogo, regra: dict, titulo: str, o_que_vimos: str,
+                     evidencias: list[dict]) -> _Achado:
+    """Título e frase factual são daqui; o resto é cópia da regra."""
+    return _Achado(catalogo.ordem(regra["id"]), {
+        "id": regra["id"],
+        "gravidade": regra["gravidade"],
+        "titulo": titulo,
+        "o_que_vimos": o_que_vimos,
+        "evidencias": evidencias,
+        "por_que_importa": regra["por_que_importa"],
+        "base_legal": copy.deepcopy(regra["base_legal"]),
+        "jurisprudencia": copy.deepcopy(regra["jurisprudencia"]),
+        "o_que_fazer": regra["o_que_fazer"],
+        "confirmar": copy.deepcopy(regra["confirmar"]),
+        "controvertido": bool(regra.get("controvertido")),
+    })
+
+
+_EXTRAS = ("divergencia_matricula", "divergencia_processo", "datajud_movimentos", "divergencia_area",
+           "divergencia_avaliacao", "divergencia_lance", "divergencia_praca", "divergencia_ocupacao", "divergencia_onus",
+           "divergencia_georreferenciamento", "favoravel_matricula", "favoravel_georreferenciamento",
+           "favoravel_desocupado")
+
+
+def _achado_factual(catalogo: Catalogo, ident: str, gravidade: str, titulo: str, o_que_vimos: str,
+                    evidencias: Optional[list[dict]] = None) -> _Achado:
+    """Achado sem regra no catálogo: só fatos, sem texto jurídico nenhum."""
+    return _Achado(len(catalogo.regras) + _EXTRAS.index(ident), {
+        "id": ident, "gravidade": gravidade, "titulo": titulo, "o_que_vimos": o_que_vimos,
+        "evidencias": (evidencias or [])[:MAX_EVIDENCIAS], "por_que_importa": "", "base_legal": [],
+        "jurisprudencia": [], "o_que_fazer": "", "confirmar": [], "controvertido": False,
+    })
+
+
+def _intercalar(sinais: list[_Sinal]) -> list[dict]:
+    """Uma evidência de cada fonte antes da segunda de qualquer uma; o documento antes do anúncio."""
+    ordem = sorted(sinais, key=lambda s: (s.certeza != "alta",
+                                          _REGISTRAIS.index(s.origem) if s.origem in _REGISTRAIS else 9))
+    saida: list[dict] = []
+    for i in range(MAX_EVIDENCIAS):
+        for s in ordem:
+            if i < len(s.evidencias) and s.evidencias[i] not in saida:
+                saida.append(s.evidencias[i])
+    return saida[:MAX_EVIDENCIAS]
+
+
+def _achado_de_sinal(catalogo: Catalogo, sinal: str, anotacoes: list[_Sinal], j: _Juncao, imovel: dict,
+                     modalidade: str, notas: dict) -> _Achado:
+    regra = catalogo.por_sinal[sinal]
+    certeza = "alta" if any(s.certeza == "alta" for s in anotacoes) else "baixa"
+    origens = [o for o in _REGISTRAIS if any(s.origem == o for s in anotacoes)]
+    sujeito = _maiuscula(_lista([_COM_ARTIGO[o] for o in origens]))
+    plural = len(origens) > 1
+    fracao = j.fatos.get("fracao_pct")
+
+    if certeza == "alta":
+        titulo = regra["titulo"]
+        verbo = "mencionam" if plural else "menciona"
+        frase = f"{sujeito} {verbo} {_MENCAO[sinal]}." if origens else ""
+    else:
+        titulo = f"A confirmar: {regra['titulo']}"
+        verbo = "têm trechos que podem" if plural else "tem trecho que pode"
+        frase = f"{sujeito} {verbo} indicar {_MENCAO[sinal]}: confira no documento." if origens else ""
+
+    if sinal == "fracao_ideal" and fracao:
+        if certeza == "alta":
+            verbo_do_titulo = "vai a leilão" if modalidade in ("judicial", "extrajudicial") else "está à venda"
+            titulo = f"O que {verbo_do_titulo} é uma fração ideal de {_pct(fracao)}"
+        frase = f"{frase} Percentual lido: {_pct(fracao)}.".strip()
+    elif sinal == "ocupado" and certeza == "alta":
+        titulo = "O imóvel consta como ocupado"
+    elif sinal == "debitos_arrematante" and certeza == "alta" and "edital" in origens:
+        titulo = "O edital atribui débitos ao arrematante"
+    elif sinal == "preco_vil_risco":
+        frase = _frase_do_preco_vil(imovel, j) or frase
+        pct = j.fatos.get("lance_minimo_pct")
+        lances = [p.lance_min for p in _pracas_do_imovel(imovel) if p.lance_min]
+        lances += [v for v in [_positivo(imovel.get("lance_min"))] if v]
+        if lances and j.fatos.get("avaliacao"):
+            menor = 100 * min(lances) / j.fatos["avaliacao"]
+            pct = min(menor, pct) if pct else menor
+        if pct and pct < 50:
+            titulo = f"Lance mínimo em {_pct(pct)} da avaliação"
+    elif sinal == "penhoras_multiplas" and j.fatos.get("onus"):
+        frase = f"{frase} Ônus identificados: {_lista(j.fatos['onus'][:6])}.".strip()
+    elif sinal == "sem_matricula" and not origens:
+        titulo = "Matrícula não identificada"
+
+    if sinal in notas:
+        frase = notas[sinal]
+    if sinal == "nua_propriedade" and "nua_propriedade_matricula" in notas:
+        frase = f"{frase} {notas['nua_propriedade_matricula']}"
+    if not frase:
+        frase = f"Os dados do imóvel indicam {_MENCAO[sinal]}."
+    return _achado_da_regra(catalogo, regra, titulo, frase, _intercalar(anotacoes))
+
+
+def _achados_gerais(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc]) -> list[_Achado]:
+    """Regras sem sinal que um fato aciona."""
+    saida: list[_Achado] = []
+    aplicaveis = {r["id"] for r in regras_da_modalidade(catalogo, modalidade)}
+
+    def incluir(ident: str, frase: str, evidencias: Optional[list[dict]] = None) -> None:
+        regra = catalogo.por_id.get(ident)
+        if regra and ident in aplicaveis:
+            saida.append(_achado_da_regra(catalogo, regra, regra["titulo"], frase,
+                                          (evidencias or [])[:MAX_EVIDENCIAS]))
+
+    matricula_lida = any(d.lido and d.base == "matricula" for d in docs)
+    onus = j.fatos.get("onus") or []
+    if "comissao_pct" in j.fatos:
+        origem = _COM_ARTIGO[j.origem["comissao_pct"]]
+        incluir("comissao_leiloeiro",
+                f"{_maiuscula(origem)} informa comissão de {_pct(j.fatos['comissao_pct'])} para o leiloeiro.",
+                j.evidencias.get("comissao_pct"))
+    if str(j.fatos.get("parcelamento", "")).startswith("Admitido"):
+        origem = _COM_ARTIGO[j.origem["parcelamento"]]
+        incluir("parcelamento_judicial", f"{_maiuscula(origem)} indica que o pagamento parcelado é admitido.",
+                j.evidencias.get("parcelamento"))
+    if modalidade == "extrajudicial":
+        frase = "O leilão é extrajudicial. As intimações do devedor não foram conferidas."
+        consolidado = [o for o in onus if "consolidada" in o]
+        if consolidado:
+            frase += f" A matrícula registra: {_lista(consolidado)}."
+        elif not matricula_lida:
+            frase += " A matrícula não foi lida, então a consolidação da propriedade não foi conferida."
+        else:
+            frase += " A averbação da consolidação não foi identificada na matrícula lida."
+        incluir("extrajudicial_consolidacao", frase, j.evidencias.get("onus") if consolidado else None)
+        if (any(o.startswith("Hipoteca") for o in onus)
+                and not any(o.startswith("Alienação fiduciária") for o in onus)):
+            incluir("hipoteca_extrajudicial", "Há hipoteca entre os ônus e não foi identificada alienação fiduciária.",
+                    j.evidencias.get("onus"))
+    if modalidade in ("venda_direta", "licitacao"):
+        tipo = "venda direta" if modalidade == "venda_direta" else "licitação"
+        incluir("venda_direta_banco", f"O imóvel é oferecido em {tipo}.")
+    if modalidade == "judicial":
+        incluir("intimacoes_judicial", "O leilão é judicial. As intimações não foram conferidas: os autos não foram lidos.")
+        incluir("pagamento_carta", "O leilão é judicial.")
+        incluir("quem_pode_lancar", "O leilão é judicial.")
+    return saida
+
+
+def _matriculas(valor: str) -> set[str]:
+    return {n.replace(".", "").lstrip("0") for n in re.findall(r"\d[\d.]*", str(valor))} - {""}
+
+
+def _divergencias(catalogo: Catalogo, imovel: dict, j: _Juncao, docs: list[_Doc], notas: dict) -> list[_Achado]:
+    saida: list[_Achado] = []
+
+    def por_fonte(campo: str) -> list[tuple[str, Any, list[dict]]]:
+        vistas: list[tuple[str, Any, list[dict]]] = []
+        for origem in _REGISTRAIS:
+            for versao in j.versoes(campo):
+                if versao[0] == origem and not any(v[0] == origem and v[1] == versao[1] for v in vistas):
+                    vistas.append(versao)
+        return vistas
+
+    def incluir(ident: str, gravidade: str, titulo: str, frase: str, versoes: list) -> None:
+        evs = _sem_repetir(e for v in versoes for e in v[2][:1])
+        saida.append(_achado_factual(catalogo, ident, gravidade, titulo, frase, evs))
+
+    def informam(versoes: list, formato) -> str:
+        partes = [f"{_COM_ARTIGO[o]} informa {formato(v)}" for o, v, _ in versoes]
+        return _maiuscula("; ".join(partes)) + "."
+
+    matriculas = por_fonte("matricula")
+    conjuntos = [_matriculas(v) for _, v, _ in matriculas]
+    if any(a and b and not a & b for i, a in enumerate(conjuntos) for b in conjuntos[i + 1:]):
+        incluir("divergencia_matricula", "atencao", "Números de matrícula diferentes entre as fontes",
+                informam(matriculas, lambda v: f"a matrícula {v}")
+                + " Confira se os documentos são do mesmo imóvel.", matriculas)
+
+    processos = por_fonte("processo")
+    if len({v for _, v, _ in processos}) > 1:
+        incluir("divergencia_processo", "atencao", "Números de processo diferentes entre as fontes",
+                informam(processos, lambda v: f"o processo {v}")
+                + " Confira se os documentos são do mesmo leilão.", processos)
+
+    for campo, ident, titulo, margem, formato in (
+        ("area_ha", "divergencia_area", "A área muda conforme a fonte", 0.02, _ha),
+        ("avaliacao", "divergencia_avaliacao", "O valor de avaliação muda conforme a fonte", 0.01, _reais),
+        ("lance_minimo_pct", "divergencia_lance", "O percentual do lance mínimo muda conforme a fonte", 0.01,
+         lambda v: f"lance mínimo de {_pct(v)} da avaliação no 2º leilão"),
+    ):
+        versoes = por_fonte(campo)
+        valores = [v for _, v, _ in versoes]
+        if valores and max(valores) - min(valores) > margem * max(valores):
+            incluir(ident, "info", titulo, informam(versoes, formato), versoes)
+
+    ocupacao = por_fonte("ocupacao")
+    if len({v for _, v, _ in ocupacao}) > 1:
+        incluir("divergencia_ocupacao", "info", "As fontes divergem sobre a ocupação",
+                informam(ocupacao, lambda v: f"imóvel {v}") + " Confirme no local.", ocupacao)
+
+    do_anuncio = {p.n: p.data for p in _pracas_do_imovel(imovel) if p.data and p.n}
+    diferencas, evs = [], []
+    for d in docs:
+        if not (d.lido and d.base == "edital"):
+            continue
+        for praca in d.extracao.fatos.get("pracas", []):
+            outra = do_anuncio.get(praca["n"])
+            if outra and outra[:10] != praca["data"][:10]:
+                diferencas.append(f"{praca['n']}º leilão: o anúncio informa {_dia(outra)} e o edital, "
+                                  f"{_dia(praca['data'])}.")
+                evs = _evidencias(d.extracao, d.extracao.evidencias.get("pracas", []))
+    if diferencas:
+        saida.append(_achado_factual(catalogo, "divergencia_praca", "info",
+                                     "Datas de leilão diferentes entre o anúncio e o edital",
+                                     " ".join(_sem_repetir(diferencas)), evs))
+
+    if j.origem.get("onus") == "matricula":
+        na_matricula = {o.split(" (")[0] for o in j.fatos["onus"]}
+        fora, evs = [], []
+        for d in docs:
+            if d.lido and d.base in ("edital", "laudo", "outro"):
+                extras = [o for o in d.extracao.fatos.get("onus", []) if o.split(" (")[0] not in na_matricula]
+                if extras:
+                    fora += extras
+                    evs += _evidencias(d.extracao, d.extracao.evidencias.get("onus", []))
+        if fora:
+            saida.append(_achado_factual(
+                catalogo, "divergencia_onus", "info", "O edital ou o laudo cita ônus que a matrícula lida não mostra",
+                f"Citados fora da matrícula: {_lista(_sem_repetir(fora)[:6])}. Confira a data da certidão.",
+                _sem_repetir(evs)))
+
+    if "divergencia_georreferenciamento" in notas:
+        saida.append(_achado_factual(catalogo, "divergencia_georreferenciamento", "info",
+                                     "As fontes divergem sobre o georreferenciamento",
+                                     notas["divergencia_georreferenciamento"],
+                                     j.evidencias.get("georreferenciado")))
+    return saida
+
+
+def _favoraveis(catalogo: Catalogo, j: _Juncao, docs: list[_Doc], sinais: dict,
+                matricula_divergente: bool) -> list[_Achado]:
+    """Só o que um documento lido comprova. Ausência de problema não é ponto favorável."""
+    saida: list[_Achado] = []
+    matriculas = [d for d in docs if d.base == "matricula" and d.lido and not d.parcial]
+    if matriculas and not matricula_divergente:
+        d = matriculas[0]
+        numero = d.extracao.fatos.get("matricula")
+        if numero:
+            saida.append(_achado_factual(
+                catalogo, "favoravel_matricula", "favoravel", "Matrícula identificada e lida",
+                f"A matrícula {numero} foi lida nesta análise.",
+                _evidencias(d.extracao, d.extracao.evidencias.get("matricula", []))))
+        if d.extracao.fatos.get("georreferenciado") is True and "sem_georreferenciamento" not in sinais:
+            saida.append(_achado_factual(
+                catalogo, "favoravel_georreferenciamento", "favoravel", "Georreferenciamento mencionado na matrícula",
+                "A matrícula menciona georreferenciamento ou certificação. A parcela não foi consultada no SIGEF.",
+                _evidencias(d.extracao, d.extracao.evidencias.get("georreferenciado", []))))
+    if (j.fatos.get("ocupacao") == "desocupado" and "ocupado" not in sinais
+            and j.origem.get("ocupacao") in ("edital", "laudo", "outro")):
+        origem = _COM_ARTIGO[j.origem["ocupacao"]]
+        saida.append(_achado_factual(
+            catalogo, "favoravel_desocupado", "favoravel", "Imóvel descrito como desocupado",
+            f"{_maiuscula(origem)} informa que o imóvel está desocupado. Confirme no local.",
+            j.evidencias.get("ocupacao")))
+    return saida
+
+
+def _achado_do_datajud(catalogo: Catalogo, consulta: Consulta) -> list[_Achado]:
+    movimentos = [m for m in consulta.movimentos if m["categoria"] in CATEGORIAS_DE_ATENCAO]
+    if not (consulta.feita and consulta.localizado and not consulta.segredo and movimentos):
+        return []
+    itens = "; ".join(f"{descrever_movimento(m)} ({m['rotulo']})" for m in movimentos[:5])
+    return [_achado_factual(
+        catalogo, "datajud_movimentos", "atencao", "Movimentos do processo a conferir nos autos",
+        f"O DataJud registra no processo {consulta.numero}: {itens}. A base não informa o teor nem se o efeito "
+        "continua: confira nos autos.",
+        [{"trecho": descrever_movimento(m), "fonte": BASE_DATAJUD} for m in movimentos[:MAX_EVIDENCIAS]])]
+
+
+# --------------------------------------------------------------------------- #
+# Lista de conferência, custos, limites e parecer
+# --------------------------------------------------------------------------- #
+
+def _checklist(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc], sinais: dict,
+               matricula_divergente: bool) -> list[dict]:
+    def lidos(base: str) -> list[_Doc]:
+        return [d for d in docs if d.base == base and d.lido]
+
+    def com_certeza(sinal: str) -> bool:
+        return any(s.certeza == "alta" for s in sinais.get(sinal, []))
+
+    fatos = j.fatos
+    saida = []
+    for item in checklist_da_modalidade(catalogo, modalidade):
+        ident = item["id"]
+        estado, notas = "pendente", []
+        if ident == "edital":
+            if any(not d.parcial and not d.varios_lotes for d in lidos("edital")):
+                estado = "feito"
+                notas.append("O edital foi lido nesta análise.")
+            elif lidos("edital"):
+                notas.append("O edital foi lido só em parte ou traz vários lotes.")
+        elif ident == "matricula_atualizada":
+            if matricula_divergente:
+                estado = "problema"
+                notas.append("Os números de matrícula divergem entre as fontes.")
+            elif lidos("matricula"):
+                notas.append("Há uma matrícula lida nesta análise: confira a data de emissão da certidão.")
+            if fatos.get("matricula"):
+                notas.append(f"Matrícula: {fatos['matricula']}.")
+        elif ident == "laudo_avaliacao" and lidos("laudo"):
+            if "avaliacao_data" in fatos:
+                estado = "feito"
+                notas.append(f"Laudo lido; avaliação de {_dia(fatos['avaliacao_data'])}.")
+            else:
+                notas.append("Laudo lido, mas sem data de avaliação identificada.")
+        elif ident == "ocupacao":
+            if com_certeza("ocupado"):
+                estado = "problema"
+                notas.append("O imóvel consta como ocupado.")
+            elif fatos.get("ocupacao") == "desocupado":
+                notas.append("Há informação de imóvel desocupado: confirme no local.")
+        elif ident == "georreferenciamento":
+            if com_certeza("sem_georreferenciamento"):
+                estado = "problema"
+                notas.append("Há indicação de que falta o georreferenciamento.")
+            elif any(d.extracao.fatos.get("georreferenciado") is True for d in lidos("matricula")):
+                estado = "feito"
+                notas.append("A matrícula lida menciona o georreferenciamento.")
+        elif ident == "fmp" and com_certeza("area_abaixo_fmp"):
+            estado = "problema"
+            notas.append("A área está abaixo da fração mínima de parcelamento.")
+        elif ident == "embargos" and com_certeza("passivo_ambiental"):
+            estado = "problema"
+            notas.append("Há menção a pendência ambiental.")
+        elif ident == "consolidacao" and any("consolidada" in o for o in fatos.get("onus", [])):
+            notas.append("A matrícula lida registra a consolidação; falta a prova das intimações.")
+        elif ident in ("autos_processo", "autos_eproc", "recursos_2grau") and fatos.get("processo"):
+            notas.append(f"Processo: {fatos['processo']}.")
+        elif ident == "car" and fatos.get("car"):
+            notas.append(f"CAR citado: {fatos['car']}.")
+        elif ident == "ccir" and fatos.get("ccir"):
+            notas.append(f"Código do imóvel citado: {fatos['ccir']}.")
+        elif ident in ("itr", "cafir") and fatos.get("cib"):
+            notas.append(f"CIB citado: {fatos['cib']}.")
+        if estado != "feito" and item.get("precisa"):
+            notas.append(f"Para consultar: {item['precisa']}.")
+        novo = {"id": ident, "titulo": item["titulo"], "estado": estado, "onde": item.get("onde", ""),
+                "por_que": item.get("por_que", ""), "nota": " ".join(notas)}
+        if _https(item.get("url")):
+            novo["url"] = item["url"]
+            novo["url_confirmada"] = item.get("url_confirmada") is True
+        saida.append(novo)
+    return saida
+
+
+def _lance_vigente(imovel: dict, agora: datetime) -> tuple[Optional[float], bool]:
+    """``(lance mínimo vigente, todas as datas já passaram)``."""
+    pracas = _pracas_do_imovel(imovel)
+    proxima = _enr.proxima_praca(pracas, agora)
+    encerrado = bool(pracas) and proxima is None
+    if proxima and proxima.lance_min:
+        return proxima.lance_min, encerrado
+    conhecidos = [p.lance_min for p in pracas if p.lance_min]
+    return _positivo(imovel.get("lance_min")) or (min(conhecidos) if conhecidos else None), encerrado
+
+
+def _custos(catalogo: Catalogo, modalidade: str, lance: Optional[float], j: _Juncao) -> dict:
+    valores = {}
+    if "comissao_pct" in j.fatos:
+        valores["comissao"] = j.fatos["comissao_pct"]
+    custos = estimar_custos(lance, modalidade, catalogo, valores) if modalidade != "outro" else None
+    if custos is None:
+        base = lance or 0
+        itens = [{"id": i["id"], "titulo": i.get("titulo", ""), "valor": 0, "nota": i.get("nota", "")}
+                 for i in itens_de_custo(catalogo, modalidade)]
+        return {"base": base, "itens": itens, "total": base}
+    return custos
+
+
+def _documentos(docs: list[_Doc]) -> list[dict]:
+    saida = []
+    for d in docs:
+        if not d.lido:
+            obs = [_maiuscula(d.motivo.rstrip(".")) + "."]
+        else:
+            obs = [d.obs.rstrip(".") + "."] if d.obs else []
+            if d.parcial:
+                obs.append("Leitura parcial: parte das páginas não tem texto.")
+            if d.varios_lotes:
+                obs.append("Traz vários lotes: confira o que se refere a este imóvel.")
+        item = {"tipo": d.tipo, "titulo": d.rotulo, "lido": d.lido, "paginas": d.paginas, "obs": " ".join(obs)}
+        if d.url:
+            item["url"] = d.url
+        saida.append(item)
+    for essencial in ("edital", "matricula"):
+        if not any(d.base == essencial for d in docs):
+            saida.append({"tipo": essencial, "titulo": _ROTULOS[essencial], "lido": False, "paginas": 0,
+                          "obs": "Não fornecido."})
+    return saida
+
+
+def _faltas(docs: list[_Doc], consulta: Consulta) -> list[str]:
+    """O que impede o semáforo verde, além dos achados."""
+    faltas = []
+    for essencial, nome in (("edital", "o edital"), ("matricula", "a matrícula")):
+        if not any(d.base == essencial and d.lido and not d.parcial for d in docs):
+            faltas.append(f"{nome} por inteiro")
+    if any(not d.lido or d.parcial for d in docs):
+        faltas.append("todos os documentos fornecidos por inteiro")
+    if any(d.lido and d.varios_lotes for d in docs):
+        faltas.append("um documento só deste imóvel")
+    if not (consulta.feita and consulta.localizado and not consulta.segredo):
+        faltas.append("a consulta do processo")
+    return faltas
+
+
+def _limites(imovel: dict, docs: list[_Doc], consulta: Consulta, j: _Juncao, catalogo: Catalogo,
+             modalidade: str, inferida: bool, lance: Optional[float], encerrado: bool,
+             pedido: Optional[dict]) -> list[str]:
+    limites = [
+        "Análise automática por regras: não leu os autos do processo, não pesquisou jurisprudência além do "
+        "catálogo e não visitou o imóvel.",
+        "A leitura procura redações conhecidas e pode deixar passar cláusulas escritas de outra forma. Falta de "
+        "apontamento não quer dizer que o risco não existe.",
+        "Não foram consultados: certidões de ações contra o executado, CAR, SIGEF, CCIR, ITR, embargos ambientais, "
+        "débitos municipais e o Registro de Imóveis.",
+    ]
+    for essencial, nome in (("edital", "Edital não fornecido"), ("matricula", "Matrícula não fornecida")):
+        if not any(d.base == essencial for d in docs):
+            limites.append(f"{nome}: o que só consta desse documento ficou de fora.")
+    for d in docs:
+        if not d.lido:
+            limites.append(f"Não foi possível ler o documento \"{d.rotulo}\": {d.motivo.rstrip('.')}.")
+        elif d.parcial:
+            limites.append(f"{d.rotulo} lido só em parte.")
+        limites += [f"{d.rotulo}: {aviso}" for aviso in d.avisos]
+    if not consulta.feita:
+        limites.append(f"Processo não consultado no DataJud: {consulta.motivo.rstrip('.')}.")
+    elif consulta.segredo:
+        limites.append("O DataJud trata o processo como sigiloso: os dados não foram usados.")
+    elif not consulta.localizado:
+        limites.append("O processo não foi localizado no DataJud, o que não prova que ele não existe.")
+    else:
+        limites.append("O DataJud pode estar atrasado em relação ao tribunal e não informa o teor das decisões.")
+
+    so_anuncio = [_NOME_DO_CAMPO[c] for c in _CAMPOS_DE_FATOS
+                  if j.origem.get(c) == "anuncio" and c in _NOME_DO_CAMPO]
+    if so_anuncio:
+        limites.append(f"Dados tirados só do anúncio, sem conferência em documento: {_lista(so_anuncio)}.")
+    if not _enr.carregar_fmp(_enr.ARQUIVO_FMP).get(imovel.get("ibge")):
+        limites.append("A fração mínima de parcelamento do município não foi conferida (sem a tabela).")
+    if modalidade == "outro":
+        limites.append("Modalidade da venda não identificada: os custos adicionais não foram estimados.")
+    elif inferida:
+        limites.append("A modalidade do leilão foi deduzida do edital, porque o anúncio não a informa.")
+    if not lance:
+        limites.append("Lance mínimo não informado: os custos não foram calculados.")
+    if encerrado:
+        limites.append("As datas de leilão do anúncio já passaram: confira se o lote continua disponível.")
+    if "comissao_pct" in j.fatos and modalidade in ("venda_direta", "licitacao"):
+        limites.append(f"A comissão de {_pct(j.fatos['comissao_pct'])} informada no documento não entrou na "
+                       "estimativa de custos desta modalidade.")
+    if pedido:
+        if _texto(pedido.get("obs")):
+            limites.append("O pedido traz uma observação, que a análise automática não interpreta.")
+        if pedido.get("nivel") == "aprofundada":
+            limites.append("Foi pedida a análise aprofundada: este resultado é só o nível automático.")
+        anexos = [a for a in pedido.get("anexos") or [] if isinstance(a, dict)]
+        faltando = [a for a in anexos if not any(d.tipo == a.get("tipo") for d in docs)]
+        if faltando:
+            limites.append(f"{len(faltando)} anexo(s) do pedido não entraram nesta análise.")
+    if catalogo.aviso:
+        limites.append(catalogo.aviso)
+    return _sem_repetir(limites)
+
+
+def _parecer(semaforo: str, achados: list[dict], docs: list[_Doc], consulta: Consulta, faltas: list[str],
+             encerrado: bool) -> dict:
+    criticos = [a for a in achados if a["gravidade"] == "critico"]
+    atencoes = [a for a in achados if a["gravidade"] == "atencao"]
+
+    def curto(a: dict) -> str:
+        texto = _EM_POUCAS_PALAVRAS.get(a["id"], a["titulo"].lower())
+        return f"{texto} (a confirmar)" if a["titulo"].startswith("A confirmar:") else texto
+
+    sem_ler = [nome for base, nome in (("edital", "edital"), ("matricula", "matrícula"))
+               if not any(d.base == base and d.lido for d in docs)]
+    if semaforo == "vermelho":
+        titulo = "Risco alto: " + _lista([curto(a) for a in criticos[:2]])
+    elif semaforo == "indefinido":
+        titulo = "Sem material suficiente para opinar"
+    elif semaforo == "verde":
+        titulo = "Sem riscos apontados no que foi lido"
+    elif atencoes:
+        titulo = "Atenção: " + _lista([curto(a) for a in atencoes[:2]])
+    elif sem_ler:
+        titulo = "Atenção: faltou ler " + _lista(sem_ler)
+    else:
+        titulo = "Atenção: análise incompleta"
+
+    frases = []
+    if criticos or atencoes:
+        partes = []
+        if criticos:
+            partes.append(f"{len(criticos)} {'risco crítico' if len(criticos) == 1 else 'riscos críticos'}")
+        if atencoes:
+            partes.append(f"{len(atencoes)} {'ponto' if len(atencoes) == 1 else 'pontos'} de atenção")
+        verbo = "Foi apontado" if (criticos + atencoes)[1:] == [] else "Foram apontados"
+        principais = _lista([curto(a) for a in (criticos + atencoes)[:3]])
+        frases.append(f"{verbo} {_lista(partes)}, com destaque para {principais}.")
+    else:
+        frases.append("Nenhum risco crítico ou ponto de atenção foi apontado no material analisado.")
+    if criticos:
+        visto = criticos[0]["o_que_vimos"]
+        frases.append(re.split(r"(?<=[.!?]) (?=[A-ZÁÉÍÓÚ])", visto)[0])
+    lidos = _sem_repetir(_ROTULOS[d.base].lower() for d in docs if d.lido)
+    if sem_ler:
+        frases.append(f"Não foi possível ler {_lista(sem_ler)}, documento essencial para decidir o lance."
+                      if len(sem_ler) == 1 else
+                      f"Não foi possível ler {_lista(sem_ler)}, documentos essenciais para decidir o lance.")
+    else:
+        frases.append(f"Foram lidos: {_lista(lidos)}.")
+    if encerrado:
+        frases.append("As datas de leilão informadas já passaram.")
+    elif not (consulta.feita and consulta.localizado and not consulta.segredo):
+        frases.append("O andamento do processo não foi conferido no DataJud." if not consulta.feita
+                      else "O DataJud não trouxe dados do processo.")
+    elif semaforo == "verde":
+        frases.append("Isso não dispensa a leitura do edital, da matrícula atualizada e dos autos.")
+    elif faltas:
+        frases.append("A análise está incompleta: veja os limites.")
+    return {"semaforo": semaforo, "titulo": _maiuscula(titulo), "resumo": " ".join(frases[:5])}
+
+
+# --------------------------------------------------------------------------- #
+# Limpeza e tamanho
+# --------------------------------------------------------------------------- #
+
+# textos copiados do catálogo: não passam por limpeza nenhuma
+_DO_CATALOGO = frozenset({"base_legal", "jurisprudencia", "confirmar", "por_que_importa", "o_que_fazer"})
+
+
+def _padroes_de_nomes(extracoes: list[Extracao]) -> list[re.Pattern[str]]:
+    nomes = set()
+    for ex in extracoes:
+        for campo in ("exequente", "executado"):
+            nome = ex.fatos.get(campo)
+            if nome and not _INSTITUICAO.match(_txt.sem_acento(nome)):
+                nomes.add(nome)
+    padroes = []
+    for nome in sorted(nomes, key=lambda n: (-len(n), n)):
+        partes = [re.escape(p) for p in nome.split()]
+        padroes.append(re.compile(r"(?<!\w)" + r"\s+".join(partes) + r"(?!\w)", re.IGNORECASE))
+    return padroes
+
+
+def _limpar(valor: Any, nomes: list[re.Pattern[str]]) -> Any:
+    """Última barreira: documento pessoal, travessão e nome de parte fora de ``fatos``."""
+    if isinstance(valor, str):
+        texto = mascarar_documentos(valor).replace("\u2014", "-")
+        for padrao in nomes:
+            texto = padrao.sub(NOME_OMITIDO, texto)
+        return texto
+    if isinstance(valor, list):
+        return [_limpar(v, nomes) for v in valor]
+    if isinstance(valor, dict):
+        partes = ("exequente", "executado")
+        return {k: (v if k in _DO_CATALOGO or k == "url"
+                    else _limpar(v, [] if k in partes else nomes))
+                for k, v in valor.items()}
+    return valor
+
+
+def _tamanho(resultado: dict) -> int:
+    return len(json.dumps(resultado, ensure_ascii=False).encode("utf-8"))
+
+
+def _limitar(resultado: dict) -> dict:
+    """Corta até caber: trechos longos, depois achados informativos, depois o resto."""
+    if _tamanho(resultado) <= MAX_BYTES_RESULTADO:
+        return resultado
+
+    def cortar_trechos(maximo: int) -> None:
+        for achado in resultado["achados"]:
+            for ev in achado["evidencias"]:
+                if len(ev["trecho"]) > maximo:
+                    ev["trecho"] = ev["trecho"][: maximo - 3].rstrip() + "..."
+
+    def anotar(texto: str) -> None:
+        aviso = f"Para caber no limite de tamanho do resultado, {texto}."
+        if aviso not in resultado["limites"]:
+            resultado["limites"].append(aviso)
+
+    def remover(gravidades: tuple[str, ...], rotulo: str) -> None:
+        removidos = 0
+        for i in range(len(resultado["achados"]) - 1, -1, -1):
+            if _tamanho(resultado) <= MAX_BYTES_RESULTADO:
+                break
+            if resultado["achados"][i]["gravidade"] in gravidades:
+                del resultado["achados"][i]
+                removidos += 1
+        if removidos:
+            anotar(f"{removidos} achado(s) {rotulo} foram retirados")
+
+    cortar_trechos(120)
+    anotar("os trechos de evidência foram encurtados")
+    if _tamanho(resultado) > MAX_BYTES_RESULTADO:
+        remover(("info",), "informativos")
+    if _tamanho(resultado) > MAX_BYTES_RESULTADO:
+        remover(("favoravel",), "favoráveis")
+    if _tamanho(resultado) > MAX_BYTES_RESULTADO:
+        for achado in resultado["achados"]:
+            del achado["evidencias"][1:]
+        fatos = resultado["fatos"]
+        if "onus" in fatos:
+            fatos["onus"] = [o[:200] for o in fatos["onus"][:30]]
+        if "debitos" in fatos:
+            fatos["debitos"] = fatos["debitos"][:600]
+        for campo in ("limites", "documentos"):
+            resultado[campo] = resultado[campo][:40]
+        anotar("evidências, ônus, documentos e limites foram resumidos")
+    if _tamanho(resultado) > MAX_BYTES_RESULTADO:
+        remover(("atencao",), "de atenção")
+    if _tamanho(resultado) > MAX_BYTES_RESULTADO:
+        remover(("critico",), "críticos")
+    return resultado
+
+
+# --------------------------------------------------------------------------- #
+# Interface
+# --------------------------------------------------------------------------- #
+
+def analisar(
+    imovel: dict,
+    documentos: Iterable[DocumentoEntrada],
+    *,
+    catalogo: Catalogo,
+    agora: datetime,
+    consulta: Optional[Consulta] = None,
+    pedido: Optional[dict] = None,
+) -> dict:
+    """Devolve o resultado da due diligence (seção 4 do contrato), no nível ``automatica``.
+
+    ``imovel`` é o registro do coletor; ``consulta`` é a do DataJud (``None``: não feita).
+    Não acessa a rede nem altera os argumentos.
+    """
+    if agora.tzinfo is None:
+        agora = agora.replace(tzinfo=BRT)
+    consulta = consulta or nao_consultada("consulta não realizada")
+    docs = _ler_documentos(documentos)
+    anuncio = _ler_anuncio(imovel)
+    do_anuncio = _fatos_do_anuncio(imovel)
+    j = _juntar(do_anuncio, docs)
+    _onus(docs, j)
+    modalidade, inferida = _modalidade(imovel, j)
+    sinais, notas = _sinais(imovel, docs, anuncio, j, modalidade)
+
+    lista = [_achado_de_sinal(catalogo, s, sinais[s], j, imovel, modalidade, notas)
+             for s in SINAIS if s in sinais and s in catalogo.por_sinal]
+    lista += _achados_gerais(catalogo, modalidade, j, docs)
+    divergencias = _divergencias(catalogo, imovel, j, docs, notas)
+    matricula_divergente = any(a.dados["id"] == "divergencia_matricula" for a in divergencias)
+    lista += divergencias
+    lista += _favoraveis(catalogo, j, docs, sinais, matricula_divergente)
+    lista += _achado_do_datajud(catalogo, consulta)
+    lista.sort(key=lambda a: (_GRAVIDADES.index(a.dados["gravidade"]), a.ordem))
+    achados = [a.dados for a in lista]
+
+    faltas = _faltas(docs, consulta)
+    descricao = _texto(imovel.get("descricao"))
+    sem_material = (not any(d.lido for d in docs) and len(descricao) < 80 and not imovel.get("sinais")
+                    and not any(do_anuncio.get(c) for c in ("matricula", "avaliacao", "area_ha")))
+    if any(a["gravidade"] == "critico" for a in achados):
+        semaforo = "vermelho"
+    elif sem_material:
+        semaforo = "indefinido"
+    elif faltas or any(a["gravidade"] == "atencao" for a in achados):
+        semaforo = "amarelo"
+    else:
+        semaforo = "verde"
+
+    lance, encerrado = _lance_vigente(imovel, agora)
+    fatos = {c: j.fatos[c] for c in _CAMPOS_DE_FATOS if j.fatos.get(c) not in (None, "", [])}
+    corte = f"Análise feita em {agora.astimezone(BRT):%d/%m/%Y}. Confirme a redação vigente das normas e a " \
+            "jurisprudência antes de usar."
+    resultado = {
+        "id": str(imovel.get("id") or ""),
+        "versao": VERSAO,
+        "nivel": "automatica",
+        "gerado_em": iso(agora),
+        "parecer": _parecer(semaforo, achados, docs, consulta, faltas, encerrado),
+        "fatos": fatos,
+        "achados": achados,
+        "checklist": _checklist(catalogo, modalidade, j, docs, sinais, matricula_divergente),
+        "documentos": _documentos(docs),
+        "consultas": [consulta.para_dict()],
+        "custos": _custos(catalogo, modalidade, lance, j),
+        "limites": _limites(imovel, docs, consulta, j, catalogo, modalidade, inferida, lance, encerrado, pedido),
+        "data_corte": corte,
+    }
+    extracoes = [d.extracao for d in docs if d.extracao] + ([anuncio] if anuncio else [])
+    return _limitar(_limpar(resultado, _padroes_de_nomes(extracoes)))

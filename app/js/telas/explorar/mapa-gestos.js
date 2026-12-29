@@ -1,0 +1,153 @@
+/**
+ * Gestos do quadro do mapa: arrasto com um dedo ou com o mouse, pinça com dois dedos, pinça do
+ * touchpad (roda com Ctrl), toque duplo e teclado. A roda comum continua rolando a página.
+ *
+ * O quadro diz em `touch-action` se o gesto vertical é dele ou da página (ver mapa-quadro.js).
+ */
+
+/** Movimento em px a partir do qual um toque vira arrasto. */
+const LIMIAR = 7;
+
+/**
+ * @param {HTMLElement} quadro
+ * @param {{arrastar: (dx: number, dy: number) => void, aproximar: (fator: number, x: number, y: number) => void,
+ *          saltar: (fator: number, x: number, y: number) => void, enquadrar: () => void}} acoes
+ *   posições em px a partir do canto do quadro; `saltar` é a versão animada de `aproximar`
+ * @returns {() => void} desliga os gestos
+ */
+export function ligarGestos(quadro, acoes) {
+  /** Dedos (ou mouse) em contato: id para a última posição. */
+  const dedos = new Map();
+  let inicio = null;
+  let arrastando = false;
+  let ignorarClique = false;
+
+  const posicao = (evento) => {
+    const r = quadro.getBoundingClientRect();
+    return { x: evento.clientX - r.left, y: evento.clientY - r.top };
+  };
+
+  const capturar = () => {
+    arrastando = true;
+    ignorarClique = true;
+    quadro.classList.add("mapa-arrastando");
+    for (const id of dedos.keys()) {
+      try {
+        quadro.setPointerCapture(id);
+      } catch {
+        // O contato já terminou.
+      }
+    }
+  };
+
+  const aoPressionar = (evento) => {
+    if (evento.pointerType === "mouse" && evento.button !== 0) return;
+    if (evento.target.closest(".mapa-controles")) return;
+    if (dedos.size === 0) {
+      arrastando = false;
+      ignorarClique = false;
+      inicio = posicao(evento);
+    }
+    if (dedos.size >= 2) return;
+    dedos.set(evento.pointerId, posicao(evento));
+    if (dedos.size === 2) capturar();
+  };
+
+  const aoMover = (evento) => {
+    const antes = dedos.get(evento.pointerId);
+    if (!antes) return;
+    const agora = posicao(evento);
+    if (dedos.size === 1) {
+      if (!arrastando) {
+        if (Math.hypot(agora.x - inicio.x, agora.y - inicio.y) < LIMIAR) return;
+        capturar();
+      }
+      dedos.set(evento.pointerId, agora);
+      acoes.arrastar(agora.x - antes.x, agora.y - antes.y);
+      return;
+    }
+    const outro = [...dedos.entries()].find(([id]) => id !== evento.pointerId)[1];
+    const distancia = (p) => Math.max(12, Math.hypot(p.x - outro.x, p.y - outro.y));
+    const meio = (p) => ({ x: (p.x + outro.x) / 2, y: (p.y + outro.y) / 2 });
+    const [m0, m1] = [meio(antes), meio(agora)];
+    dedos.set(evento.pointerId, agora);
+    acoes.arrastar(m1.x - m0.x, m1.y - m0.y);
+    acoes.aproximar(distancia(agora) / distancia(antes), m1.x, m1.y);
+  };
+
+  const aoSoltar = (evento) => {
+    if (!dedos.delete(evento.pointerId)) return;
+    if (dedos.size === 0) {
+      arrastando = false;
+      quadro.classList.remove("mapa-arrastando");
+    }
+  };
+
+  // Depois de arrastar a partir de uma bolha, o clique que o navegador ainda envia não a abre.
+  const aoClicar = (evento) => {
+    if (!ignorarClique || evento.target.closest(".mapa-controles")) return;
+    ignorarClique = false;
+    evento.preventDefault();
+    evento.stopPropagation();
+  };
+
+  const aoClicarDuasVezes = (evento) => {
+    if (evento.target.closest("button")) return;
+    const p = posicao(evento);
+    acoes.saltar(2, p.x, p.y);
+  };
+
+  const aoRodar = (evento) => {
+    if (!evento.ctrlKey) return;
+    evento.preventDefault();
+    const p = posicao(evento);
+    acoes.aproximar(Math.exp(-evento.deltaY * 0.01), p.x, p.y);
+  };
+
+  // Com dois dedos o gesto é sempre do mapa, mesmo quando o vertical com um dedo rola a página.
+  const aoTocarComDois = (evento) => {
+    if (evento.touches.length >= 2 && evento.cancelable) evento.preventDefault();
+  };
+
+  const aoTeclar = (evento) => {
+    if (evento.target !== quadro || evento.altKey || evento.ctrlKey || evento.metaKey) return;
+    const passo = 60;
+    const r = quadro.getBoundingClientRect();
+    const teclas = {
+      ArrowLeft: () => acoes.arrastar(passo, 0),
+      ArrowRight: () => acoes.arrastar(-passo, 0),
+      ArrowUp: () => acoes.arrastar(0, passo),
+      ArrowDown: () => acoes.arrastar(0, -passo),
+      "+": () => acoes.saltar(1.6, r.width / 2, r.height / 2),
+      "=": () => acoes.saltar(1.6, r.width / 2, r.height / 2),
+      "-": () => acoes.saltar(1 / 1.6, r.width / 2, r.height / 2),
+      0: () => acoes.enquadrar(),
+    };
+    const acao = teclas[evento.key];
+    if (!acao) return;
+    evento.preventDefault();
+    acao();
+  };
+
+  const ouvintes = [
+    ["pointerdown", aoPressionar],
+    ["pointermove", aoMover],
+    ["pointerup", aoSoltar],
+    ["pointercancel", aoSoltar],
+    ["click", aoClicar, { capture: true }],
+    ["dblclick", aoClicarDuasVezes],
+    ["wheel", aoRodar, { passive: false }],
+    ["touchmove", aoTocarComDois, { passive: false }],
+    ["keydown", aoTeclar],
+  ];
+  // Um dedo solto fora do quadro antes de virar arrasto também precisa ser esquecido.
+  const soltarFora = (evento) => aoSoltar(evento);
+  for (const [tipo, fn, opcoes] of ouvintes) quadro.addEventListener(tipo, fn, opcoes);
+  window.addEventListener("pointerup", soltarFora);
+  window.addEventListener("pointercancel", soltarFora);
+  return () => {
+    for (const [tipo, fn, opcoes] of ouvintes) quadro.removeEventListener(tipo, fn, opcoes);
+    window.removeEventListener("pointerup", soltarFora);
+    window.removeEventListener("pointercancel", soltarFora);
+  };
+}

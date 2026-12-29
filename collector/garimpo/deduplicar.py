@@ -1,20 +1,44 @@
-"""Agrupa o mesmo imóvel anunciado por várias fontes.
+"""Agrupa o mesmo imóvel anunciado em vários sites (ou repetido no mesmo site).
 
-Regras (em ordem de força):
+Um cartão do app é uma venda de um bem. "Site" é o endereço em que o anúncio está (o host da
+URL, sem "www."), não o agregador de onde o registro veio: dois anúncios do mesmo leiloeiro
+recebidos por agregadores diferentes são do mesmo site.
 
-0. mesmo ``id`` ou mesma URL (host em minúsculas, sem barra final; inclui as de ``outras_fontes``);
-a. mesmo processo e mesma matrícula;
-b. mesma matrícula e mesmo município;
-c. mesmo processo e município, áreas com até 2% de diferença (ou ambas ausentes) e primeiras
-   praças com até 1 dia de diferença (ou ausentes);
-d. mesmo município, áreas com até 1% de diferença, mesma avaliação (até R$ 1) e datas de praça
-   em comum.
+Regras, em ordem de força:
 
-Nada mais fraco que isso une registros. Além disso, para não juntar lotes diferentes:
+0. mesmo ``id`` ou mesma URL (host em minúsculas, sem barra final). Uma URL que um anúncio
+   cita em ``outras_fontes`` vale como a mesma coisa, salvo matrícula ou processo divergentes;
+r. réplica no mesmo site: mesmo município, mesmo lance mínimo (ao centavo), mesmas praças
+   (datas e valores) e, se os dois informam, mesma avaliação e mesma área (0,5%). Vindo os dois
+   do mesmo agregador, o título também tem de ser igual; de agregadores diferentes, os dois
+   precisam informar a área. É o caso das redes de leiloeiros que repetem o lote em vários
+   endereços;
+a. sites diferentes, mesmo processo e mesma matrícula;
+b. sites diferentes, mesma matrícula e mesmo município;
+c. sites diferentes, mesmo processo e município, áreas com até 2% de diferença (ou ambas
+   ausentes) e primeiras praças com até 1 dia de diferença (ou ausentes);
+d. sites diferentes, mesmo município, áreas com até 1% de diferença, mesma avaliação (até
+   R$ 1) e datas de praça em comum;
+e. sites diferentes, mesmo município, áreas com até 0,5% de diferença, mesma avaliação ou mesmo
+   lance da primeira praça (ao centavo) e próxima praça no mesmo dia;
+f. sites diferentes, mesmo município, áreas com até 0,5% de diferença e mesmo lance mínimo
+   vigente (ao centavo);
+g. sites diferentes, mesmo município, áreas iguais (0,05%) escritas com 4 ou mais algarismos
+   significativos, quando um dos anúncios não traz preço algum (linha de portal sem valores).
 
+Nada mais fraco que isso une registros. Para não juntar lotes ou vendas diferentes:
+
+- dois anúncios do mesmo site só se unem pelas regras 0 e r; e dois grupos que tenham anúncios
+  do mesmo site não se unem pelas demais (se fossem o mesmo lote, a regra r os teria unido);
+- matrículas diferentes, ou processos diferentes, desmentem qualquer coincidência;
+- com a mesma matrícula, área com mais de 5% de diferença indica partes diferentes; e, quando
+  os anúncios não são do mesmo processo, também a falta de qualquer valor em comum (lance de
+  alguma praça ou avaliação, com até 2% de diferença);
 - ordinais de cartório diferentes ("1º" e "2º") anulam a coincidência de matrícula;
-- as regras c e d não unem registros da mesma fonte, nem com matrícula ou processo diferentes;
-- pelas regras c e d, um registro que combina com dois outros incompatíveis entre si fica só.
+- um registro que combina com dois outros incompatíveis entre si fica só.
+
+Os registros que continuam separados mas têm a mesma matrícula no mesmo município (outro
+processo, outra parte ou outra venda do mesmo bem) ficam ligados em ``relacionados``.
 """
 from __future__ import annotations
 
@@ -25,12 +49,20 @@ from collections import defaultdict
 from dataclasses import fields
 from datetime import date
 from itertools import combinations
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 from urllib.parse import urlsplit, urlunsplit
 
-from .modelo import SINAIS, Imovel
+from .modelo import BRT, SINAIS, Imovel, de_iso
+from .texto import sem_acento
 
 PRIORIDADE_PADRAO = 50
+# Com a mesma matrícula, diferença acima disto indica lotes (ou partes) diferentes.
+TOLERANCIA_LANCE_MATRICULA = 0.02
+TOLERANCIA_AREA_MATRICULA = 0.05
+TOLERANCIA_AREA_DUPLICATA = 0.005
+# Regra g: a área só identifica o imóvel quando é escrita com precisão e coincide de verdade.
+TOLERANCIA_AREA_EXATA = 0.0005
+ALGARISMOS_AREA_EXATA = 4
 
 _RE_ORDINAL = re.compile(r"(?<!\d)(\d{1,2})\s*(?:º|°|ª|\.º|o\b)")
 _VAZIOS = (None, "", [])
@@ -48,6 +80,18 @@ def normalizar_url(url: Optional[str]) -> str:
         if numero:
             return f"https://venda-imoveis.caixa.gov.br{p.path.lower()}?hdnimovel={numero.group(1)}"
     return urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path.rstrip("/"), p.query, p.fragment))
+
+
+def site_da_url(url: Optional[str]) -> str:
+    """Host da URL em minúsculas e sem "www."; vazio quando não há URL aproveitável."""
+    host = urlsplit((url or "").strip()).netloc.lower()
+    host = host.rsplit("@", 1)[-1].split(":", 1)[0]
+    return host[4:] if host.startswith("www.") else host
+
+
+def site_do_anuncio(imovel: Imovel) -> str:
+    """Site em que o anúncio está publicado; sem URL, o próprio adaptador."""
+    return site_da_url(imovel.url) or f"fonte:{imovel.fonte}"
 
 
 def chave_matricula(matricula: Optional[str]) -> Optional[str]:
@@ -75,56 +119,174 @@ def _diferentes(a: Optional[str], b: Optional[str]) -> bool:
     return a is not None and b is not None and a != b
 
 
-def _areas_proximas(a: float, b: float, tolerancia: float) -> bool:
+def _proximos(a: float, b: float, tolerancia: float) -> bool:
+    """Diferença relativa ao maior valor dentro da tolerância."""
     return abs(a - b) <= tolerancia * max(a, b)
+
+
+def _valores(imovel: Imovel) -> set[float]:
+    """Todos os valores que o anúncio mostra: lance vigente, lance de cada praça e avaliação."""
+    valores = {imovel.lance_min, imovel.avaliacao} | {p.lance_min for p in imovel.pracas}
+    return {v for v in valores if v}
+
+
+def _valores_compativeis(a: Imovel, b: Imovel) -> bool:
+    """Algum valor em comum (até 2%), ou um dos anúncios sem valor nenhum.
+
+    Cada site mostra a praça que quiser: um traz a 1ª pelo valor da avaliação e outro só a 2ª.
+    """
+    va, vb = _valores(a), _valores(b)
+    if not va or not vb:
+        return True
+    return any(_proximos(x, y, TOLERANCIA_LANCE_MATRICULA) for x in va for y in vb)
+
+
+def _lotes_diferentes(a: Imovel, b: Imovel) -> bool:
+    """Mesma matrícula, mas os números dizem que o que se vende não é a mesma coisa."""
+    matricula = chave_matricula(a.matricula)
+    if matricula is None or matricula != chave_matricula(b.matricula):
+        return False
+    if a.area_ha and b.area_ha and not _proximos(a.area_ha, b.area_ha, TOLERANCIA_AREA_MATRICULA):
+        return True
+    pa = _chave_processo(a.processo)
+    if pa is not None and pa == _chave_processo(b.processo):
+        return False  # a mesma execução: os valores só divergem porque as praças mostradas divergem
+    return not _valores_compativeis(a, b)
+
+
+def _lance_da_primeira(imovel: Imovel) -> Optional[float]:
+    return next((p.lance_min for p in imovel.pracas if p.n == 1), None)
+
+
+def _mesmo_valor(a: Optional[float], b: Optional[float]) -> bool:
+    """Iguais ao centavo; valor ausente não é igual a nada."""
+    return a is not None and b is not None and round(a, 2) == round(b, 2)
+
+
+def _dia_da_proxima(imovel: Imovel) -> Optional[date]:
+    quando = de_iso(imovel.proxima_data) if imovel.proxima_data else None
+    return quando.astimezone(BRT).date() if quando else None
+
+
+def _pracas_resumidas(imovel: Imovel) -> list[tuple]:
+    return sorted(
+        (p.n, p.quando().astimezone(BRT).date().isoformat() if p.data else "",
+         None if p.lance_min is None else round(p.lance_min, 2))
+        for p in imovel.pracas)
+
+
+def _algarismos_significativos(valor: float) -> int:
+    """Quantos algarismos a área usa (13,911 tem 5; 3,0 tem 1; 0,25 tem 2)."""
+    return len(f"{valor:.4f}".rstrip("0").replace(".", "").lstrip("0"))
+
+
+def _sem_preco(imovel: Imovel) -> bool:
+    return imovel.lance_min is None and not any(p.lance_min for p in imovel.pracas)
+
+
+def _desmentidos(a: Imovel, b: Imovel) -> bool:
+    """Matrícula ou processo diferentes: não são a mesma venda do mesmo bem."""
+    return (_diferentes(chave_matricula(a.matricula), chave_matricula(b.matricula))
+            or _diferentes(_chave_processo(a.processo), _chave_processo(b.processo)))
+
+
+def _replica(a: Imovel, b: Imovel) -> bool:
+    """Regra r: o mesmo anúncio repetido no mesmo site."""
+    if site_do_anuncio(a) != site_do_anuncio(b) or a.ibge is None or a.ibge != b.ibge:
+        return False
+    if _desmentidos(a, b) or _cartorios_divergem(a, b):
+        return False
+    if not _mesmo_valor(a.lance_min, b.lance_min) or _pracas_resumidas(a) != _pracas_resumidas(b):
+        return False
+    if a.avaliacao is not None and b.avaliacao is not None and not _mesmo_valor(a.avaliacao, b.avaliacao):
+        return False
+    if bool(a.area_ha) != bool(b.area_ha):
+        return False
+    if a.area_ha and not _proximos(a.area_ha, b.area_ha, TOLERANCIA_AREA_DUPLICATA):
+        return False
+    if a.fonte == b.fonte:
+        # O agregador listou os dois em separado: só são réplicas se o título também for o mesmo.
+        return sem_acento(a.titulo) == sem_acento(b.titulo)
+    return bool(a.area_ha)
+
+
+def _duplicata_evidente(a: Imovel, b: Imovel) -> bool:
+    """Regra e. Quem chama já conferiu sites, município, matrícula e processo."""
+    if not (a.area_ha and b.area_ha and a.area_ha > 0 and b.area_ha > 0
+            and _proximos(a.area_ha, b.area_ha, TOLERANCIA_AREA_DUPLICATA)):
+        return False
+    if not (_mesmo_valor(a.avaliacao, b.avaliacao)
+            or _mesmo_valor(_lance_da_primeira(a), _lance_da_primeira(b))):
+        return False
+    dia = _dia_da_proxima(a)
+    return dia is not None and dia == _dia_da_proxima(b) and not _cartorios_divergem(a, b)
+
+
+def _mesma_area_e_lance(a: Imovel, b: Imovel) -> bool:
+    """Regra f. Quem chama já conferiu sites, município, matrícula e processo."""
+    return bool(a.area_ha and b.area_ha
+                and _proximos(a.area_ha, b.area_ha, TOLERANCIA_AREA_DUPLICATA)
+                and _mesmo_valor(a.lance_min, b.lance_min) and not _cartorios_divergem(a, b))
+
+
+def _mesma_area_exata(a: Imovel, b: Imovel) -> bool:
+    """Regra g. Quem chama já conferiu sites, município, matrícula e processo."""
+    return bool(a.area_ha and b.area_ha
+                and min(_algarismos_significativos(a.area_ha),
+                        _algarismos_significativos(b.area_ha)) >= ALGARISMOS_AREA_EXATA
+                and _proximos(a.area_ha, b.area_ha, TOLERANCIA_AREA_EXATA)
+                and (_sem_preco(a) or _sem_preco(b)))
 
 
 def _regra_forte(a: Imovel, b: Imovel) -> bool:
     """Regras a e b."""
+    if site_do_anuncio(a) == site_do_anuncio(b):
+        return False
     ma = chave_matricula(a.matricula)
     if ma is None or ma != chave_matricula(b.matricula) or _cartorios_divergem(a, b):
         return False
-    pa = _chave_processo(a.processo)
-    if pa is not None and pa == _chave_processo(b.processo):
+    pa, pb = _chave_processo(a.processo), _chave_processo(b.processo)
+    if pa is not None and pa == pb:
         return True
-    return a.ibge is not None and a.ibge == b.ibge
+    return not _diferentes(pa, pb) and a.ibge is not None and a.ibge == b.ibge
 
 
 def _regra_fraca(a: Imovel, b: Imovel) -> bool:
-    """Regras c e d."""
-    if a.fonte == b.fonte or a.ibge is None or a.ibge != b.ibge:
+    """Regras c a g."""
+    if site_do_anuncio(a) == site_do_anuncio(b) or a.ibge is None or a.ibge != b.ibge:
         return False
-    if _diferentes(chave_matricula(a.matricula), chave_matricula(b.matricula)):
+    if _desmentidos(a, b):
         return False
     pa, pb = _chave_processo(a.processo), _chave_processo(b.processo)
-    if _diferentes(pa, pb):
-        return False
     datas_a, datas_b = _datas(a), _datas(b)
 
     if pa is not None and pa == pb:
         if a.area_ha is None or b.area_ha is None:
             areas = a.area_ha is None and b.area_ha is None
         else:
-            areas = _areas_proximas(a.area_ha, b.area_ha, 0.02)
+            areas = _proximos(a.area_ha, b.area_ha, 0.02)
         primeiras = (not datas_a or not datas_b
                      or abs((min(datas_a) - min(datas_b)).days) <= 1)
         if areas and primeiras:
             return True
 
-    return bool(
-        a.area_ha and b.area_ha and a.area_ha > 0 and b.area_ha > 0
-        and _areas_proximas(a.area_ha, b.area_ha, 0.01)
-        and a.avaliacao is not None and b.avaliacao is not None
-        and abs(a.avaliacao - b.avaliacao) <= 1
-        and datas_a & datas_b)
+    if (a.area_ha and b.area_ha and a.area_ha > 0 and b.area_ha > 0
+            and _proximos(a.area_ha, b.area_ha, 0.01)
+            and a.avaliacao is not None and b.avaliacao is not None
+            and abs(a.avaliacao - b.avaliacao) <= 1
+            and datas_a & datas_b):
+        return True
+    return _duplicata_evidente(a, b) or _mesma_area_e_lance(a, b) or _mesma_area_exata(a, b)
 
 
 class _Grupos:
     """União e busca; a raiz é sempre o menor índice, o que mantém o resultado estável."""
 
     def __init__(self, itens: list[Imovel]):
+        self.itens = itens
         self.pai = list(range(len(itens)))
-        self.fontes = [{i.fonte} for i in itens]
+        self.membros = [[k] for k in range(len(itens))]
+        self.sites = [{site_do_anuncio(i)} for i in itens]
         self.matriculas = [{chave_matricula(i.matricula)} - {None} for i in itens]
         self.processos = [{_chave_processo(i.processo)} - {None} for i in itens]
 
@@ -139,79 +301,125 @@ class _Grupos:
         if a == b:
             return
         self.pai[b] = a
-        for conjunto in (self.fontes, self.matriculas, self.processos):
+        for conjunto in (self.sites, self.matriculas, self.processos):
             conjunto[a] |= conjunto[b]
+        self.membros[a] += self.membros[b]
 
-    def matriculas_conflitam(self, a: int, b: int) -> bool:
-        x, y = self.matriculas[a], self.matriculas[b]
-        return bool(x and y and not x & y)
+    def desmentidos(self, a: int, b: int) -> bool:
+        """Os dois grupos têm matrícula, ou processo, e nenhum em comum."""
+        return any(x and y and not x & y
+                   for x, y in ((self.matriculas[a], self.matriculas[b]),
+                                (self.processos[a], self.processos[b])))
 
     def incompativeis(self, a: int, b: int) -> bool:
-        """Grupos que as regras fracas não podem juntar."""
-        pa, pb = self.processos[a], self.processos[b]
-        return (bool(self.fontes[a] & self.fontes[b])
-                or self.matriculas_conflitam(a, b)
-                or bool(pa and pb and not pa & pb))
+        """Grupos que as regras entre sites (a a g) não podem juntar.
+
+        Vale para todos os pares de anúncios dos dois grupos, para que um terceiro não sirva
+        de ponte entre lotes que não se uniriam diretamente.
+        """
+        return (bool(self.sites[a] & self.sites[b])
+                or self.desmentidos(a, b)
+                or any(_lotes_diferentes(self.itens[i], self.itens[j])
+                       for i in self.membros[a] for j in self.membros[b]))
 
 
-def _pares_por_chave(itens: list[Imovel]) -> tuple[list, list]:
-    """Pares obrigatórios (regra 0) e pares candidatos às demais regras, sem comparar tudo."""
-    iguais: dict = defaultdict(list)
+def _pares_por_chave(itens: list[Imovel]) -> tuple[list, list, list]:
+    """Pares da regra 0 (mesmo id ou URL própria; URL apenas citada) e candidatos às demais.
+
+    Nada é comparado com tudo.
+    """
+    ids: dict = defaultdict(list)
+    proprias: dict = defaultdict(list)
+    citadas: dict = defaultdict(list)
     candidatos: dict = defaultdict(list)
-    por_ibge: dict = defaultdict(list)
+    por_avaliacao: dict = defaultdict(list)
+    por_area: dict = defaultdict(list)
     for k, i in enumerate(itens):
-        iguais["id", i.id].append(k)
-        # Inclui as cópias que o próprio adaptador já reuniu em ``outras_fontes``.
-        for url in sorted({normalizar_url(u) for u in [i.url, *(o.get("url") for o in i.outras_fontes)]} - {""}):
-            iguais["url", url].append(k)
+        ids[i.id].append(k)
+        propria = normalizar_url(i.url)
+        if propria:
+            proprias[propria].append(k)
+        # Cópias que o próprio adaptador já reuniu em ``outras_fontes``.
+        for url in sorted({normalizar_url(o.get("url")) for o in i.outras_fontes} - {"", propria}):
+            citadas[url].append(k)
         if _chave_processo(i.processo):
             candidatos["processo", _chave_processo(i.processo)].append(k)
-        if chave_matricula(i.matricula) and i.ibge is not None:
-            candidatos["matricula", chave_matricula(i.matricula), i.ibge].append(k)
-        if i.ibge is not None and i.avaliacao is not None:
-            por_ibge[i.ibge].append((i.avaliacao, k))
+        if i.ibge is not None:
+            if chave_matricula(i.matricula):
+                candidatos["matricula", chave_matricula(i.matricula), i.ibge].append(k)
+            if _lance_da_primeira(i) is not None:
+                candidatos["primeira", round(_lance_da_primeira(i), 2), i.ibge].append(k)
+            if i.lance_min is not None:
+                candidatos["lance", round(i.lance_min, 2), i.ibge].append(k)
+            if i.avaliacao is not None:
+                por_avaliacao[i.ibge].append((i.avaliacao, k))
+            if i.area_ha:
+                por_area[i.ibge].append((i.area_ha, k))
 
-    obrigatorios = [(g[0], k) for g in iguais.values() for k in g[1:]]
+    diretos = [(g[0], k) for grupos in (ids, proprias) for g in grupos.values() for k in g[1:]]
+    por_citacao = {
+        (min(j, k), max(j, k))
+        for url, quem_cita in citadas.items()
+        for j in quem_cita
+        for k in quem_cita + proprias.get(url, [])
+        if j != k
+    }
     pares = {par for g in candidatos.values() for par in combinations(g, 2)}
-    for lista in por_ibge.values():
+    for lista in por_avaliacao.values():
         lista.sort()
         for posicao, (valor, k) in enumerate(lista):
             for outro, j in lista[posicao + 1:]:
                 if outro - valor > 1:
                     break
                 pares.add((min(k, j), max(k, j)))
-    return sorted(obrigatorios), sorted(pares)
+    for lista in por_area.values():  # regra g: áreas praticamente idênticas no município
+        lista.sort()
+        for posicao, (area, k) in enumerate(lista):
+            for outra, j in lista[posicao + 1:]:
+                if outra - area > TOLERANCIA_AREA_EXATA * outra:
+                    break
+                pares.add((min(k, j), max(k, j)))
+    return sorted(diretos), sorted(por_citacao), sorted(pares)
 
 
-def _agrupar(itens: list[Imovel]) -> list[list[Imovel]]:
-    grupos = _Grupos(itens)
-    obrigatorios, pares = _pares_por_chave(itens)
-    for i, j in obrigatorios:
-        grupos.unir(i, j)
-    for i, j in pares:
-        if _regra_forte(itens[i], itens[j]):
-            a, b = grupos.raiz(i), grupos.raiz(j)
-            if not grupos.matriculas_conflitam(a, b):
-                grupos.unir(a, b)
-
-    fracos = []
+def _unir_sem_ambiguidade(grupos: _Grupos, itens: list[Imovel], pares: list,
+                          regra: Callable[[Imovel, Imovel], bool],
+                          incompativeis: Callable[[int, int], bool]) -> None:
+    """Une os pares que passam na regra; quem combina com dois incompatíveis entre si fica só."""
+    candidatos = []
     vizinhos: dict[int, set[int]] = defaultdict(set)
     for i, j in pares:
         a, b = grupos.raiz(i), grupos.raiz(j)
-        if a != b and _regra_fraca(itens[i], itens[j]) and not grupos.incompativeis(a, b):
-            fracos.append((a, b))
+        if a != b and regra(itens[i], itens[j]) and not incompativeis(a, b):
+            candidatos.append((a, b))
             vizinhos[a].add(b)
             vizinhos[b].add(a)
     ambiguos = {
         g for g, lado in vizinhos.items()
-        if any(grupos.incompativeis(a, b) for a, b in combinations(sorted(lado), 2))
+        if any(incompativeis(a, b) for a, b in combinations(sorted(lado), 2))
     }
-    for a, b in fracos:
+    for a, b in candidatos:
         if a in ambiguos or b in ambiguos:
             continue
         ra, rb = grupos.raiz(a), grupos.raiz(b)
-        if ra != rb and not grupos.incompativeis(ra, rb):
+        if ra != rb and not incompativeis(ra, rb):
             grupos.unir(ra, rb)
+
+
+def _agrupar(itens: list[Imovel]) -> list[list[Imovel]]:
+    grupos = _Grupos(itens)
+    diretos, por_citacao, pares = _pares_por_chave(itens)
+    for i, j in diretos:
+        grupos.unir(i, j)
+    for i, j in por_citacao:
+        # Quem cita uma URL declara que é o mesmo anúncio; matrícula ou processo desmentem.
+        a, b = grupos.raiz(i), grupos.raiz(j)
+        if a != b and not grupos.desmentidos(a, b):
+            grupos.unir(a, b)
+
+    _unir_sem_ambiguidade(grupos, itens, pares, _replica, grupos.desmentidos)
+    _unir_sem_ambiguidade(grupos, itens, pares, _regra_forte, grupos.incompativeis)
+    _unir_sem_ambiguidade(grupos, itens, pares, _regra_fraca, grupos.incompativeis)
 
     resultado: dict[int, list[Imovel]] = defaultdict(list)
     for k, imovel in enumerate(itens):
@@ -230,7 +438,7 @@ _BLOCOS = (
     ("pracas", ("pracas", "proxima_data", "lance_min")),
     ("nota", ("nota", "nota_fatores")),
 )
-_NUNCA = {"id", "fonte", "url", "outras_fontes", "fotos", "docs", "sinais",
+_NUNCA = {"id", "fonte", "url", "outras_fontes", "relacionados", "fotos", "docs", "sinais",
           "desagio_pct", "preco_ha"}
 
 
@@ -330,14 +538,25 @@ def _fundir(grupo: list[Imovel]) -> Imovel:
     outros = grupo[1:]
     fundir_campos(principal, outros)
 
+    # Cada anúncio do grupo fica em ``outras_fontes`` com o lance e a data que ele mostra: os
+    # sites nem sempre concordam, e a praça mais próxima pode estar em outro endereço.
     entradas: dict[tuple, dict] = {}
     for registro in grupo:
-        proprias = [{"fonte": registro.fonte, "url": registro.url, "id": registro.id}]
-        for entrada in proprias + registro.outras_fontes:
+        propria = {"fonte": registro.fonte, "url": registro.url, "id": registro.id}
+        if registro.lance_min is not None:
+            propria["lance_min"] = registro.lance_min
+        if registro.proxima_data:
+            propria["proxima_data"] = registro.proxima_data
+        for entrada in [propria] + registro.outras_fontes:
             chave = (entrada.get("fonte") or "", entrada.get("id") or "", entrada.get("url") or "")
             if entrada.get("id") != principal.id:
                 entradas[chave] = dict(entrada)
-    principal.outras_fontes = [entradas[c] for c in sorted(entradas)]
+    # Uma URL que alguém só citou e que também é um anúncio do grupo aparece uma vez só.
+    com_id = {normalizar_url(e.get("url")) for e in entradas.values() if e.get("id")}
+    com_id.add(normalizar_url(principal.url))
+    principal.outras_fontes = [
+        entradas[c] for c in sorted(entradas)
+        if entradas[c].get("id") or normalizar_url(entradas[c].get("url")) not in com_id]
     return principal
 
 
@@ -356,4 +575,25 @@ def deduplicar(imoveis: list[Imovel], prioridades: dict[str, int]) -> list[Imove
         i.id,
         json.dumps(i.para_dict(), sort_keys=True, ensure_ascii=False),
     ))
-    return sorted((_fundir(g) for g in _agrupar(ordenados)), key=lambda i: i.id)
+    fundidos = sorted((_fundir(g) for g in _agrupar(ordenados)), key=lambda i: i.id)
+    ligar_relacionados(fundidos)
+    return fundidos
+
+
+def ligar_relacionados(imoveis: list[Imovel]) -> None:
+    """Preenche ``relacionados``: outros registros da mesma matrícula no mesmo município.
+
+    São vendas que a deduplicação manteve separadas (outro processo, outra parte ou outra praça
+    do mesmo bem). Quem dá lance em uma precisa saber da outra.
+    """
+    por_chave: dict[tuple, list[Imovel]] = defaultdict(list)
+    for imovel in imoveis:
+        imovel.relacionados = []
+        chave = chave_matricula(imovel.matricula)
+        if chave and imovel.ibge is not None:
+            por_chave[chave, imovel.ibge].append(imovel)
+    for grupo in por_chave.values():
+        for imovel in grupo:
+            imovel.relacionados = sorted(
+                outro.id for outro in grupo
+                if outro.id != imovel.id and not _cartorios_divergem(imovel, outro))

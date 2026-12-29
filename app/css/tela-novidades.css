@@ -1,4 +1,424 @@
 /*
  * Tela Novidades (js/telas/novidades.js).
- * Todo seletor daqui começa por .tela-novidades para não vazar para as outras telas.
+ * Seletores da tela começam por .tela-novidades. As linhas (.novidades-linha...) e o texto do relatório
+ * também aparecem nas folhas, que ficam fora da tela: por isso usam só o prefixo .novidades-.
  */
+
+/* ------------------------------------------------------------------ alto da tela */
+
+.tela-novidades .novidades-visita {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  min-height: 44px;
+  color: var(--tinta-2);
+  font-size: var(--t-13);
+}
+
+.tela-novidades .novidades-visita .botao {
+  margin: 0 -12px;
+}
+
+.tela-novidades .novidades-em-dia {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok-texto);
+  font-weight: 600;
+}
+
+.tela-novidades .novidades-contadores {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 28px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+  box-shadow: var(--sombra-1);
+}
+
+.tela-novidades .novidades-contador {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px 12px;
+  border-radius: var(--raio-cartao);
+  text-align: left;
+}
+
+.tela-novidades .novidades-contador + .novidades-contador {
+  position: relative;
+}
+
+.tela-novidades .novidades-contador + .novidades-contador::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--linha);
+}
+
+.tela-novidades .novidades-contador strong {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-30);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--mata-forte);
+}
+
+.tela-novidades .novidades-contador-zero strong {
+  color: var(--tinta-2);
+  font-weight: 500;
+}
+
+.tela-novidades .novidades-contador span {
+  color: var(--tinta-2);
+  font-size: var(--t-12);
+  line-height: 1.3;
+}
+
+.tela-novidades .novidades-contador .novidades-contador-alerta {
+  color: var(--critico-texto);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ seções */
+
+.tela-novidades .novidades-colunas,
+.tela-novidades .novidades-coluna {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+}
+
+.tela-novidades .novidades-secao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  scroll-margin-top: 12px;
+}
+
+.tela-novidades .novidades-secao-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.tela-novidades .novidades-secao-topo .titulo-secao {
+  font-size: var(--t-20);
+  text-wrap: balance;
+}
+
+.tela-novidades .novidades-atalho {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--mata);
+  font-size: var(--t-13);
+  font-weight: 600;
+}
+
+.tela-novidades .novidades-grupo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.tela-novidades .novidades-grupo + .novidades-grupo {
+  margin-top: 10px;
+}
+
+.tela-novidades .novidades-grupo-nome {
+  font-size: var(--t-15);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tela-novidades .novidades-grupo-nome span {
+  color: var(--tinta-2);
+  font-size: var(--t-13);
+  font-weight: 500;
+}
+
+.tela-novidades .novidades-grupo-nome span::before {
+  content: "· ";
+}
+
+.tela-novidades .novidades-ver {
+  justify-self: start;
+}
+
+.tela-novidades .novidades-fora {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: var(--raio-controle);
+  background: var(--superficie-2);
+  font-size: var(--t-13);
+  font-weight: 600;
+  text-align: left;
+}
+
+.tela-novidades .novidades-nada {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  color: var(--tinta-2);
+  font-size: var(--t-15);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.novidades-esqueleto {
+  display: grid;
+  gap: 14px;
+}
+
+/* ------------------------------------------------------------------ linhas */
+
+.novidades-linhas {
+  padding: 0;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+  list-style: none;
+  overflow: hidden;
+}
+
+.novidades-linhas > li + li {
+  border-top: 1px solid var(--linha);
+}
+
+.novidades-linha,
+.novidades-mudanca {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+}
+
+@media (hover: hover) {
+  .novidades-linha:hover,
+  .novidades-mudanca:hover,
+  .novidades-relatorio-linha:hover {
+    background: var(--superficie-2);
+  }
+}
+
+.novidades-mini {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--mapa-fundo);
+}
+
+.novidades-mini img,
+.novidades-mini .vinheta {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+}
+
+.novidades-linha-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+}
+
+.novidades-linha-titulo {
+  font-size: var(--t-15);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* O link cobre a linha inteira */
+.novidades-linha-titulo a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.novidades-linha-titulo a:focus-visible {
+  outline: none;
+}
+
+.novidades-linha-titulo a:focus-visible::after {
+  outline: 2px solid var(--mata);
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+
+.novidades-linha-meta {
+  color: var(--tinta-2);
+  font-size: var(--t-13);
+  line-height: 1.4;
+}
+
+.novidades-linha-valor,
+.novidades-linha-data,
+.novidades-linha-etapa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: var(--t-13);
+  line-height: 1.4;
+}
+
+.novidades-linha-valor strong {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-17);
+  font-weight: 700;
+}
+
+.novidades-linha-valor > span {
+  color: var(--tinta-2);
+}
+
+.novidades-linha-valor > .novidades-desagio {
+  color: var(--ok-texto);
+  font-weight: 600;
+}
+
+.novidades-linha-etapa {
+  margin-top: 3px;
+  gap: 4px 12px;
+  color: var(--tinta-2);
+}
+
+.novidades-mudanca-icone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.novidades-tom-ok {
+  background: var(--ok-suave);
+  color: var(--ok-texto);
+}
+
+.novidades-tom-atencao {
+  background: var(--atencao-suave);
+  color: var(--atencao-texto);
+}
+
+.novidades-tom-critico {
+  background: var(--critico-suave);
+  color: var(--critico-texto);
+}
+
+.novidades-tom-neutro {
+  background: var(--superficie-2);
+  color: var(--tinta-2);
+}
+
+.novidades-mudanca-imovel {
+  font-size: var(--t-13);
+  line-height: 1.4;
+}
+
+/* ------------------------------------------------------------------ relatórios */
+
+.novidades-relatorio-linha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.novidades-relatorio-linha:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--raio-cartao);
+}
+
+.novidades-relatorio-linha > svg {
+  flex: none;
+  color: var(--tinta-3);
+}
+
+.novidades-relatorio-linha > .selo {
+  flex: none;
+}
+
+.novidades-relatorio-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.novidades-relatorio-data {
+  margin-bottom: 6px;
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-20);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.novidades-relatorio-topo {
+  margin-bottom: 14px;
+}
+
+/* A base do app tira os marcadores das listas; no texto corrido do relatório eles separam os itens */
+.novidades-relatorio .md ul {
+  list-style: disc;
+}
+
+.novidades-relatorio .md ol {
+  list-style: decimal;
+}
+
+.novidades-relatorio .md li::marker {
+  color: var(--tinta-3);
+}
+
+.novidades-folha-resumo {
+  margin-bottom: 14px;
+  color: var(--tinta-2);
+  font-size: var(--t-15);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1080px) {
+  .tela-novidades .novidades-colunas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .tela-novidades .novidades-contador {
+    padding: 18px 22px;
+  }
+
+  .tela-novidades .novidades-contador span {
+    font-size: var(--t-13);
+  }
+}

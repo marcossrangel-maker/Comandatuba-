@@ -221,8 +221,6 @@ def _descrever(linha: dict, site: str, repetidos: int) -> str:
     financiamento = _sim_nao(linha["fin"])
     if financiamento is not None:
         partes.append(f"Aceita financiamento, segundo o radar: {'Sim' if financiamento else 'Não'}")
-    if linha["aval"] is None:
-        partes.append("O radar não traz o valor de avaliação deste anúncio")
     if repetidos:
         partes.append(
             f"Há mais {repetidos} anúncio(s) com o mesmo título, valores e datas, listado(s) "

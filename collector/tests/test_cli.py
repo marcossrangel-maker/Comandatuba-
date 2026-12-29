@@ -238,7 +238,8 @@ def coleta(monkeypatch):
     monkeypatch.setattr(cli, "_carregar_fontes", lambda: fontes)
     capas = types.ModuleType("garimpo.capas")
     capas.chamadas = []
-    capas.baixar_capas = lambda imoveis, cliente, dados: capas.chamadas.append(len(imoveis))
+    capas.baixar_capas = lambda imoveis, cliente, dados, **_: capas.chamadas.append(len(imoveis))
+    capas.limpar_orfas = lambda dados, vivas: 0
     monkeypatch.setitem(sys.modules, "garimpo.capas", capas)
 
     def configurar(*classes):
@@ -267,7 +268,7 @@ def test_coletar_todas_com_erro_sai_com_1(coleta, tmp_path):
 def test_coletar_sobrevive_a_falha_nas_capas(coleta, tmp_path, capsys):
     capas = coleta(_FonteBoa)
 
-    def explode(*_):
+    def explode(*_, **__):
         raise RuntimeError("sem imagem")
 
     capas.baixar_capas = explode

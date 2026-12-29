@@ -24,19 +24,42 @@ cd collector
 ../.venv/bin/python -m garimpo fontes                          # lista as fontes
 ../.venv/bin/python -m garimpo coletar --dados ../data         # coleta, baixa capas e consolida
 ../.venv/bin/python -m garimpo coletar --dados ../data --fontes caixa,radar-oak --sem-capas
+../.venv/bin/python -m garimpo coletar --dados ../data --capas-publicadas ../manifesto.json
 ../.venv/bin/python -m garimpo validar --dados ../data         # confere contra o contrato
 ../.venv/bin/python -m garimpo relatorio --dados ../data --dias 7 [--buscas b.json] [--catalogo c.json]
 ../.venv/bin/python -m garimpo exemplo --dados ../.exemplo     # dados fictícios de demonstração
 cd ..
 .venv/bin/python tools/montar_publicacao.py --dados data --destino .publicar
+.venv/bin/python tools/plano_publicacao.py --dados data --manifesto-anterior manifesto.json --saida data/plano/plano.json
 ```
 
 - `coletar` grava `imoveis.json`, `meta.json`, `mudancas.json`, `feed.json` e `fotos/`. Fonte que
   falha, não roda ou devolve zero itens não remove nada. Erros e avisos de cada fonte ficam em
   `meta.json`: **olhe os avisos**, eles indicam base parada ou registros descartados.
+- Fonte que tinha 10 ou mais imóveis abertos e devolve menos da metade também não remove nada
+  ("lista muito menor que a anterior"). Se a redução for verdadeira, o aviso se repete a cada
+  rodada, até as praças passarem: confira na fonte.
+- `--capas-publicadas` (rodada em máquina limpa) recebe o `data/manifesto.json` publicado, ou
+  uma lista JSON de nomes; essas capas não são baixadas de novo.
+- Um cartão é uma venda de um bem. "Site" é o endereço do anúncio (sem `www.`), não o
+  agregador que o trouxe. Dois anúncios do mesmo site só viram um cartão quando têm a mesma URL
+  ou são réplicas (mesmo município, mesmo lance, mesmas praças, mesma avaliação e mesma área; o
+  mesmo agregador ainda exige o mesmo título). Entre sites diferentes valem as regras de
+  processo, matrícula, área, lance e data descritas em `garimpo/deduplicar.py`. Matrículas ou
+  processos diferentes nunca se juntam. Os demais anúncios do cartão ficam em `outras_fontes`,
+  cada um com o lance e a data que mostra; registros separados da mesma matrícula no mesmo
+  município ficam ligados em `relacionados`.
+- A nota (0 a 100) mede aderência ao objetivo de casa de campo: tipo, distância da capital,
+  área, deságio, benfeitorias e os alertas do anúncio. Os pesos estão em `PESOS_PADRAO`
+  (`garimpo/enriquecer.py`). Preço não entra na nota, a não ser acima de R$ 10 milhões.
+- `meta.json` guarda em `base_em` o momento da primeira coleta: o que ela trouxe é a base
+  inicial e não conta como novidade no app nem nos relatórios seguintes.
 - `relatorio` grava `relatorio.json` e `relatorio.md` em `<dados>/relatorios` (ou em `--saida`).
   Pode conter informação privada do catálogo: não aponte para pasta versionada.
-- `montar_publicacao.py` junta o app e os dados validados numa pasta nova.
+- `montar_publicacao.py` junta o app e os dados validados numa pasta nova e grava
+  `data/manifesto.json`.
+- `plano_publicacao.py` compara a pasta de dados com o manifesto anterior e grava o que enviar
+  e o que apagar (até 250 arquivos por rodada), além do `manifesto-novo.json`.
 - Saída dos comandos: 0 sucesso, 1 falha, 2 uso incorreto.
 
 ## Fontes

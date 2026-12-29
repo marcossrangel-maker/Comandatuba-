@@ -22,12 +22,14 @@ import { FolhaSalvarBusca } from "../ui/FolhaSalvarBusca.js";
 import { GradeImoveis, EsqueletoGrade, ErroDosDados } from "../ui/GradeImoveis.js";
 import { Icone } from "../ui/icones.js";
 import { Segmentado } from "../ui/Segmentado.js";
+import { FolhaMapaMunicipio } from "./explorar/mapa-folha.js";
 import { saidasDoFiltro } from "./explorar/saidas.js";
 
 export const folhas = {
   filtros: FolhaFiltros,
   ordenar: FolhaOrdenar,
   "salvar-busca": FolhaSalvarBusca,
+  "mapa-municipio": FolhaMapaMunicipio,
 };
 
 const VISOES = [

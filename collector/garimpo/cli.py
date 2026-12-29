@@ -30,6 +30,14 @@ _TIPOS_DE_DOC = ("edital", "matricula", "laudo", "certidao", "processo", "outro"
 _TIPOS_DE_MUDANCA = ("novo", "preco", "data", "status", "removido", "voltou")
 _CODIGO_MODALIDADE = {"judicial": "j", "extrajudicial": "e", "venda_direta": "v",
                       "licitacao": "l", "outro": "o"}
+_TIPOS_DE_ENTRADA_DD = ("edital", "matricula", "laudo", "certidao", "processo", "ccir", "car", "outro")
+MAX_DOCUMENTOS_DD = 12
+MAX_BYTES_DOCUMENTO_DD = 40 * 1024 * 1024
+_MOTIVOS_DE_DOWNLOAD = {
+    "conexao": "sem conexão", "tempo_esgotado": "tempo esgotado", "http": "o servidor respondeu com erro",
+    "bloqueio_antibot": "o site bloqueou o acesso automatizado", "resposta_grande": "arquivo grande demais",
+    "url_invalida": "endereço inválido",
+}
 _POSITIVOS = ("area_ha", "area_construida_m2", "avaliacao", "lance_min", "lance_atual", "preco_ha")
 
 
@@ -107,16 +115,45 @@ def _escolher_fontes(registradas: dict, pedido: Optional[str]) -> list:
     return [registradas[n] for n in nomes]
 
 
-def _baixar_capas(imoveis: list, cliente: Any, dados: Path) -> None:
+def _capas_publicadas(caminho: Optional[str]) -> set[str]:
+    """Nomes das capas já publicadas, para ``--capas-publicadas``."""
+    if caminho is None:
+        return set()
+    from .capas import nomes_publicados
+
+    try:
+        return nomes_publicados(_ler_json(Path(caminho)))
+    except ValueError as erro:
+        raise ErroDeUso(f"{caminho}: {erro}") from None
+
+
+def _baixar_capas(imoveis: list, cliente: Any, dados: Path, publicadas: set[str]) -> None:
     """Miniaturas locais dos anúncios. É acessório: qualquer falha vira apenas aviso."""
     try:
         from .capas import baixar_capas
 
-        contagem = baixar_capas(imoveis, cliente, dados)
+        contagem = baixar_capas(imoveis, cliente, dados, publicadas=publicadas)
         print(f"Capas: {contagem['novas']} novas, {contagem['existentes']} já existentes, "
               f"{contagem['falhas']} com falha.")
     except Exception as erro:  # capas nunca podem derrubar a coleta
         _avisar(f"capas não baixadas ({type(erro).__name__}: {erro})")
+
+
+def _limpar_capas_orfas(dados: Path) -> None:
+    """Apaga as capas locais que nenhum imóvel da base usa. Falha vira apenas aviso."""
+    try:
+        from .capas import limpar_orfas
+        from .repositorio import carregar_imoveis
+
+        imoveis = carregar_imoveis(dados)
+        # O nome da capa pode não ser o id atual do imóvel (o id antigo é preservado na fusão).
+        vivas = {i.id for i in imoveis}
+        vivas |= {Path(f).stem for i in imoveis for f in i.fotos if not f.startswith("https://")}
+        apagadas = limpar_orfas(dados, vivas)
+        if apagadas:
+            print(f"Capas sem imóvel apagadas: {apagadas}.")
+    except Exception as erro:
+        _avisar(f"capas antigas não apagadas ({type(erro).__name__}: {erro})")
 
 
 def _tabela_de_saude(saude: list) -> str:
@@ -141,6 +178,7 @@ def _coletar(args: argparse.Namespace) -> int:
     fontes = _escolher_fontes(_carregar_fontes(), args.fontes)
     if not fontes:
         raise ErroDeUso("nenhuma fonte para coletar")
+    publicadas = _capas_publicadas(args.capas_publicadas)  # erro de uso antes de ir à rede
     cliente = Cliente(cache_dir=Path(args.cache)) if args.cache else Cliente()
 
     resultado = executar_coleta(fontes, cliente, agora)
@@ -148,8 +186,9 @@ def _coletar(args: argparse.Namespace) -> int:
     if (_meta_da_pasta(dados) or {}).get("exemplo") is True:
         _avisar("a pasta tinha dados fictícios de demonstração, que serão substituídos")
     if not args.sem_capas:
-        _baixar_capas(resultado.imoveis, cliente, dados)
+        _baixar_capas(resultado.imoveis, cliente, dados, publicadas)
     resumo = consolidar(dados, resultado, agora)
+    _limpar_capas_orfas(dados)
 
     print(_tabela_de_saude(resultado.saude))
     com_erro = sum(not s.ok for s in resultado.saude)
@@ -542,6 +581,155 @@ def _validar(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# dd (due diligence)
+
+
+def _documento_de_bytes(dados: bytes, nome_termina_em_pdf: bool):
+    """Interpreta o conteúdo de um arquivo: PDF ou texto. Nunca lança por causa do conteúdo."""
+    from .dd.pdf import DocumentoLido, ler_pdf, ler_texto
+
+    if b"%PDF" in dados[:1024] or nome_termina_em_pdf:
+        return ler_pdf(dados)
+    if b"\x00" in dados[:4096]:
+        return DocumentoLido(erro="formato não reconhecido (esperava PDF ou texto)")
+    try:
+        texto = dados.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        texto = dados.decode("cp1252", errors="replace")
+    if texto.lstrip()[:1] == "<":
+        return DocumentoLido(erro="o conteúdo é uma página da internet, não um PDF nem texto")
+    return ler_texto(texto)
+
+
+def _pedido_de_documento(valor: str) -> tuple[str, str]:
+    """``tipo=caminho_ou_url`` de ``--doc``."""
+    from .texto import sem_acento
+
+    tipo, igual, origem = valor.partition("=")
+    tipo = sem_acento(tipo.strip())
+    if not igual or not origem.strip() or tipo not in _TIPOS_DE_ENTRADA_DD:
+        raise ErroDeUso(f"--doc precisa ser tipo=caminho_ou_url, com tipo entre "
+                        f"{', '.join(_TIPOS_DE_ENTRADA_DD)}: {valor!r}")
+    return tipo, origem.strip()
+
+
+def _eh_url(origem: str) -> bool:
+    return origem.lower().startswith(("https://", "http://"))
+
+
+def _documento_local(tipo: str, origem: str) -> dict:
+    caminho = Path(origem)
+    if not caminho.is_file():
+        raise ErroDeUso(f"documento não encontrado: {origem}")
+    if caminho.stat().st_size > MAX_BYTES_DOCUMENTO_DD:
+        return {"tipo": tipo, "lido": None, "obs": "arquivo grande demais para a leitura automática"}
+    lido = _documento_de_bytes(caminho.read_bytes(), caminho.suffix.lower() == ".pdf")
+    return {"tipo": tipo, "lido": lido, "obs": ""}
+
+
+def _documento_remoto(tipo: str, url: str, cliente: Any) -> dict:
+    """``cliente`` é ``None`` sem rede. Falha de download vira documento não lido, com o motivo."""
+    entrada = {"tipo": tipo, "url": url, "lido": None, "obs": ""}
+    if cliente is None:
+        entrada["obs"] = "download não feito (--sem-rede)"
+        return entrada
+    from .rede import ErroDeRede
+
+    try:
+        dados = cliente.get_bytes(url)
+    except ErroDeRede as erro:
+        motivo = _MOTIVOS_DE_DOWNLOAD.get(erro.motivo, "falha de rede")
+        status = f", HTTP {erro.status}" if erro.status is not None else ""
+        entrada["obs"] = f"o download falhou: {motivo}{status}"
+        return entrada
+    entrada["lido"] = _documento_de_bytes(dados, False)
+    return entrada
+
+
+def _documentos_da_analise(imovel: dict, pedidos: list[tuple[str, str]], cliente: Any) -> list[dict]:
+    """Os de ``--doc`` ou, sem eles, os do registro do imóvel (edital, matrícula e laudo primeiro)."""
+    if pedidos:
+        return [_documento_remoto(t, o, cliente) if _eh_url(o) else _documento_local(t, o) for t, o in pedidos]
+    ordem = {"edital": 0, "matricula": 1, "laudo": 2}
+    registrados, vistos = [], set()
+    for doc in imovel.get("docs") or []:
+        url = doc.get("url") if isinstance(doc, dict) else None
+        if not isinstance(url, str) or not _eh_url(url) or url in vistos:
+            continue
+        vistos.add(url)
+        tipo = doc.get("tipo") if doc.get("tipo") in _TIPOS_DE_ENTRADA_DD else "outro"
+        registrados.append((tipo, url))
+    registrados.sort(key=lambda d: ordem.get(d[0], 3))
+    entradas = [_documento_remoto(t, u, cliente) for t, u in registrados[:MAX_DOCUMENTOS_DD]]
+    entradas += [{"tipo": t, "url": u, "lido": None, "obs": "limite de documentos por análise atingido"}
+                 for t, u in registrados[MAX_DOCUMENTOS_DD:]]
+    return entradas
+
+
+def _clientes_dd() -> tuple[Any, Any]:
+    """``(para os documentos, para o DataJud)``: o DataJud é lento e não se insiste nele."""
+    from .rede import Cliente
+
+    return (Cliente(tentativas=2, max_bytes=MAX_BYTES_DOCUMENTO_DD),
+            Cliente(tentativas=1, timeout=35, intervalo_por_host=2.0, agente_usuario="GarimpoRural/1.0"))
+
+
+def _dd(args: argparse.Namespace) -> int:
+    agora = _quando(args.agora)
+    dados = Path(args.dados)
+    if not _RE_ID.fullmatch(args.id):
+        raise ErroDeUso(f"id fora do padrão [a-z0-9-]: {args.id!r}")
+    imoveis = _lista_de_objetos(dados / "imoveis.json", obrigatorio=True)
+    imovel = next((i for i in imoveis if i.get("id") == args.id), None)
+    if imovel is None:
+        raise ErroDeUso(f"imóvel {args.id!r} não encontrado em {dados / 'imoveis.json'}")
+    pedidos = [_pedido_de_documento(v) for v in args.doc or []]
+    pedido = None
+    if args.pedido:
+        pedido = _ler_json(Path(args.pedido))
+        if not isinstance(pedido, dict):
+            raise ErroDeUso(f"{args.pedido}: esperava um objeto JSON")
+        if pedido.get("id") not in (None, args.id):
+            raise ErroDeUso(f"{args.pedido}: o pedido é de outro imóvel")
+
+    saida = Path(args.saida) if args.saida else dados / "dd" / f"{args.id}.json"
+    entradas_do_comando = [o for _, o in pedidos if not _eh_url(o)] + ([args.pedido] if args.pedido else [])
+    protegidos = [dados / nome for nome in ARQUIVOS_DE_DADOS] + [Path(c) for c in entradas_do_comando]
+    if saida.is_dir() or saida.resolve() in {p.resolve() for p in protegidos}:
+        raise ErroDeUso(f"--saida não pode ser uma pasta nem um arquivo de entrada ou da base: {saida}")
+
+    from .dd.catalogo import carregar_catalogo
+    from .dd.datajud import consultar_processo, nao_consultada
+    from .dd.motor import analisar, numero_do_processo
+
+    catalogo = carregar_catalogo()
+    cliente, cliente_datajud = (None, None) if args.sem_rede else _clientes_dd()
+    documentos = _documentos_da_analise(imovel, pedidos, cliente)
+    numero = numero_do_processo(imovel, documentos)
+    if args.sem_rede:
+        motivo = "sem acesso de rede (--sem-rede)" if numero else "sem número de processo para consultar"
+        consulta = nao_consultada(motivo, numero)
+    else:
+        consulta = consultar_processo(numero, cliente_datajud, agora=agora)
+    resultado = analisar(imovel, documentos, catalogo=catalogo, agora=agora, consulta=consulta, pedido=pedido)
+
+    saida.parent.mkdir(parents=True, exist_ok=True)
+    temporario = saida.with_name(saida.name + ".tmp")
+    temporario.write_text(json.dumps(resultado, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    temporario.replace(saida)
+
+    gravidades = [a["gravidade"] for a in resultado["achados"]]
+    contagem = ", ".join(
+        f"{gravidades.count(g)} {rotulo}" for g, rotulo in (
+            ("critico", "crítico(s)"), ("atencao", "de atenção"), ("info", "informativo(s)"),
+            ("favoravel", "favorável(is)")))
+    lidos = sum(d["lido"] for d in resultado["documentos"])
+    print(f"Semáforo: {resultado['parecer']['semaforo']}. Achados: {contagem}. "
+          f"Documentos lidos: {lidos} de {len(resultado['documentos'])}. Arquivo: {saida.resolve()}")
+    return SUCESSO
+
+
+# ---------------------------------------------------------------------------
 # argumentos
 
 
@@ -592,6 +780,9 @@ def criar_parser() -> argparse.ArgumentParser:
     pasta_de_dados(sub)
     sub.add_argument("--cache", metavar="PASTA", help="pasta de cache das respostas")
     sub.add_argument("--sem-capas", action="store_true", help="não baixa as miniaturas")
+    sub.add_argument("--capas-publicadas", metavar="ARQUIVO",
+                     help="capas já publicadas (lista de nomes em JSON ou data/manifesto.json): "
+                          "não são baixadas de novo")
     momento(sub)
 
     comando("fontes", _fontes, "lista as fontes registradas")
@@ -620,6 +811,18 @@ def criar_parser() -> argparse.ArgumentParser:
 
     sub = comando("validar", _validar, "confere a base contra o contrato de dados")
     pasta_de_dados(sub, obrigatoria=True)
+
+    sub = comando("dd", _dd, "faz a due diligence automática de um imóvel (o resultado é privado)")
+    sub.add_argument("id", metavar="ID", help="id do imóvel em imoveis.json")
+    pasta_de_dados(sub, obrigatoria=True)
+    sub.add_argument("--doc", action="append", metavar="TIPO=ORIGEM",
+                     help="documento a ler (edital, matricula, laudo, outro...), arquivo ou URL; pode "
+                          "repetir. Sem ele, usa os documentos do registro do imóvel")
+    sub.add_argument("--pedido", metavar="ARQUIVO", help="JSON do pedido (dd_pedidos/<id>)")
+    sub.add_argument("--saida", metavar="ARQUIVO", help="arquivo do resultado (padrão: PASTA/dd/ID.json)")
+    sub.add_argument("--sem-rede", action="store_true",
+                     help="não baixa documentos nem consulta o DataJud")
+    momento(sub)
     return parser
 
 

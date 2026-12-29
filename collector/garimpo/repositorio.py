@@ -2,7 +2,8 @@
 
 Princípio: a ausência de um imóvel só vira "removido" quando há evidência de que a fonte dele
 foi lida. Falha, fonte não executada, zero registros ou erro ao processar o anúncio mantêm o
-registro anterior.
+registro anterior. Uma lista muito menor que a anterior (ver :func:`_fontes_truncadas`) também
+não prova nada: as remoções daquela fonte são adiadas.
 """
 from __future__ import annotations
 
@@ -16,7 +17,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
-from .deduplicar import chave_matricula, deduplicar, fundir_campos, normalizar_url
+from .deduplicar import (chave_matricula, deduplicar, fundir_campos, ligar_relacionados,
+                         normalizar_url)
 from .enriquecer import recalcular_derivados
 from .feed import esta_aberto, montar_feed, proxima_praca, serializar
 from .fontes.base import Fonte
@@ -26,6 +28,9 @@ from .rede import Cliente
 AVISO_VAZIO = "0 itens: o layout da fonte pode ter mudado"
 DIAS_ATE_EXPURGO = 45
 DIAS_DE_HISTORICO = 120
+# Só se desconfia de lista truncada quando a fonte tinha pelo menos este número de abertos.
+MINIMO_PARA_DESCONFIAR = 10
+AVISO_TRUNCADA = "lista muito menor que a anterior ({} de {}): remoções adiadas"
 
 Enriquecedor = Callable[[Imovel, datetime], Optional[Imovel]]
 
@@ -41,8 +46,10 @@ class ResultadoColeta:
 def executar_coleta(fontes: list[Fonte], cliente: Cliente, agora: datetime, *,
                     enriquecedor: Optional[Enriquecedor] = None) -> ResultadoColeta:
     """Roda cada fonte isoladamente, enriquece os candidatos e deduplica entre fontes."""
+    recalcular = None
     if enriquecedor is None:
         from .enriquecer import enriquecer as enriquecedor
+        recalcular = recalcular_derivados
 
     todos: list[Imovel] = []
     saude: list[SaudeFonte] = []
@@ -87,6 +94,14 @@ def executar_coleta(fontes: list[Fonte], cliente: Cliente, agora: datetime, *,
             duracao_s=round(time.monotonic() - inicio, 2), aviso=aviso))
 
     imoveis = deduplicar(todos, {f.id: f.prioridade for f in fontes})
+    if recalcular is not None:
+        # Depois da fusão o registro tem dados que o anúncio principal não tinha (área,
+        # avaliação, matrícula, alertas): a nota e os derivados são refeitos sobre o conjunto.
+        for k, imovel in enumerate(imoveis):
+            if imovel.outras_fontes:
+                refeito = recalcular(imovel, agora)
+                refeito.relacionados = imovel.relacionados
+                imoveis[k] = refeito
     return ResultadoColeta(imoveis, saude, preservar)
 
 
@@ -239,6 +254,36 @@ def _casar(novos: list[Imovel], anteriores: dict[str, Imovel]) -> tuple[dict, se
     return pares, absorvidos
 
 
+# ----- lista truncada ---------------------------------------------------------
+
+def _fontes_truncadas(saude: list[SaudeFonte], anteriores: list[Imovel], preservar: set[str],
+                      agora: datetime) -> dict[str, tuple[int, int]]:
+    """Fontes que devolveram menos da metade do que tinham aberto: ``{id: (N, M)}``.
+
+    ``M`` conta os anúncios da fonte (como principal ou secundária) nos imóveis da base anterior
+    que ainda estariam abertos hoje: o que já venceu pela data não é sinal de lista cortada.
+    ``N`` são os anúncios aproveitados agora, mais os já conhecidos que vieram mas não puderam
+    ser processados.
+    """
+    abertos: dict[str, set[str]] = {}
+    for imovel in anteriores:
+        if imovel.status != "aberto" or _pracas_passadas(imovel, agora):
+            continue
+        anuncios = [(imovel.fonte, imovel.id)]
+        anuncios += [(o.get("fonte"), o.get("id")) for o in imovel.outras_fontes]
+        for fonte, ident in anuncios:
+            if fonte and ident:
+                abertos.setdefault(fonte, set()).add(ident)
+
+    truncadas = {}
+    for s in saude:
+        conhecidos = abertos.get(s.id, set())
+        devolvidos = s.itens + len(conhecidos & preservar)
+        if len(conhecidos) >= MINIMO_PARA_DESCONFIAR and 2 * devolvidos < len(conhecidos):
+            truncadas[s.id] = (devolvidos, len(conhecidos))
+    return truncadas
+
+
 # ----- consolidação -----------------------------------------------------------
 
 def _evento(agora: datetime, imovel: Imovel, tipo: str, de=None, para=None) -> Mudanca:
@@ -373,6 +418,15 @@ def consolidar(dir_dados: Path, resultado: ResultadoColeta, agora: datetime,
     # Fonte que falhou, não rodou ou não devolveu nada não prova que um imóvel saiu do ar.
     lidas = {s.id for s in resultado.saude
              if s.ok and not (s.aviso or "").startswith(AVISO_VAZIO)}
+    # Nem a que devolveu muito menos que antes. O aviso fica na saúde (meta.json e tabela).
+    truncadas = _fontes_truncadas(
+        [s for s in resultado.saude if s.id in lidas], lista_anterior, resultado.preservar, agora)
+    for s in resultado.saude:
+        if s.id in truncadas:
+            aviso = AVISO_TRUNCADA.format(*truncadas[s.id])
+            if aviso not in (s.aviso or ""):
+                s.aviso = f"{s.aviso}; {aviso}" if s.aviso else aviso
+    lidas -= set(truncadas)
 
     def indisponivel(fonte: str) -> bool:
         return fonte not in lidas
@@ -431,10 +485,16 @@ def consolidar(dir_dados: Path, resultado: ResultadoColeta, agora: datetime,
         (e for e in todos_eventos if de_iso(e["quando"]) >= limite),
         key=lambda e: de_iso(e["quando"]), reverse=True)
 
+    ligar_relacionados(mantidos)
     abertos = sum(esta_aberto(i, agora) for i in mantidos)
+    # Primeira coleta desta base: tudo o que veio nela é o ponto de partida, não novidade.
+    base_em = meta_anterior.get("base_em") if lista_anterior else None
+    if not isinstance(base_em, str) or not base_em:
+        base_em = (meta_anterior.get("gerado_em") if lista_anterior else None) or iso(agora)
     meta = {
         "versao_esquema": VERSAO_ESQUEMA,
         "gerado_em": iso(agora),
+        "base_em": base_em,
         "total": len(mantidos),
         "abertos": abertos,
         "fontes": [{k: v for k, v in asdict(s).items() if v is not None} for s in resultado.saude],

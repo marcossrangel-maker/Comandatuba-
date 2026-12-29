@@ -1,0 +1,114 @@
+/** Contas da tela Novidades (js/telas/novidades/calculo.js). */
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  dataDoRelatorio,
+  descreverMudanca,
+  faltaLanceMaximo,
+  leiloesProximos,
+  mudancasDosAcompanhados,
+  novosPorBusca,
+  ordenarRelatorios,
+  relatorioEhNovo,
+  resumoDoRelatorio,
+  textoSemTitulo,
+} from "../../js/telas/novidades/calculo.js";
+import { deIso } from "../../js/dominio/imovel.js";
+
+const agora = deIso("2026-12-29T09:00:00-03:00");
+const imovel = (id, extra = {}) => ({ id, tipo: "sitio", status: "aberto", pracas: [], sinais: [], ...extra });
+const praca = (data, lance = 100000) => ({ n: 1, data, lance_min: lance });
+
+test("novosPorBusca separa por busca ativa, conta cada imóvel uma vez e guarda os de fora", () => {
+  const imoveis = [
+    imovel("a", { nota: 50 }),
+    imovel("b", { nota: 90 }),
+    imovel("c", { tipo: "fazenda" }),
+    imovel("velho"),
+  ];
+  const buscas = [
+    { id: "b1", nome: "Sítios", ativo: true, tipos: ["sitio"] },
+    { id: "b2", nome: "Tudo menos fazenda", tipos: ["sitio", "chacara"] },
+    { id: "b3", nome: "Haras", ativo: true, tipos: ["haras"] },
+    { id: "b4", nome: "Fazendas", ativo: false, tipos: ["fazenda"] },
+  ];
+  const r = novosPorBusca({ imoveis, buscas, novos: new Set(["a", "b", "c", "sumiu"]), agora });
+  assert.equal(r.ativas, 3);
+  assert.deepEqual(r.grupos.map((g) => [g.busca.id, g.itens.map((i) => i.id)]), [["b1", ["b", "a"]], ["b2", ["b", "a"]]]);
+  assert.deepEqual(r.semNovos.map((b) => b.id), ["b3"]);
+  assert.equal(r.total, 2);
+  assert.deepEqual(r.fora.map((i) => i.id), ["c"], "busca desativada não cobre a fazenda");
+});
+
+test("leiloesProximos usa o relógio, o prazo e a etapa", () => {
+  const porId = new Map(
+    [
+      imovel("longe", { pracas: [praca("2027-01-20T10:00:00-03:00")] }),
+      imovel("limite", { pracas: [praca("2027-01-12T18:00:00-03:00")] }),
+      imovel("hoje", { pracas: [praca("2026-12-29T15:00:00-03:00")] }),
+      imovel("passou", { pracas: [praca("2026-12-29T08:00:00-03:00")] }),
+      imovel("semdata", { pracas: [praca(null)] }),
+      imovel("fora", { pracas: [praca("2026-12-30T10:00:00-03:00")] }),
+      imovel("suspenso", { status: "suspenso", pracas: [praca("2026-12-30T10:00:00-03:00")] }),
+    ].map((i) => [i.id, i]),
+  );
+  const catalogo = new Map([...porId.keys(), "inexistente"].map((id) => [id, { id, etapa: id === "fora" ? "descartado" : "interesse" }]));
+  const r = leiloesProximos({ catalogo, porId, agora });
+  assert.deepEqual(r.map((x) => x.imovel.id), ["hoje", "limite"]);
+  assert.equal(faltaLanceMaximo(r[0]), true);
+  assert.equal(faltaLanceMaximo({ ...r[0], item: { lance_max: 5 } }), false);
+  assert.equal(faltaLanceMaximo(r[1]), false, "só cobra perto da data");
+});
+
+test("mudancasDosAcompanhados separa novas e já vistas e ignora o resto", () => {
+  const catalogo = new Map([["a", { id: "a", etapa: "analise" }], ["d", { id: "d", etapa: "descartado" }]]);
+  const mudancas = [
+    { quando: "2026-12-20T07:00:00-03:00", id: "a", tipo: "data", de: null, para: "2027-01-10" },
+    { quando: "2026-12-28T07:00:00-03:00", id: "a", tipo: "preco", de: 450000, para: 180000 },
+    { quando: "2026-12-28T07:00:00-03:00", id: "a", tipo: "novo" },
+    { quando: "2026-12-28T07:00:00-03:00", id: "d", tipo: "preco", de: 2, para: 1 },
+    { quando: "2026-12-28T07:00:00-03:00", id: "outro", tipo: "preco", de: 2, para: 1 },
+    { quando: "2026-09-01T07:00:00-03:00", id: "a", tipo: "removido" },
+  ];
+  const r = mudancasDosAcompanhados({ mudancas, catalogo, vistoAte: "2026-12-25T00:00:00-03:00", agora });
+  assert.deepEqual(r.recentes.map((x) => x.mudanca.tipo), ["preco"]);
+  assert.deepEqual(r.anteriores.map((x) => x.mudanca.tipo), ["data"], "a de setembro passou do prazo");
+  const semVisita = mudancasDosAcompanhados({ mudancas, catalogo, vistoAte: null, agora });
+  assert.equal(semVisita.recentes.length, 1, "sem visita valem os últimos 7 dias");
+});
+
+test("descreverMudanca", () => {
+  const d = (tipo, de, para) => descreverMudanca({ tipo, de, para });
+  assert.equal(d("preco", 450000, 180000).titulo, "Preço caiu 60%");
+  assert.match(d("preco", 450000, 180000).detalhe, /^De R\$\s450\.000(,00)? para R\$\s180\.000(,00)?$/);
+  assert.equal(d("preco", 100, 150).titulo, "Preço subiu 50%");
+  assert.equal(d("preco", 1000000, 999999).titulo, "Preço caiu", "menos de 1% não vira 0%");
+  assert.match(d("preco", null, 5000).titulo, /^Valor informado/);
+  assert.equal(d("preco", 5000, null).titulo, "Valor retirado do anúncio");
+  assert.equal(d("preco", null, null), null);
+  assert.equal(d("data", null, null), null);
+  assert.equal(d("data", "2026-12-27T10:00:00-03:00", "2026-12-30T10:00:00-03:00").titulo, "Nova data: qua, 30 dez · 10h");
+  assert.equal(d("data", "2026-12-27T10:00:00-03:00", null).titulo, "Data retirada do anúncio");
+  assert.deepEqual([d("status", "aberto", "arrematado").titulo, d("status", "aberto", "arrematado").detalhe], ["Situação: arrematado", "Antes: aberto"]);
+  assert.equal(d("removido", "aberto", "removido").titulo, "Saiu do site");
+  assert.equal(d("voltou", "removido", "aberto").titulo, "Voltou ao site");
+  assert.equal(d("novo"), null);
+  assert.equal(d("inventado"), null);
+  assert.equal(descreverMudanca(null), null);
+});
+
+test("relatórios: ordem, data, resumo e texto", () => {
+  const lista = [{ id: "2026-12-22" }, { id: "x", gerado_em: "2026-12-29T07:40:00-03:00" }, { id: "2026-12-25" }];
+  assert.deepEqual(ordenarRelatorios(lista).map((r) => r.id), ["x", "2026-12-25", "2026-12-22"]);
+  assert.equal(lista[0].id, "2026-12-22", "não altera a lista recebida");
+  assert.equal(dataDoRelatorio(lista[1]), "ter, 29 dez · 7h40");
+  assert.equal(dataDoRelatorio(lista[0]), "ter, 22 dez");
+  assert.equal(dataDoRelatorio({ id: "x" }), "Sem data");
+  assert.equal(resumoDoRelatorio({ resumo: { novos_nas_buscas: 1, leiloes_7d: 5 } }), "1 novo nas buscas · 5 leilões em 7 dias");
+  assert.equal(resumoDoRelatorio({}), "", "número ausente não é suposto");
+  assert.equal(relatorioEhNovo(lista[1], "2026-12-29T07:00:00-03:00", agora), true);
+  assert.equal(relatorioEhNovo(lista[1], "2026-12-29T08:00:00-03:00", agora), false);
+  assert.equal(textoSemTitulo("# Relatório\n\nPeríodo\n\n## Resumo"), "Período\n\n## Resumo");
+  assert.equal(textoSemTitulo("## Resumo\n# x"), "## Resumo\n# x");
+  assert.equal(textoSemTitulo(undefined), "");
+});

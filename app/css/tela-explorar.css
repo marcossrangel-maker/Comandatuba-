@@ -516,3 +516,418 @@
   font-size: var(--t-15);
   line-height: 1.45;
 }
+
+/* ------------------------------------------------------------------ visão de mapa (telas/explorar-mapa.js) */
+
+.tela-explorar .mapa-visao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.tela-explorar .mapa-coluna {
+  min-width: 0;
+}
+
+/* Sobra página acima e abaixo do quadro: sempre há onde pôr o dedo para rolar */
+.tela-explorar .mapa-quadro {
+  position: relative;
+  height: clamp(280px, min(100vw, 56vh), 620px);
+  border-radius: var(--raio-cartao);
+  border: 1px solid var(--linha);
+  background: var(--mapa-fundo);
+  overflow: hidden;
+  overflow: clip;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tela-explorar .mapa-quadro:focus-visible {
+  outline-offset: 2px;
+}
+
+.tela-explorar .mapa-quadro.mapa-arrastando,
+.tela-explorar .mapa-quadro.mapa-arrastando .mapa-bolha {
+  cursor: grabbing;
+}
+
+.tela-explorar .mapa-carregando {
+  border-color: transparent;
+  cursor: default;
+}
+
+.tela-explorar .mapa-com-erro {
+  display: grid;
+  place-items: center;
+  cursor: auto;
+  -webkit-user-select: auto;
+  user-select: auto;
+}
+
+.tela-explorar .mapa-desenho {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tela-explorar .mapa-terra {
+  fill: var(--mapa-terra);
+  stroke: var(--mapa-malha);
+  stroke-width: 0.45;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.tela-explorar .mapa-de-perto .mapa-terra {
+  stroke-width: 1;
+}
+
+.tela-explorar .mapa-com-imoveis {
+  fill: var(--mapa-destaque);
+  fill-opacity: 0.28;
+  stroke: var(--mapa-malha);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.tela-explorar .mapa-circulo {
+  fill: none;
+  stroke: var(--tinta-3);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Camada dos elementos de tamanho fixo: mapa-quadro.js põe cada um no lugar */
+.tela-explorar .mapa-sobre {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+.tela-explorar .mapa-sobre > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.tela-explorar .mapa-rotulo-km {
+  padding: 1px 6px;
+  border-radius: var(--raio-pilula);
+  background: var(--mapa-fundo);
+  color: var(--tinta-2);
+  font-size: var(--t-12);
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tela-explorar .mapa-capital {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--mapa-capital);
+  box-shadow: 0 0 0 2px var(--mapa-fundo);
+  color: transparent;
+  font-size: 0;
+  pointer-events: none;
+}
+
+.tela-explorar .mapa-capital::after {
+  content: "São Paulo";
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--tinta);
+  font-size: var(--t-12);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tela-explorar .mapa-bolha {
+  --lado: 30px;
+  display: grid;
+  place-items: center;
+  width: max(44px, var(--lado));
+  height: max(44px, var(--lado));
+  border-radius: 50%;
+  cursor: pointer;
+  animation: aparecer var(--rapido) ease;
+}
+
+.tela-explorar .mapa-bolha-2 {
+  --lado: 36px;
+}
+
+.tela-explorar .mapa-bolha-3 {
+  --lado: 42px;
+}
+
+.tela-explorar .mapa-bolha-4 {
+  --lado: 48px;
+}
+
+.tela-explorar .mapa-bolha-5 {
+  --lado: 56px;
+}
+
+.tela-explorar .mapa-bolha-disco {
+  display: grid;
+  place-items: center;
+  width: var(--lado);
+  height: var(--lado);
+  border-radius: 50%;
+  background: var(--mata);
+  color: var(--sobre-mata);
+  box-shadow: 0 0 0 2px var(--superficie), var(--sombra-1);
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-15);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* Vários municípios próximos: anel por fora, além do "+3" no nome */
+.tela-explorar .mapa-bolha-varios .mapa-bolha-disco {
+  box-shadow: 0 0 0 2px var(--superficie), 0 0 0 5px var(--mata);
+}
+
+@media (hover: hover) {
+  .tela-explorar .mapa-bolha:hover .mapa-bolha-disco {
+    background: var(--mata-forte);
+  }
+}
+
+.tela-explorar .mapa-bolha-nome {
+  position: absolute;
+  top: calc(50% + var(--lado) / 2 + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--tinta);
+  font-size: var(--t-12);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  /* Contorno da cor da terra: o nome continua legível sobre a malha e os círculos */
+  text-shadow:
+    0 0 2px var(--mapa-terra),
+    1px 0 2px var(--mapa-terra),
+    -1px 0 2px var(--mapa-terra),
+    0 1px 2px var(--mapa-terra),
+    0 -1px 2px var(--mapa-terra);
+}
+
+.tela-explorar .mapa-bolha-varios .mapa-bolha-nome {
+  top: calc(50% + var(--lado) / 2 + 6px);
+}
+
+.tela-explorar .mapa-controles {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+  box-shadow: var(--sombra-flutuante);
+  cursor: auto;
+}
+
+.tela-explorar .mapa-controle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--tinta);
+}
+
+.tela-explorar .mapa-controle:first-child {
+  border-radius: var(--raio-controle) var(--raio-controle) 0 0;
+}
+
+.tela-explorar .mapa-controle:last-child {
+  border-radius: 0 0 var(--raio-controle) var(--raio-controle);
+}
+
+.tela-explorar .mapa-controle + .mapa-controle {
+  border-top: 1px solid var(--linha);
+}
+
+.tela-explorar .mapa-controle:hover {
+  background: var(--superficie-2);
+}
+
+.tela-explorar .mapa-controle[aria-disabled="true"] {
+  background: none;
+  cursor: default;
+}
+
+.tela-explorar .mapa-controle[aria-disabled="true"] svg {
+  opacity: 0.35;
+}
+
+.tela-explorar .mapa-legenda {
+  margin-top: 10px;
+  font-size: var(--t-13);
+  line-height: 1.45;
+  color: var(--tinta-2);
+  text-wrap: pretty;
+}
+
+.tela-explorar .mapa-lista {
+  min-width: 0;
+}
+
+.tela-explorar .mapa-lista-titulo {
+  margin-bottom: 4px;
+}
+
+.tela-explorar .mapa-lista .botao {
+  margin-top: 12px;
+}
+
+.tela-explorar .mapa-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 0;
+  text-align: left;
+  font-size: var(--t-15);
+}
+
+.tela-explorar .mapa-lista li + li {
+  border-top: 1px solid var(--linha);
+}
+
+.tela-explorar .mapa-linha > svg {
+  flex: none;
+  color: var(--tinta-3);
+}
+
+.tela-explorar .mapa-linha-nome {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .tela-explorar .mapa-linha:hover .mapa-linha-nome {
+    color: var(--mata);
+  }
+}
+
+.tela-explorar .mapa-linha-apoio {
+  flex: none;
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+.tela-explorar .mapa-linha-numero {
+  flex: none;
+  min-width: 30px;
+  padding: 3px 8px;
+  border-radius: var(--raio-pilula);
+  background: var(--mata-suave);
+  color: var(--mata-forte);
+  font-size: var(--t-13);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.tela-explorar .mapa-sem-municipio {
+  margin-top: 12px;
+  padding: 8px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--superficie-2);
+  font-size: var(--t-13);
+}
+
+@media (min-width: 1000px) {
+  .tela-explorar .mapa-visao {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+    gap: 28px;
+  }
+
+  .tela-explorar .mapa-quadro {
+    height: clamp(420px, 66vh, 680px);
+  }
+}
+
+/* Folha do município: fica fora de .tela-explorar */
+.mapa-municipio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mapa-municipio-apoio {
+  font-size: var(--t-13);
+  line-height: 1.4;
+  color: var(--tinta-2);
+  text-align: center;
+}
+
+/* Cada cartão para no meio, e a ponta do vizinho mostra que há mais */
+.mapa-municipio-trilho {
+  --item: min(82vw, 340px);
+  position: relative;
+  display: flex;
+  gap: 12px;
+  margin: 0 calc(-1 * var(--margem));
+  padding: 12px max(var(--margem), calc((100% + 2 * var(--margem) - var(--item)) / 2)) 20px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+
+.mapa-municipio-trilho::-webkit-scrollbar {
+  display: none;
+}
+
+.mapa-municipio-item {
+  flex: 0 0 var(--item);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.mapa-municipio-item .cartao {
+  border: 1px solid var(--linha);
+}
+
+.mapa-municipio-passos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: -8px;
+  font-size: var(--t-13);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mapa-municipio-passos .botao-icone {
+  border: 1px solid var(--linha-forte);
+}
+
+.mapa-municipio-passos .botao-icone[aria-disabled="true"] {
+  border-color: var(--linha);
+  color: var(--tinta-3);
+  cursor: default;
+}

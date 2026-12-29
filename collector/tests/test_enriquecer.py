@@ -180,7 +180,7 @@ def test_recalcular_derivados_avanca_o_relogio():
     assert r.lance_min == 800.0 and "preco_vil_risco" not in r.sinais
     depois = recalcular_derivados(r, datetime(2027, 1, 11, tzinfo=BRT), fmp={})
     assert depois.lance_min == 400.0 and depois.desagio_pct == 60
-    assert "preco_vil_risco" in depois.sinais and fatores(depois)["desagio"] == 25
+    assert "preco_vil_risco" in depois.sinais and fatores(depois)["desagio"] == 15
     assert recalcular_derivados(r, datetime(2027, 3, 1, tzinfo=BRT), fmp={}).status == "encerrado"
 
 
@@ -366,7 +366,6 @@ NEGATIVOS = {
         "Av.03, a penhora exequenda.",
         "Auto de penhora às fls. 10. Laudo de penhora juntado. A penhora exequenda foi averbada.",
         "Sem penhora, sem penhora e sem penhora.",
-        "Imóvel com gravame/penhora/indisponibilidade averbada na matrícula.",
     ],
     "recurso_pendente": [
         "Dos autos não consta recursos ou causa pendente de julgamento.",
@@ -479,10 +478,10 @@ def test_nota_com_fatores_positivos():
         descricao="Sítio com casa sede, nascente e pomar.", avaliacao=1000.0, pracas=[Praca(1, None, 500.0)],
     )
     assert fatores(r) == {
-        "desagio": 25, "distancia": 12, "area": 8, "benfeitorias": 6, "atributos_naturais": 4,
-        "matricula": 3, "edital": 2,
+        "tipo": 10, "desagio": 15, "distancia": 12, "area": 8, "benfeitorias": 6,
+        "atributos_naturais": 4, "matricula": 3, "edital": 2,
     }
-    assert r.nota == 100  # 50 + 60, limitada a 100
+    assert r.nota == 100  # 40 + 60: só o imóvel ideal chega ao teto
     textos = {f["fator"]: f["texto"] for f in r.nota_fatores}
     assert textos["desagio"] == "50% abaixo da avaliação"
     assert textos["distancia"].startswith(f"a {r.dist_capital_km} km de São Paulo")
@@ -498,14 +497,18 @@ def test_nota_com_sinais_negativos_e_piso_zero():
     assert r.nota_fatores[0]["fator"] == "direitos_possessorios"
 
 
-@pytest.mark.parametrize("km,pontos", [(100, 12), (150, 8), (200, 4), (250, None), (300, None), (301, -5), (None, None)])
+@pytest.mark.parametrize("km,pontos", [
+    (2, -6), (24, -6), (25, 12), (120, 12), (121, 8), (180, 8), (181, 4), (250, 4), (251, None),
+    (350, None), (351, -5), (None, None),
+])
 def test_faixas_de_distancia(km, pontos):
     _, lista = calcular_nota(imovel(dist_capital_km=km))
     assert {f["fator"]: f["pontos"] for f in lista}.get("distancia") == pontos
 
 
 @pytest.mark.parametrize("ha,pontos", [
-    (0.1, -5), (0.3, None), (0.5, 8), (20, 8), (21, 4), (50, 4), (100, None), (201, -5), (None, None),
+    (0.05, -10), (0.1, -5), (0.19, -5), (0.2, 4), (0.3, 4), (0.5, 8), (20, 8), (21, 4), (50, 4),
+    (51, None), (100, None), (101, -5), (300, -5), (301, -10), (None, -4),
 ])
 def test_faixas_de_area(ha, pontos):
     _, lista = calcular_nota(imovel(area_ha=ha))
@@ -519,12 +522,240 @@ def test_faixas_de_area(ha, pontos):
 ])
 def test_nomes_de_lugar_nao_pontuam(frase):
     _, lista = calcular_nota(imovel(titulo="Sítio", descricao=frase))
-    assert lista == []
+    assert not {"benfeitorias", "atributos_naturais"} & {f["fator"] for f in lista}
 
 
 def test_pesos_configuraveis():
-    r = enriquecer(imovel(), AGORA, {"dist_ate_100": 0, "area_05_a_20": 1}, fmp={})
+    r = enriquecer(imovel(area_ha=5.0), AGORA, {"dist_ate_120": 0, "area_05_a_20": 1}, fmp={})
     assert "distancia" not in fatores(r) and fatores(r)["area"] == 1
-    assert PESOS_PADRAO["dist_ate_100"] == 12
+    assert PESOS_PADRAO["dist_ate_120"] == 12
     with pytest.raises(ValueError, match="inexistente"):
         calcular_nota(imovel(), {"inexistente": 1})
+
+
+def _fator(lista, nome):
+    return {f["fator"]: f["pontos"] for f in lista}.get(nome)
+
+
+@pytest.mark.parametrize("campos,pontos", [
+    (dict(tipo="sitio"), 10), (dict(tipo="chacara"), 10), (dict(tipo="haras"), 6),
+    (dict(tipo="fazenda"), 3), (dict(tipo="gleba"), 3), (dict(tipo="area_rural"), 3),
+    (dict(tipo="terreno"), -8),
+    # lote em loteamento de chácaras: vale o alerta próprio, sem o desconto de terreno
+    (dict(tipo="terreno", sinais=["condominio_rural"]), None),
+])
+def test_tipo_do_imovel_pesa_na_nota(campos, pontos):
+    _, lista = calcular_nota(imovel(**campos))
+    assert _fator(lista, "tipo") == pontos
+
+
+def test_classificacao_incerta_so_desconta_fora_dos_terrenos():
+    assert _fator(calcular_nota(imovel(tipo="sitio", confianca_rural=0.7))[1], "classificacao") == -5
+    assert _fator(calcular_nota(imovel(tipo="sitio", confianca_rural=0.98))[1], "classificacao") is None
+    assert _fator(calcular_nota(imovel(tipo="terreno", confianca_rural=0.4))[1], "classificacao") is None
+
+
+def test_preco_e_data_ausentes_descontam():
+    sem_nada = imovel(modalidade="judicial")
+    _, lista = calcular_nota(sem_nada)
+    assert _fator(lista, "preco") == -12 and _fator(lista, "data") == -5
+    completo = imovel(modalidade="judicial", lance_min=500000.0, proxima_data="2027-02-10T14:00:00-03:00")
+    _, lista = calcular_nota(completo)
+    assert _fator(lista, "preco") is None and _fator(lista, "data") is None
+    # venda direta não tem praça; leilão já encerrado não é punido pela falta de data futura
+    assert _fator(calcular_nota(imovel(modalidade="venda_direta"))[1], "data") is None
+    assert _fator(calcular_nota(imovel(modalidade="judicial", status="encerrado"))[1], "data") is None
+    passado = imovel(modalidade="judicial", pracas=[Praca(1, "2026-01-10T14:00:00-03:00", 1.0)])
+    assert _fator(calcular_nota(passado)[1], "data") is None
+    assert _fator(calcular_nota(imovel(lance_min=10_000_000.01))[1], "preco") == -6
+    assert _fator(calcular_nota(imovel(lance_min=10_000_000.0))[1], "preco") is None
+
+
+def test_nota_nao_premia_o_que_nao_serve_para_casa_de_campo():
+    """Casos reais que antes ficavam perto de 100."""
+    terreno_na_capital = imovel(tipo="terreno", confianca_rural=0.4, dist_capital_km=2, area_ha=1.2,
+                                lance_min=37_000_000.0, avaliacao=74_000_000.0, desagio_pct=50,
+                                matricula="1", proxima_data="2027-02-10T14:00:00-03:00",
+                                modalidade="judicial")
+    sitio_perto = imovel(tipo="sitio", confianca_rural=0.98, dist_capital_km=70, area_ha=4.8,
+                         lance_min=600_000.0, avaliacao=1_000_000.0, desagio_pct=40, matricula="2",
+                         proxima_data="2027-02-10T14:00:00-03:00", modalidade="judicial")
+    nota_terreno, _ = calcular_nota(terreno_na_capital)
+    nota_sitio, _ = calcular_nota(sitio_perto)
+    assert nota_terreno <= 50 < 80 <= nota_sitio
+
+
+# ----- indisponibilidade e ações sobre o imóvel --------------------------------
+_FRASES_QUE_ACENDEM = [
+    ("recurso_pendente",
+     'O comprador deverá ter ciência da ação judicial em trâmite.'),
+    ("recurso_pendente",
+     'Caberá ao arrematante acompanhar a ação judicial em curso.'),
+    ("recurso_pendente",
+     'Ação judicial - proc. 1000000-00.2026.8.26.0100em trâmite na Vara Cível.'),
+    ("recurso_pendente",
+     'Ciência da ação judicial, processo nº 1000000-00.2026.8.26.0100 em trâmite perante a 3ª Vara.'),
+    ("recurso_pendente",
+     'a. Ocupado b. Ação judicial - indenizatória - proc. nº 1000000-00.2026.8.26.0100 em trâmite na Vara Cível.'),
+    # fórmula dos anúncios da Caixa: antes não acendia (uma só penhora), mas cita a averbação
+    ("penhoras_multiplas",
+     'Imóvel com gravame/penhora/indisponibilidade averbada na matrícula.'),
+    ("penhoras_multiplas",
+     'Alertas da fonte: Consta indisponibilidade na matrícula.'),
+    ("penhoras_multiplas",
+     'Alertas da fonte: Descrição cita "sem benfeitorias": pode ser só terreno; Consta indisponibilidade na matrícula.'),
+    ("penhoras_multiplas",
+     'Há indisponibilidade de bens averbada.'),
+    ("penhoras_multiplas",
+     'Av.7 - Indisponibilidade dos bens do executado.'),
+    ("penhoras_multiplas",
+     'R.5/12.345: penhora; Av.6: indisponibilidade decretada pelo juízo.'),
+    ("penhoras_multiplas",
+     'Averbação de indisponibilidade na matrícula do imóvel.'),
+    ("penhoras_multiplas",
+     'Constam na matrícula hipoteca, penhora e indisponibilidade.'),
+    ("penhoras_multiplas",
+     'Consta na matrícula a indisponibilidade dos bens.'),
+    ("penhoras_multiplas",
+     'Imóvel com indisponibilidade averbada.'),
+    ("penhoras_multiplas",
+     'O imóvel encontra-se com indisponibilidade de bens.'),
+    ("penhoras_multiplas",
+     'O imóvel se encontra com indisponibilidade.'),
+    ("penhoras_multiplas",
+     'Caberá ao arrematante providenciar a baixa da indisponibilidade de bens.'),
+    ("penhoras_multiplas",
+     'As indisponibilidades averbadas serão canceladas após a arrematação.'),
+    ("penhoras_multiplas",
+     'Não há penhoras, mas consta indisponibilidade de bens.'),
+    ("penhoras_multiplas",
+     'Imóvel sem benfeitorias e consta indisponibilidade de bens.'),
+    ("penhoras_multiplas",
+     'Há várias indisponibilidades sobre o imóvel.'),
+    ("penhoras_multiplas",
+     'Existem indisponibilidades na matrícula.'),
+    ("penhoras_multiplas",
+     'Indisponibilidade de bens do proprietário averbada sob o n. 9.'),
+    ("recurso_pendente",
+     'Alertas da fonte: Existe ação judicial ligada ao imóvel.'),
+    ("recurso_pendente",
+     'Observação: Existência de discussão em ação de usucapião acerca da alegação de que parte do imóvel corresponderia a terreno de marinha, questão que poderá acarretar eventuais ônus.'),
+    ("recurso_pendente",
+     'Há ação anulatória em trâmite.'),
+    ("recurso_pendente",
+     'Pende ação reivindicatória sobre a gleba.'),
+    ("recurso_pendente",
+     'Foram opostos embargos de terceiro (proc. n. 100).'),
+    ("recurso_pendente",
+     'Consta ação judicial em andamento sobre o imóvel.'),
+    ("recurso_pendente",
+     'Existem ações judiciais pendentes.'),
+    ("recurso_pendente",
+     'Imóvel objeto de ação judicial em curso.'),
+    ("recurso_pendente",
+     'Há ação em andamento envolvendo o imóvel.'),
+    ("recurso_pendente",
+     'Há ações judiciais relacionadas à área.'),
+    ("recurso_pendente",
+     'Ação de usucapião proposta por terceiro.'),
+    ("recurso_pendente",
+     'Ação judicial que se encontra em andamento.'),
+    ("recurso_pendente",
+     'Pendente ação judicial.'),
+    ("recurso_pendente",
+     'Não há penhoras, mas há ação anulatória em curso.'),
+]
+
+
+_FRASES_QUE_NAO_ACENDEM = [
+    ("penhoras_multiplas",
+     'Não há indisponibilidade de bens.'),
+    ("penhoras_multiplas",
+     'Não consta indisponibilidade na matrícula.'),
+    ("penhoras_multiplas",
+     'Inexistência de indisponibilidade averbada.'),
+    ("penhoras_multiplas",
+     'Livre de ônus, penhoras e indisponibilidades na matrícula.'),
+    ("penhoras_multiplas",
+     'Sem indisponibilidade de bens.'),
+    ("penhoras_multiplas",
+     'Não há penhoras, hipotecas ou indisponibilidade de bens.'),
+    ("penhoras_multiplas",
+     'Não foi averbada indisponibilidade.'),
+    ("penhoras_multiplas",
+     'Indisponibilidade de bens: nada consta.'),
+    ("penhoras_multiplas",
+     'Indisponibilidade de bens: não há.'),
+    ("penhoras_multiplas",
+     'Nada consta quanto à indisponibilidade de bens.'),
+    ("penhoras_multiplas",
+     'Eventuais indisponibilidades de bens serão resolvidas pelo juízo.'),
+    ("penhoras_multiplas",
+     'Caso haja indisponibilidade de bens, o arrematante será informado.'),
+    ("penhoras_multiplas",
+     'Indisponibilidades na matrícula, se houver, serão baixadas.'),
+    ("penhoras_multiplas",
+     'O leiloeiro não responde por indisponibilidade do sistema ou da internet.'),
+    ("penhoras_multiplas",
+     'Não nos responsabilizamos em caso de indisponibilidade de energia.'),
+    ("penhoras_multiplas",
+     'Há indisponibilidade do sistema aos domingos.'),
+    ("penhoras_multiplas",
+     'Consulta à Central Nacional de Indisponibilidade de Bens.'),
+    ("penhoras_multiplas",
+     'Não poderão participar do leilão pessoas com indisponibilidade de bens.'),
+    ("penhoras_multiplas",
+     'Consta indisponibilidade cancelada pela Av.9.'),
+    ("penhoras_multiplas",
+     'A indisponibilidade de bens averbada na Av.5 foi levantada.'),
+    ("penhoras_multiplas",
+     'O imóvel tem indisponibilidade para visitação.'),
+    ("penhoras_multiplas",
+     'Certidão negativa de indisponibilidade de bens.'),
+    ("recurso_pendente",
+     'Não há ação judicial em andamento sobre o imóvel.'),
+    ("recurso_pendente",
+     'Inexistência de ações judiciais pendentes.'),
+    ("recurso_pendente",
+     'Livre de ônus e de ações judiciais relacionadas ao imóvel.'),
+    ("recurso_pendente",
+     'Eventuais ações judiciais em curso são de responsabilidade do arrematante.'),
+    ("recurso_pendente",
+     'Ações judiciais pendentes, se houver, correrão por conta do comprador.'),
+    ("recurso_pendente",
+     'O arrematante assume ações judiciais que venham a ser ligadas ao imóvel.'),
+    ("recurso_pendente",
+     'Não consta nos autos ação anulatória.'),
+    ("recurso_pendente",
+     'Não existem embargos de terceiro.'),
+    ("recurso_pendente",
+     'O arrematante deverá ingressar com ação reivindicatória.'),
+    ("recurso_pendente",
+     'Caberá ao arrematante propor ação de usucapião.'),
+    ("recurso_pendente",
+     'A ação anulatória da arrematação deverá ser proposta em autos próprios.'),
+    ("recurso_pendente",
+     'A invalidação poderá ser pleiteada por ação anulatória.'),
+    ("recurso_pendente",
+     'O prazo para embargos de terceiro é de cinco dias.'),
+    ("recurso_pendente",
+     'Embargos de terceiro poderão ser opostos (art. 675 do CPC).'),
+    ("recurso_pendente",
+     'Ação de usucapião extinta.'),
+    ("recurso_pendente",
+     'Leilão decorrente de ação judicial em andamento.'),
+    ("recurso_pendente",
+     'Venda oriunda de ação judicial de cobrança.'),
+    ("recurso_pendente",
+     'Há ação judicial.'),
+]
+
+
+@pytest.mark.parametrize("sinal,frase", _FRASES_QUE_ACENDEM)
+def test_indisponibilidade_e_acao_acendem_o_sinal(sinal, frase):
+    assert sinal in detectar_sinais("Sítio em Atibaia", frase)
+
+
+@pytest.mark.parametrize("sinal,frase", _FRASES_QUE_NAO_ACENDEM)
+def test_indisponibilidade_e_acao_negadas_ou_genericas_nao_acendem(sinal, frase):
+    assert sinal not in detectar_sinais("Sítio em Atibaia", frase)

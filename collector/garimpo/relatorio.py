@@ -7,6 +7,10 @@ recalculados com o relógio informado (regra da próxima praça, em ``garimpo.fi
 Escolhas de interpretação:
 - "novo no período" é o imóvel cuja ``primeira_vez`` (uma data, sem hora) cai entre o dia de
   ``desde`` e o dia de ``agora``, inclusive. Na dúvida, repete-se em vez de omitir.
+- A primeira coleta (``meta.base_em``) não é novidade: tudo o que ela trouxe forma a base
+  inicial. O relatório cujo período contém esse momento mostra os destaques dessa base e avisa
+  que se trata da primeira coleta (``resumo.carga_inicial``); os relatórios seguintes só contam
+  como novo o que surgiu depois.
 - Lotes acompanhados na etapa ``descartado`` não aparecem. Na etapa ``arrematado`` continuam
   contados, mas não geram alerta nem entram nos próximos leilões.
 - Sem nenhuma busca salva ativa, vale o filtro padrão com o nome "Todos os rurais".
@@ -40,8 +44,8 @@ SINAL_ROTULO = {
     "debitos_arrematante": "débitos por conta do arrematante",
     "passivo_ambiental": "possível passivo ambiental",
     "sem_georreferenciamento": "sem georreferenciamento",
-    "penhoras_multiplas": "várias penhoras",
-    "recurso_pendente": "recurso pendente",
+    "penhoras_multiplas": "penhoras ou indisponibilidade",
+    "recurso_pendente": "recurso ou ação pendente",
     "preco_vil_risco": "lance abaixo de 50% da avaliação",
     "condominio_rural": "condomínio ou loteamento rural",
 }
@@ -329,8 +333,14 @@ def montar_relatorio(
     abertos = [d for d in dados if _aberto(d, agora)]
 
     dia_inicial, dia_final = desde.astimezone(BRT).date(), agora.astimezone(BRT).date()
+    base = _instante(meta.get("base_em"))
+    dia_base = base.astimezone(BRT).date() if base else None
+    periodo_com_a_base = base is not None and desde <= base <= agora
     novos = [d for d in abertos
-             if (dia := _dia(d.get("primeira_vez"))) is not None and dia_inicial <= dia <= dia_final]
+             if (dia := _dia(d.get("primeira_vez"))) is not None and dia_inicial <= dia <= dia_final
+             and (periodo_com_a_base or dia != dia_base)]
+    carga_inicial = (sum(1 for d in novos if _dia(d.get("primeira_vez")) == dia_base)
+                     if periodo_com_a_base else 0)
 
     ativas = [b for b in buscas if b.get("ativo", True)]
     sem_buscas = not ativas
@@ -407,6 +417,7 @@ def montar_relatorio(
         "resumo": {
             "abertos": len(abertos),
             "novos_no_periodo": len(novos),
+            "carga_inicial": carga_inicial,
             "novos_nas_buscas": len(ids_novos),
             "novos_para_notificar": len(ids_notificar),
             "buscas_ativas": 0 if sem_buscas else len(ativas),
@@ -499,6 +510,7 @@ def para_markdown(rel: dict) -> str:
     agora = _instante(rel["periodo"]["ate"])
     desde = _instante(rel["periodo"]["de"])
     r = rel["resumo"]
+    carga = r.get("carga_inicial", 0)
     linhas = [
         "# Relatório Garimpo Rural",
         "",
@@ -507,8 +519,11 @@ def para_markdown(rel: dict) -> str:
         "## Resumo",
         "",
         f"- {_plural(r['abertos'], 'anúncio aberto', 'anúncios abertos')}",
-        f"- {_plural(r['novos_no_periodo'], 'novo', 'novos')} no período, "
-        f"{r['novos_nas_buscas']} nas buscas",
+        (f"- Primeira coleta: {_plural(carga, 'anúncio forma', 'anúncios formam')} a base inicial, "
+         f"{r['novos_nas_buscas']} nas buscas. Daqui em diante só conta como novo o que surgir depois"
+         if carga else
+         f"- {_plural(r['novos_no_periodo'], 'novo', 'novos')} no período, "
+         f"{r['novos_nas_buscas']} nas buscas"),
         f"- {_plural(r['leiloes_7d'], 'leilão', 'leilões')} em 7 dias, {r['leiloes_14d']} em 14 dias",
         f"- {_plural(r['acompanhados'], 'lote acompanhado', 'lotes acompanhados')}, "
         f"{r['acompanhados_com_leilao_14d']} com leilão em 14 dias",
@@ -520,14 +535,14 @@ def para_markdown(rel: dict) -> str:
     linhas += ["", "## Alertas", ""]
     linhas += [f"- {a}" for a in rel["alertas"]] or ["Nenhum alerta no período."]
 
-    linhas += ["", "## Novos nas buscas", ""]
+    linhas += ["", "## Destaques da base inicial nas buscas" if carga else "## Novos nas buscas", ""]
     if not any(b["total"] for b in rel["novos"]):
         linhas.append("Nenhum imóvel novo no período atende às buscas.")
     else:
         for bloco in rel["novos"]:
             linhas += [f"### {_limpo(bloco['nome'])} ({bloco['total']})", ""]
             if not bloco["itens"]:
-                linhas.append("Nada novo nesta busca.")
+                linhas.append("Nada nesta busca." if carga else "Nada novo nesta busca.")
             linhas += [_linha_item(i, agora) for i in bloco["itens"]]
             resto = bloco["total"] - len(bloco["itens"])
             if resto > 0:
@@ -566,7 +581,10 @@ def para_texto_curto(rel: dict) -> str:
         partes.append(_plural(urgentes, "leilão acompanhado", "leilões acompanhados")
                       + f" em até {ALERTA_LEILAO_DIAS} dias")
     novos = r.get("novos_para_notificar", r.get("novos_nas_buscas", 0))
-    if novos:
+    if novos and r.get("carga_inicial"):
+        onde = " nas suas buscas" if r.get("buscas_ativas") else " abertos"
+        partes.append("primeira coleta: " + _plural(novos, "imóvel", "imóveis") + onde)
+    elif novos:
         onde = " nas suas buscas" if r.get("buscas_ativas") else " no período"
         partes.append(_plural(novos, "novo", "novos") + onde)
     na_semana = r.get("acompanhados_com_leilao_7d", 0)

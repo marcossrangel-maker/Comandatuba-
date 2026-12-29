@@ -1,4 +1,286 @@
 /*
  * Tela Ajustes (js/telas/ajustes.js).
- * Todo seletor daqui começa por .tela-ajustes para não vazar para as outras telas.
+ * Todo seletor da tela começa por .tela-ajustes. As folhas ficam fora da tela e usam o prefixo .ajustes-.
  */
+
+.tela-ajustes {
+  max-width: 720px;
+}
+
+.tela-ajustes .ajustes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+}
+
+.tela-ajustes .ajustes-secao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.tela-ajustes .ajustes-cartao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+}
+
+.tela-ajustes .ajustes-apoio {
+  font-size: var(--t-13);
+  line-height: 1.5;
+  color: var(--tinta-2);
+}
+
+.tela-ajustes .ajustes-subtitulo {
+  font-size: var(--t-15);
+  font-weight: 700;
+}
+
+.tela-ajustes .ajustes-subtitulo + * {
+  margin-top: -8px;
+}
+
+/* ------------------------------------------------------------------ dados */
+
+.tela-ajustes .ajustes-destaque {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-20);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.tela-ajustes .ajustes-fontes,
+.tela-ajustes .ajustes-rotina {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--linha);
+}
+
+.tela-ajustes .ajustes-fontes > ul {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+
+.tela-ajustes .ajustes-fontes > .botao {
+  margin: -4px 0 -4px -12px;
+}
+
+.tela-ajustes .ajustes-fonte {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.tela-ajustes .ajustes-fonte > .icone {
+  color: var(--ok);
+}
+
+.tela-ajustes .ajustes-fonte-aviso > .icone {
+  color: var(--atencao);
+}
+
+.tela-ajustes .ajustes-fonte-falha > .icone {
+  color: var(--critico);
+}
+
+.tela-ajustes .ajustes-fonte-nome {
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tela-ajustes .ajustes-fonte-detalhe {
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+.tela-ajustes .ajustes-fonte-falha .ajustes-fonte-detalhe {
+  color: var(--critico-texto);
+}
+
+.tela-ajustes .ajustes-fonte-mensagem {
+  margin-top: 2px;
+  font-size: var(--t-13);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.tela-ajustes .ajustes-falha {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.tela-ajustes .ajustes-resultado,
+.folha .ajustes-resultado {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--ok-suave);
+  color: var(--ok-texto);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.tela-ajustes .ajustes-resultado-erro,
+.folha .ajustes-resultado-erro {
+  background: var(--atencao-suave);
+  color: var(--atencao-texto);
+}
+
+.tela-ajustes .ajustes-tecnico {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--t-13);
+}
+
+/* A região de aviso existe sempre (leitores de tela), mas vazia não ocupa espaço */
+.tela-ajustes [role="status"]:empty {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ perfil */
+
+.tela-ajustes .ajustes-campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px 12px;
+}
+
+.tela-ajustes .ajustes-campos > :nth-child(-n + 2) {
+  grid-column: 1 / -1;
+}
+
+.tela-ajustes .ajustes-grupo {
+  display: grid;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------------ avisos, widget, sobre */
+
+.tela-ajustes .ajustes-lista {
+  display: grid;
+  gap: 12px;
+}
+
+.tela-ajustes .ajustes-lista li,
+.tela-ajustes .ajustes-limite {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.tela-ajustes .ajustes-lista .icone,
+.tela-ajustes .ajustes-limite .icone {
+  color: var(--mata);
+}
+
+.tela-ajustes .ajustes-limite {
+  font-weight: 600;
+}
+
+.tela-ajustes .ajustes-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 0;
+  border-top: 1px solid var(--linha);
+  border-bottom: 1px solid var(--linha);
+}
+
+.tela-ajustes .ajustes-link > span {
+  display: grid;
+}
+
+.tela-ajustes .ajustes-passos {
+  display: grid;
+  gap: 8px;
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.tela-ajustes .ajustes-passos li::marker {
+  font-weight: 700;
+  color: var(--mata-forte);
+}
+
+.tela-ajustes .ajustes-pontos {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.tela-ajustes .ajustes-botoes {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 560px) {
+  .tela-ajustes .ajustes-cartao {
+    padding: 20px;
+  }
+
+  .tela-ajustes .ajustes-campos > :nth-child(-n + 2) {
+    grid-column: auto;
+  }
+
+  .tela-ajustes .ajustes-botoes {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+/* ------------------------------------------------------------------ folhas */
+
+.ajustes-texto {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  line-height: 1.5;
+}
+
+.ajustes-texto textarea {
+  width: 100%;
+  min-height: min(320px, 40vh);
+  padding: 12px 14px;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+  /* 16 px evita o zoom automático do teclado no celular */
+  font-size: 1rem;
+  line-height: 1.4;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+
+.ajustes-previa {
+  display: grid;
+  gap: 12px;
+}
+
+.ajustes-previa ul {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.ajustes-previa .ajustes-apoio {
+  font-size: var(--t-13);
+  line-height: 1.5;
+  color: var(--tinta-2);
+}

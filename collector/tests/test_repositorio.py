@@ -330,3 +330,138 @@ def test_carregar_todas_isola_modulo_quebrado(monkeypatch, tmp_path):
     base.carregar_todas()
     assert base.erros_de_carga() == {"teste_meio": "RuntimeError: quebrou"}
     sys.modules.pop("garimpo.fontes.teste_boa", None)
+
+
+# ----- lista truncada ---------------------------------------------------------
+
+def _base_com(tmp_path, quantos, fonte="a"):
+    falsa = FonteFalsa(fonte)
+    falsa.anuncios = [anuncio(fonte, n) for n in range(quantos)]
+    rodar(tmp_path, [falsa], INICIO)
+    return falsa
+
+
+def _avisos(pasta):
+    meta = json.loads((pasta / "meta.json").read_text("utf-8"))
+    return {f["id"]: f.get("aviso", "") for f in meta["fontes"]}
+
+
+@pytest.mark.parametrize("antes,depois,adia", [
+    (10, 4, True),   # menos da metade
+    (10, 5, False),  # exatamente a metade: remove
+    (11, 5, True),
+    (11, 6, False),
+    (9, 1, False),   # base pequena demais para desconfiar
+])
+def test_lista_muito_menor_adia_as_remocoes(tmp_path, antes, depois, adia):
+    fonte = _base_com(tmp_path, antes)
+    fonte.anuncios = fonte.anuncios[:depois]
+    resumo, r = rodar(tmp_path, [fonte], INICIO + timedelta(days=1))
+
+    situacao = [i.status for i in base_por_id(tmp_path).values()]
+    esperado = f"lista muito menor que a anterior ({depois} de {antes}): remoções adiadas"
+    if adia:
+        assert resumo["removidos"] == 0 and situacao == ["aberto"] * antes
+        assert _avisos(tmp_path)["a"] == r.saude[0].aviso == esperado
+    else:
+        assert resumo["removidos"] == antes - depois
+        assert situacao.count("removido") == antes - depois
+        assert _avisos(tmp_path)["a"] == ""
+
+
+def test_lista_truncada_nao_impede_o_status_por_data_nem_afeta_outra_fonte(tmp_path):
+    a, b = FonteFalsa("a"), FonteFalsa("b")
+    a.anuncios = [anuncio("a", n) for n in range(10)]
+    a.anuncios.append(anuncio("a", "curto", pracas=((2, 50000.0),)))
+    b.anuncios = [anuncio("b", n) for n in range(3)]
+    rodar(tmp_path, [a, b], INICIO)
+
+    a.anuncios, b.anuncios = a.anuncios[:2], b.anuncios[:1]
+    resumo, _ = rodar(tmp_path, [a, b], INICIO + timedelta(days=5))
+
+    base_ = base_por_id(tmp_path)
+    assert base_["a-curto"].status == "encerrado"  # a praça passou: a data decide
+    assert [base_[f"a-{n}"].status for n in range(10)] == ["aberto"] * 10
+    assert base_["b-1"].status == base_["b-2"].status == "removido"
+    assert (resumo["removidos"], resumo["encerrados"]) == (2, 1)
+    # o que já venceu pela data não entra na conta da lista anterior
+    assert _avisos(tmp_path)["a"].endswith("(2 de 10): remoções adiadas")
+    assert _avisos(tmp_path)["b"] == ""
+
+
+def test_so_os_abertos_contam_para_a_lista_truncada(tmp_path):
+    fonte = _base_com(tmp_path, 12)
+    fonte.anuncios = fonte.anuncios[:8]
+    rodar(tmp_path, [fonte], INICIO + timedelta(days=1))  # 4 removidos, 8 abertos
+    fonte.anuncios = fonte.anuncios[:3]
+    resumo, _ = rodar(tmp_path, [fonte], INICIO + timedelta(days=2))
+    assert resumo["removidos"] == 5  # havia só 8 abertos: menos que o mínimo
+
+
+def test_registro_processado_com_erro_conta_como_devolvido(tmp_path):
+    fonte = _base_com(tmp_path, 10)
+    fonte.anuncios = fonte.anuncios[:8]
+
+    def falho(imovel, agora):
+        if imovel.id in {"a-3", "a-4", "a-5", "a-6", "a-7"}:
+            raise KeyError("x")
+        return enriquecedor(imovel, agora)
+
+    agora = INICIO + timedelta(days=1)
+    r = executar_coleta([fonte], ClienteFalso(), agora, enriquecedor=falho)
+    resumo = consolidar(tmp_path, r, agora)
+    assert r.saude[0].itens == 3 and resumo["removidos"] == 2  # a-8 e a-9 saíram mesmo
+    assert "remoções adiadas" not in r.saude[0].aviso
+
+
+def test_lote_citado_por_terceiro_com_outra_matricula_nao_e_absorvido_ao_sair(tmp_path):
+    a, radar = FonteFalsa("a", 10), FonteFalsa("radar", 90)
+    a.anuncios = [anuncio("a", 1, matricula="1"), anuncio("a", 2, matricula="2")]
+    radar.anuncios = [anuncio("radar", 1, url="https://a.test/1",
+                              outras_fontes=[{"fonte": "radar", "url": "https://a.test/2"}])]
+    rodar(tmp_path, [a, radar], INICIO)
+    assert set(base_por_id(tmp_path)) == {"a-1", "a-2"}
+
+    a.anuncios = a.anuncios[:1]
+    resumo, _ = rodar(tmp_path, [a, radar], INICIO + timedelta(days=1))
+
+    assert base_por_id(tmp_path)["a-2"].status == "removido" and resumo["removidos"] == 1
+
+
+def test_replica_citada_por_terceiro_fica_no_mesmo_cartao(tmp_path):
+    a, radar = FonteFalsa("a", 10), FonteFalsa("radar", 90)
+    a.anuncios = [anuncio("a", 1), anuncio("a", 2)]
+    radar.anuncios = [anuncio("radar", 1, url="https://a.test/1",
+                              outras_fontes=[{"fonte": "radar", "url": "https://a.test/2"}])]
+    rodar(tmp_path, [a, radar], INICIO)
+    base_ = base_por_id(tmp_path)
+    assert set(base_) == {"a-1"}
+    assert {o.get("id") for o in base_["a-1"].outras_fontes} == {"a-2", "radar-1"}
+
+    # a réplica sai do ar no site, mas o cartão continua o mesmo, sem "removido"
+    a.anuncios = a.anuncios[:1]
+    resumo, _ = rodar(tmp_path, [a, radar], INICIO + timedelta(days=1))
+    assert set(base_por_id(tmp_path)) == {"a-1"} and resumo["removidos"] == 0
+
+
+def test_meta_guarda_o_momento_da_primeira_coleta(tmp_path):
+    a = FonteFalsa("a", 10)
+    a.anuncios = [anuncio("a", 1)]
+    rodar(tmp_path, [a], INICIO)
+    meta = json.loads((tmp_path / "meta.json").read_text("utf-8"))
+    assert meta["base_em"] == iso(INICIO)
+    a.anuncios.append(anuncio("a", 2, matricula="9"))
+    rodar(tmp_path, [a], INICIO + timedelta(days=3))
+    meta = json.loads((tmp_path / "meta.json").read_text("utf-8"))
+    assert meta["base_em"] == iso(INICIO) and meta["gerado_em"] == iso(INICIO + timedelta(days=3))
+
+
+def test_relacionados_usam_os_ids_definitivos_da_base(tmp_path):
+    a = FonteFalsa("a", 10)
+    a.anuncios = [anuncio("a", 1, matricula="77", pracas=((10, 100000.0),)),
+                  anuncio("a", 2, matricula="77", pracas=((12, 90000.0),)),
+                  anuncio("a", 3)]
+    rodar(tmp_path, [a], INICIO)
+    base_ = base_por_id(tmp_path)
+    assert base_["a-1"].relacionados == ["a-2"] and base_["a-2"].relacionados == ["a-1"]
+    assert base_["a-3"].relacionados == []

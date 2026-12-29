@@ -1,0 +1,531 @@
+"""Motor da due diligence sobre documentos sintéticos. Sem rede e sem documento real."""
+import copy
+import io
+import json
+import re
+from datetime import datetime
+
+import pytest
+from pypdf import PdfWriter
+
+from garimpo import enriquecer
+from garimpo.dd import analisar, carregar_catalogo
+from garimpo.dd import motor
+from garimpo.dd.datajud import consultar_processo, nao_consultada
+from garimpo.dd.pdf import ler_pdf, ler_texto
+from garimpo.modelo import BRT
+from garimpo.rede import ClienteFalso
+from test_dd_datajud import cnj, fonte, resposta
+from test_dd_pdf import pdf_com_texto
+
+CATALOGO = carregar_catalogo()
+AGORA = datetime(2026, 12, 29, 10, 0, tzinfo=BRT)
+PROCESSO = cnj()
+EXECUTADO = "Fulano Ficticio Pereira"
+
+# --------------------------------------------------------------------------- #
+# Documentos sintéticos
+# --------------------------------------------------------------------------- #
+
+CABECA = f"""EDITAL DE LEILÃO JUDICIAL ELETRÔNICO
+1ª Vara Cível da Comarca de Atibaia. Processo nº {PROCESSO}. Cumprimento de sentença.
+Exequente: Banco Exemplo S.A.. Executado: {EXECUTADO}, CPF 123.456.789-09.
+"""
+PRACAS = """1º Leilão: início em 02/01/2027 às 14h00 e encerramento em 05/01/2027 às 14h00.
+2º Leilão: início em 05/01/2027 às 14h01 e encerramento em 25/01/2027 às 14h00.
+No 2º leilão não serão aceitos lances inferiores a 60% do valor da avaliação.
+A comissão do leiloeiro é de 5% sobre o valor da arrematação.
+"""
+EDITAL_LIMPO = CABECA + """LOTE ÚNICO: Sítio Santa Luzia, com área total de 12 hectares, objeto da matrícula nº 12.345 do Registro de Imóveis de Atibaia.
+Avaliação: R$ 1.500.000,00 em 10/03/2026.
+""" + PRACAS
+EDITAL_FRACAO = CABECA + """LOTE ÚNICO: Sítio Santa Luzia, com área total de 12 hectares, objeto da matrícula nº 12.345 do Registro de Imóveis de Atibaia.
+O que se leiloa é a parte ideal correspondente a 50% do imóvel.
+Avaliação: R$ 1.500.000,00 em 10/03/2026.
+""" + PRACAS + f"""O imóvel está ocupado pelo executado {EXECUTADO}.
+"""
+EDITAL_NEGATIVAS = CABECA + """Imóvel: Sítio Santa Luzia, com área total de 12 hectares, matrícula nº 12.345 do Registro de Imóveis de Atibaia.
+Avaliação: R$ 1.500.000,00 em 10/03/2026.
+O imóvel encontra-se desocupado e livre de arrendamento, parceria ou comodato.
+Não há penhora, hipoteca, usufruto ou indisponibilidade além da que originou este leilão.
+Não consta recurso ou ação pendente sobre o imóvel.
+Eventuais débitos serão sub-rogados no preço da arrematação, na forma do art. 908 do CPC.
+Cabe ao interessado verificar a existência de ônus e de restrições ambientais antes de dar o lance.
+""" + PRACAS
+MATRICULA_LIMPA = """REGISTRO DE IMÓVEIS DE ATIBAIA
+MATRÍCULA Nº 12.345 - LIVRO 2 - REGISTRO GERAL
+IMÓVEL: Sítio Santa Luzia, com área de 12 hectares, georreferenciado e certificado pelo INCRA.
+PROPRIETÁRIO: Fulano Ficticio Pereira, brasileiro, portador do RG 12.345.678-9.
+R.1 - COMPRA E VENDA. Adquirente: Fulano Ficticio Pereira.
+"""
+EXTRAJUDICIAL = """EDITAL DE LEILÃO EXTRAJUDICIAL - ALIENAÇÃO FIDUCIÁRIA - LEI Nº 9.514/97
+Credor fiduciário: Banco Exemplo S.A. comunica a venda em leilão do imóvel abaixo, após a consolidação da propriedade.
+Imóvel rural com área total de 5 alqueires, matrícula nº 9.876 do Registro de Imóveis de Itu.
+1º Leilão: 10/01/2027 às 10h00, lance mínimo R$ 900.000,00. 2º Leilão: 20/01/2027 às 10h00, lance mínimo R$ 400.000,00.
+A comissão do leiloeiro será de 5% sobre o lance vencedor.
+"""
+MATRICULA_CONSOLIDADA = """REGISTRO DE IMÓVEIS DE ITU
+MATRÍCULA Nº 9.876 - LIVRO 2 - REGISTRO GERAL
+IMÓVEL: Gleba com área de 121.000 m2.
+R.1 - ALIENAÇÃO FIDUCIÁRIA em favor de Banco Exemplo S.A..
+Av.2 - CONSOLIDAÇÃO DA PROPRIEDADE em favor do credor fiduciário.
+"""
+VENDA_DIRETA = """REGRAS DE VENDA DIRETA ONLINE - Edital de venda de imóveis do Banco Exemplo
+Imóvel: Chácara com área de 24.200 m2, matrícula nº 555 do Registro de Imóveis de Ibiúna.
+Os interessados apresentam proposta de compra pelo site. O pagamento é somente à vista.
+"""
+
+
+def documento(tipo, texto, **extra):
+    return {"tipo": tipo, "titulo": tipo, "url": f"https://docs.test/{tipo}.pdf", "lido": ler_texto(texto),
+            "obs": "", **extra}
+
+
+def imovel(**extra):
+    base = {
+        "id": "f-1", "fonte": "f", "url": "https://leiloes.test/lote/1", "titulo": "Sítio em Atibaia",
+        "descricao": "Sítio de 12 hectares em Atibaia, com casa sede, poço e pomar, a poucos minutos do centro da cidade.",
+        "modalidade": "judicial", "area_ha": 12.0, "avaliacao": 1500000.0, "matricula": "12345", "ibge": 3504107,
+        "sinais": [], "status": "aberto",
+        "pracas": [{"n": 1, "data": "2027-01-05T14:00:00-03:00", "lance_min": 1500000.0},
+                   {"n": 2, "data": "2027-01-25T14:00:00-03:00", "lance_min": 900000.0}],
+    }
+    base.update(extra)
+    return base
+
+
+def consulta_boa(movimentos=()):
+    cliente = ClienteFalso({r"datajud": resposta(fonte(movimentos=list(movimentos)))})
+    return consultar_processo(PROCESSO, cliente, chave="k", agora=AGORA)
+
+
+def rodar(im=None, docs=None, consulta="boa", **kwargs):
+    if docs is None:
+        docs = [documento("edital", EDITAL_LIMPO), documento("matricula", MATRICULA_LIMPA)]
+    kwargs.setdefault("catalogo", CATALOGO)
+    return analisar(im or imovel(), docs, agora=AGORA, consulta=consulta_boa() if consulta == "boa" else consulta,
+                    **kwargs)
+
+
+def por_id(resultado):
+    return {a["id"]: a for a in resultado["achados"]}
+
+
+def semaforo(resultado):
+    return resultado["parecer"]["semaforo"]
+
+
+def textos(valor):
+    if isinstance(valor, str):
+        yield valor
+    elif isinstance(valor, dict):
+        for v in valor.values():
+            yield from textos(v)
+    elif isinstance(valor, list):
+        for v in valor:
+            yield from textos(v)
+
+
+def conferir_contrato(r):
+    """Forma e regras da seção 4 de docs/due-diligence.md."""
+    assert set(r) == {"id", "versao", "nivel", "gerado_em", "parecer", "fatos", "achados", "checklist",
+                      "documentos", "consultas", "custos", "limites", "data_corte"}
+    assert r["versao"] == 1 and r["nivel"] == "automatica" and r["gerado_em"].endswith("-03:00")
+    assert set(r["parecer"]) == {"semaforo", "titulo", "resumo"}
+    assert r["parecer"]["semaforo"] in ("vermelho", "amarelo", "verde", "indefinido")
+    frases = re.split(r"(?<=[.!?]) (?=[A-ZÁÉÍÓÚ])", r["parecer"]["resumo"])
+    assert 2 <= len(frases) <= 5, frases
+    assert set(r["fatos"]) <= set(motor._CAMPOS_DE_FATOS)
+    assert all(v not in (None, "", []) for v in r["fatos"].values())
+    ordem = [("critico", "atencao", "info", "favoravel").index(a["gravidade"]) for a in r["achados"]]
+    assert ordem == sorted(ordem)
+    for a in r["achados"]:
+        assert set(a) == {"id", "gravidade", "titulo", "o_que_vimos", "evidencias", "por_que_importa", "base_legal",
+                          "jurisprudencia", "o_que_fazer", "confirmar", "controvertido"}
+        assert a["titulo"] and a["o_que_vimos"]
+        for ev in a["evidencias"]:
+            assert set(ev) <= {"trecho", "fonte", "url"} and 0 < len(ev["trecho"]) <= 240 and ev["fonte"]
+        regra = CATALOGO.por_id.get(a["id"])
+        if regra:
+            for campo in ("gravidade", "por_que_importa", "base_legal", "jurisprudencia", "o_que_fazer", "confirmar",
+                          "controvertido"):
+                assert a[campo] == regra[campo], (a["id"], campo)
+        else:
+            assert not (a["base_legal"] or a["jurisprudencia"] or a["por_que_importa"] or a["o_que_fazer"])
+    for item in r["checklist"]:
+        assert {"id", "titulo", "estado", "onde", "por_que", "nota"} <= set(item)
+        assert item["estado"] in ("pendente", "feito", "problema", "nao_aplicavel")
+        assert ("url" in item) == ("url_confirmada" in item)
+    for d in r["documentos"]:
+        assert set(d) <= {"tipo", "titulo", "url", "lido", "paginas", "obs"} and {"tipo", "lido", "obs"} <= set(d)
+    for c in r["consultas"]:
+        assert set(c) == {"base", "feita", "quando", "resultado", "motivo"}
+    assert set(r["custos"]) == {"base", "itens", "total"}
+    assert r["limites"] and r["data_corte"].startswith("Análise feita em 29/12/2026.")
+    tudo = list(textos(r))
+    assert not any("\u2014" in t for t in tudo)
+    assert not any(re.search(r"\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}", t) for t in tudo)
+    assert not any(t.startswith("http://") for t in tudo)
+    assert len(json.dumps(r, ensure_ascii=False).encode()) <= 200 * 1024
+    sem_partes = copy.deepcopy(r)
+    sem_partes["fatos"].pop("executado", None)
+    assert not any("ficticio pereira" in t.lower() for t in textos(sem_partes)), "nome de parte fora de fatos"
+
+
+# --------------------------------------------------------------------------- #
+# Semáforo, seção 4
+# --------------------------------------------------------------------------- #
+
+def test_verde_so_com_tudo_lido_consultado_e_sem_apontamentos():
+    r = rodar()
+    conferir_contrato(r)
+    assert semaforo(r) == "verde", [(a["id"], a["o_que_vimos"]) for a in r["achados"]]
+    assert {a["gravidade"] for a in r["achados"]} == {"info", "favoravel"}
+    assert {"favoravel_matricula", "favoravel_georreferenciamento"} <= set(por_id(r))
+    assert "não dispensa" in r["parecer"]["resumo"]
+
+
+def test_vermelho_por_achado_critico():
+    r = rodar(docs=[documento("edital", EDITAL_FRACAO), documento("matricula", MATRICULA_LIMPA)])
+    conferir_contrato(r)
+    a = por_id(r)["fracao_ideal"]
+    assert semaforo(r) == "vermelho" and r["achados"][0] is a
+    assert a["titulo"] == "O que vai a leilão é uma fração ideal de 50%"
+    assert a["evidencias"][0]["fonte"] == "Edital, p. 1" and "50%" in a["evidencias"][0]["trecho"]
+    assert a["evidencias"][0]["url"] == "https://docs.test/edital.pdf"
+    assert por_id(r)["ocupado"]["titulo"] == "O imóvel consta como ocupado"
+    assert "favoravel_desocupado" not in por_id(r)
+    assert r["parecer"]["titulo"].startswith("Risco alto: venda de fração ideal")
+    assert r["fatos"]["executado"] == EXECUTADO and r["fatos"]["ocupacao"] == "ocupado"
+    ocupacao = next(i for i in r["checklist"] if i["id"] == "ocupacao")
+    assert ocupacao["estado"] == "problema"
+
+
+def test_amarelo_por_achado_de_atencao():
+    r = rodar(imovel(sinais=["arrendamento"], descricao="Sítio arrendado a terceiro, com casa sede, poço e pomar, a poucos minutos da cidade."))
+    conferir_contrato(r)
+    a = por_id(r)["arrendamento"]
+    assert semaforo(r) == "amarelo" and a["evidencias"][0]["fonte"] == "Anúncio"
+    assert a["evidencias"][0]["url"] == "https://leiloes.test/lote/1"
+    assert r["parecer"]["titulo"] == "Atenção: arrendamento"
+
+
+@pytest.mark.parametrize("docs, faltou", [
+    ([], "edital e matrícula"),
+    ([("edital", EDITAL_LIMPO)], "matrícula"),
+    ([("matricula", MATRICULA_LIMPA)], "edital"),
+])
+def test_amarelo_por_documento_essencial_nao_lido(docs, faltou):
+    r = rodar(docs=[documento(t, x) for t, x in docs])
+    conferir_contrato(r)
+    assert semaforo(r) == "amarelo" and not any(a["gravidade"] in ("critico", "atencao") for a in r["achados"])
+    assert r["parecer"]["titulo"] == f"Atenção: faltou ler {faltou}"
+    assert {d["tipo"] for d in r["documentos"]} == {"edital", "matricula"}
+    assert any("não fornecid" in x for x in r["limites"])
+
+
+@pytest.mark.parametrize("consulta", [
+    None,
+    nao_consultada("sem acesso de rede"),
+    consultar_processo(PROCESSO, ClienteFalso({r"datajud": resposta()}), chave="k", agora=AGORA),
+    consultar_processo(PROCESSO, ClienteFalso({r"datajud": resposta(fonte(nivelSigilo=1))}), chave="k", agora=AGORA),
+])
+def test_consulta_nao_feita_ou_inconclusiva_impede_o_verde(consulta):
+    r = rodar(consulta=consulta)
+    conferir_contrato(r)
+    assert semaforo(r) == "amarelo"
+    assert any("DataJud" in x for x in r["limites"])
+
+
+def test_qualquer_documento_fornecido_e_nao_lido_impede_o_verde():
+    docs = [documento("edital", EDITAL_LIMPO), documento("matricula", MATRICULA_LIMPA),
+            {"tipo": "laudo", "titulo": "Laudo", "lido": None, "obs": "o download falhou: sem conexão"}]
+    r = rodar(docs=docs)
+    assert semaforo(r) == "amarelo"
+    assert r["documentos"][2] == {"tipo": "laudo", "titulo": "Laudo", "lido": False, "paginas": 0,
+                                  "obs": "O download falhou: sem conexão."}
+
+
+def test_leitura_parcial_impede_o_verde():
+    paginas = [EDITAL_LIMPO.splitlines(), [], ["Condições gerais do leilão com texto suficiente para leitura " * 2]]
+    docs = [documento("edital", EDITAL_LIMPO, lido=ler_pdf(pdf_com_texto(paginas))),
+            documento("matricula", MATRICULA_LIMPA)]
+    r = rodar(docs=docs)
+    assert r["documentos"][0]["lido"] and "Leitura parcial" in r["documentos"][0]["obs"]
+    assert semaforo(r) == "amarelo"
+    assert next(i for i in r["checklist"] if i["id"] == "edital")["estado"] == "pendente"
+
+
+def test_indefinido_sem_material():
+    vazio = {"id": "f-9", "titulo": "Sítio", "descricao": "", "modalidade": "outro", "sinais": []}
+    r = rodar(vazio, docs=[], consulta=None)
+    conferir_contrato(r)
+    assert semaforo(r) == "indefinido"
+    assert r["parecer"]["titulo"] == "Sem material suficiente para opinar"
+    assert r["custos"] == {"base": 0, "itens": [], "total": 0}
+
+
+# --------------------------------------------------------------------------- #
+# Modalidades e documentos
+# --------------------------------------------------------------------------- #
+
+def test_extrajudicial_com_consolidacao_e_area_em_alqueires():
+    im = imovel(modalidade="extrajudicial", matricula=None, area_ha=None, avaliacao=None, municipio="Itu",
+                pracas=[{"n": 1, "data": "2027-01-10T10:00:00-03:00", "lance_min": 900000.0}])
+    r = rodar(im, docs=[documento("edital", EXTRAJUDICIAL), documento("matricula", MATRICULA_CONSOLIDADA)],
+              consulta=nao_consultada("sem número de processo para consultar"))
+    conferir_contrato(r)
+    a = por_id(r)["extrajudicial_consolidacao"]
+    assert "consolidada no credor pela Av.2" in a["o_que_vimos"]
+    assert "intimacoes_judicial" not in por_id(r) and "preco_vil_risco" not in por_id(r)
+    assert r["fatos"]["area_ha"] == pytest.approx(12.1) and r["fatos"]["area_origem"] == "matricula"
+    assert r["fatos"]["matricula"] == "9876" and r["fatos"]["comissao_pct"] == 5
+    assert semaforo(r) == "amarelo" and r["custos"]["base"] == 900000
+    assert not any(i["id"] == "autos_processo" for i in r["checklist"])
+    assert any(i["id"] == "consolidacao" and "consolidação" in i["nota"] for i in r["checklist"])
+
+
+def test_venda_direta_e_area_em_metros_quadrados():
+    im = imovel(modalidade="venda_direta", matricula="555", area_ha=2.42, avaliacao=None,
+                pracas=[{"n": 0, "data": "2027-02-01T18:00:00-03:00", "lance_min": 200000.0}])
+    r = rodar(im, docs=[documento("edital", VENDA_DIRETA)], consulta=None)
+    conferir_contrato(r)
+    assert "venda_direta_banco" in por_id(r) and "divergencia_area" not in por_id(r)
+    assert r["fatos"]["area_ha"] == pytest.approx(2.42) and r["fatos"]["area_origem"] == "edital"
+    assert r["fatos"]["parcelamento"].startswith("Não admitido")
+    assert "parcelamento_judicial" not in por_id(r)
+    assert "comissao" not in {i["id"] for i in r["custos"]["itens"]}
+    assert r["custos"]["total"] == 204000
+
+
+def test_clausulas_negativas_e_de_praxe_nao_geram_risco():
+    r = rodar(docs=[documento("edital", EDITAL_NEGATIVAS), documento("matricula", MATRICULA_LIMPA)])
+    conferir_contrato(r)
+    assert semaforo(r) == "verde", [(a["id"], a["o_que_vimos"]) for a in r["achados"] if a["gravidade"] != "info"]
+    assert "favoravel_desocupado" in por_id(r) and "onus" not in r["fatos"]
+
+
+def pdf_em_branco():
+    escritor = PdfWriter()
+    for _ in range(3):
+        escritor.add_blank_page(width=595, height=842)
+    buffer = io.BytesIO()
+    escritor.write(buffer)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("conteudo, motivo", [
+    (pdf_em_branco(), "Sem texto suficiente"),
+    (b"%PDF-1.4\nlixo", "PDF corrompido"),
+    (b"", "Arquivo vazio"),
+])
+def test_pdf_que_nao_se_le_aparece_como_nao_lido(conteudo, motivo):
+    docs = [documento("edital", EDITAL_LIMPO), documento("matricula", "x", lido=ler_pdf(conteudo))]
+    r = rodar(docs=docs)
+    conferir_contrato(r)
+    d = r["documentos"][1]
+    assert not d["lido"] and d["obs"].startswith(motivo), d
+    assert semaforo(r) == "amarelo"
+    assert any('ler o documento "Matrícula"' in x for x in r["limites"])
+
+
+def test_pdf_com_texto_e_lido_com_pagina_na_fonte():
+    paginas = [["REGRAS GERAIS do leilão judicial eletrônico, com lances pela internet e condições gerais."] * 3,
+               EDITAL_FRACAO.splitlines()]
+    r = rodar(docs=[documento("edital", "x", lido=ler_pdf(pdf_com_texto(paginas)))])
+    assert por_id(r)["fracao_ideal"]["evidencias"][0]["fonte"] == "Edital, p. 2"
+
+
+def test_documento_de_outro_tipo_nao_conta_como_lido_mas_o_alerta_fica():
+    texto = ("Anotações soltas sobre uma conversa com o corretor, sem data e sem assinatura de ninguém. "
+             "O sítio é vendido como fração ideal de 25% do imóvel, segundo foi dito por telefone.")
+    r = rodar(docs=[documento("matricula", texto)])
+    conferir_contrato(r)
+    assert not r["documentos"][0]["lido"] and "não parece" in r["documentos"][0]["obs"].lower()
+    a = por_id(r)["fracao_ideal"]
+    assert a["titulo"].startswith("A confirmar:") and "pode indicar" in a["o_que_vimos"]
+    assert r["parecer"]["titulo"] == "Risco alto: venda de fração ideal (a confirmar)"
+    assert "matricula" in r["fatos"] and r["fatos"].get("onus") is None
+    assert a["o_que_vimos"].startswith("Outro documento tem trecho")
+
+
+def test_numero_de_processo_com_digito_errado_nao_vira_fato():
+    errado = PROCESSO[:8] + ("00" if PROCESSO[8:10] != "00" else "01") + PROCESSO[10:]
+    r = rodar(imovel(processo=errado), docs=[documento("edital", EDITAL_LIMPO.replace(PROCESSO, errado))],
+              consulta=None)
+    assert "processo" not in r["fatos"]
+    assert any("dígitos verificadores" in x for x in r["limites"])
+    assert motor.numero_do_processo(imovel(processo=errado), []) is None
+    assert motor.numero_do_processo(imovel(), [documento("edital", EDITAL_LIMPO)]) == PROCESSO
+
+
+# --------------------------------------------------------------------------- #
+# Junção das fontes
+# --------------------------------------------------------------------------- #
+
+def test_divergencias_entre_as_fontes():
+    edital = EDITAL_LIMPO.replace("12 hectares", "10,5 hectares")
+    im = imovel(avaliacao=1400000.0,
+                pracas=[{"n": 2, "data": "2027-02-10T14:00:00-03:00", "lance_min": 900000.0}])
+    r = rodar(im, docs=[documento("edital", edital), documento("matricula", MATRICULA_LIMPA)])
+    conferir_contrato(r)
+    a = por_id(r)
+    assert a["divergencia_area"]["gravidade"] == "info"
+    assert "o edital informa 10,5 ha" in a["divergencia_area"]["o_que_vimos"]
+    assert "o anúncio informa 12 ha" in a["divergencia_area"]["o_que_vimos"].lower()
+    assert "R$ 1.400.000,00" in a["divergencia_avaliacao"]["o_que_vimos"]
+    assert "2º leilão: o anúncio informa 10/02/2027 e o edital, 25/01/2027." == a["divergencia_praca"]["o_que_vimos"]
+    assert r["fatos"]["area_ha"] == 12 and r["fatos"]["area_origem"] == "matricula"
+    assert r["fatos"]["avaliacao"] == 1500000
+    assert "64,29%" in a["divergencia_lance"]["o_que_vimos"] and "60%" in a["divergencia_lance"]["o_que_vimos"]
+    assert r["fatos"]["lance_minimo_pct"] == 60
+
+
+def test_matricula_de_outro_imovel_e_apontada():
+    r = rodar(imovel(matricula="777"), docs=[documento("edital", EDITAL_LIMPO),
+                                             documento("matricula", MATRICULA_LIMPA)])
+    a = por_id(r)["divergencia_matricula"]
+    assert a["gravidade"] == "atencao" and "777" in a["o_que_vimos"] and "12345" in a["o_que_vimos"]
+    assert semaforo(r) == "amarelo" and "favoravel_matricula" not in por_id(r)
+    assert next(i for i in r["checklist"] if i["id"] == "matricula_atualizada")["estado"] == "problema"
+
+
+def test_processo_diferente_do_anuncio_e_apontado():
+    r = rodar(imovel(processo=cnj("2000456")))
+    assert por_id(r)["divergencia_processo"]["gravidade"] == "atencao"
+    assert r["fatos"]["processo"] == PROCESSO
+
+
+def test_onus_da_matricula_prevalecem_e_o_resto_vira_aviso():
+    matricula = MATRICULA_LIMPA + "R.2 - HIPOTECA em favor de Banco Exemplo S.A..\n"
+    edital = EDITAL_LIMPO + "Sobre o imóvel pesa usufruto vitalício em favor de terceiro, registrado na matrícula.\n"
+    r = rodar(docs=[documento("edital", edital), documento("matricula", matricula)])
+    conferir_contrato(r)
+    assert r["fatos"]["onus"] == ["Hipoteca (R.2)"]
+    assert "Usufruto" in por_id(r)["divergencia_onus"]["o_que_vimos"]
+    nua = por_id(r)["nua_propriedade"]
+    assert nua["titulo"].startswith("A confirmar:") and "não mostra usufruto" in nua["o_que_vimos"]
+    assert semaforo(r) == "vermelho"
+
+
+def test_georreferenciamento_averbado_na_matricula_prevalece():
+    r = rodar(imovel(sinais=["sem_georreferenciamento"]))
+    assert "sem_georreferenciamento" not in por_id(r)
+    assert "divergencia_georreferenciamento" in por_id(r)
+
+
+def test_sem_matricula_so_quando_nenhuma_fonte_tem():
+    r = rodar(imovel(matricula=None, sinais=["sem_matricula"]))
+    assert "sem_matricula" not in por_id(r)
+    r = rodar(imovel(matricula=None), docs=[], consulta=None)
+    assert por_id(r)["sem_matricula"]["o_que_vimos"].startswith("Nenhum número de matrícula")
+
+
+@pytest.mark.parametrize("modalidade, lance, esperado", [
+    ("judicial", 700000.0, True), ("judicial", 750000.0, False), ("extrajudicial", 700000.0, False),
+])
+def test_preco_vil_so_em_leilao_judicial_e_abaixo_da_metade(modalidade, lance, esperado):
+    im = imovel(modalidade=modalidade, pracas=[{"n": 2, "data": "2027-01-25T14:00:00-03:00", "lance_min": lance}])
+    r = rodar(im, docs=[], consulta=None)
+    assert ("preco_vil_risco" in por_id(r)) is esperado
+    if esperado:
+        assert por_id(r)["preco_vil_risco"]["titulo"] == "Lance mínimo em 46,67% da avaliação"
+
+
+def test_area_abaixo_da_fracao_minima_quando_ha_tabela(monkeypatch):
+    monkeypatch.setattr(enriquecer, "carregar_fmp", lambda *_: {3504107: 2.0})
+    r = rodar(imovel(area_ha=0.5), docs=[], consulta=None)
+    assert "0,5 ha" in por_id(r)["area_abaixo_fmp"]["o_que_vimos"]
+    assert next(i for i in r["checklist"] if i["id"] == "fmp")["estado"] == "problema"
+
+
+def test_movimentos_do_processo_viram_achado_factual():
+    r = rodar(consulta=consulta_boa([{"nome": "Suspensão do Processo", "dataHora": "20261201100000"}]))
+    conferir_contrato(r)
+    a = por_id(r)["datajud_movimentos"]
+    assert a["gravidade"] == "atencao" and "01/12/2026" in a["o_que_vimos"]
+    assert a["evidencias"][0]["fonte"] == "DataJud (CNJ)" and semaforo(r) == "amarelo"
+    r = rodar(consulta=consulta_boa([{"nome": "Penhora", "dataHora": "20261201100000"}]))
+    assert "datajud_movimentos" not in por_id(r) and semaforo(r) == "verde"
+
+
+def test_custos_usam_a_praca_vigente_e_a_comissao_do_edital():
+    r = rodar(docs=[documento("edital", EDITAL_LIMPO.replace("é de 5% sobre", "é de 4% sobre"))])
+    assert r["custos"]["base"] == 1500000
+    assert next(i for i in r["custos"]["itens"] if i["id"] == "comissao")["valor"] == 60000
+    depois = analisar(imovel(), [], catalogo=CATALOGO, agora=datetime(2027, 3, 1, tzinfo=BRT))
+    assert any("já passaram" in x for x in depois["limites"]) and depois["custos"]["base"] == 900000
+
+
+def test_pedido_entra_so_como_limite():
+    pedido = {"id": "f-1", "nivel": "aprofundada", "obs": "conversei com Beltrano CPF 987.654.321-00",
+              "anexos": [{"id": "a", "nome": "car.pdf", "tipo": "car"}]}
+    r = rodar(pedido=pedido)
+    conferir_contrato(r)
+    assert "Beltrano" not in json.dumps(r, ensure_ascii=False)
+    assert any("aprofundada" in x for x in r["limites"]) and any("anexo" in x for x in r["limites"])
+
+
+# --------------------------------------------------------------------------- #
+# Garantias gerais
+# --------------------------------------------------------------------------- #
+
+def test_todo_achado_de_sinal_copia_o_catalogo_sem_alterar():
+    r = rodar(imovel(sinais=[s for s in enriquecer.SINAIS], avaliacao=1500000.0, matricula=None), docs=[])
+    conferir_contrato(r)
+    ids = set(por_id(r))
+    assert set(CATALOGO.por_sinal) - {"sem_matricula", "preco_vil_risco"} <= ids
+    r["achados"][0]["base_legal"].clear()
+    assert CATALOGO.regras[0]["base_legal"]
+
+
+def test_resultado_estavel_e_entradas_intactas():
+    im = imovel(sinais=["ocupado", "arrendamento"])
+    docs = [documento("edital", EDITAL_FRACAO), documento("matricula", MATRICULA_LIMPA)]
+    antes = copy.deepcopy(im)
+    um = rodar(im, docs=docs)
+    dois = rodar(im, docs=docs, catalogo=carregar_catalogo())
+    assert json.dumps(um, ensure_ascii=False) == json.dumps(dois, ensure_ascii=False) and im == antes
+
+
+def test_dados_pessoais_e_travessao_nao_saem():
+    sujo = imovel(titulo="Sítio \u2014 Atibaia", sinais=["ocupado"],
+                  descricao=f"Ocupado por {EXECUTADO}, CPF 123.456.789-09 \u2014 CNPJ 12.345.678/0001-90, com pomar.")
+    edital = EDITAL_FRACAO + f"O arrendatário é {EXECUTADO} \u2014 imóvel arrendado.\n"
+    r = rodar(sujo, docs=[documento("edital", edital, obs="", url="http://inseguro.test/e.pdf")])
+    conferir_contrato(r)
+
+
+def test_documento_estranho_nao_derruba_a_analise(monkeypatch):
+    def explodir(*args, **kwargs):
+        raise RuntimeError(EXECUTADO)
+
+    original = motor.extrair
+    monkeypatch.setattr(motor, "extrair", lambda doc, tipo, **kw: explodir() if tipo == "edital"
+                        else original(doc, tipo, **kw))
+    r = rodar()
+    assert not r["documentos"][0]["lido"] and "RuntimeError" in r["documentos"][0]["obs"]
+    assert "Ficticio" not in r["documentos"][0]["obs"]
+
+
+def test_limite_de_tamanho_corta_na_ordem_e_registra():
+    grande = copy.deepcopy(CATALOGO)
+    for regra in grande.regras:
+        if regra["gravidade"] == "info":
+            regra["por_que_importa"] = "x" * 45_000
+    edital = EDITAL_FRACAO
+    r = rodar(docs=[documento("edital", edital)], catalogo=grande)
+    assert len(json.dumps(r, ensure_ascii=False).encode()) <= motor.MAX_BYTES_RESULTADO
+    assert any("limite de tamanho" in x for x in r["limites"])
+    assert "fracao_ideal" in por_id(r) and semaforo(r) == "vermelho"
+    assert all(len(e["trecho"]) <= 120 for a in r["achados"] for e in a["evidencias"])
+
+
+def test_limite_de_tamanho_vale_mesmo_no_pior_caso():
+    grande = copy.deepcopy(CATALOGO)
+    for regra in grande.regras:
+        regra["por_que_importa"] = "x" * 90_000
+    r = rodar(imovel(sinais=["ocupado", "fracao_ideal", "arrendamento"]), catalogo=grande)
+    assert len(json.dumps(r, ensure_ascii=False).encode()) <= motor.MAX_BYTES_RESULTADO
+    assert any("críticos foram retirados" in x or "de atenção foram retirados" in x for x in r["limites"])
+    assert semaforo(r) == "vermelho"

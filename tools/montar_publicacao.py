@@ -6,13 +6,17 @@
 O destino recebe uma cópia de ``app/`` (sem ``app/tests`` e sem os dados fictícios de
 ``app/data``) e, em ``data/``, os quatro arquivos publicados pelo coletor, as capas
 (``fotos/``) e o catálogo ``regras.json``, que o app usa nas explicações. Nada é montado se a
-pasta de dados não passar na validação.
+pasta de dados não passar na validação. ``data/manifesto.json`` registra o sha256 de cada
+arquivo de ``data/``, para a publicação seguinte enviar só o que mudou
+(``tools/plano_publicacao.py``).
 
 Um destino já existente só é refeito se tiver sido criado por esta ferramenta.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -21,14 +25,26 @@ from typing import Optional, Sequence
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "collector"))
 
+from garimpo import modelo  # noqa: E402
 from garimpo.cli import ARQUIVOS_DE_DADOS, validar_pasta  # noqa: E402
 
 MARCA = ".publicacao"
+MANIFESTO = "data/manifesto.json"
 _IGNORADOS_NO_APP = ("tests", "data", "node_modules")
 
 
 class ErroDePublicacao(Exception):
     """Motivo pelo qual a publicação não pode ser montada."""
+
+
+def sha256(caminho: Path) -> str:
+    return hashlib.sha256(caminho.read_bytes()).hexdigest()
+
+
+def gravar_manifesto(caminho: Path, arquivos: dict[str, str]) -> None:
+    """``{"gerado_em": ISO, "arquivos": {"data/...": sha256}}``. Não lista o próprio manifesto."""
+    conteudo = {"gerado_em": modelo.iso(modelo.agora()), "arquivos": dict(sorted(arquivos.items()))}
+    caminho.write_text(json.dumps(conteudo, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 def _dentro(caminho: Path, pasta: Path) -> bool:
@@ -88,6 +104,10 @@ def montar(dados: Path, destino: Path, app: Optional[Path] = None) -> tuple[int,
         (saida / "fotos").mkdir(exist_ok=True)
         for capa in capas:
             shutil.copyfile(capa, saida / "fotos" / capa.name)
+
+    gravar_manifesto(destino / MANIFESTO, {
+        a.relative_to(destino).as_posix(): sha256(a)
+        for a in saida.rglob("*") if a.is_file() and a != destino / MANIFESTO})
 
     arquivos = [a for a in destino.rglob("*") if a.is_file() and a != destino / MARCA]
     return len(arquivos), sum(a.stat().st_size for a in arquivos)

@@ -1,0 +1,292 @@
+/**
+ * Folha "pedir-dd": `dados = {id, nivel?}`. Nível, observações e anexos do pedido de due diligence, e o que
+ * aconteceu depois de confirmar. Aberta pela tela de detalhe e pela tela da análise.
+ */
+import { html, useEffect, useRef, useState } from "../../lib/preact-htm.js";
+import { usarEstado } from "../../nucleo/estado.js";
+import { usarDocumento } from "../../nucleo/colecoes.js";
+import { NIVEIS_DD, TIPOS_ANEXO, pedirDd, situacaoDd } from "../../nucleo/dd.js";
+import { usar } from "../../nucleo/plataforma.js";
+import { fraseDaProximaRodada, rotinaDisponivel } from "../../nucleo/rotina.js";
+import { tituloCurto } from "../../dominio/formato.js";
+import { Botao, BotaoIcone } from "../../ui/Botao.js";
+import { Folha } from "../../ui/Folha.js";
+import { Icone } from "../../ui/icones.js";
+import { usarId } from "../../ui/util.js";
+import { documentosDe } from "./calculos.js";
+import { anexoAceito, imovelDoPedido, tipoPeloNome } from "./dd-calculo.js";
+import { aoTeclarNoGrupo } from "./opcoes.js";
+
+const MAX_ANEXOS = 12;
+const MAX_OBS = 4000;
+let contador = 0;
+
+function Nivel({ nivel, aoMudar }) {
+  const grupo = useRef(null);
+  return html`<div class="pedir-dd-niveis" role="radiogroup" aria-label="Nível da análise" ref=${grupo} onKeyDown=${(e) => aoTeclarNoGrupo(e, grupo.current)}>
+    ${NIVEIS_DD.map(
+      (n) => html`<button
+        type="button"
+        key=${n.id}
+        role="radio"
+        class="pedir-dd-nivel"
+        aria-checked=${n.id === nivel ? "true" : "false"}
+        onClick=${() => aoMudar(n.id)}
+        data-teste=${`nivel-${n.id}`}
+      >
+        <span class="pedir-dd-nivel-texto"><strong>${n.rotulo}</strong><span>${n.ajuda}</span></span>
+        <${Icone} nome="check" tamanho=${22} />
+      </button>`,
+    )}
+  </div>`;
+}
+
+function Anexo({ anexo, aoMudarTipo, aoTirar, aoRepetir }) {
+  const id = usarId("pedir-dd-tipo");
+  return html`<li class="pedir-dd-anexo" data-teste="anexo" data-situacao=${anexo.situacao}>
+    <p class="pedir-dd-anexo-nome">
+      <${Icone} nome=${anexo.situacao === "erro" ? "alerta" : "documento"} tamanho=${20} /><span>${anexo.nome}</span>
+    </p>
+    <${BotaoIcone} icone="fechar" tamanho=${20} rotulo=${`Tirar ${anexo.nome}`} onClick=${aoTirar} data-teste="tirar-anexo" />
+    ${anexo.situacao === "erro"
+      ? html`<p class="pedir-dd-anexo-erro" role="alert">
+          Não foi enviado.
+          <${Botao} variante="fantasma" tamanho="pequeno" onClick=${aoRepetir} data-teste="repetir-anexo">Tentar de novo<//>
+        </p>`
+      : html`<div class="pedir-dd-anexo-tipo">
+          <label class="so-leitor" for=${id}>Tipo de ${anexo.nome}</label>
+          <select id=${id} value=${anexo.tipo} onChange=${(e) => aoMudarTipo(e.target.value)}>
+            ${TIPOS_ANEXO.map((t) => html`<option key=${t.id} value=${t.id} selected=${t.id === anexo.tipo}>${t.rotulo}</option>`)}
+          </select>
+          <span class="texto-apoio" role="status">${anexo.situacao === "enviando" ? "Enviando" : "Enviado"}</span>
+        </div>`}
+  </li>`;
+}
+
+/** Documentos que o anúncio já traz: a análise os usa sem que a pessoa precise anexar. */
+function DoAnuncio({ docs }) {
+  const nomes = docs.map((d) => d.rotulo.toLowerCase());
+  return docs.length
+    ? html`<p class="texto-apoio">A análise já usa o que está no anúncio: ${nomes.join(", ")}.</p>`
+    : html`<p class="texto-apoio">O anúncio não traz documentos. Sem eles, a análise fica limitada ao texto do anúncio.</p>`;
+}
+
+function Resultado({ resultado, titulo }) {
+  const ref = useRef(null);
+  useEffect(() => ref.current?.focus({ preventScroll: true }), []);
+  const { disparado, motivo, agenda } = resultado;
+  const porque = {
+    recusado: "O início imediato não foi autorizado.",
+    erro: "Não foi possível iniciar a análise agora.",
+  }[motivo];
+  return html`<div class="pedir-dd-resultado" data-teste="dd-resultado" data-disparado=${disparado ? "sim" : "nao"}>
+    <${Icone} nome=${disparado ? "check" : "relogio"} tamanho=${32} />
+    <h3 class="titulo-secao" tabindex="-1" ref=${ref}>${disparado ? "Análise disparada" : "Pedido registrado"}</h3>
+    ${titulo ? html`<p class="texto-apoio">${titulo}</p>` : null}
+    <p>
+      ${disparado
+        ? "O processamento começa agora. O resultado aparece na tela do imóvel quando terminar."
+        : `${porque ? `${porque} ` : ""}${fraseDaProximaRodada(agenda)}`}
+    </p>
+  </div>`;
+}
+
+export function FolhaPedirDd({ dados, aoFechar, inerte }) {
+  const { dados: publicados, catalogo, campos, acoes } = usarEstado();
+  const id = dados?.id;
+  const { doc: pedido } = usarDocumento("dd_pedidos", id);
+  const publicado = publicados.porId.get(id);
+  const imovel = imovelDoPedido(id, publicado, catalogo.get(id)?.resumo, pedido?.resumo);
+  const chave = `pedir-dd-${id}`;
+  const rascunho = campos[chave];
+
+  const [nivel, definirNivel] = useState(() => rascunho?.nivel ?? (dados?.nivel === "aprofundada" ? "aprofundada" : "automatica"));
+  const [obs, definirObs] = useState(() => rascunho?.obs ?? "");
+  const [anexos, definirAnexos] = useState(() => (rascunho?.anexos ?? []).map((a) => ({ ...a, chave: a.id, situacao: "enviado" })));
+  const [envio, definirEnvio] = useState("verificando"); // capacidade de receber arquivos: verificando, sim ou nao
+  const [rotina, definirRotina] = useState(null);
+  const [aviso, definirAviso] = useState("");
+  const [fase, definirFase] = useState("formulario"); // formulario, pedindo, falhou ou feito
+  const [resultado, definirResultado] = useState(null);
+  const entrada = useRef(null);
+  const vivo = useRef(true);
+  const idObs = usarId("pedir-dd-obs");
+
+  useEffect(() => {
+    usar("assets").then((a) => vivo.current && definirEnvio(a && typeof a.upload === "function" ? "sim" : "nao"));
+    rotinaDisponivel("dd").then((r) => vivo.current && definirRotina(r));
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+
+  // Rascunho: sobrevive a fechar a folha sem querer e à recarga de versão. Só o que já foi enviado é guardado.
+  const enviados = anexos.filter((a) => a.situacao === "enviado").map(({ id: ident, nome, tipo }) => ({ id: ident, nome, tipo }));
+  const textoEnviados = JSON.stringify(enviados);
+  const feito = fase === "feito";
+  const inicial = useRef(true);
+  useEffect(() => {
+    if (inicial.current) {
+      inicial.current = false;
+      return;
+    }
+    if (!feito) acoes.guardarCampo(chave, { nivel, obs, anexos: JSON.parse(textoEnviados) });
+  }, [nivel, obs, textoEnviados]);
+
+  const falha = useRef(null);
+  useEffect(() => {
+    if (fase === "falhou") falha.current?.scrollIntoView({ block: "nearest" });
+  }, [fase]);
+
+  const mudarAnexo = (ident, parcial) => definirAnexos((l) => l.map((a) => (a.chave === ident ? { ...a, ...parcial } : a)));
+  const enviar = async (anexo) => {
+    try {
+      const assets = await usar("assets");
+      const guardado = await assets.upload(anexo.arquivo);
+      if (!guardado || typeof guardado.id !== "string") throw new Error("sem id");
+      if (vivo.current) mudarAnexo(anexo.chave, { situacao: "enviado", id: guardado.id, arquivo: null });
+    } catch {
+      if (vivo.current) mudarAnexo(anexo.chave, { situacao: "erro" });
+    }
+  };
+  const escolher = (evento) => {
+    const escolhidos = [...evento.target.files];
+    evento.target.value = "";
+    const aceitos = escolhidos.filter(anexoAceito).slice(0, Math.max(0, MAX_ANEXOS - anexos.length));
+    const recusados = escolhidos.length - aceitos.length;
+    definirAviso(
+      recusados ? `${recusados === 1 ? "1 arquivo ficou" : `${recusados} arquivos ficaram`} de fora: só PDF ou imagem, até ${MAX_ANEXOS} no total.` : "",
+    );
+    const novos = aceitos.map((arquivo) => ({
+      chave: `novo-${(contador += 1)}`,
+      nome: arquivo.name || "arquivo",
+      tipo: tipoPeloNome(arquivo.name),
+      situacao: "enviando",
+      arquivo,
+    }));
+    definirAnexos((l) => [...l, ...novos]);
+    novos.forEach(enviar);
+  };
+
+  const enviando = anexos.some((a) => a.situacao === "enviando");
+  const comErro = anexos.some((a) => a.situacao === "erro");
+  const pedir = async () => {
+    definirFase("pedindo");
+    const r = await pedirDd(imovel, { obs, anexos: enviados, nivel });
+    if (r.ok) acoes.guardarCampo(chave, undefined);
+    if (!vivo.current) {
+      // A folha foi fechada antes da resposta: o desfecho vira aviso.
+      if (!r.ok) acoes.avisar("O pedido de due diligence não foi registrado. Tente de novo.", { tom: "erro" });
+      else acoes.avisar(r.disparado ? "Due diligence disparada" : "Pedido de due diligence registrado", { tom: "ok" });
+      return;
+    }
+    if (!r.ok) {
+      definirResultado({ codigo: r.erro?.codigo ?? "" });
+      definirFase("falhou");
+      return;
+    }
+    definirResultado({ disparado: r.disparado, motivo: r.motivo, agenda: rotina?.agenda ?? "" });
+    definirFase("feito");
+  };
+
+  const nome = publicado ? tituloCurto(publicado) : imovel?.titulo ?? "";
+  if (!imovel) {
+    return html`<${Folha} titulo="Pedir due diligence" aoFechar=${aoFechar} inerte=${inerte} idTeste="folha-pedir-dd"
+      rodape=${html`<${Botao} largo onClick=${aoFechar}>Fechar<//>`}>
+      <p>${publicados.fase === "carregando" ? "Carregando os dados do imóvel." : "Este imóvel não está mais nos dados e não há resumo guardado dele."}</p>
+    <//>`;
+  }
+  if (feito) {
+    return html`<${Folha} titulo="Due diligence" aoFechar=${aoFechar} inerte=${inerte} idTeste="folha-pedir-dd"
+      rodape=${html`<${Botao} largo onClick=${aoFechar} data-teste="dd-pronto">Pronto<//>`}>
+      <${Resultado} resultado=${resultado} titulo=${nome} />
+    <//>`;
+  }
+
+  const naFila = situacaoDd(pedido, null);
+  const pedindo = fase === "pedindo";
+  const rotuloBotao = pedindo ? "Registrando" : enviando ? "Enviando arquivos" : "Pedir due diligence";
+  return html`<${Folha}
+    titulo="Pedir due diligence"
+    aoFechar=${aoFechar}
+    inerte=${inerte}
+    cheia
+    idTeste="folha-pedir-dd"
+    rodape=${html`<${Botao} largo disabled=${pedindo || enviando} onClick=${pedir} data-teste="confirmar-dd">${rotuloBotao}<//>`}
+  >
+    <div class="pedir-dd">
+      ${nome ? html`<p class="texto-apoio">${nome}</p>` : null}
+      ${naFila === "pendente" || naFila === "em_andamento"
+        ? html`<p class="faixa" data-teste="dd-substitui">
+            <${Icone} nome="info" tamanho=${20} /><span>Já existe um pedido ${naFila === "pendente" ? "na fila" : "em andamento"}. Este substitui o anterior.</span>
+          </p>`
+        : null}
+      <section class="pedir-dd-parte">
+        <h3 class="titulo-secao">Nível</h3>
+        <${Nivel} nivel=${nivel} aoMudar=${definirNivel} />
+      </section>
+      <section class="pedir-dd-parte">
+        <div class="campo">
+          <label class="campo-rotulo" for=${idObs}>Observações (opcional)</label>
+          <textarea
+            id=${idObs}
+            rows="4"
+            maxlength=${MAX_OBS}
+            placeholder="O que preocupa ou o que você já sabe do imóvel"
+            value=${obs}
+            onInput=${(e) => definirObs(e.target.value)}
+            data-teste="dd-obs"
+          />
+        </div>
+      </section>
+      <section class="pedir-dd-parte">
+        <h3 class="titulo-secao">Documentos</h3>
+        ${publicado ? html`<${DoAnuncio} docs=${documentosDe(publicado)} />` : null}
+        ${envio === "nao"
+          ? html`<p class="texto-apoio" data-teste="sem-anexos">O envio de arquivos não está disponível aqui: serão usados os documentos do anúncio.</p>`
+          : null}
+        ${envio === "sim"
+          ? html`${anexos.length
+                ? html`<ul class="pedir-dd-anexos">
+                    ${anexos.map(
+                      (a) => html`<${Anexo}
+                        key=${a.chave}
+                        anexo=${a}
+                        aoMudarTipo=${(tipo) => mudarAnexo(a.chave, { tipo })}
+                        aoTirar=${() => definirAnexos((l) => l.filter((x) => x.chave !== a.chave))}
+                        aoRepetir=${() => {
+                          mudarAnexo(a.chave, { situacao: "enviando" });
+                          enviar(a);
+                        }}
+                      />`,
+                    )}
+                  </ul>`
+                : null}
+              <input ref=${entrada} type="file" accept="application/pdf,image/*" multiple hidden onChange=${escolher} data-teste="dd-arquivo" />
+              ${anexos.length < MAX_ANEXOS
+                ? html`<${Botao} variante="secundario" icone="mais" onClick=${() => entrada.current?.click()} data-teste="dd-anexar">Anexar PDF ou imagem<//>`
+                : null}
+              ${aviso ? html`<p class="campo-erro" role="alert">${aviso}</p>` : null}`
+          : null}
+      </section>
+      ${comErro ? html`<p class="campo-erro">Os arquivos que não foram enviados ficam fora do pedido.</p>` : null}
+      ${rotina && fase !== "falhou"
+        ? html`<p class="texto-apoio" data-teste="dd-quando">
+            ${rotina.disponivel
+              ? "Ao confirmar, o app tenta iniciar a análise na hora."
+              : `Ao confirmar, o pedido entra na próxima rodada automática${rotina.agenda ? ` (${rotina.agenda})` : ""}.`}
+          </p>`
+        : null}
+      ${fase === "falhou"
+        ? html`<p class="faixa pedir-dd-falha" role="alert" ref=${falha} data-teste="dd-falhou">
+            <${Icone} nome="alerta" tamanho=${20} />
+            <span>
+              ${resultado?.codigo === "somente_leitura"
+                ? "O pedido não foi registrado: este acesso é somente leitura."
+                : "O pedido não foi registrado. O que você preencheu continua aqui: tente de novo em instantes."}
+            </span>
+          </p>`
+        : null}
+    </div>
+  <//>`;
+}

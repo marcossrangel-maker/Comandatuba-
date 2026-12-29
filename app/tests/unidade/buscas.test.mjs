@@ -1,0 +1,72 @@
+/** Regras da tela Buscas salvas (js/telas/buscas/calculo.js). */
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  LIMITE_NOME,
+  SUGESTOES,
+  contagemDaBusca,
+  desfechoDaEdicao,
+  documentoDaBusca,
+  erroDoNome,
+  nomeDaCopia,
+  sugestoesPendentes,
+} from "../../js/telas/buscas/calculo.js";
+import { filtroPadrao, normalizarFiltro } from "../../js/dominio/filtros.js";
+import { deIso } from "../../js/dominio/imovel.js";
+
+const agora = deIso("2026-12-29T09:00:00-03:00");
+
+test("contagemDaBusca conta os que combinam e os novos entre eles", () => {
+  const imoveis = ["a", "b", "c"].map((id) => ({ id, tipo: id === "c" ? "haras" : "sitio", status: "aberto", pracas: [] }));
+  assert.deepEqual(contagemDaBusca({ tipos: ["sitio"] }, imoveis, new Set(["b", "c"]), agora), { total: 2, novos: 1 });
+});
+
+test("sugestões somem ao serem criadas e quando a pessoa já tem busca própria", () => {
+  assert.equal(sugestoesPendentes([]).length, 3);
+  const criada = documentoDaBusca({ ...SUGESTOES[0], agora });
+  assert.deepEqual(sugestoesPendentes([criada]).map((s) => s.chave), ["sitios", "desagio"]);
+  assert.deepEqual(sugestoesPendentes([{ ...criada, nome: "Outro nome" }]).map((s) => s.chave), ["sitios", "desagio"]);
+  assert.deepEqual(sugestoesPendentes([criada, { id: "x", nome: "Minha", tipos: ["haras"] }]), []);
+});
+
+test("a sugestão de deságio não aceita anúncio sem avaliação", () => {
+  const s = SUGESTOES.find((x) => x.chave === "desagio");
+  const base = { tipo: "sitio", status: "aberto", pracas: [], lance_min: 50 };
+  const imoveis = [{ id: "a", ...base, avaliacao: 100 }, { id: "b", ...base }, { id: "c", ...base, avaliacao: 60 }];
+  assert.equal(contagemDaBusca(s.filtro, imoveis, new Set(), agora).total, 1);
+});
+
+test("documentoDaBusca segue o contrato", () => {
+  const d = documentoDaBusca({ nome: "  Sítios ", filtro: { id: "velho", tipos: ["sitio"], extra: 1 }, agora, sorteio: 0.5 });
+  assert.match(d.id, /^b[0-9a-z]+$/);
+  assert.notEqual(d.id, documentoDaBusca({ nome: "x", filtro: {}, agora, sorteio: 0.9 }).id);
+  assert.equal(d.nome, "Sítios");
+  assert.deepEqual([d.ativo, d.notificar, d.criada_em, d.extra], [true, true, "2026-12-29T09:00:00-03:00", undefined]);
+  assert.deepEqual(normalizarFiltro(d), normalizarFiltro({ tipos: ["sitio"] }));
+});
+
+test("nomes: vazio, repetido e cópia", () => {
+  const buscas = [{ id: "1", nome: "Sítios" }, { id: "2", nome: "Sítios (cópia)" }];
+  assert.notEqual(erroDoNome("  ", buscas), "");
+  assert.notEqual(erroDoNome("sítios", buscas), "");
+  assert.equal(erroDoNome("SÍTIOS", buscas, "1"), "");
+  assert.equal(nomeDaCopia("Sítios", buscas), "Sítios (cópia 2)");
+  assert.equal(nomeDaCopia("Sítios (cópia)", buscas), "Sítios (cópia 2)");
+  assert.ok(nomeDaCopia("x".repeat(60), []).length <= LIMITE_NOME);
+});
+
+test("desfechoDaEdicao", () => {
+  const original = normalizarFiltro({ tipos: ["sitio"] });
+  const novo = normalizarFiltro({ tipos: ["sitio", "chacara"] });
+  const buscas = [{ id: "b1", nome: "Sítios", ...original }];
+  const base = { edicao: { id: "b1", original }, filtro: original, buscaAtivaId: "b1", buscas, trocouAberta: false, trocouAoFechar: false };
+  const d = (extra) => desfechoDaEdicao({ ...base, ...extra });
+  assert.equal(d({}), "cancelada");
+  assert.equal(d({ trocouAoFechar: true }), "ver", "aplicou sem mudar nada");
+  assert.equal(d({ trocouAoFechar: true, filtro: novo, buscaAtivaId: null }), "confirmar");
+  assert.equal(d({ trocouAoFechar: true, filtro: novo, buscaAtivaId: null, buscas: [] }), "ver", "a busca sumiu");
+  assert.equal(d({ trocouAberta: true, filtro: novo }), "salva");
+  assert.equal(d({ trocouAoFechar: true, filtro: novo, buscas: [{ id: "b1", ...novo }] }), "salva", "salvou e fechou de uma vez");
+  const nova = { id: null, original: filtroPadrao() };
+  assert.equal(d({ edicao: nova, trocouAoFechar: true, filtro: novo, buscaAtivaId: null }), "ver");
+});

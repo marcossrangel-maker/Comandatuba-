@@ -28,9 +28,9 @@ RAIZ = Path(__file__).resolve().parent.parent
 LIMITE_ARQUIVO = 3_000_000
 IGNORAR_SUFIXOS = (".mht",)
 NOME_PACOTE = "codigo-fonte.json"
-# Pasta ignorada pelo git (dados coletados) que entra na cópia privada, mas nunca no
-# repositório. As amostras reais de terceiros ficam de fora: tools/baixar_amostras.py as refaz.
-EXTRAS = ("data",)
+# Só entra o que foi escrito para o projeto. Dados coletados de terceiros (pasta data/, amostras
+# reais) ficam de fora: o estado durável da coleta vive no banco privado do app.
+EXTRAS: tuple[str, ...] = ()
 
 TRECHO_RESTAURAR = r'''python3 -I - "ARQUIVO_SALVO" /home/user/Comandatuba- <<'PY'
 import base64, json, os, sys

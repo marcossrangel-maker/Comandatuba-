@@ -9,10 +9,11 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from garimpo.capas import baixar_capas, limpar_orfas
+from garimpo import cli
+from garimpo.capas import baixar_capas, limpar_orfas, nomes_publicados
 from garimpo.fontes import leiloes_dados as ld
-from garimpo.fontes.base import fontes_registradas
-from garimpo.modelo import BRT, Imovel
+from garimpo.fontes.base import Fonte, fontes_registradas
+from garimpo.modelo import BRT, Imovel, Praca
 from garimpo.rede import ClienteFalso, ErroDeRede
 
 AMOSTRAS = Path(__file__).parent / "amostras" / "leiloes_dados"
@@ -182,3 +183,78 @@ def test_download_que_falha_nao_e_repetido(tmp_path):
                              cliente, tmp_path)
     assert resultado == {"novas": 0, "existentes": 0, "falhas": 2, "grades": 0}
     assert len(cliente.chamadas) == 1
+
+
+# ----- capas já publicadas (rodada em máquina limpa) --------------------------
+
+def test_capa_publicada_vale_como_existente_sem_o_arquivo(tmp_path, grades):
+    publicada = _imovel("ld-1", [_url(0, 3)])
+    nova = _imovel("ld-2", [_url(0, 4)])
+    cliente = _cliente(**grades)
+
+    resultado = baixar_capas([publicada, nova], cliente, tmp_path, publicadas={"ld-1.webp"})
+
+    assert resultado == {"novas": 1, "existentes": 1, "falhas": 0, "grades": 1}
+    assert publicada.fotos == ["fotos/ld-1.webp"] and nova.fotos == ["fotos/ld-2.webp"]
+    assert [a.name for a in (tmp_path / "fotos").iterdir()] == ["ld-2.webp"]
+
+
+def test_so_publicadas_nao_baixa_nada(tmp_path):
+    imovel = _imovel("ld-1", [_url(0, 3)])
+    cliente = _cliente()
+    baixar_capas([imovel], cliente, tmp_path, publicadas=["ld-1.webp"])
+    assert imovel.fotos == ["fotos/ld-1.webp"] and cliente.chamadas == []
+    assert not (tmp_path / "fotos").exists()
+
+
+def test_nomes_publicados_aceita_lista_ou_manifesto():
+    assert nomes_publicados(["a.webp", "fotos/b.webp", "data/fotos/c.webp", "x.json"]) == {
+        "a.webp", "b.webp", "c.webp"}
+    manifesto = {"gerado_em": "2027-01-01T00:00:00-03:00",
+                 "arquivos": {"data/imoveis.json": "0", "data/fotos/d.webp": "1"}}
+    assert nomes_publicados(manifesto) == {"d.webp"}
+    for ruim in ({"nomes": []}, [1], "a.webp", None):
+        with pytest.raises(ValueError):
+            nomes_publicados(ruim)
+
+
+class _FonteComCapa(Fonte):
+    id = nome = "boa"
+    url_base = "https://boa.test"
+
+    def coletar(self, cliente):
+        yield Imovel(id="boa-1", fonte="boa", url="https://boa.test/1", titulo="Sítio com nascente",
+                     descricao="Sítio de 5 hectares.", municipio="Atibaia",
+                     categoria_fonte="rural", fotos=[_url(0, 1)],
+                     pracas=[Praca(1, "2027-03-01T14:00:00-03:00", 100000.0)])
+
+
+def test_coletar_com_capas_publicadas_limpa_so_as_orfas(tmp_path, monkeypatch, capsys):
+    from garimpo import rede
+
+    cliente = ClienteFalso()
+    monkeypatch.setattr(rede, "Cliente", lambda **_: cliente)
+    monkeypatch.setattr(cli, "_carregar_fontes", lambda: {"boa": _FonteComCapa()})
+    dados = tmp_path / "dados"
+    (dados / "fotos").mkdir(parents=True)
+    (dados / "fotos" / "orfa.webp").write_bytes(b"x")
+    manifesto = tmp_path / "manifesto.json"
+    manifesto.write_text(json.dumps({"arquivos": {"data/fotos/boa-1.webp": "0"}}), "utf-8")
+    argumentos = ["coletar", "--dados", str(dados), "--agora", "2027-01-10T12:00:00-03:00",
+                  "--capas-publicadas", str(manifesto)]
+
+    assert cli.main(argumentos) == 0
+
+    registro = json.loads((dados / "imoveis.json").read_text("utf-8"))[0]
+    assert registro["fotos"] == ["fotos/boa-1.webp"] and cliente.chamadas == []
+    assert not (dados / "fotos" / "orfa.webp").exists()
+    assert "1 já existentes" in capsys.readouterr().out
+
+    # a capa local de um imóvel da base não é apagada
+    (dados / "fotos" / "boa-1.webp").write_bytes(b"capa")
+    assert cli.main(argumentos) == 0
+    assert (dados / "fotos" / "boa-1.webp").read_bytes() == b"capa"
+
+    manifesto.write_text("{}", "utf-8")
+    assert cli.main(argumentos) == 2
+    assert cli.main([*argumentos[:-1], str(tmp_path / "nao-existe.json")]) == 2

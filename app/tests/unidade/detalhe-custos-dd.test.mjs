@@ -1,0 +1,94 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  comValor,
+  itensDaConta,
+  lerPercentual,
+  lerQuantidade,
+  partesDaNota,
+  valorEmUso,
+  valoresValidos,
+} from "../../js/telas/detalhe/custos-calculo.js";
+import { achadosPrincipais, anexoAceito, imovelDoPedido, tipoPeloNome } from "../../js/telas/detalhe/dd-calculo.js";
+
+const { custos } = JSON.parse(readFileSync(new URL("../../data/regras.json", import.meta.url), "utf8"));
+
+test("percentual: vírgula, ponto, meio da digitação e limites", () => {
+  assert.deepEqual(lerPercentual("2,5"), { valor: 2.5, erro: "" });
+  assert.deepEqual(lerPercentual("2.125"), { valor: 2.125, erro: "" });
+  assert.deepEqual(lerPercentual("2,"), { valor: 2, erro: "" });
+  assert.deepEqual(lerPercentual(" 0 %"), { valor: 0, erro: "" });
+  assert.deepEqual(lerPercentual(""), { valor: null, erro: "" });
+  assert.ok(lerPercentual("dois").erro);
+  assert.ok(lerPercentual("1,2,3").erro);
+  assert.ok(lerPercentual("101").erro);
+  assert.equal(lerPercentual("100").erro, "");
+});
+
+test("quantidade de parcelas: inteiro a partir de 1", () => {
+  assert.deepEqual(lerQuantidade("30"), { valor: 30, erro: "" });
+  assert.deepEqual(lerQuantidade(""), { valor: null, erro: "" });
+  for (const ruim of ["0", "1,5", "-3", "abc"]) assert.ok(lerQuantidade(ruim).erro, ruim);
+});
+
+test("valores editados: guarda só números válidos e volta ao padrão", () => {
+  assert.deepEqual(valoresValidos({ a: 1, b: 0, c: -1, d: "2", e: NaN, f: null }), { a: 1, b: 0 });
+  for (const ruim of [null, undefined, [1], "x"]) assert.deepEqual(valoresValidos(ruim), {});
+  const antes = { a: 1 };
+  assert.deepEqual(comValor(antes, "b", 0), { a: 1, b: 0 });
+  assert.deepEqual(comValor(antes, "a", null), {});
+  assert.deepEqual(antes, { a: 1 });
+});
+
+test("valor em uso distingue zero informado de valor ausente", () => {
+  assert.equal(valorEmUso({ id: "x", padrao: null }, {}), null);
+  assert.equal(valorEmUso({ id: "x", padrao: null }, { x: 0 }), 0);
+  assert.equal(valorEmUso({ id: "x", padrao: 5 }, {}), 5);
+});
+
+test("modalidade desconhecida mostra todos os itens e avisa", () => {
+  assert.equal(itensDaConta(custos, "venda_direta").itens.some((i) => i.id === "comissao"), false);
+  assert.equal(itensDaConta(custos, "judicial").geral, false);
+  for (const m of [undefined, null, "outro"]) {
+    const r = itensDaConta(custos, m);
+    assert.equal(r.geral, true);
+    assert.equal(r.modalidade, undefined);
+    assert.equal(r.itens.length, custos.itens.length);
+  }
+});
+
+test("avisos entre colchetes ficam literais e separados", () => {
+  assert.deepEqual(partesDaNota("Antes [VERIFICAR: x] depois."), [
+    { texto: "Antes", aviso: false },
+    { texto: "[VERIFICAR: x]", aviso: true },
+    { texto: "depois.", aviso: false },
+  ]);
+  assert.deepEqual(partesDaNota(""), []);
+  assert.deepEqual(partesDaNota(null), []);
+});
+
+test("achados principais: por gravidade, sem os favoráveis", () => {
+  const a = (gravidade, titulo) => ({ gravidade, titulo });
+  const r = achadosPrincipais([a("favoravel", "f"), a("info", "i"), a("atencao", "1"), a("critico", "c"), a("atencao", "2"), { gravidade: "critico" }, null]);
+  assert.deepEqual(r.principais.map((x) => x.titulo), ["c", "1", "2"]);
+  assert.equal(r.outros, 2);
+  assert.deepEqual(achadosPrincipais(undefined), { principais: [], outros: 0 });
+});
+
+test("tipo do anexo pelo nome e arquivos aceitos", () => {
+  const casos = { "Matrícula 1987.pdf": "matricula", "EDITAL.pdf": "edital", "avaliação.pdf": "laudo", "ccir-2024.pdf": "ccir", "CAR_sp.pdf": "car", "carta.pdf": "outro", "foto.jpg": "outro" };
+  for (const [nome, tipo] of Object.entries(casos)) assert.equal(tipoPeloNome(nome), tipo, nome);
+  assert.equal(anexoAceito({ type: "application/pdf", name: "a" }), true);
+  assert.equal(anexoAceito({ type: "image/png", name: "a" }), true);
+  assert.equal(anexoAceito({ type: "text/html", name: "a.pdf" }), false);
+  assert.equal(anexoAceito({ type: "", name: "A.PDF" }), true);
+  assert.equal(anexoAceito({ type: "", name: "a.docx" }), false);
+});
+
+test("pedido de imóvel que saiu dos dados usa o resumo guardado", () => {
+  const publicado = { id: "a" };
+  assert.equal(imovelDoPedido("a", publicado, null), publicado);
+  assert.deepEqual(imovelDoPedido("a", undefined, null, { titulo: "Sítio", municipio: "Cunha" }), { id: "a", titulo: "Sítio", municipio: "Cunha", url: "" });
+  assert.equal(imovelDoPedido("a", undefined, {}, undefined), null);
+});

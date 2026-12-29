@@ -66,7 +66,7 @@ SINAIS = (
     "passivo_ambiental",     # menção a embargo, autuação, APP ou reserva legal irregular
     "sem_georreferenciamento",
     "penhoras_multiplas",
-    "recurso_pendente",      # menção a recurso, embargos ou agravo pendente
+    "recurso_pendente",      # recurso, embargos, agravo ou ação sobre o imóvel pendente
     "preco_vil_risco",       # lance mínimo abaixo de 50% da avaliação em leilão judicial
     "condominio_rural",      # lote em "condomínio" ou "loteamento" de chácaras (parcelamento a verificar)
 )
@@ -189,6 +189,8 @@ class Imovel:
     visto_em: Optional[str] = None        # última coleta em que estava na fonte
     atualizado_em: Optional[str] = None   # última coleta em que algum campo relevante mudou
     outras_fontes: list[dict] = field(default_factory=list)  # [{"fonte":..., "url":...}] duplicatas
+    # Ids de outros registros da mesma matrícula no mesmo município (outra venda do mesmo bem).
+    relacionados: list[str] = field(default_factory=list)
 
     # Derivados (preenchidos por garimpo.enriquecer)
     proxima_data: Optional[str] = None    # próxima praça futura no momento da coleta

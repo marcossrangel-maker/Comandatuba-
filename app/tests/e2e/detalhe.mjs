@@ -1,0 +1,730 @@
+/**
+ * Detalhe do imóvel: fluxo principal nos modos web e artefato, claro e escuro, em 360 e 1280 px, mais os
+ * calculadora de custos, due diligence, estados de carregando, vazio, erro, fotos com falha, catálogo de regras fora do ar e imóvel inexistente.
+ * Rodar: node app/tests/e2e/detalhe.mjs        (imagens em app/tests/saida/, prefixo "detalhe-")
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { comNavegador } from "./apoio.mjs";
+
+const t = (nome) => `[data-teste="${nome}"]`;
+const PEQUENO = { width: 360, height: 780 };
+const LARGO = { width: 1280, height: 860 };
+const BASE = JSON.parse(readFileSync(new URL("../../data/imoveis.json", import.meta.url), "utf8"));
+
+/** Troca a lista de imóveis servida e recarrega. */
+async function comImoveis(pagina, mudar) {
+  const lista = mudar(structuredClone(BASE));
+  await pagina.route("**/data/imoveis.json", (rota) => rota.fulfill({ json: lista }));
+  await pagina.reload();
+}
+
+async function conferirTela(pagina, onde) {
+  const achados = await pagina.evaluate(() => {
+    const folha = [...document.querySelectorAll(".folha-corpo")].pop();
+    const area = folha ?? document.getElementById("principal");
+    const raiz = folha ? folha.closest(".folha") : document.querySelector(".tela");
+    const pequenos = [];
+    for (const el of raiz.querySelectorAll("button, a[href], input, textarea")) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0) continue;
+      if (r.height < 43.5 || r.width < 43.5) pequenos.push(`${el.className || el.tagName} ${r.width}x${r.height}`);
+    }
+    // Texto que passa da largura do próprio elemento, fora de áreas que rolam de propósito.
+    const cortados = [...raiz.querySelectorAll("p, span, strong, dt, dd, h2, h3")]
+      .filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 1 && !el.closest(".so-leitor, .folha-titulo"))
+      .map((el) => `${el.className}: ${el.textContent.slice(0, 40)}`);
+    return {
+      sobra: area.scrollWidth - area.clientWidth,
+      pequenos,
+      cortados,
+      h1: document.querySelectorAll("h1").length,
+      travessao: raiz.textContent.includes("\u2014"),
+    };
+  });
+  assert.ok(achados.sobra <= 0, `${onde}: conteúdo ${achados.sobra}px mais largo que a tela`);
+  assert.deepEqual(achados.pequenos, [], `${onde}: alvos de toque pequenos`);
+  assert.deepEqual(achados.cortados, [], `${onde}: texto cortado`);
+  assert.equal(achados.h1, 1, `${onde}: um h1 por tela`);
+  assert.equal(achados.travessao, false, `${onde}: travessão no texto`);
+}
+
+/** No fim da rolagem, a barra não pode cobrir a última linha; no meio, fica presa na base. */
+async function conferirBarra(pagina, onde) {
+  const medir = () =>
+    pagina.evaluate(() => {
+      const barra = document.querySelector(".detalhe-barra").getBoundingClientRect();
+      const conteudo = document.querySelector(".detalhe-conteudo").getBoundingClientRect();
+      return { topo: barra.top, base: barra.bottom, conteudo: conteudo.bottom, altura: innerHeight };
+    });
+  const rolar = (fim) =>
+    pagina.evaluate((f) => {
+      const p = document.getElementById("principal");
+      p.scrollTop = f ? p.scrollHeight : 300;
+    }, fim);
+  await rolar(false);
+  let m = await medir();
+  assert.ok(Math.abs(m.base - m.altura) <= 1, `${onde}: barra fora da base (${m.base} de ${m.altura})`);
+  await rolar(true);
+  m = await medir();
+  assert.ok(Math.abs(m.base - m.altura) <= 1, `${onde}: barra fora da base no fim (${m.base} de ${m.altura})`);
+  assert.ok(m.conteudo <= m.topo + 1, `${onde}: a barra cobre o fim do conteúdo`);
+}
+
+/** Fotografa a página inteira em pedaços da altura da tela. */
+async function fotografarTudo(pagina, foto, nome) {
+  const passos = await pagina.evaluate(() => {
+    const p = document.getElementById("principal");
+    return Math.ceil(p.scrollHeight / (p.clientHeight - 150));
+  });
+  for (let i = 0; i < passos; i++) {
+    await pagina.evaluate((n) => {
+      const p = document.getElementById("principal");
+      p.scrollTop = n * (p.clientHeight - 150);
+    }, i);
+    await foto(`${nome}-${i + 1}`);
+  }
+}
+
+async function fluxo({ abrir }, modo, tema) {
+  const nome = `detalhe-${modo}-${tema === "dark" ? "escuro" : "claro"}`;
+  const { pagina, problemas, foto, fechar } = await abrir({ modo, tema, tela: PEQUENO, hash: "#imovel-demo-007", reduzido: true });
+  await pagina.waitForSelector(t("ponto"));
+  await pagina.waitForSelector('.detalhe-heroi .vinheta[data-desenhada="sim"]');
+  assert.equal(await pagina.locator("h1").innerText(), "Sítio em São Luiz do Paraitinga");
+  assert.equal(await pagina.locator(t("selo-leilao")).innerText(), "Judicial · 2ª praça");
+  assert.match(await pagina.locator(t("lugar")).innerText(), /São Luiz do Paraitinga, SP · \d+ km/);
+
+  // Ordem das seções da especificação.
+  const secoes = await pagina.locator(".detalhe-secao").evaluateAll((l) => l.map((s) => s.dataset.teste.replace("secao-", "")));
+  assert.deepEqual(secoes, ["fatos", "leilao", "nota", "pontos", "custos", "dd", "documentos", "descricao", "historico"]);
+
+  assert.equal(await pagina.locator(t("praca-passada")).count(), 1);
+  const proxima = await pagina.locator(t("praca-proxima")).innerText();
+  assert.match(proxima, /2ª praça/);
+  assert.match(proxima, /em 9 dias/);
+  assert.match(proxima, /R\$ 180\.000,00/);
+  assert.match(proxima, /40% da avaliação/);
+  assert.match(await pagina.locator(t("secao-nota")).innerText(), /Não é recomendação de compra/);
+  assert.match(await pagina.locator(t("secao-historico")).innerText(), /caiu de R\$\s450\.000,00 para R\$\s180\.000,00/);
+  await conferirTela(pagina, nome);
+  await conferirBarra(pagina, nome);
+  await fotografarTudo(pagina, foto, nome);
+
+  // Pontos de atenção: resumo no alto leva à seção; a linha abre a explicação do catálogo de regras.
+  await pagina.evaluate(() => (document.getElementById("principal").scrollTop = 0));
+  await pagina.locator(t("resumo-pontos")).click();
+  await pagina.waitForFunction(() => {
+    const y = document.querySelector('[data-teste="secao-pontos"]').getBoundingClientRect().top;
+    return y >= 0 && y < 200;
+  });
+  assert.equal(await pagina.locator(t("ponto")).first().getAttribute("data-sinal"), "fracao_ideal");
+  await pagina.locator(t("ponto")).first().click();
+  await pagina.waitForSelector(`${t("folha-regra")} ${t("bloco-regra")}`);
+  assert.match(await pagina.locator(t("folha-regra")).innerText(), /CPC, art\. 843/);
+  await foto(`${nome}-regra`);
+  await pagina.locator(`${t("folha-regra")} ${t("folha-fechar")}`).click();
+  await pagina.waitForSelector(t("folha-regra"), { state: "detached" });
+
+  // Links: só https, em outra janela, e o portal vem do catálogo.
+  const links = await pagina.locator(`${t("secao-documentos")} a`).evaluateAll((l) => l.map((a) => [a.protocol, a.target, a.rel]));
+  assert.ok(links.length >= 4);
+  for (const l of links) assert.deepEqual(l, ["https:", "_blank", "noopener noreferrer"]);
+  assert.match(await pagina.locator(t("consulta-autos_processo")).getAttribute("href"), /^https:\/\/esaj\.tjsp\.jus\.br\//);
+
+  // Descrição recolhida.
+  const ler = pagina.locator(t("ler-mais"));
+  if (await ler.count()) {
+    await ler.click();
+    assert.equal(await ler.getAttribute("aria-expanded"), "true");
+    await ler.click();
+  }
+
+  // Calendário.
+  if (modo === "artefato") {
+    await pagina.locator(t("calendario")).click();
+    await pagina.waitForFunction(() => window.__falso.downloads.length === 1);
+    const arquivo = await pagina.evaluate(() => window.__falso.downloads[0]);
+    assert.equal(arquivo.filename, "leilao-demo-007.ics");
+    assert.match(String(arquivo.data), /DTSTART:20270107T170000Z/);
+  } else {
+    const [baixado] = await Promise.all([pagina.waitForEvent("download"), pagina.locator(t("calendario")).click()]);
+    assert.equal(baixado.suggestedFilename(), "leilao-demo-007.ics");
+  }
+  await pagina.waitForSelector(".aviso");
+  await foto(`${nome}-aviso`);
+
+  // Acompanhar, mudar a etapa, recarregar e deixar de acompanhar.
+  await pagina.locator(t("acompanhar")).click();
+  await pagina.waitForSelector(t("etapa-atual"));
+  assert.equal(await pagina.locator(t("coracao")).getAttribute("aria-pressed"), "true");
+  assert.match(await pagina.locator(t("etapa-atual")).innerText(), /Interesse/);
+  await pagina.locator(t("etapa-atual")).click();
+  await pagina.waitForSelector(t("folha-etapa"));
+  await conferirTela(pagina, `${nome}, etapa`);
+  await foto(`${nome}-etapa`);
+  await pagina.locator(t("etapa-analise")).click();
+  await pagina.waitForSelector(t("folha-etapa"), { state: "detached" });
+  assert.match(await pagina.locator(t("etapa-atual")).innerText(), /Em análise/);
+  await conferirTela(pagina, `${nome}, acompanhando`);
+  await foto(`${nome}-acompanhando`);
+  await pagina.waitForTimeout(900);
+  await pagina.reload();
+  await pagina.waitForSelector(t("etapa-atual"));
+  assert.match(await pagina.locator(t("etapa-atual")).innerText(), /Em análise/);
+  await pagina.locator(t("etapa-atual")).click();
+  await pagina.locator(t("deixar-de-acompanhar")).click();
+  await pagina.waitForSelector(t("acompanhar"));
+  assert.equal(await pagina.locator(t("coracao")).getAttribute("aria-pressed"), "false");
+  if (modo === "artefato") assert.deepEqual(await pagina.evaluate(() => window.__falso.violacoes), []);
+
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+/** Copiar: com permissão avisa; sem ela, abre a folha com o texto. */
+async function copiar({ abrir }) {
+  const { pagina, problemas, foto, fechar } = await abrir({ modo: "artefato", tela: PEQUENO, hash: "#imovel-demo-001", parametros: "&downloads=nulo" });
+  await pagina.evaluate(() => {
+    window.__copiado = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (texto) => (window.__negar ? Promise.reject(new Error("negado")) : void window.__copiado.push(texto)) },
+    });
+  });
+  await pagina.waitForSelector(t("secao-leilao"));
+  // Sem a capacidade de download, só resta copiar.
+  await pagina.waitForSelector(t("calendario"), { state: "detached" });
+  await pagina.locator(t("copiar-data")).click();
+  await pagina.waitForSelector(".aviso");
+  await pagina.locator(t("copiar-processo")).click();
+  await pagina.locator(t("copiar-link")).click();
+  const copiado = await pagina.evaluate(() => window.__copiado);
+  assert.match(copiado[0], /^Leilão, 2ª praça: Sítio em Atibaia\ndomingo, 3 de janeiro de 2027, às 14h/);
+  assert.equal(copiado[1], "1001234-56.2024.8.26.0048");
+  assert.equal(copiado[2], "https://www.example.com/lotes/demo-001");
+  await pagina.evaluate(() => (window.__negar = true));
+  await pagina.locator(t("copiar-link")).click();
+  await pagina.waitForSelector(t("folha-copiar"));
+  assert.equal(await pagina.locator(`${t("folha-copiar")} textarea`).inputValue(), "https://www.example.com/lotes/demo-001");
+  await conferirTela(pagina, "copiar à mão");
+  await foto("detalhe-copiar");
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+/** Tela larga: a barra vira cartão ao lado. */
+async function telaLarga({ abrir }, modo, tema) {
+  const nome = `detalhe-1280-${tema === "dark" ? "escuro" : "claro"}`;
+  const { pagina, problemas, foto, fechar } = await abrir({ modo, tema, tela: LARGO, hash: "#imovel-demo-019" });
+  await pagina.waitForFunction((s) => document.querySelector(s)?.naturalWidth > 0, t("detalhe-foto"));
+  await conferirTela(pagina, nome);
+  await foto(`${nome}-1`);
+  await pagina.evaluate(() => (document.getElementById("principal").scrollTop = 900));
+  const m = await pagina.evaluate(() => {
+    const b = document.querySelector(".detalhe-barra").getBoundingClientRect();
+    const c = document.querySelector(".detalhe-conteudo").getBoundingClientRect();
+    return { esquerda: b.left, direita: c.right, topo: b.top, base: b.bottom, altura: innerHeight };
+  });
+  assert.ok(m.esquerda >= m.direita, `${nome}: o cartão de lance deveria ficar ao lado`);
+  assert.ok(m.topo > 56 && m.base < m.altura, `${nome}: o cartão de lance deveria acompanhar a rolagem`);
+  await foto(`${nome}-2`);
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+/** Variações dos dados: sem praça, sem valores, encerrado, hoje, tablet. */
+async function variacoes({ abrir }) {
+  const casos = [
+    ["demo-006", "venda", (texto) => assert.match(texto, /Preço de venda[\s\S]*O anúncio não informa data/)],
+    ["demo-017", "incompleto", (texto) => assert.match(texto, /Área\s+Não informada[\s\S]*Avaliação\s+Não informada/)],
+    ["demo-012", "arrematado", (texto) => assert.match(texto, /Arrematado[\s\S]*Maior lance já dado/)],
+    ["demo-005", "hoje", (texto) => assert.match(texto, /hoje[\s\S]*faltam 5 h|hoje[\s\S]*faltam 6 h/)],
+    ["demo-009", "caro", (texto) => assert.match(texto, /R\$ 16\.000\.000,00/)],
+    ["demo-015", "sem-data", (texto) => assert.match(texto, /Data a confirmar/)],
+  ];
+  for (const [id, rotulo, conferir] of casos) {
+    const { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: `#imovel-${id}` });
+    await pagina.waitForSelector(t("secao-documentos"));
+    await pagina.waitForFunction(() => !document.querySelector(".detalhe-conteudo .esqueleto"));
+    conferir(await pagina.locator(".tela-detalhe").innerText());
+    await conferirTela(pagina, rotulo);
+    await conferirBarra(pagina, rotulo);
+    await pagina.evaluate(() => document.querySelector('[data-teste="secao-fatos"]').scrollIntoView());
+    await foto(`detalhe-${rotulo}`);
+    assert.deepEqual(problemas, []);
+    await fechar();
+  }
+  const { pagina, problemas, foto, fechar } = await abrir({ tela: { width: 768, height: 1024 }, hash: "#imovel-demo-001" });
+  await pagina.waitForSelector('.detalhe-heroi .vinheta[data-desenhada="sim"]');
+  await conferirTela(pagina, "tablet");
+  await conferirBarra(pagina, "tablet");
+  await pagina.evaluate(() => document.querySelector('[data-teste="secao-nota"]').scrollIntoView());
+  await foto("detalhe-tablet");
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+/** Carrossel, foto que falha, título longo, outras fontes e processo de outro tribunal. */
+async function fotosEExtremos({ abrir }) {
+  const { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: "#imovel-demo-019" });
+  await pagina.waitForSelector(t("detalhe-foto"));
+  problemas.length = 0;
+  await comImoveis(pagina, (lista) => {
+    const i = lista.find((x) => x.id === "demo-019");
+    i.fotos = ["fotos/quebrada.webp", "fotos/demo-019.webp", "fotos/demo-020.webp"];
+    i.titulo = "DIREITOS SOBRE O IMÓVEL RURAL DENOMINADO SÍTIO SANTA TEREZINHA, COM ÁREA DE 4,8 HECTARES, SITUADO NO BAIRRO DO CARMO, SÃO ROQUE/SP";
+    i.descricao = "Linha de texto do anúncio, longa o bastante para passar de quatro linhas na tela do celular. ".repeat(8);
+    i.processo = "0001234-56.2022.5.15.0108";
+    i.url = "javascript:alert(1)";
+    i.sinais = ["ocupado", "sinal_que_nao_existe"];
+    i.outras_fontes = [{ fonte: "outra", url: "https://www.example.org/x" }, { fonte: "ruim", url: "http://example.org" }];
+    i.docs = [
+      { tipo: "laudo", url: "https://www.example.com/laudo.pdf" },
+      { tipo: "matricula", url: "https://www.example.com/m.pdf" },
+      { tipo: "edital", url: "https://www.example.com/e.pdf" },
+    ];
+    return lista;
+  });
+  await pagina.waitForFunction((s) => document.querySelectorAll(s).length === 2, t("detalhe-foto"));
+  assert.match(await pagina.locator(t("foto-contador")).innerText(), /1\/2/);
+  await pagina.waitForFunction((s) => document.querySelector(s)?.naturalWidth > 0, t("detalhe-foto"));
+  await foto("detalhe-fotos");
+  await pagina.locator(t("foto-proxima")).click();
+  await pagina.waitForFunction((s) => /2\/2/.test(document.querySelector(s).textContent), t("foto-contador"));
+  assert.equal(await pagina.locator(t("foto-proxima")).isDisabled(), true);
+
+  await pagina.waitForSelector(t("ponto"));
+  assert.equal(await pagina.locator(t("ponto")).count(), 1);
+  assert.equal(await pagina.locator(`${t("pontos-simples")} li`).count(), 1);
+  assert.equal(await pagina.locator(t("site-leiloeiro")).count(), 0, "endereço que não é https não vira link");
+  assert.equal(await pagina.locator(t("copiar-link")).count(), 0);
+  assert.equal(await pagina.locator(t("consulta-autos_processo")).count(), 0, "processo de outro tribunal não vai para o TJSP");
+  assert.equal(await pagina.locator(t("outra-fonte")).count(), 1);
+  assert.equal(await pagina.locator(t("docs-ausentes")).count(), 0);
+  const ler = pagina.locator(t("ler-mais"));
+  const altura = () => pagina.locator(".detalhe-descricao").evaluate((e) => e.clientHeight);
+  const antes = await altura();
+  await ler.click();
+  assert.ok((await altura()) > antes);
+  await conferirTela(pagina, "extremos");
+  await pagina.locator(t("secao-documentos")).scrollIntoViewIfNeeded();
+  await pagina.evaluate(() => document.querySelector('[data-teste="secao-documentos"]').scrollIntoView());
+  await foto("detalhe-extremos");
+  assert.ok(problemas.every((p) => /quebrada\.webp|404/.test(p)), problemas.join(" | "));
+  problemas.length = 0;
+
+  // Todas as fotos falham: volta a vinheta grande.
+  await pagina.unroute("**/data/imoveis.json");
+  await comImoveis(pagina, (lista) => {
+    lista.find((x) => x.id === "demo-019").fotos = ["fotos/quebrada.webp"];
+    return lista;
+  });
+  await pagina.waitForSelector(".detalhe-heroi > .vinheta");
+  assert.ok(problemas.every((p) => /quebrada\.webp|404/.test(p)), problemas.join(" | "));
+  problemas.length = 0;
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+/** Catálogo de regras fora do ar: rótulos, aviso e nova tentativa. */
+async function semRegras({ abrir }) {
+  const { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: "#imovel-demo-007" });
+  await pagina.waitForSelector(t("ponto"));
+  await pagina.route("**/data/regras.json", (rota) => rota.fulfill({ status: 500, body: "" }));
+  await pagina.reload();
+  await pagina.waitForSelector(t("pontos-simples"));
+  const texto = await pagina.locator(t("secao-pontos")).innerText();
+  assert.match(texto, /Fração ideal/);
+  assert.match(texto, /não pôde ser carregada/);
+  await pagina.evaluate(() => document.querySelector('[data-teste="secao-pontos"]').scrollIntoView());
+  await foto("detalhe-sem-regras");
+  assert.equal(await pagina.locator(t("custos-lance")).inputValue(), "180.000");
+  assert.equal(await pagina.locator(t("custos-total")).count(), 0);
+  await conferirTela(pagina, "sem regras");
+  await ver(pagina, "secao-custos");
+  await foto("detalhe-custos-sem-regras");
+  await pagina.unroute("**/data/regras.json");
+  await pagina.locator(t("tentar-regras")).click();
+  await pagina.waitForSelector(t("ponto"));
+  await pagina.waitForSelector(t("custos-total"));
+  assert.ok(problemas.every((p) => /regras\.json|500/.test(p)), problemas.join(" | "));
+  await fechar();
+}
+
+/** Imóvel inexistente, com e sem resumo guardado; carregando; dados com erro. */
+async function ausentes({ abrir }, tema) {
+  const { pagina, problemas, foto, fechar } = await abrir({ modo: "artefato", tema, tela: PEQUENO, hash: "#imovel-sumiu-1" });
+  await pagina.waitForSelector(t("nao-encontrado"));
+  await conferirTela(pagina, "inexistente");
+  await foto(`detalhe-inexistente-${tema}`);
+  await pagina.evaluate(() =>
+    window.__falso.definir("catalogo/sumiu-1", {
+      id: "sumiu-1",
+      etapa: "analise",
+      lance_max: 400000,
+      resumo: {
+        titulo: "Sítio em Cunha",
+        municipio: "Cunha",
+        area_ha: 12,
+        lance_min: 350000,
+        proxima_data: "2026-12-10T14:00:00-03:00",
+        url: "https://www.example.com/sumiu",
+      },
+    }),
+  );
+  await pagina.waitForSelector(t("secao-resumo-guardado"));
+  assert.match(await pagina.locator(t("secao-resumo-guardado")).innerText(), /R\$ 350\.000,00[\s\S]*R\$ 400\.000,00/);
+  await conferirTela(pagina, "resumo guardado");
+  await foto(`detalhe-resumo-guardado-${tema}`);
+  await pagina.locator(t("etapa-atual")).click();
+  await pagina.waitForSelector(t("folha-etapa"));
+  await pagina.locator(t("deixar-de-acompanhar")).click();
+  await pagina.waitForSelector(t("secao-resumo-guardado"), { state: "detached" });
+  assert.deepEqual(problemas, []);
+
+  // Carregando.
+  let soltar;
+  const espera = new Promise((r) => (soltar = r));
+  await pagina.route("**/data/imoveis.json", async (rota) => {
+    await espera;
+    await rota.continue();
+  });
+  await pagina.evaluate(() => (location.hash = "#imovel-demo-001"));
+  await pagina.reload();
+  await pagina.waitForSelector(t("detalhe-carregando"));
+  await foto(`detalhe-carregando-${tema}`);
+  soltar();
+  await pagina.waitForSelector(t("secao-fatos"));
+  assert.deepEqual(problemas, []);
+
+  // Erro.
+  await pagina.unroute("**/data/imoveis.json");
+  await pagina.route("**/data/imoveis.json", (rota) => rota.fulfill({ status: 500, body: "" }));
+  await pagina.reload();
+  await pagina.waitForSelector(".detalhe-estreita .estado-vazio");
+  await foto(`detalhe-erro-${tema}`);
+  assert.ok(problemas.every((p) => /imoveis\.json|500/.test(p)), problemas.join(" | "));
+  await fechar();
+}
+
+const ver = (pagina, nome) => pagina.evaluate((n) => document.querySelector(`[data-teste="${n}"]`).scrollIntoView(), nome);
+const lerFalso = (pagina, caminho) => pagina.evaluate((c) => window.__falso.ler(c), caminho);
+
+/** Calculadora: total, edição, limite, parcelamento e onde os valores ficam guardados. */
+async function custos({ abrir }, modo, tema, tela) {
+  const nome = `detalhe-custos-${tela.width}-${tema === "dark" ? "escuro" : "claro"}`;
+  const { pagina, problemas, foto, fechar } = await abrir({ modo, tema, tela, hash: "#imovel-demo-007", reduzido: true });
+  const total = pagina.locator(t("custos-total"));
+  const campo = (id) => pagina.locator(`${t(`custo-${id}`)} input`);
+  const espera = (texto) => pagina.waitForFunction(([s, x]) => document.querySelector(s)?.innerText.replace(/\s/g, " ").includes(x), [t("custos-total"), texto]);
+  // O campo acompanha um valor vindo de fora logo depois do desenho: espera em vez de ler na hora.
+  const comTexto = (seletor, valor) => pagina.waitForFunction(([s, v]) => document.querySelector(s)?.value === v, [seletor, valor]);
+  await total.waitFor();
+
+  // Padrões do catálogo: 5% de comissão e 2% de ITBI sobre o lance vigente de R$ 180 mil.
+  assert.equal(await pagina.locator(t("custos-lance")).inputValue(), "180.000");
+  assert.match(await total.innerText(), /R\$ 192\.600,00[\s\S]*R\$ 12\.600,00 além do lance \(7%\)[\s\S]*R\$ 7\.958,68 por hectare[\s\S]*42,8% da avaliação[\s\S]*5 custos ainda sem valor não entram/);
+  assert.match(await pagina.locator(t("custo-itbi")).innerText(), /R\$ 3\.600,00[\s\S]*\[VERIFICAR: alíquota na lei do município/);
+  await ver(pagina, "secao-custos");
+  await foto(`${nome}-1`);
+  await ver(pagina, "custo-itbi");
+  await foto(`${nome}-itens`);
+  await conferirTela(pagina, nome);
+
+  // Lance: apagar deixa digitar outro; vazio volta ao mínimo ao sair.
+  await pagina.locator(t("custos-lance")).fill("");
+  assert.equal(await pagina.locator(t("custos-lance")).inputValue(), "");
+  assert.match(await total.innerText(), /Informe o valor do lance/);
+  await pagina.locator(t("custos-lance")).blur();
+  await espera("192.600,00");
+  await pagina.locator(t("custos-lance")).fill("200000");
+  await espera("214.000,00");
+  await pagina.locator(t("custos-lance-minimo")).click();
+  await espera("192.600,00");
+
+  // Percentual com vírgula, tecla a tecla; erro não muda a conta; vazio volta ao padrão.
+  const itbi = campo("itbi");
+  await itbi.click();
+  await itbi.fill("");
+  await itbi.pressSequentially("3,5");
+  assert.equal(await itbi.inputValue(), "3,5");
+  await espera("195.300,00");
+  await itbi.fill("350");
+  assert.match(await pagina.locator(t("custo-itbi")).innerText(), /até 100/);
+  await itbi.fill("");
+  await itbi.blur();
+  await comTexto(`${t("custo-itbi")} input`, "2");
+  await espera("192.600,00");
+  await itbi.fill("3");
+  await campo("registro").fill("4000");
+  await espera("198.400,00");
+  assert.match(await total.innerText(), /4 custos ainda sem valor/);
+
+  // Informação do item.
+  await pagina.locator(t("custo-regra-itbi")).click();
+  await pagina.waitForSelector(`${t("folha-regra")} ${t("bloco-regra")}`);
+  await pagina.locator(`${t("folha-regra")} ${t("folha-fechar")}`).click();
+  await pagina.waitForSelector(t("folha-regra"), { state: "detached" });
+  assert.equal(await campo("registro").inputValue(), "4.000");
+
+  // Limite: total desejado dá o lance; sem acompanhar, o botão acompanha e leva os valores junto.
+  await pagina.locator(t("total-desejado")).fill("250000");
+  const resposta = await pagina.locator(t("lance-para-total")).innerText();
+  assert.match(resposta, /Para pagar no máximo R\$ 250\.000,00 no total, o lance máximo é R\$ 227\.777,00/);
+  await pagina.locator(t("usar-calculado")).click();
+  await comTexto(t("limite"), "227.777");
+  await ver(pagina, "custos-limite");
+  await foto(`${nome}-limite`);
+  await conferirTela(pagina, `${nome}, limite`);
+  if (modo === "artefato") assert.equal(await lerFalso(pagina, "catalogo/demo-007"), null);
+  await pagina.locator(t("limite-acompanhar")).click();
+  await pagina.waitForSelector(t("etapa-atual"));
+  if (modo === "artefato") {
+    await pagina.waitForFunction(() => window.__falso.ler("catalogo/demo-007")?.lance_max === 227777);
+    assert.deepEqual((await lerFalso(pagina, "catalogo/demo-007")).custos, { itbi: 3, registro: 4000 });
+  }
+  // Acompanhado: grava sozinho.
+  await pagina.locator(t("limite")).fill("210000");
+  await pagina.locator(t("limite")).blur();
+  await pagina.waitForFunction((s) => /Salvo/.test(document.querySelector(s)?.textContent), t("limite-situacao"));
+  await campo("debitos").fill("10000");
+  await campo("debitos").blur();
+  await espera("208.400,00");
+  await pagina.waitForTimeout(1500);
+
+  // Parcelamento, com limites e base legal do catálogo.
+  await pagina.locator(t("abrir-parcelamento")).click();
+  const parcelas = pagina.locator(t("custos-parcelamento"));
+  assert.match(await parcelas.innerText(), /R\$ 45\.000,00[\s\S]*R\$ 135\.000,00[\s\S]*30 parcelas de\s+R\$ 4\.500,00[\s\S]*sem correção/);
+  await ver(pagina, "custos-parcelamento");
+  await foto(`${nome}-parcelas`);
+  await pagina.locator(t("parcelas-entrada")).fill("20");
+  await pagina.locator(t("parcelas-numero")).fill("36");
+  assert.match(await parcelas.innerText(), /Abaixo da entrada mínima de 25%[\s\S]*Acima do máximo de 30 parcelas[\s\S]*R\$ 4\.000,00/);
+  await conferirTela(pagina, `${nome}, parcelas`);
+  await pagina.locator(t("parcelas-regra")).click();
+  await pagina.waitForSelector(`${t("folha-regra")} ${t("bloco-regra")}`);
+  assert.match(await pagina.locator(t("folha-regra")).innerText(), /CPC, art\. 895/);
+  await pagina.locator(`${t("folha-regra")} ${t("folha-fechar")}`).click();
+
+  // Recarregar: o que é do catálogo volta.
+  await pagina.reload();
+  await total.waitFor();
+  await espera("208.400,00");
+  await comTexto(`${t("custo-itbi")} input`, "3");
+  await comTexto(t("limite"), "210.000");
+  await pagina.locator(t("custos-padrao")).click();
+  await espera("192.600,00");
+  await pagina.waitForTimeout(1500);
+  if (modo === "artefato") {
+    assert.deepEqual((await lerFalso(pagina, "catalogo/demo-007")).custos, {});
+    // Deixar de acompanhar não pode ser desfeito por uma gravação atrasada.
+    await campo("registro").fill("1000");
+    await pagina.locator(t("coracao")).click();
+    await pagina.waitForTimeout(1800);
+    assert.equal(await lerFalso(pagina, "catalogo/demo-007"), null);
+    assert.deepEqual(await pagina.evaluate(() => window.__falso.violacoes), []);
+  }
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+/** Custos em imóveis sem lance usual: venda direta, sem área e avaliação, valores grandes. */
+async function custosVariados({ abrir }) {
+  const casos = [
+    ["demo-006", /Preço de venda: R\$ 640\.000,00[\s\S]*R\$ 652\.800,00/],
+    ["demo-017", /R\$ 91\.485,00[\s\S]*além do lance/],
+    ["demo-009", /R\$ 17\.120\.000,00/],
+  ];
+  for (const [id, padrao] of casos) {
+    const { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: `#imovel-${id}` });
+    await pagina.waitForSelector(t("custos-total"));
+    assert.match(await pagina.locator(t("secao-custos")).evaluate((e) => [...e.querySelectorAll(".campo-ajuda, .detalhe-custos-total")].map((x) => x.innerText).join("\n")), padrao);
+    assert.equal(await pagina.locator(t("custos-parcelamento")).count(), id === "demo-009" ? 1 : 0);
+    assert.equal(await pagina.locator(t("custo-comissao")).count(), id === "demo-006" ? 0 : 1);
+    if (id === "demo-017") assert.doesNotMatch(await pagina.locator(t("custos-total")).innerText(), /hectare|avaliação/);
+    await conferirTela(pagina, `custos ${id}`);
+    if (id === "demo-009") {
+      await pagina.locator(`${t("custo-georreferenciamento")} input`).fill("10000000");
+      const corta = await pagina.locator(`${t("custo-georreferenciamento")} input`).evaluate((e) => e.scrollWidth - e.clientWidth);
+      assert.ok(corta <= 0, `valor de oito dígitos cortado em ${corta}px`);
+    }
+    await ver(pagina, id === "demo-009" ? "custo-debitos" : "secao-custos");
+    await foto(`detalhe-custos-${id}`);
+    assert.deepEqual(problemas, []);
+    await fechar();
+  }
+}
+
+/** Pedido de due diligence com anexos e disparo imediato, e os estados que chegam depois. */
+async function dueDiligence({ abrir }, tema, tela) {
+  const nome = `detalhe-dd-${tela.width}-${tema === "dark" ? "escuro" : "claro"}`;
+  const exemplo = JSON.parse(readFileSync(new URL("../dados/dd-exemplo.json", import.meta.url), "utf8"));
+  const { pagina, problemas, foto, fechar } = await abrir({ modo: "artefato", tema, tela, hash: "#imovel-demo-007", reduzido: true });
+  await pagina.evaluate(() => window.__falso.definir("config/rotina", { dd: "trig_abc123", agenda: "segundas e quintas, 7h40" }));
+  await pagina.waitForSelector(t("pedir-dd"));
+  await ver(pagina, "secao-dd");
+  await foto(`${nome}-sem-pedido`);
+  await pagina.locator(t("pedir-dd")).click();
+  await pagina.waitForSelector(t("dd-anexar"));
+  assert.match(await pagina.locator(t("folha-pedir-dd")).innerText(), /o que está no anúncio: edital/);
+  await pagina.locator(t("nivel-aprofundada")).click();
+  await pagina.locator(t("dd-obs")).fill("Quero saber da fração ideal.");
+  await pagina.locator(t("dd-arquivo")).setInputFiles([
+    { name: "matricula-1987-registro-de-imoveis-de-sao-luiz-do-paraitinga.pdf", mimeType: "application/pdf", buffer: Buffer.from("a") },
+    { name: "foto.png", mimeType: "image/png", buffer: Buffer.from("b") },
+    { name: "planilha.xlsx", mimeType: "application/vnd.ms-excel", buffer: Buffer.from("c") },
+  ]);
+  await pagina.waitForFunction((s) => document.querySelectorAll(s).length === 2, `${t("anexo")}[data-situacao="enviado"]`);
+  assert.match(await pagina.locator(t("folha-pedir-dd")).innerText(), /1 arquivo ficou de fora/);
+  await pagina.locator(`${t("anexo")} select`).nth(1).selectOption("laudo");
+  await conferirTela(pagina, `${nome}, folha`);
+  await foto(`${nome}-folha-1`);
+  await pagina.evaluate(() => {
+    const f = document.querySelector(".folha-corpo");
+    f.scrollTop = f.scrollHeight;
+  });
+  await foto(`${nome}-folha-2`);
+
+  // Fechar sem querer não perde o que foi preenchido.
+  await pagina.locator(`${t("folha-pedir-dd")} ${t("folha-fechar")}`).click();
+  await pagina.waitForSelector(t("folha-pedir-dd"), { state: "detached" });
+  await pagina.locator(t("pedir-dd")).click();
+  assert.equal(await pagina.locator(t("dd-obs")).inputValue(), "Quero saber da fração ideal.");
+  assert.equal(await pagina.locator(t("nivel-aprofundada")).getAttribute("aria-checked"), "true");
+  assert.equal(await pagina.locator(t("anexo")).count(), 2);
+
+  await pagina.locator(t("confirmar-dd")).click();
+  await pagina.waitForSelector(`${t("dd-resultado")}[data-disparado="sim"]`);
+  await conferirTela(pagina, `${nome}, resultado`);
+  await foto(`${nome}-disparado`);
+  const pedido = await lerFalso(pagina, "dd_pedidos/demo-007");
+  assert.equal(pedido.nivel, "aprofundada");
+  assert.equal(pedido.obs, "Quero saber da fração ideal.");
+  assert.deepEqual(pedido.anexos.map((a) => a.tipo), ["matricula", "laudo"]);
+  assert.equal((await pagina.evaluate(() => window.__falso.chamadasMcp)).length, 1);
+  await pagina.locator(t("dd-pronto")).click();
+  await pagina.waitForSelector(t("folha-pedir-dd"), { state: "detached" });
+
+  // Na fila: dados do pedido e cancelamento com confirmação.
+  assert.match(await pagina.locator(t("dd-em-curso")).innerText(), /Pedido na fila[\s\S]*segundas e quintas[\s\S]*Aprofundada[\s\S]*Anexos\s+2/);
+  await conferirTela(pagina, `${nome}, na fila`);
+  await ver(pagina, "secao-dd");
+  await foto(`${nome}-fila`);
+  await pagina.locator(t("cancelar-dd")).click();
+  await pagina.locator(t("confirmar-cancelar")).click();
+  await pagina.waitForSelector(t("pedir-dd"));
+  await pagina.waitForFunction(() => window.__falso.ler("dd_pedidos/demo-007") === null);
+
+  // Em andamento, erro e concluída.
+  const definir = (caminho, doc) => pagina.evaluate(([c, d]) => window.__falso.definir(c, d), [caminho, doc]);
+  const base = { id: "demo-007", pedido_em: "2026-12-28T10:00:00-03:00", nivel: "automatica", obs: "", anexos: [], resumo: {} };
+  await definir("dd_pedidos/demo-007", { ...base, status: "em_andamento" });
+  await pagina.waitForFunction((s) => /em andamento/.test(document.querySelector(s)?.textContent), t("dd-em-curso"));
+  assert.equal(await pagina.locator(t("cancelar-dd")).count(), 0);
+  await definir("dd_pedidos/demo-007", { ...base, status: "erro", erro_msg: "O edital não pôde ser lido." });
+  await pagina.waitForSelector(t("dd-com-erro"));
+  assert.match(await pagina.locator(t("dd-com-erro")).innerText(), /O edital não pôde ser lido/);
+  await ver(pagina, "secao-dd");
+  await foto(`${nome}-erro`);
+  await pagina.locator(t("dd-de-novo")).click();
+  await pagina.waitForSelector(t("folha-pedir-dd"));
+  await pagina.locator(`${t("folha-pedir-dd")} ${t("folha-fechar")}`).click();
+  await definir("dd/demo-007", exemplo);
+  await definir("dd_pedidos/demo-007", { ...base, status: "concluida" });
+  await pagina.waitForSelector(t("dd-concluida"));
+  await pagina.waitForSelector(t("dd-com-erro"), { state: "detached" });
+  assert.equal(await pagina.locator(t("dd-semaforo")).innerText(), "Risco alto");
+  assert.equal(await pagina.locator(t("dd-achado")).count(), 3);
+  assert.match(await pagina.locator(t("dd-achado")).first().innerText(), /Risco alto[\s\S]*parte ideal de 50%/);
+  await conferirTela(pagina, `${nome}, concluída`);
+  await ver(pagina, "secao-dd");
+  await foto(`${nome}-concluida`);
+  await pagina.locator(t("ver-dd")).click();
+  await pagina.waitForSelector(".tela-dd");
+  assert.equal(await pagina.evaluate(() => location.hash), "#dd-demo-007");
+  assert.deepEqual(await pagina.evaluate(() => window.__falso.violacoes), []);
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+/** Web, sem envio de arquivos nem disparo; artefato com disparo recusado e com banco só para leitura. */
+async function ddSemRecursos({ abrir }) {
+  let { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: "#imovel-demo-001" });
+  await pagina.locator(t("pedir-dd")).click();
+  await pagina.waitForSelector(t("sem-anexos"));
+  await pagina.waitForSelector(t("dd-quando"));
+  await conferirTela(pagina, "pedir-dd na web");
+  await foto("detalhe-dd-web-folha");
+  await pagina.locator(t("confirmar-dd")).click();
+  await pagina.waitForSelector(`${t("dd-resultado")}[data-disparado="nao"]`);
+  assert.match(await pagina.locator(t("dd-resultado")).innerText(), /entra na próxima rodada automática/);
+  await foto("detalhe-dd-web-registrado");
+  await pagina.locator(t("dd-pronto")).click();
+  await pagina.waitForSelector(t("dd-em-curso"));
+  assert.deepEqual(problemas, []);
+  await fechar();
+
+  ({ pagina, problemas, foto, fechar } = await abrir({ modo: "artefato", tela: PEQUENO, hash: "#imovel-demo-001", parametros: "&mcp=falha" }));
+  await pagina.evaluate(() => window.__falso.definir("config/rotina", { dd: "trig_abc123", agenda: "segundas e quintas, 7h40" }));
+  await pagina.locator(t("pedir-dd")).click();
+  await pagina.waitForSelector(t("dd-anexar"));
+  await pagina.locator(t("confirmar-dd")).click();
+  await pagina.waitForSelector(`${t("dd-resultado")}[data-disparado="nao"]`);
+  assert.match(await pagina.locator(t("dd-resultado")).innerText(), /próxima rodada automática \(segundas e quintas, 7h40\)/);
+  assert.deepEqual(problemas, []);
+  await fechar();
+
+  ({ pagina, problemas, foto, fechar } = await abrir({ modo: "artefato", tela: PEQUENO, hash: "#imovel-demo-001", parametros: "&db=somente_leitura" }));
+  await pagina.locator(t("pedir-dd")).click();
+  await pagina.locator(t("dd-obs")).fill("teste");
+  await pagina.locator(t("confirmar-dd")).click();
+  await pagina.waitForSelector(t("dd-falhou"));
+  assert.equal(await pagina.locator(t("dd-obs")).inputValue(), "teste");
+  await conferirTela(pagina, "pedido que falhou");
+  const falha = await pagina.locator(t("dd-falhou")).boundingBox();
+  assert.ok(falha.y + falha.height <= PEQUENO.height - 60, "a falha do pedido precisa aparecer sem rolar");
+  await foto("detalhe-dd-falhou");
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+const ETAPAS = {
+  fluxo: async (f) => {
+    for (const modo of ["web", "artefato"]) for (const tema of ["light", "dark"]) await fluxo(f, modo, tema);
+  },
+  copiar,
+  larga: async (f) => {
+    await telaLarga(f, "web", "light");
+    await telaLarga(f, "artefato", "dark");
+  },
+  variacoes,
+  fotos: fotosEExtremos,
+  regras: semRegras,
+  custos: async (f) => {
+    await custos(f, "web", "light", PEQUENO);
+    await custos(f, "artefato", "dark", PEQUENO);
+    await custos(f, "artefato", "light", LARGO);
+  },
+  "custos-variados": custosVariados,
+  dd: async (f) => {
+    await dueDiligence(f, "light", PEQUENO);
+    await dueDiligence(f, "dark", PEQUENO);
+    await dueDiligence(f, "dark", LARGO);
+  },
+  "dd-sem-recursos": ddSemRecursos,
+  ausentes: async (f) => {
+    await ausentes(f, "light");
+    await ausentes(f, "dark");
+  },
+};
+
+const pedidas = process.argv.slice(2);
+await comNavegador(async (ferramentas) => {
+  for (const [nome, fn] of Object.entries(ETAPAS)) {
+    if (pedidas.length && !pedidas.includes(nome)) continue;
+    await fn(ferramentas);
+    console.log(`ok: ${nome}`);
+  }
+});

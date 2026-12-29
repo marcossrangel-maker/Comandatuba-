@@ -1,0 +1,13 @@
+[
+{"quando":"2026-12-29T07:00:00-03:00","id":"demo-006","tipo":"novo","titulo":"Sítio próximo à represa, com casa e galpão","municipio":"Joanópolis"},
+{"quando":"2026-12-28T07:00:00-03:00","id":"demo-001","tipo":"novo","titulo":"Sítio com casa sede, pomar e nascente","municipio":"Atibaia"},
+{"quando":"2026-12-28T07:00:00-03:00","id":"demo-015","tipo":"novo","titulo":"Fazenda com eucalipto, sede e represa","municipio":"Botucatu"},
+{"quando":"2026-12-28T07:00:00-03:00","id":"demo-007","tipo":"preco","titulo":"Parte ideal de 50% de sítio com casa","municipio":"São Luiz do Paraitinga","de":450000,"para":180000},
+{"quando":"2026-12-27T07:00:00-03:00","id":"demo-017","tipo":"novo","titulo":"Área de terras com 4 alqueires em zona rural"},
+{"quando":"2026-12-27T07:00:00-03:00","id":"demo-018","tipo":"preco","titulo":"Gleba com mata nativa próxima ao rio","municipio":"Iguape","de":660000,"para":330000},
+{"quando":"2026-12-26T07:00:00-03:00","id":"demo-010","tipo":"novo","titulo":"Área rural de 5 hectares com frente para estrada municipal","municipio":"Piedade"},
+{"quando":"2026-12-25T07:00:00-03:00","id":"demo-004","tipo":"data","titulo":"Haras com baias, pista de areia e casa","municipio":"Itu","de":"2026-12-27T10:00:00-03:00","para":"2026-12-30T10:00:00-03:00"},
+{"quando":"2026-12-23T07:00:00-03:00","id":"demo-008","tipo":"novo","titulo":"Chácara com casa, pomar e vista para a serra","municipio":"Mairiporã"},
+{"quando":"2026-12-21T07:00:00-03:00","id":"demo-016","tipo":"novo","titulo":"Nua-propriedade de haras com baias e piquetes","municipio":"Brotas"},
+{"quando":"2026-12-13T19:00:00-03:00","id":"demo-012","tipo":"status","titulo":"Chácara com casa e lago","municipio":"Amparo","de":"aberto","para":"arrematado"}
+]

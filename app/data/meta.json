@@ -1,0 +1,18 @@
+{
+ "versao_esquema": 1,
+ "gerado_em": "2026-12-29T07:00:00-03:00",
+ "total": 18,
+ "abertos": 16,
+ "fontes": [
+  {
+   "id": "demo",
+   "nome": "Dados de demonstração",
+   "ok": true,
+   "itens": 18,
+   "brutos": 18,
+   "coletado_em": "2026-12-29T07:00:00-03:00",
+   "duracao_s": 0.1
+  }
+ ],
+ "exemplo": true
+}

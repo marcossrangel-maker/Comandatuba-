@@ -1,0 +1,177 @@
+/*
+ * Garimpo Rural: tokens de design ("carta de terras").
+ *
+ * Ordem exigida pela plataforma: paleta clara completa em :root; paleta escura repetida em dois blocos
+ * (preferência do sistema, quando o hospedeiro não fixou tema claro; e tema escuro fixado pelo hospedeiro).
+ * Os dois blocos escuros precisam ser idênticos: app/tests/unidade/tokens.test.mjs confere isso e o
+ * contraste dos pares de texto (4,5:1) nos dois temas.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Paleta base */
+  --papel: #F6F8F5;
+  --superficie: #FFFFFF;
+  --superficie-2: #EDF2EC;
+  --tinta: #14211B;
+  --tinta-2: #4F5E55;
+  --tinta-3: #7C8A81;
+  --linha: #DCE4DD;
+  --mata: #0F6B4F;
+  --mata-forte: #0A4F3A;
+  --mata-suave: #E1F0E8;
+  --ouro: #B87A00;
+  --ouro-vivo: #F0B429;
+  --critico: #B8372D;
+  --atencao: #B4610F;
+  --ok: #23794A;
+
+  /* Derivadas: texto sobre preenchimentos e pares suaves para selos (texto pequeno precisa de 4,5:1) */
+  --sobre-mata: #FFFFFF;
+  --sobre-ouro: #14211B;
+  --linha-forte: #BFCBC2;
+  --ouro-texto: #7A5200;
+  --ouro-suave: #FCF1D6;
+  --critico-texto: #9E2C23;
+  --critico-suave: #FBE9E6;
+  --atencao-texto: #8A4708;
+  --atencao-suave: #FBEEDD;
+  --ok-texto: #1B6A3F;
+  --ok-suave: #E1F0E8;
+  --veu: rgba(20, 33, 27, 0.46);
+  --vidro: rgba(255, 255, 255, 0.92);
+  --aviso-fundo: #14211B;
+  --aviso-texto: #F6F8F5;
+  --aviso-acao: #F0B429;
+
+  /* Vinheta de mapa */
+  --mapa-fundo: #F2F5F1;
+  --mapa-terra: #E0E9E1;
+  --mapa-malha: #FFFFFF;
+  --mapa-destaque: #0F6B4F;
+  --mapa-sede: #FFFFFF;
+  --mapa-sede-aro: #0A4F3A;
+  --mapa-capital: #14211B;
+
+  /* Sombras: poucas e suaves */
+  --sombra-1: 0 1px 2px rgba(20, 33, 27, 0.05), 0 6px 20px rgba(20, 33, 27, 0.06);
+  --sombra-2: 0 -2px 8px rgba(20, 33, 27, 0.06), 0 -16px 48px rgba(20, 33, 27, 0.16);
+  --sombra-flutuante: 0 2px 6px rgba(20, 33, 27, 0.1), 0 10px 28px rgba(20, 33, 27, 0.14);
+
+  /* Forma */
+  --raio-cartao: 20px;
+  --raio-controle: 14px;
+  --raio-pilula: 999px;
+  --margem: 16px;
+
+  /* Tipografia: títulos e números grandes em Bricolage Grotesque; texto em Instrument Sans */
+  --fonte-titulo: "Bricolage Grotesque", "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui,
+    -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fonte-texto: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --t-12: 0.75rem;
+  --t-13: 0.8125rem;
+  --t-15: 0.9375rem;
+  --t-17: 1.0625rem;
+  --t-20: 1.25rem;
+  --t-24: 1.5rem;
+  --t-30: 1.875rem;
+
+  /* Movimento contido */
+  --rapido: 140ms;
+  --medio: 240ms;
+  --curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --papel: #0E1512;
+    --superficie: #161F1A;
+    --superficie-2: #1D2922;
+    --tinta: #E8EFE9;
+    --tinta-2: #AFBDB3;
+    --tinta-3: #7E8D83;
+    --linha: #28362E;
+    --mata: #4CC39A;
+    --mata-forte: #7BD8B6;
+    --mata-suave: #17352A;
+    --ouro: #F0B429;
+    --ouro-vivo: #F0B429;
+    --critico: #F08A7E;
+    --atencao: #F0A65A;
+    --ok: #6DD39B;
+    --sobre-mata: #0B1A14;
+    --sobre-ouro: #14211B;
+    --linha-forte: #3B4D43;
+    --ouro-texto: #F0B429;
+    --ouro-suave: #33290F;
+    --critico-texto: #F5A398;
+    --critico-suave: #3A1E1A;
+    --atencao-texto: #F0A65A;
+    --atencao-suave: #382712;
+    --ok-texto: #6DD39B;
+    --ok-suave: #17352A;
+    --veu: rgba(0, 0, 0, 0.62);
+    --vidro: rgba(22, 31, 26, 0.9);
+    --aviso-fundo: #E8EFE9;
+    --aviso-texto: #0E1512;
+    --aviso-acao: #0A4F3A;
+    --mapa-fundo: #131B17;
+    --mapa-terra: #212E27;
+    --mapa-malha: #131B17;
+    --mapa-destaque: #4CC39A;
+    --mapa-sede: #0E1512;
+    --mapa-sede-aro: #E8EFE9;
+    --mapa-capital: #E8EFE9;
+    --sombra-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.28);
+    --sombra-2: 0 -2px 8px rgba(0, 0, 0, 0.3), 0 -16px 48px rgba(0, 0, 0, 0.5);
+    --sombra-flutuante: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --papel: #0E1512;
+  --superficie: #161F1A;
+  --superficie-2: #1D2922;
+  --tinta: #E8EFE9;
+  --tinta-2: #AFBDB3;
+  --tinta-3: #7E8D83;
+  --linha: #28362E;
+  --mata: #4CC39A;
+  --mata-forte: #7BD8B6;
+  --mata-suave: #17352A;
+  --ouro: #F0B429;
+  --ouro-vivo: #F0B429;
+  --critico: #F08A7E;
+  --atencao: #F0A65A;
+  --ok: #6DD39B;
+  --sobre-mata: #0B1A14;
+  --sobre-ouro: #14211B;
+  --linha-forte: #3B4D43;
+  --ouro-texto: #F0B429;
+  --ouro-suave: #33290F;
+  --critico-texto: #F5A398;
+  --critico-suave: #3A1E1A;
+  --atencao-texto: #F0A65A;
+  --atencao-suave: #382712;
+  --ok-texto: #6DD39B;
+  --ok-suave: #17352A;
+  --veu: rgba(0, 0, 0, 0.62);
+  --vidro: rgba(22, 31, 26, 0.9);
+  --aviso-fundo: #E8EFE9;
+  --aviso-texto: #0E1512;
+  --aviso-acao: #0A4F3A;
+  --mapa-fundo: #131B17;
+  --mapa-terra: #212E27;
+  --mapa-malha: #131B17;
+  --mapa-destaque: #4CC39A;
+  --mapa-sede: #0E1512;
+  --mapa-sede-aro: #E8EFE9;
+  --mapa-capital: #E8EFE9;
+  --sombra-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.28);
+  --sombra-2: 0 -2px 8px rgba(0, 0, 0, 0.3), 0 -16px 48px rgba(0, 0, 0, 0.5);
+  --sombra-flutuante: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.45);
+}

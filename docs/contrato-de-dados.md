@@ -20,6 +20,16 @@ Regras gerais:
   `preco_ha` são fotografias do momento da coleta; app e widget recalculam com o relógio atual.
 - Imóvel cuja fonte falhou em uma coleta não é marcado como removido.
 
+Onde os dados ficam:
+- A pasta `data/` da raiz do repositório guarda o resultado real das coletas e está fora do git
+  (`.gitignore`): anúncios e fotos são conteúdo de terceiros e o repositório é público. O estado
+  durável dos dados reais é a cópia publicada no artefato privado do app (arquivos `data/*`).
+- `app/data/` no repositório contém apenas dados fictícios de demonstração (`"exemplo": true`).
+- Capas: `data/fotos/<id>.webp` (miniatura local do anúncio, quando a fonte permite obtê-la).
+  No campo `fotos` do imóvel, um item que não começa com `https://` é um caminho relativo à pasta
+  `data/` (por exemplo `fotos/ld-ab12cd.webp`); a página só exibe imagens locais, porque imagens
+  remotas não carregam dentro do artefato. Itens `https://` servem apenas como link.
+
 ### Próxima praça (regra única, usada em Python e JS)
 Dado o instante `agora`:
 1. Considere as praças com `data` definida e `data >= agora`. A próxima praça é a de menor data.

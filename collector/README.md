@@ -28,10 +28,19 @@ cd collector
 ../.venv/bin/python -m garimpo validar --dados ../data         # confere contra o contrato
 ../.venv/bin/python -m garimpo relatorio --dados ../data --dias 7 [--buscas b.json] [--catalogo c.json]
 ../.venv/bin/python -m garimpo exemplo --dados ../.exemplo     # dados fictícios de demonstração
+../.venv/bin/python -m garimpo dd ID --dados ../data --doc edital=edital.pdf --doc matricula=matricula.pdf
 cd ..
-.venv/bin/python tools/montar_publicacao.py --dados data --destino .publicar
-.venv/bin/python tools/plano_publicacao.py --dados data --manifesto-anterior manifesto.json --saida data/plano/plano.json
+.venv/bin/python tools/rotina.py preparar --trabalho PASTA --dados ARQ   # rodada automática (docs/operacao.md)
+.venv/bin/python tools/rotina.py fechar --trabalho PASTA --gatilho trig_...
 ```
+
+- `dd` faz a análise automática de um imóvel e grava `data/dd/ID.json`. O resultado é privado: nunca
+  vai para o git. A consulta ao DataJud precisa da chave em `GARIMPO_DATAJUD_CHAVE`; com `--sem-rede`
+  nada é baixado nem consultado, e a análise usa só o anúncio e os documentos informados com `--doc`.
+- `tools/rotina.py` é o que a tarefa agendada roda todo dia: recria a base a partir do banco do app,
+  coleta, confere e prepara o que vai ser gravado no banco (`tools/plano_banco.py`), o resumo do widget
+  (`tools/dados_widget.py`), o relatório e a due diligence pedida no app. `tools/montar_publicacao.py` e
+  `tools/plano_publicacao.py` servem só para publicar os dados como arquivos, fora do artefato.
 
 - `coletar` grava `imoveis.json`, `meta.json`, `mudancas.json`, `feed.json` e `fotos/`. Fonte que
   falha, não roda ou devolve zero itens não remove nada. Erros e avisos de cada fonte ficam em

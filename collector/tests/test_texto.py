@@ -339,3 +339,13 @@ def test_extrair_cib(entrada, esperado):
 ])
 def test_detectar_ocupacao(entrada, esperado):
     assert tx.detectar_ocupacao(entrada) == esperado
+
+
+@pytest.mark.parametrize("frase, esperado", [
+    ("O imóvel não possui ocupantes.", "desocupado"),
+    ("O imóvel não tem moradores.", "desocupado"),
+    ("Não há ocupantes no local.", "desocupado"),
+    ("O imóvel possui ocupantes.", "ocupado"),
+])
+def test_ocupacao_negada_com_possui_e_tem(frase, esperado):
+    assert tx.detectar_ocupacao(frase) == esperado

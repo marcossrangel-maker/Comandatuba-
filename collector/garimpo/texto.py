@@ -1307,7 +1307,7 @@ _REGRAS_OCUPACAO: tuple[tuple[str, Optional[str], int], ...] = (
     # negações
     (rf"\bnao\s+{_ESTAR}?(?:mais\s+)?ocupad[oa]s?\b", "desocupado", 3),
     (rf"\bnao\s+{_ESTAR}?(?:mais\s+)?desocupad[oa]s?\b", "ocupado", 3),
-    (r"\b(?:sem|nao\s+ha|nao\s+existem?|inexist\w+|livre\s+de)\s+(?:ocupantes?|ocupacao|moradores|invasores|posseiros)\b",
+    (r"\b(?:sem|nao\s+(?:ha|possui|tem)|nao\s+existem?|inexist\w+|livre\s+de)\s+(?:ocupantes?|ocupacao|moradores|invasores|posseiros)\b",
      "desocupado", 3),
     # desocupado
     (rf"\b{_BEM}\s+{_ESTAR}?(?:atualmente\s+)?(?:livre\s+e\s+)?desocupad[oa]s?\b", "desocupado", 3),

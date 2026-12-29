@@ -759,3 +759,13 @@ def test_indisponibilidade_e_acao_acendem_o_sinal(sinal, frase):
 @pytest.mark.parametrize("sinal,frase", _FRASES_QUE_NAO_ACENDEM)
 def test_indisponibilidade_e_acao_negadas_ou_genericas_nao_acendem(sinal, frase):
     assert sinal not in detectar_sinais("Sítio em Atibaia", frase)
+
+
+@pytest.mark.parametrize("frase, esperado", [
+    ("O imóvel se encontra arrendado.", ["arrendamento"]),
+    ("Os lotes se acham arrendados para pastagem.", ["arrendamento"]),
+    ("Caso o imóvel se encontre arrendado, caberá ao arrematante respeitar o contrato.", []),
+    ("Se o imóvel estiver arrendado, o arrematante assume o contrato.", []),
+])
+def test_se_reflexivo_nao_vira_hipotese(frase, esperado):
+    assert sorted(mod.detectar_sinais(frase)) == esperado

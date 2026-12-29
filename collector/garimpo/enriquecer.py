@@ -546,8 +546,13 @@ def _negado(frase: str, posicao: int, janela: int = 70, lista: bool = False) -> 
     return bool(_RE_NEGACAO.search(antes))
 
 
+# "se" reflexivo no indicativo ("o imóvel se encontra arrendado"): não abre hipótese
+_RE_SE_REFLEXIVO = _re(r"\bse\s+(?:encontra|acha|situa|verifica)(?:m|va|vam)?\b")
+
+
 def _hipotetico(frase: str, posicao: int, janela: int = 80) -> bool:
-    return bool(_RE_HIPOTESE.search(frase[max(0, posicao - janela):posicao]))
+    antes = _RE_SE_REFLEXIVO.sub(" ", frase[max(0, posicao - janela):posicao])
+    return bool(_RE_HIPOTESE.search(antes))
 
 
 def _afirmacoes(

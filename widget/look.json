@@ -1,0 +1,53 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "new rural auction finds since the last report (count), the next auctions (date, town, minimum bid), when the data was updated",
+  "asked": "none",
+  "theme": null,
+  "manner": null,
+  "play": false,
+  "build": "digest",
+  "ideas": [
+    {
+      "name": "Calendar leaf",
+      "body": "next: a tear-off calendar leaf with the day of the next auction, then rows of what follows",
+      "move": "leaf",
+      "holds": "leaf shows day and month of the next auction, the head shows the count of new finds",
+      "own": false,
+      "ground": "#1F4D3A #F2C14E #FFFFFF #2B6A50, dark #11271E",
+      "rows": "date in bold, town and minimum bid in soft ink",
+      "fit": 5
+    },
+    {
+      "name": "Auction lot tags",
+      "body": "list: price tags with the minimum bid of each coming auction",
+      "move": "tag",
+      "holds": "each tag shows a minimum bid, the head shows new finds",
+      "own": false,
+      "ground": "#F6F1E7 #1F4D3A #C8862B #FFFFFF, dark #1B1A17",
+      "rows": "town and date first, the bid in a tag at the end",
+      "fit": 4
+    },
+    {
+      "name": "Two-week lane",
+      "body": "count: a lane of 14 days with marks on auction days under the count of new finds",
+      "move": "lane",
+      "holds": "marks show which of the next 14 days have auctions, the hero shows new finds",
+      "own": false,
+      "ground": "#22543D #9AE6B4 #FFFFFF, dark #0F2A1F",
+      "rows": "day, town and bid on one line",
+      "fit": 3
+    },
+    {
+      "name": "Plain digest",
+      "body": "split: type and one box, new finds beside auctions this week, rows below",
+      "move": "split",
+      "holds": "first band new finds, second band auctions in 7 days",
+      "own": false,
+      "ground": "#F4F6F2 #1F4D3A #FFFFFF, dark #141A16",
+      "rows": "date, town and bid in two calm lines",
+      "fit": 4,
+      "calm": true
+    }
+  ]
+}

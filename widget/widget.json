@@ -1,0 +1,43 @@
+{
+  "harness": "2.0",
+  "platform": "android",
+  "name": "Garimpo Rural",
+  "prompt": "Um widget para Android que me permita acompanhar os pushs em tempo real: novos achados de imóveis rurais em leilão no estado de São Paulo e quais imóveis têm leilão próximo.",
+  "look": {
+    "level": 3,
+    "style": "Calendar leaf",
+    "move": "leaf",
+    "idea": "Novos achados e a data do próximo leilão",
+    "hero": "Contagem de novos achados, com a folha de calendário do próximo leilão",
+    "archetype": "number",
+    "palette": "light sky",
+    "type": "default, label 15, hero 28 or 34, rows 13 over 13"
+  },
+  "hosts": [
+    "www.megaleiloes.com.br",
+    "www.leiloesjudiciais.com.br",
+    "www.superbid.net",
+    "www.portalzuk.com.br",
+    "venda-imoveis.caixa.gov.br",
+    "www.leilaovip.com.br",
+    "www.grupolance.com.br",
+    "d1lance.com.br"
+  ],
+  "connector": null,
+  "feed": true,
+  "updates": [
+    {
+      "kind": "routine",
+      "origin": "asked",
+      "words": "acompanhar os pushs em tempo real",
+      "cron": "CRON_TZ=America/Sao_Paulo 16 7 * * *",
+      "reads": [],
+      "event": true
+    },
+    {
+      "kind": "clock",
+      "origin": "inferred",
+      "every": 1440
+    }
+  ]
+}

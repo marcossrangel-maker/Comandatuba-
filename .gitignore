@@ -17,3 +17,16 @@ collector/tests/amostras_reais/
 
 # Relatórios gerados localmente (podem conter o catálogo privado)
 relatorios/
+
+# Widget: só o código e a definição ficam no repositório (dados reais, imagens e arquivos da verificação não)
+widget/data.json
+widget/replies.json
+widget/preview.json
+widget/index.html
+widget/review.json
+widget/shape.txt
+widget/start.js
+widget/kept/
+widget/*.svg
+widget/.rounds.json
+widget/.new

@@ -1,0 +1,571 @@
+{
+ "id": "demo-007",
+ "versao": 1,
+ "nivel": "automatica",
+ "gerado_em": "2026-12-29T07:45:00-03:00",
+ "exemplo": true,
+ "parecer": {
+  "semaforo": "vermelho",
+  "titulo": "Risco alto: leilão de fração ideal de imóvel ocupado",
+  "resumo": "Análise fictícia de demonstração. Vai a leilão metade ideal de um sítio, sem área demarcada, ocupado pelo outro coproprietário. O lance mínimo é de 40% de uma avaliação de 2023. Para uso como casa de campo, a compra só faz sentido com plano de aquisição da outra metade ou de divisão do imóvel."
+ },
+ "fatos": {
+  "processo": "1002345-67.2022.8.26.0579",
+  "vara": "Vara Única",
+  "comarca": "São Luiz do Paraitinga",
+  "natureza": "Execução de título extrajudicial",
+  "matricula": "1.987",
+  "cartorio": "Registro de Imóveis de São Luiz do Paraitinga (exemplo)",
+  "area_ha": 24.2,
+  "area_origem": "edital",
+  "avaliacao": 450000,
+  "avaliacao_data": "2023-03-10",
+  "lance_minimo_pct": 40,
+  "comissao_pct": 5,
+  "parcelamento": "Admitido nos termos do edital",
+  "ocupacao": "Ocupado pelo coproprietário",
+  "onus": [
+   "Penhora nos autos da execução (Av. 7)"
+  ],
+  "georreferenciado": false
+ },
+ "achados": [
+  {
+   "id": "fracao_ideal",
+   "gravidade": "critico",
+   "titulo": "O que vai a leilão é a parte ideal de 50% do sítio",
+   "o_que_vimos": "O edital descreve a alienação de parte ideal correspondente a 50% do imóvel, sem área demarcada. A outra metade pertence a terceiro que não é parte na execução.",
+   "evidencias": [
+    {
+     "trecho": "\"parte ideal correspondente a 50% (cinquenta por cento) do imóvel objeto da matrícula 1.987\"",
+     "fonte": "Edital, p. 2",
+     "url": "https://www.example.com/lotes/demo-007/edital.pdf"
+    }
+   ],
+   "por_que_importa": "Quem arremata fração ideal torna-se condômino de terceiros: não recebe área certa, não tem matrícula própria e depende de acordo, de ação de divisão ou de extinção de condomínio para usar ou vender. Em imóvel rural, a divisão só é possível se cada parte respeitar a fração mínima de parcelamento do município. Quando o bem é indivisível e a penhora alcança só a cota do executado, o CPC manda alienar o todo e reservar ao coproprietário a parte dele no preço: o edital diz qual é o caso.",
+   "base_legal": [
+    {
+     "ref": "CPC, art. 843, caput e §§ 1º e 2º",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: na penhora de bem indivisível, a quota do coproprietário ou do cônjuge alheio à execução recai sobre o produto da alienação; eles têm preferência na arrematação em igualdade de condições (§ 1º); e não se faz a expropriação por preço inferior ao da avaliação se o valor obtido não garantir a quota-parte deles calculada sobre o valor da avaliação (§ 2º).",
+     "verificado": true
+    },
+    {
+     "ref": "CPC, art. 889, incisos I a VIII e parágrafo único (coproprietário: II; credores com garantia ou penhora anterior: V; promitente comprador: VI; promitente vendedor: VII)",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: devem ser cientificados da alienação, com pelo menos 5 dias de antecedência: o executado; o coproprietário de bem indivisível com fração penhorada; titulares de direitos reais sobre o bem; o credor pignoratício, hipotecário, anticrético, fiduciário ou com penhora anteriormente averbada; o promitente comprador e o promitente vendedor com promessa registrada; e os entes públicos no caso de bem tombado (resumo).",
+     "verificado": true
+    },
+    {
+     "ref": "CPC, art. 894, caput e §§ 1º e 2º",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: se o imóvel admitir cômoda divisão, o juiz, a requerimento do executado, ordena a alienação judicial de parte dele, desde que suficiente para pagar o exequente e as despesas da execução; sem lançador para a parte, aliena-se o todo (resumo).",
+     "verificado": true
+    },
+    {
+     "ref": "Código Civil (Lei 10.406/2002), art. 504, caput e parágrafo único",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+     "nota": "Resumo: o condômino de coisa indivisível não pode vender a sua parte a estranhos se outro consorte a quiser, tanto por tanto; o condômino preterido pode, depositando o preço, haver para si a parte vendida, se o requerer em 180 dias.",
+     "verificado": true
+    },
+    {
+     "ref": "Código Civil, art. 1.322",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+     "nota": "Resumo: quando a coisa é indivisível e os consortes não querem adjudicá-la a um só, ela é vendida e o apurado é repartido, com preferência do condômino sobre o estranho em igualdade de oferta.",
+     "verificado": false
+    },
+    {
+     "ref": "Código Civil, arts. 1.314 e 1.320",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+     "nota": "Resumo: cada condômino pode usar a coisa conforme a destinação, defender a posse e alienar ou gravar a sua parte ideal (art. 1.314); a qualquer tempo o condômino pode exigir a divisão da coisa comum (art. 1.320).",
+     "verificado": false
+    },
+    {
+     "ref": "Lei 5.868/1972, art. 8º, caput (FMP fixada conforme o § 1º)",
+     "url": "https://planalto.gov.br/ccivil_03/leis/L5868.htm",
+     "nota": "Resumo: para os fins do art. 65 do Estatuto da Terra, nenhum imóvel rural pode ser desmembrado ou dividido em área inferior ao módulo calculado para o imóvel ou a fração mínima de parcelamento, prevalecendo a de menor área.",
+     "verificado": true
+    },
+    {
+     "ref": "Lei 4.504/1964 (Estatuto da Terra), art. 65, caput e §§ 1º e 2º (§§ 5º e 6º incluídos pela Lei 11.446/2007)",
+     "url": "https://www.planalto.gov.br/ccivil_03/LEIS/L4504.HTM",
+     "nota": "Resumo: o imóvel rural não pode ser dividido em áreas menores que o módulo de propriedade rural; a regra alcança também a sucessão causa mortis e as partilhas (§§ 1º e 2º).",
+     "verificado": true
+    }
+   ],
+   "jurisprudencia": [],
+   "o_que_fazer": "Confirmar no edital e na matrícula qual percentual é alienado e quem são os demais condôminos. Verificar se o imóvel comporta divisão acima da fração mínima de parcelamento. Lembrar que os condôminos têm preferência na arrematação em igualdade de condições. Para casa de campo, só avançar com plano claro de saída (compra das demais cotas ou divisão).",
+   "confirmar": [],
+   "controvertido": false
+  },
+  {
+   "id": "ocupado",
+   "gravidade": "atencao",
+   "titulo": "O imóvel está ocupado por um dos coproprietários",
+   "o_que_vimos": "O laudo de avaliação registra que a casa é ocupada pelo coproprietário e por sua família.",
+   "evidencias": [
+    {
+     "trecho": "\"imóvel ocupado pelo coproprietário\"",
+     "fonte": "Laudo de avaliação, p. 4"
+    }
+   ],
+   "por_que_importa": "No leilão judicial, a carta de arrematação é expedida com o mandado de imissão na posse. Se o ocupante for terceiro com título próprio (arrendatário, parceiro, comodatário, posseiro antigo), pode haver embargos de terceiro ou necessidade de ação própria. No leilão extrajudicial, o adquirente tem direito à reintegração liminar, com desocupação em 60 dias, e à taxa de ocupação de 1% ao mês. Nas vendas da Caixa, a desocupação é responsabilidade e custo do comprador.",
+   "base_legal": [
+    {
+     "ref": "CPC, art. 901, caput e §§ 1º e 2º",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: o auto de arrematação é lavrado de imediato; a carta de arrematação do imóvel, com o mandado de imissão na posse, só é expedida depois do depósito ou da prestação das garantias e do pagamento da comissão do leiloeiro e das demais despesas da execução (§ 1º); a carta contém a descrição do imóvel com remissão à matrícula e aos registros, cópia do auto, prova de pagamento do imposto de transmissão e indicação de eventual ônus real ou gravame (§ 2º).",
+     "verificado": true
+    },
+    {
+     "ref": "CPC, art. 675, caput e parágrafo único",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: os embargos de terceiro podem ser opostos a qualquer tempo no processo de conhecimento, enquanto não transitada em julgado a sentença, e, no cumprimento de sentença ou na execução, até 5 dias depois da adjudicação, da alienação por iniciativa particular ou da arrematação, mas sempre antes da assinatura da respectiva carta.",
+     "verificado": true,
+     "controvertido": true
+    },
+    {
+     "ref": "Lei 9.514/1997, art. 30, caput (redação dada pela Lei 14.711/2023)",
+     "url": "https://www2.camara.leg.br/legin/fed/lei/1997/lei-9514-20-novembro-1997-365383-normaatualizada-pl.html",
+     "nota": "Resumo: o fiduciário, seu cessionário ou sucessores, inclusive o adquirente do imóvel em leilão público dos arts. 26-A, 27 e 27-A, têm direito à reintegração na posse, concedida liminarmente, para desocupação em 60 dias, desde que comprovada a consolidação da propriedade na forma do art. 26.",
+     "verificado": true
+    },
+    {
+     "ref": "Lei 9.514/1997, art. 30, parágrafo único (incluído pela Lei 13.465/2017; nova redação da Lei 14.711/2023)",
+     "url": "https://www2.camara.leg.br/legin/fed/lei/1997/lei-9514-20-novembro-1997-365383-normaatualizada-pl.html",
+     "nota": "Resumo: arrematado o imóvel ou consolidada definitivamente a propriedade (leilões frustrados), as ações judiciais sobre estipulações contratuais ou requisitos procedimentais de cobrança e leilão não impedem a reintegração de posse e se resolvem em perdas e danos, EXCETO quando discutem a exigência de notificação do devedor (e do terceiro fiduciante).",
+     "verificado": true
+    },
+    {
+     "ref": "Lei 9.514/1997, art. 37-A, caput (incluído pela Lei 10.931/2004; redações da Lei 13.465/2017 e, atual, da Lei 14.711/2023)",
+     "url": "https://www2.camara.leg.br/legin/fed/lei/1997/lei-9514-20-novembro-1997-365383-normaatualizada-pl.html",
+     "nota": "Resumo: o fiduciante paga ao credor fiduciário ou ao seu sucessor (o que inclui o arrematante), por mês ou fração, taxa de ocupação de 1% do valor do imóvel fixado no contrato para leilão (art. 24, VI, ou parágrafo único), exigível desde a data da consolidação da propriedade até a imissão do credor ou sucessor na posse.",
+     "verificado": true
+    },
+    {
+     "ref": "Caixa Econômica Federal: página \"Perguntas frequentes sobre Imóveis à venda\" e editais de Licitação Aberta (modelo 19.185, várias versões); Regras da Venda Online",
+     "url": "https://www.caixa.gov.br/voce/habitacao/imoveis-venda/perguntas-frequentes/Paginas/default.aspx",
+     "nota": "Resumo: nas vendas de imóveis da Caixa (leilão, licitação aberta, venda online e venda direta online), a desocupação é responsabilidade e custo do comprador; os imóveis são vendidos \"ad corpus\", no estado de ocupação e conservação em que se encontram.",
+     "verificado": true
+    }
+   ],
+   "jurisprudencia": [],
+   "o_que_fazer": "Descobrir quem ocupa e a que título (executado, caseiro, arrendatário, invasor). Visitar a região e ouvir os vizinhos. Reservar tempo e verba para a desocupação (custas, diligências, advogado e reparos).",
+   "confirmar": [
+    "[CONFIRMAR: entendimento do STJ de que a imissão do arrematante na posse de bem em poder do executado se faz por mandado nos próprios autos da execução; não tenho o número do julgado, confirme no site do tribunal antes de usar (notícia: https://irib.org.br/noticias/detalhes/stj-juizo-da-execucao-e-competente-para-determinar-imissao-na-posse-de-bem-arrematado)]"
+   ],
+   "controvertido": false
+  },
+  {
+   "id": "preco_vil_risco",
+   "gravidade": "atencao",
+   "titulo": "Lance mínimo de 40% da avaliação e laudo de 2023",
+   "o_que_vimos": "O lance mínimo da 2ª praça (R$ 180.000,00) corresponde a 40% da avaliação (R$ 450.000,00). O laudo é de março de 2023.",
+   "evidencias": [
+    {
+     "trecho": "\"em segundo leilão, por valor não inferior a 40% da avaliação\"",
+     "fonte": "Edital, p. 3",
+     "url": "https://www.example.com/lotes/demo-007/edital.pdf"
+    }
+   ],
+   "por_que_importa": "O CPC não admite lance por preço vil: abaixo do mínimo fixado pelo juiz e constante do edital ou, na falta dele, abaixo de 50% da avaliação. Arrematação por preço vil pode ser invalidada. Avaliação defasada aumenta o risco, porque o executado pode alegar que o valor real é maior. No leilão extrajudicial, a 3ª Turma do STJ já aplicou o piso de 50% ao segundo leilão da Lei 9.514/1997, ponto que segue controvertido.",
+   "base_legal": [
+    {
+     "ref": "CPC, art. 891, caput e parágrafo único",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: não se aceita lance por preço vil: o inferior ao mínimo estipulado pelo juiz e constante do edital ou, não fixado preço mínimo, o inferior a 50% do valor da avaliação.",
+     "verificado": true,
+     "controvertido": true
+    },
+    {
+     "ref": "CPC, art. 903, § 1º, incisos I a III",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: ressalvadas outras situações do Código, a arrematação pode ser: invalidada, se feita por preço vil ou com outro vício; considerada ineficaz, se não observado o art. 804; resolvida, se não for pago o preço ou prestada a caução.",
+     "verificado": true
+    },
+    {
+     "ref": "CPC, art. 843, caput e §§ 1º e 2º",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: na penhora de bem indivisível, a quota do coproprietário ou do cônjuge alheio à execução recai sobre o produto da alienação; eles têm preferência na arrematação em igualdade de condições (§ 1º); e não se faz a expropriação por preço inferior ao da avaliação se o valor obtido não garantir a quota-parte deles calculada sobre o valor da avaliação (§ 2º).",
+     "verificado": true
+    },
+    {
+     "ref": "CPC, art. 896, caput e §§ 1º a 4º",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: se o imóvel de incapaz não alcançar em leilão pelo menos 80% do valor da avaliação, o juiz o confia a depositário idôneo e adia a alienação por até 1 ano.",
+     "verificado": true
+    },
+    {
+     "ref": "Lei 9.514/1997, art. 27, § 2º (redação dada pela Lei 14.711/2023)",
+     "url": "https://www2.camara.leg.br/legin/fed/lei/1997/lei-9514-20-novembro-1997-365383-normaatualizada-pl.html",
+     "nota": "Resumo: no segundo leilão aceita-se o maior lance, desde que igual ou superior ao valor integral da dívida garantida, das despesas (inclusive emolumentos), dos prêmios de seguro, dos encargos legais (inclusive tributos) e das contribuições condominiais; se não houver lance que alcance esse valor, o credor fiduciário pode, a seu exclusivo critério, aceitar lance correspondente a pelo menos metade do valor de avaliação do bem.",
+     "verificado": true,
+     "controvertido": true
+    }
+   ],
+   "jurisprudencia": [
+    {
+     "id": "stj-resp-2096465",
+     "tribunal": "STJ",
+     "orgao": "3ª Turma",
+     "numero": "REsp 2.096.465/SP, Rel. Min. Ricardo Villas Bôas Cueva",
+     "data": "2024-05-14",
+     "tese": "Resumo: a Terceira Turma do STJ decidiu que a vedação de arrematação por preço vil (menos de 50% da avaliação) se aplica ao segundo leilão da Lei 9.514/1997, mesmo antes da Lei 14.711/2023 e ainda que o lance supere o valor da dívida.",
+     "url": "https://www.migalhas.com.br/depeso/465277/preco-vil-em-leiloes-na-segunda-praca-limites-a-arrematacao",
+     "confirmado": true,
+     "fonte_oficial": false,
+     "controvertido": true
+    },
+    {
+     "id": "stj-resp-2167979",
+     "tribunal": "STJ",
+     "orgao": "3ª Turma",
+     "numero": "REsp 2.167.979/PB, Rel. Min. Nancy Andrighi",
+     "data": "2025-09-09",
+     "tese": "Resumo: a descrição do imóvel no edital do leilão extrajudicial não está atrelada à descrição do contrato de alienação fiduciária e deve refletir a situação atual do bem; edital que descreve só o terreno quando já há construção, levando a preço vil, autoriza a anulação do leilão.",
+     "url": "https://www.stj.jus.br/sites/portalp/paginas/comunicacao/noticias/2025/24102025-descricao-do-imovel-no-edital-do-leilao-nao-depende-da-que-consta-no-contrato-de-propriedade-fiduciaria.aspx",
+     "confirmado": true,
+     "fonte_oficial": true,
+     "controvertido": true
+    }
+   ],
+   "o_que_fazer": "Conferir a data do laudo de avaliação e se houve atualização. Verificar o percentual mínimo fixado no edital para a segunda praça. Havendo coproprietário ou cônjuge alheio à execução, observar o art. 843, § 2º, do CPC. Desconto grande é oportunidade, mas pede leitura cuidadosa dos autos.",
+   "confirmar": [],
+   "controvertido": true
+  },
+  {
+   "id": "comissao_leiloeiro",
+   "gravidade": "info",
+   "titulo": "Comissão de 5% sobre o valor da arrematação",
+   "o_que_vimos": "O edital fixa a comissão do leiloeiro em 5%, a cargo do arrematante.",
+   "evidencias": [
+    {
+     "trecho": "\"comissão de 5% sobre o valor da arrematação, a ser paga pelo arrematante\"",
+     "fonte": "Edital, p. 5",
+     "url": "https://www.example.com/lotes/demo-007/edital.pdf"
+    }
+   ],
+   "por_que_importa": "A comissão não integra o preço. A carta de arrematação só é expedida depois do pagamento da comissão e das despesas. A devolução da comissão em caso de anulação ou desistência é discutida caso a caso.",
+   "base_legal": [
+    {
+     "ref": "CPC, art. 884, parágrafo único",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: o leiloeiro tem direito de receber do arrematante a comissão estabelecida em lei ou arbitrada pelo juiz.",
+     "verificado": true,
+     "controvertido": true
+    },
+    {
+     "ref": "Decreto 21.981/1932, art. 24, caput e parágrafo único (redação do Decreto 22.427/1933)",
+     "url": "https://planalto.gov.br/ccivil_03/decreto/1930-1949/D21981.htm",
+     "nota": "Resumo: os compradores pagam obrigatoriamente 5% sobre quaisquer bens arrematados. O caput trata da taxa devida pelo comitente quando não houver convenção: 5% sobre móveis e 3% sobre imóveis (redação do Decreto 22.427/1933).",
+     "verificado": true
+    },
+    {
+     "ref": "Resolução CNJ 236, de 13/07/2016, art. 7º, caput e § 4º",
+     "url": "https://atos.cnj.jus.br/atos/detalhar/2313",
+     "nota": "Resumo: além da comissão fixada pelo magistrado, de no mínimo 5% sobre o valor da arrematação e a cargo do arrematante, o leiloeiro tem direito ao ressarcimento de despesas de remoção, guarda e conservação dos bens, comprovadas documentalmente (resumo). O § 4º admite deduzir a comissão do produto da arrematação quando o lance superar o crédito do exequente.",
+     "verificado": true
+    },
+    {
+     "ref": "CPC, art. 901, caput e §§ 1º e 2º",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "nota": "Resumo: o auto de arrematação é lavrado de imediato; a carta de arrematação do imóvel, com o mandado de imissão na posse, só é expedida depois do depósito ou da prestação das garantias e do pagamento da comissão do leiloeiro e das demais despesas da execução (§ 1º); a carta contém a descrição do imóvel com remissão à matrícula e aos registros, cópia do auto, prova de pagamento do imposto de transmissão e indicação de eventual ônus real ou gravame (§ 2º).",
+     "verificado": true
+    }
+   ],
+   "jurisprudencia": [],
+   "o_que_fazer": "Conferir o percentual no edital e somar ao custo total.",
+   "confirmar": [],
+   "controvertido": true
+  },
+  {
+   "id": "car_informado",
+   "gravidade": "favoravel",
+   "titulo": "Matrícula identificada no edital",
+   "o_que_vimos": "O edital informa o número da matrícula e o cartório, o que permite pedir a certidão atualizada.",
+   "evidencias": [
+    {
+     "trecho": "\"matrícula 1.987 do Registro de Imóveis de São Luiz do Paraitinga\"",
+     "fonte": "Edital, p. 2",
+     "url": "https://www.example.com/lotes/demo-007/edital.pdf"
+    }
+   ],
+   "por_que_importa": "",
+   "base_legal": [],
+   "jurisprudencia": [],
+   "o_que_fazer": "",
+   "confirmar": [],
+   "controvertido": false
+  }
+ ],
+ "checklist": [
+  {
+   "id": "edital",
+   "titulo": "Ler o edital inteiro e as condições de venda",
+   "estado": "feito",
+   "onde": "Página do lote no site do leiloeiro ou do banco.",
+   "por_que": "Define o que se vende, o lance mínimo, a forma de pagamento, a comissão e quem paga as dívidas.",
+   "nota": ""
+  },
+  {
+   "id": "habilitacao",
+   "titulo": "Cadastro e habilitação no site do leiloeiro",
+   "estado": "pendente",
+   "onde": "Site do leiloeiro.",
+   "por_que": "A habilitação costuma exigir cadastro prévio e documentos, com prazo antes do leilão.",
+   "nota": ""
+  },
+  {
+   "id": "matricula_atualizada",
+   "titulo": "Certidão de matrícula atualizada, com ônus e ações",
+   "estado": "pendente",
+   "onde": "Registro de Imóveis da comarca do imóvel; pedido eletrônico pela central dos registradores.",
+   "por_que": "Confirma dono, área, descrição, hipotecas, penhoras, usufruto e indisponibilidades.",
+   "nota": "",
+   "url": "https://registradores.onr.org.br/",
+   "url_confirmada": false
+  },
+  {
+   "id": "autos_processo",
+   "titulo": "Autos do processo: penhora, avaliação, intimações e decisões",
+   "estado": "pendente",
+   "onde": "Consulta processual do TJSP (e-SAJ) ou do eproc, pelo número do processo.",
+   "por_que": "É nos autos que se vê se o leilão está regular e se há impugnações.",
+   "nota": "",
+   "url": "https://esaj.tjsp.jus.br/cpopg/open.do",
+   "url_confirmada": true
+  },
+  {
+   "id": "autos_eproc",
+   "titulo": "Processo no eproc do TJSP",
+   "estado": "pendente",
+   "onde": "Consulta unificada do eproc.",
+   "por_que": "O TJSP está migrando processos do SAJ para o eproc: o andamento recente pode estar em um ou em outro.",
+   "nota": "",
+   "url": "https://eproc1g.tjsp.jus.br/eproc",
+   "url_confirmada": true
+  },
+  {
+   "id": "recursos_2grau",
+   "titulo": "Recursos no tribunal",
+   "estado": "pendente",
+   "onde": "Consulta de processos de 2º grau do TJSP.",
+   "por_que": "Agravo contra a penhora, a avaliação ou o leilão pode suspender ou desfazer a arrematação.",
+   "nota": "",
+   "url": "https://esaj.tjsp.jus.br/cposg/open.do?servico=190201",
+   "url_confirmada": true
+  },
+  {
+   "id": "laudo_avaliacao",
+   "titulo": "Laudo de avaliação e data da avaliação",
+   "estado": "pendente",
+   "onde": "Autos do processo ou anexos do lote.",
+   "por_que": "Avaliação antiga ou incompleta aumenta o risco de discussão sobre preço vil e esconde benfeitorias ou problemas.",
+   "nota": ""
+  },
+  {
+   "id": "intimacoes",
+   "titulo": "Intimações do executado, de coproprietários e de credores",
+   "estado": "pendente",
+   "onde": "Certidões nos autos (CPC, art. 889).",
+   "por_que": "A falta de intimação pode tornar a arrematação ineficaz ou anulável.",
+   "nota": ""
+  },
+  {
+   "id": "ocupacao",
+   "titulo": "Quem ocupa o imóvel e a que título",
+   "estado": "problema",
+   "onde": "Edital, laudo, oficial de justiça e visita ao local.",
+   "por_que": "Define prazo e custo para entrar na posse.",
+   "nota": ""
+  },
+  {
+   "id": "visita",
+   "titulo": "Visita ao imóvel e conversa com vizinhos",
+   "estado": "pendente",
+   "onde": "No local, antes do leilão.",
+   "por_que": "Confirma acesso, divisas, água, energia, estado das construções e conflitos de vizinhança.",
+   "nota": ""
+  },
+  {
+   "id": "ccir",
+   "titulo": "CCIR emitido e sem pendências",
+   "estado": "pendente",
+   "onde": "Emissão do CCIR no sistema do INCRA.",
+   "por_que": "Sem CCIR não se registra transmissão de imóvel rural.",
+   "nota": "",
+   "url": "https://sncr.serpro.gov.br/ccir/emissao",
+   "url_confirmada": false
+  },
+  {
+   "id": "itr",
+   "titulo": "Certidão de débitos do imóvel rural (ITR)",
+   "estado": "pendente",
+   "onde": "Receita Federal, opção imóvel rural.",
+   "por_que": "Mostra dívidas de ITR e inscrições em dívida ativa vinculadas ao imóvel.",
+   "nota": "",
+   "url": "https://www.gov.br/receitafederal/pt-br/servicos/certidoes/emitir-certidao",
+   "url_confirmada": true
+  },
+  {
+   "id": "cafir",
+   "titulo": "Situação cadastral do imóvel na Receita (CAFIR)",
+   "estado": "pendente",
+   "onde": "Consulta ao cadastro de imóvel rural.",
+   "por_que": "Confirma que o imóvel existe no cadastro e está ativo.",
+   "nota": "",
+   "url": "https://www.gov.br/pt-br/servicos/consultar-cadastro-nacional-de-imovel-rural",
+   "url_confirmada": true
+  },
+  {
+   "id": "car",
+   "titulo": "CAR: situação, reserva legal e sobreposições",
+   "estado": "pendente",
+   "onde": "Portal do Cadastro Ambiental Rural.",
+   "por_que": "Pendências ambientais e sobreposição com vizinhos ou áreas protegidas acompanham o imóvel.",
+   "nota": "",
+   "url": "https://www.car.gov.br/",
+   "url_confirmada": true
+  },
+  {
+   "id": "sigef",
+   "titulo": "Parcela georreferenciada e certificada (SIGEF)",
+   "estado": "pendente",
+   "onde": "Consulta de parcelas do SIGEF.",
+   "por_que": "Indica se o perímetro já foi certificado pelo INCRA, o que facilita o registro.",
+   "nota": "",
+   "url": "https://sigef.incra.gov.br/consultar/parcelas/",
+   "url_confirmada": true
+  },
+  {
+   "id": "fmp",
+   "titulo": "Fração mínima de parcelamento do município",
+   "estado": "pendente",
+   "onde": "Consulta de índices básicos do INCRA.",
+   "por_que": "Área abaixo da FMP pode impedir desmembramento e registro.",
+   "nota": "",
+   "url": "https://www.gov.br/pt-br/servicos/consultar-indices-basicos",
+   "url_confirmada": true
+  },
+  {
+   "id": "embargos",
+   "titulo": "Embargos e autuações ambientais",
+   "estado": "pendente",
+   "onde": "Consulta pública de áreas embargadas do Ibama; CETESB e Polícia Ambiental em São Paulo.",
+   "por_que": "Área embargada tem uso restrito e gera obrigação de recuperar.",
+   "nota": "",
+   "url": "https://servicos.ibama.gov.br/ctf/publico/areasembargadas/ConsultaPublicaAreasEmbargadas.php",
+   "url_confirmada": false
+  },
+  {
+   "id": "prefeitura",
+   "titulo": "Zoneamento e débitos municipais",
+   "estado": "pendente",
+   "onde": "Prefeitura do município do imóvel.",
+   "por_que": "Define se o imóvel é rural ou urbano, o que se pode construir e se há IPTU ou taxas em aberto.",
+   "nota": ""
+  },
+  {
+   "id": "certidoes_executado",
+   "titulo": "Outras ações contra o executado",
+   "estado": "pendente",
+   "onde": "Certidões de distribuição do TJSP.",
+   "por_que": "Outras execuções, falência ou recuperação podem atingir o imóvel ou gerar disputa sobre o preço.",
+   "nota": "",
+   "url": "https://www.tjsp.jus.br/Certidoes/Certidoes/CertidoesPrimeiraInstancia",
+   "url_confirmada": true
+  },
+  {
+   "id": "certidao_federal",
+   "titulo": "Ações e execuções fiscais na Justiça Federal",
+   "estado": "pendente",
+   "onde": "Certidão de distribuição do TRF3.",
+   "por_que": "Execução fiscal federal pode ter penhora sobre o imóvel.",
+   "nota": "",
+   "url": "https://web.trf3.jus.br/certidaoregional/CertidaoCivelEleitoralCriminal/SolicitarDadosCertidao",
+   "url_confirmada": true
+  },
+  {
+   "id": "certidao_trabalhista",
+   "titulo": "Débitos trabalhistas do executado",
+   "estado": "pendente",
+   "onde": "Certidão Negativa de Débitos Trabalhistas (TST).",
+   "por_que": "Execuções trabalhistas costumam gerar penhoras e indisponibilidades.",
+   "nota": "",
+   "url": "https://www.tst.jus.br/certidao1",
+   "url_confirmada": true
+  },
+  {
+   "id": "georreferenciamento",
+   "titulo": "Exigência de georreferenciamento para o registro",
+   "estado": "pendente",
+   "onde": "Registro de Imóveis da comarca do imóvel.",
+   "por_que": "O Registro de Imóveis pode exigir memorial georreferenciado para registrar a transferência.",
+   "nota": ""
+  },
+  {
+   "id": "custo_total",
+   "titulo": "Custo total e lance máximo",
+   "estado": "pendente",
+   "onde": "Calculadora do app, na página do imóvel.",
+   "por_que": "Lance, comissão, ITBI, registro, dívidas assumidas, desocupação e regularização definem o preço real.",
+   "nota": ""
+  }
+ ],
+ "documentos": [
+  {
+   "tipo": "edital",
+   "titulo": "Edital do leilão",
+   "url": "https://www.example.com/lotes/demo-007/edital.pdf",
+   "lido": true,
+   "paginas": 6,
+   "obs": ""
+  },
+  {
+   "tipo": "laudo",
+   "titulo": "Laudo de avaliação",
+   "lido": true,
+   "paginas": 9,
+   "obs": ""
+  },
+  {
+   "tipo": "matricula",
+   "titulo": "Matrícula",
+   "lido": false,
+   "obs": "Não disponível no anúncio. Peça a certidão atualizada."
+  }
+ ],
+ "consultas": [
+  {
+   "base": "DataJud (CNJ)",
+   "feita": false,
+   "quando": null,
+   "resultado": "",
+   "motivo": "Exemplo de demonstração: nenhuma consulta foi feita."
+  }
+ ],
+ "custos": {
+  "base": 180000,
+  "itens": [
+   {
+    "id": "comissao",
+    "titulo": "Comissão do leiloeiro",
+    "valor": 9000,
+    "nota": "5% do lance, conforme o edital."
+   },
+   {
+    "id": "itbi",
+    "titulo": "ITBI",
+    "valor": 3600,
+    "nota": "[VERIFICAR: alíquota na lei do município; o valor de 2% é apenas ponto de partida]"
+   }
+  ],
+  "total": 192600
+ },
+ "limites": [
+  "Dados fictícios, para demonstração do app.",
+  "A matrícula não foi lida.",
+  "O processo não foi consultado."
+ ],
+ "data_corte": "Análise feita em 29/12/2026. Confirme a redação vigente das normas e a jurisprudência antes de usar."
+}

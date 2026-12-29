@@ -99,6 +99,44 @@ export function urlSegura(url) {
   }
 }
 
+/** Caminho de capa local: relativo à pasta data/, sem subir de pasta, só formatos de imagem comuns. */
+const RE_FOTO_LOCAL = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*(\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.(webp|jpe?g|png|avif)$/i;
+
+/**
+ * Valida um item de `fotos` sem decidir se ele pode ser mostrado aqui: endereço https ou caminho local.
+ * @param {unknown} entrada
+ * @returns {string | null} o próprio item, ou null quando não serve
+ */
+export function fotoValida(entrada) {
+  if (typeof entrada !== "string") return null;
+  const limpo = entrada.trim();
+  return urlSegura(limpo) ?? (RE_FOTO_LOCAL.test(limpo) ? limpo : null);
+}
+
+/**
+ * Endereço para usar em <img src>, ou null se a foto não pode ser mostrada neste ambiente.
+ * - "fotos/ld-ab12.webp" é relativo à pasta data/ do app e aparece em qualquer ambiente;
+ * - "https://..." só aparece quando podeCarregarImagensRemotas() é true.
+ * @param {unknown} entrada item de imovel.fotos (ou o campo foto do catálogo)
+ * @returns {string | null}
+ */
+export function urlDaFoto(entrada) {
+  const foto = fotoValida(entrada);
+  if (foto === null) return null;
+  if (urlSegura(foto)) return podeCarregarImagensRemotas() ? foto : null;
+  return urlDoApp(`data/${foto}`);
+}
+
+/**
+ * Fotos de um imóvel que podem ser mostradas neste ambiente, na ordem do anúncio.
+ * @param {{fotos?: unknown} | null | undefined} imovel
+ * @returns {string[]}
+ */
+export function fotosExibiveis(imovel) {
+  const lista = imovel && Array.isArray(imovel.fotos) ? imovel.fotos : [];
+  return lista.map(urlDaFoto).filter((url) => url !== null);
+}
+
 /**
  * Atributos para um link externo seguro, ou null se o endereço não for https.
  * Uso: html`<a ...${atributosLinkExterno(url)}>Ver no site do leiloeiro</a>`

@@ -528,7 +528,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0 max(var(--margem), env(safe-area-inset-right)) 24px max(var(--margem), env(safe-area-inset-left));
+  padding: 16px max(var(--margem), env(safe-area-inset-right)) 24px max(var(--margem), env(safe-area-inset-left));
 }
 
 .folha-rodape {
@@ -754,7 +754,7 @@
   background-position: center;
 }
 
-.vinheta svg {
+.vinheta > svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1015,6 +1015,7 @@
 }
 
 .cartao-data {
+  min-height: 22px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;

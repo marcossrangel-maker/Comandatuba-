@@ -7,7 +7,7 @@
  *
  * carregarDados nunca lança erro: devolve um estado que as telas sabem mostrar.
  */
-import { ambiente, urlDoApp, urlSegura } from "./plataforma.js";
+import { ambiente, fotoValida, urlDoApp, urlSegura } from "./plataforma.js";
 import { paraIso } from "../dominio/imovel.js";
 
 const LIMITE_REMOTO_MS = 6000;
@@ -89,6 +89,12 @@ export function normalizarImovel(bruto) {
   };
 }
 
+/** Capa local de uma fonte remota: o caminho é relativo à pasta remota, não ao app. */
+function enderecoRemoto(foto, base) {
+  if (urlSegura(foto) || !fotoValida(foto)) return foto;
+  return new URL(foto, base).href;
+}
+
 async function carregarDe(base, tipo, limiteMs) {
   const url = (arquivo) => (tipo === "remoto" ? new URL(arquivo, base).href : urlDoApp(`data/${arquivo}`));
   const [brutos, meta, mudancas] = await Promise.all([
@@ -103,6 +109,7 @@ async function carregarDe(base, tipo, limiteMs) {
   let descartados = 0;
   for (const bruto of brutos) {
     const imovel = normalizarImovel(bruto);
+    if (imovel && tipo === "remoto") imovel.fotos = imovel.fotos.map((foto) => enderecoRemoto(foto, base));
     if (!imovel || porId.has(imovel.id)) {
       descartados++;
       continue;

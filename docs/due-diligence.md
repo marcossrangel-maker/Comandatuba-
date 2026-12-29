@@ -37,11 +37,13 @@ O app grava `dd_pedidos/<imovelId>`:
 
 ```json
 {"id": "<imovelId>", "pedido_em": "2026-12-29T10:00:00-03:00", "status": "pendente",
+ "nivel": "automatica",
  "obs": "texto livre do usuário (o que mais preocupa, o que já sabe)",
  "anexos": [{"id": "<id do arquivo enviado>", "nome": "matricula.pdf", "tipo": "matricula"}],
  "resumo": {"titulo": "...", "municipio": "...", "url": "..."}}
 ```
 
+`nivel`: `automatica` ou `aprofundada` (seção 2); sem o campo, vale `automatica`.
 `status`: `pendente` (aguardando), `em_andamento`, `concluida`, `erro` (com `erro_msg`). Tipos de anexo:
 `matricula`, `edital`, `laudo`, `ccir`, `car`, `outro`. Quem processa o pedido atualiza `status`,
 `atualizado_em` e grava o resultado em `dd/<imovelId>`.
@@ -105,7 +107,10 @@ Regras:
 - `achados` vêm ordenados por gravidade (critico, atencao, info, favoravel) e, dentro dela, pela ordem do catálogo.
 - Campos de `fatos` vazios são omitidos. `evidencias`, `base_legal` e `jurisprudencia` podem ser listas vazias.
 - `checklist.estado`: `pendente`, `feito`, `problema`, `nao_aplicavel`. O usuário pode marcar itens no app;
-  as marcações ficam em `catalogo/<imovelId>.checklist` e não alteram o parecer.
+  as marcações ficam em `catalogo/<imovelId>.checklist` e não alteram o parecer. Cada item pode trazer `url`
+  (consulta pública onde o documento é obtido) e `url_confirmada` (`false` quando o endereço não foi conferido).
+- Itens de `base_legal` e `jurisprudencia` copiados do catálogo mantêm os marcadores `verificado`, `confirmado`,
+  `fonte_oficial` e `controvertido` (seção 5).
 - Links sempre `https://`. Tamanho máximo do documento: 200 KB (o banco aceita 256 KiB).
 
 ## 5. Catálogo de regras (`collector/garimpo/dd/regras.json`)

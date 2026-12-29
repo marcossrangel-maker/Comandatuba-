@@ -2,8 +2,9 @@
  * Cartão de imóvel da lista. O cartão inteiro leva ao detalhe (#imovel-<id>); o coração, por cima,
  * põe ou tira o imóvel do catálogo.
  *
- * Herói: a vinheta de mapa do município. Quando o ambiente pode carregar fotos de outros endereços e o
- * anúncio tem foto, ela vira o herói e a vinheta passa a ser um encaixe pequeno.
+ * Herói: a vinheta de mapa do município. Quando há foto que pode ser mostrada neste ambiente (capa local
+ * em data/fotos/, ou endereço https fora do artefato), ela vira o herói e a vinheta passa a ser um encaixe
+ * pequeno. Se a foto não carregar, tenta a próxima; sem nenhuma, volta a vinheta grande.
  */
 import { html, useEffect, useState } from "../lib/preact-htm.js";
 import { situacao } from "../dominio/imovel.js";
@@ -20,7 +21,7 @@ import {
   tituloCurto,
 } from "../dominio/formato.js";
 import { hrefDe } from "../nucleo/rotas.js";
-import { urlSegura } from "../nucleo/plataforma.js";
+import { fotosExibiveis } from "../nucleo/plataforma.js";
 import { Icone } from "./icones.js";
 import { Selo } from "./Selo.js";
 import { Contagem } from "./Contagem.js";
@@ -52,11 +53,10 @@ function ultimaData(imovel) {
  * @param {boolean} [props.novo] mostra o selo "Novo"
  * @param {boolean} [props.salvo] está no catálogo
  * @param {(imovel: object) => void} [props.aoAlternarSalvo]
- * @param {boolean} [props.comFoto] o ambiente permite carregar fotos de outros endereços
  * @param {number} [props.ordem] posição na lista, para escalonar a entrada
  */
-function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, comFoto = false, ordem = 0 }) {
-  const [fotoFalhou, definirFotoFalhou] = useState(false);
+function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, ordem = 0 }) {
+  const [fotosComFalha, definirFotosComFalha] = useState(0);
   const [pulou, definirPulou] = useState(false);
   const entrou = jaEntraram.has(imovel.id);
 
@@ -85,7 +85,7 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, c
     quando = dataCurta(ultimaData(imovel), { comAno: true });
   }
 
-  const foto = comFoto && !fotoFalhou ? urlSegura(imovel.fotos?.[0]) : null;
+  const foto = fotosExibiveis(imovel)[fotosComFalha] ?? null;
   const sinais = sinaisOrdenados(imovel.sinais);
   const sinaisVisiveis = sinais.slice(0, 2);
   const rotuloLance = imovel.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo";
@@ -110,12 +110,13 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, c
       ${foto
         ? html`<img
               class="cartao-foto"
+              data-teste="cartao-foto"
               src=${foto}
               alt=""
               loading="lazy"
               decoding="async"
               referrerpolicy="no-referrer"
-              onError=${() => definirFotoFalhou(true)}
+              onError=${() => definirFotosComFalha((n) => n + 1)}
             />
             <div class="cartao-encaixe"><${MapaVinheta} ibge=${imovel.ibge} pequeno=${true} /></div>`
         : html`<${MapaVinheta} ibge=${imovel.ibge} km=${imovel.dist_capital_km} />`}

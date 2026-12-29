@@ -1,0 +1,135 @@
+/*
+ * Peças comuns às telas: cabeçalhos, grade de cartões, faixas informativas e telas em construção.
+ * O que é de uma tela só fica em css/tela-<nome>.css.
+ */
+
+/* ------------------------------------------------------------------ cabeçalhos */
+
+/* Telas das abas: título grande no alto, rola junto com o conteúdo */
+.topo-app {
+  display: grid;
+  gap: 2px;
+  padding: 20px 0 14px;
+}
+
+/* Telas internas: barra fixa no alto com voltar, título e ações */
+.topo-tela {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  margin: 0 calc(-1 * var(--margem)) 12px;
+  padding: 6px var(--margem) 6px 8px;
+  background: var(--papel);
+}
+
+.topo-tela-titulo {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-20);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topo-tela-acoes {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+}
+
+/* ------------------------------------------------------------------ grade de cartões */
+
+.grade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (min-width: 560px) {
+  .grade {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+@media (min-width: 1080px) {
+  .grade {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px;
+  }
+}
+
+/* ------------------------------------------------------------------ faixas informativas */
+
+.faixa {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--superficie-2);
+  color: var(--tinta);
+  font-size: var(--t-13);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.faixa .icone {
+  margin-top: -1px;
+}
+
+.faixa-ouro {
+  background: var(--ouro-suave);
+  color: var(--ouro-texto);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------ partida */
+
+.partida .aba-icone {
+  width: 28px;
+  border-radius: 9px;
+}
+
+.partida .aba {
+  color: var(--tinta-3);
+}
+
+.sem-script {
+  position: fixed;
+  inset: auto 16px 80px;
+  z-index: 70;
+  padding: 14px 16px;
+  border-radius: var(--raio-controle);
+  background: var(--aviso-fundo);
+  color: var(--aviso-texto);
+}
+
+/* ------------------------------------------------------------------ falha inesperada fora das telas */
+
+.falha-geral {
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+@media (min-width: 900px) {
+  .topo-app {
+    padding: 28px 0 18px;
+  }
+
+  .topo-tela {
+    margin-left: -12px;
+    margin-right: 0;
+    padding-left: 0;
+    padding-right: 0;
+    padding-top: 16px;
+  }
+}

@@ -1,0 +1,594 @@
+"""Relatório periódico: o que é novo, o que está para ir a leilão e o que mudou.
+
+:func:`montar_relatorio` devolve um dicionário serializável em JSON; :func:`para_markdown` e
+:func:`para_texto_curto` o transformam em texto. Datas, lances e deságio são sempre
+recalculados com o relógio informado (regra da próxima praça, em ``garimpo.filtros``).
+
+Escolhas de interpretação:
+- "novo no período" é o imóvel cuja ``primeira_vez`` (uma data, sem hora) cai entre o dia de
+  ``desde`` e o dia de ``agora``, inclusive. Na dúvida, repete-se em vez de omitir.
+- Lotes acompanhados na etapa ``descartado`` não aparecem. Na etapa ``arrematado`` continuam
+  contados, mas não geram alerta nem entram nos próximos leilões.
+- Sem nenhuma busca salva ativa, vale o filtro padrão com o nome "Todos os rurais".
+"""
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timedelta
+from typing import Any, Iterable, Mapping, Optional
+
+from .modelo import BRT, MODALIDADE_ROTULO, de_iso, iso
+
+NOME_SEM_BUSCA = "Todos os rurais"
+TOPO_NOVOS = 15
+JANELA_PROXIMOS_DIAS = 14
+ALERTA_LEILAO_DIAS = 3
+DADOS_VELHOS = timedelta(hours=48)
+LIMITE_TEXTO_CURTO = 180
+MAXIMO_PROXIMOS_NO_TEXTO = 20
+
+_EVENTOS_ACOMPANHADOS = ("preco", "data", "status", "removido", "voltou")
+
+SINAL_ROTULO = {
+    "fracao_ideal": "fração ideal",
+    "direitos_possessorios": "direitos possessórios",
+    "nua_propriedade": "nua-propriedade",
+    "ocupado": "ocupado",
+    "arrendamento": "arrendamento",
+    "area_abaixo_fmp": "área abaixo da fração mínima de parcelamento",
+    "sem_matricula": "matrícula não informada",
+    "debitos_arrematante": "débitos por conta do arrematante",
+    "passivo_ambiental": "possível passivo ambiental",
+    "sem_georreferenciamento": "sem georreferenciamento",
+    "penhoras_multiplas": "várias penhoras",
+    "recurso_pendente": "recurso pendente",
+    "preco_vil_risco": "lance abaixo de 50% da avaliação",
+    "condominio_rural": "condomínio ou loteamento rural",
+}
+STATUS_ROTULO = {
+    "aberto": "aberto",
+    "suspenso": "suspenso",
+    "encerrado": "encerrado",
+    "arrematado": "arrematado",
+    "sem_lance": "encerrado sem lance",
+    "cancelado": "cancelado",
+    "removido": "retirado do site da fonte",
+}
+_DIAS_SEMANA = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
+
+
+# ---------------------------------------------------------------------------
+# utilitários
+
+
+def _instante(valor: Any) -> Optional[datetime]:
+    """ISO 8601 para ``datetime`` em horário de Brasília; inválido ou vazio vira ``None``."""
+    if not isinstance(valor, str):
+        return None
+    try:
+        dt = de_iso(valor)
+    except ValueError:
+        return None
+    return dt.astimezone(BRT) if dt else None
+
+
+def _dia(valor: Any) -> Optional[date]:
+    if not isinstance(valor, str):
+        return None
+    try:
+        return date.fromisoformat(valor[:10])
+    except ValueError:
+        return None
+
+
+def _numero(valor: Any) -> Optional[float]:
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    return valor
+
+
+def _como_dict(imovel: Any) -> Mapping[str, Any]:
+    return imovel if isinstance(imovel, Mapping) else imovel.para_dict()
+
+
+def _aberto(d: Mapping[str, Any], agora: datetime) -> bool:
+    from .filtros import proxima_praca
+
+    if d.get("status", "aberto") != "aberto":
+        return False
+    return not d.get("pracas") or proxima_praca(dict(d), agora) is not None
+
+
+def _item(d: Mapping[str, Any], agora: datetime) -> dict:
+    from .filtros import desagio_pct, lance_vigente, proxima_praca
+
+    bruto = dict(d)
+    praca = proxima_praca(bruto, agora) or {}
+    return {
+        "id": d.get("id"),
+        "titulo": d.get("titulo"),
+        "tipo": d.get("tipo"),
+        "municipio": d.get("municipio"),
+        "dist_capital_km": d.get("dist_capital_km"),
+        "area_ha": d.get("area_ha"),
+        "lance_min": lance_vigente(bruto, agora),
+        "avaliacao": d.get("avaliacao"),
+        "desagio_pct": desagio_pct(bruto, agora),
+        "proxima_data": praca.get("data"),
+        "praca": praca.get("n"),
+        "modalidade": d.get("modalidade"),
+        "sinais": list(d.get("sinais") or []),
+        "nota": d.get("nota"),
+        "url": d.get("url"),
+        "status": d.get("status", "aberto"),
+    }
+
+
+def _ate(quando: Optional[str], agora: datetime, dias: float) -> bool:
+    """A data está entre ``agora`` e ``agora + dias`` (fração de dia conta)."""
+    dt = _instante(quando)
+    return dt is not None and timedelta(0) <= dt - agora <= timedelta(days=dias)
+
+
+def _dias_corridos(quando: datetime, agora: datetime) -> int:
+    return (quando.astimezone(BRT).date() - agora.astimezone(BRT).date()).days
+
+
+def _plural(n: int, um: str, varios: str) -> str:
+    return f"{n} {um if n == 1 else varios}"
+
+
+# ---------------------------------------------------------------------------
+# formatação
+
+
+def _limpo(texto: Any) -> str:
+    """Texto de terceiros em uma linha, sem marcação que quebre o Markdown."""
+    s = " ".join(str(texto or "").split())
+    s = s.replace("\u2014", "-").replace("\u2013", "-")
+    s = s.replace("[", "(").replace("]", ")").replace("<", "(").replace(">", ")")
+    return re.sub(r"[*`|]", "", s)
+
+
+def _reais(valor: Any) -> Optional[str]:
+    v = _numero(valor)
+    if v is None:
+        return None
+    casas = 0 if abs(v - round(v)) < 0.005 else 2
+    texto = f"{v:,.{casas}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    return f"R$ {texto}"
+
+
+def _area(valor: Any) -> Optional[str]:
+    v = _numero(valor)
+    if v is None or v <= 0:
+        return None
+    casas = 1 if v >= 1 else 2
+    texto = f"{v:,.{casas}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    if "," in texto:
+        texto = texto.rstrip("0").rstrip(",")
+    return f"{texto} ha"
+
+
+def _data_curta(quando: Any, com_hora: bool = True) -> Optional[str]:
+    """"seg, 15/01 14h". Às 23h59 (data sem hora na fonte) mostra só o dia."""
+    dt = quando if isinstance(quando, datetime) else _instante(quando)
+    if dt is None:
+        return None
+    dt = dt.astimezone(BRT)
+    texto = f"{_DIAS_SEMANA[dt.weekday()]}, {dt:%d/%m}"
+    if com_hora and (dt.hour, dt.minute) != (23, 59):
+        texto += f" {dt.hour}h" + (f"{dt.minute:02d}" if dt.minute else "")
+    return texto
+
+
+def _contagem(quando: datetime, agora: datetime) -> str:
+    dias = _dias_corridos(quando, agora)
+    if dias == 0:
+        return "hoje"
+    if dias == 1:
+        return "amanhã"
+    return f"em {dias} dias"
+
+
+def _nome_praca(n: Any) -> str:
+    if n == 0:
+        return "encerramento"
+    return f"{n}ª praça" if n else "praça"
+
+
+def _link(titulo: Any, url: Any) -> str:
+    nome = _limpo(titulo) or "Imóvel sem título"
+    if isinstance(url, str) and url.startswith(("https://", "http://")):
+        destino = url.replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+        return f"[{nome}]({destino})"
+    return nome
+
+
+# ---------------------------------------------------------------------------
+# montagem
+
+
+def _local(titulo: str, municipio: Any) -> str:
+    """" (Município)", só quando o título ainda não o diz."""
+    nome = _limpo(municipio)
+    return f" ({nome})" if nome and nome.lower() not in titulo.lower() else ""
+
+
+def _catalogo_por_id(catalogo: Iterable[Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
+    return {
+        str(c["id"]): c
+        for c in catalogo
+        if c.get("id") and c.get("etapa") != "descartado"
+    }
+
+
+def _alertas_do_catalogo(
+    seguidos: Mapping[str, Mapping[str, Any]],
+    por_id: Mapping[str, Mapping[str, Any]],
+    agora: datetime,
+) -> list[str]:
+    urgentes: list[tuple[datetime, str]] = []
+    outros: list[str] = []
+    for ident, entrada in sorted(seguidos.items()):
+        if entrada.get("etapa") == "arrematado":
+            continue
+        d = por_id.get(ident)
+        if d is None:
+            resumo = entrada.get("resumo") if isinstance(entrada.get("resumo"), Mapping) else {}
+            frase = (f"O lote acompanhado \"{_limpo(resumo.get('titulo') or ident)}\" não aparece "
+                     "nos dados atuais. Confira o anúncio na fonte.")
+            quando = _instante(resumo.get("proxima_data"))
+            if quando and quando >= agora:
+                frase += f" Data registrada no catálogo: {_data_curta(quando)}."
+            outros.append(frase)
+            continue
+        titulo = _limpo(d.get("titulo")) or ident
+        local = _local(titulo, d.get("municipio"))
+        status = d.get("status", "aberto")
+        if status == "removido":
+            outros.append(f"O anúncio acompanhado saiu do site da fonte: {titulo}{local}. "
+                          "Confirme a situação com o leiloeiro ou o vendedor.")
+            continue
+        if status != "aberto":
+            outros.append(f"Lote acompanhado {STATUS_ROTULO.get(status, _limpo(status))}: "
+                          f"{titulo}{local}.")
+            continue
+        if not _aberto(d, agora):
+            outros.append(f"As praças do lote acompanhado já passaram: {titulo}{local}. "
+                          "Verifique o resultado na fonte.")
+            continue
+        item = _item(d, agora)
+        quando = _instante(item["proxima_data"])
+        if quando and _ate(item["proxima_data"], agora, ALERTA_LEILAO_DIAS):
+            frase = (f"Leilão {_contagem(quando, agora)}: {titulo}{local}, "
+                     f"{_nome_praca(item['praca'])} em {_data_curta(quando)}")
+            if item["lance_min"] is not None:
+                frase += f", lance mínimo {_reais(item['lance_min'])}"
+            urgentes.append((quando, frase + "."))
+        teto, lance = _numero(entrada.get("lance_max")), item["lance_min"]
+        if teto and lance is not None and lance > teto:
+            outros.append(f"O lance mínimo de {titulo}{local} ({_reais(lance)}) está acima do "
+                          f"seu teto ({_reais(teto)}).")
+    return [frase for _, frase in sorted(urgentes)] + outros
+
+
+def _mudancas(
+    mudancas: Iterable[Mapping[str, Any]],
+    seguidos: Mapping[str, Mapping[str, Any]],
+    por_id: Mapping[str, Mapping[str, Any]],
+    desde: datetime,
+    agora: datetime,
+) -> list[dict]:
+    saida = []
+    for m in mudancas:
+        ident = m.get("id")
+        quando = _instante(m.get("quando"))
+        if ident not in seguidos or m.get("tipo") not in _EVENTOS_ACOMPANHADOS:
+            continue
+        if quando is None or not desde <= quando <= agora:
+            continue
+        resumo = seguidos[ident].get("resumo")
+        d = por_id.get(ident) or (resumo if isinstance(resumo, Mapping) else {})
+        saida.append({
+            "quando": m.get("quando"),
+            "id": ident,
+            "tipo": m.get("tipo"),
+            "titulo": m.get("titulo") or d.get("titulo"),
+            "municipio": m.get("municipio") or d.get("municipio"),
+            "de": m.get("de"),
+            "para": m.get("para"),
+            "url": d.get("url"),
+        })
+    saida.sort(key=lambda e: (_instante(e["quando"]), e["id"]), reverse=True)
+    return saida
+
+
+def montar_relatorio(
+    imoveis: list[dict],
+    mudancas: list[dict],
+    buscas: list[dict],
+    catalogo: list[dict],
+    desde: datetime,
+    agora: datetime,
+    meta: Optional[dict] = None,
+) -> dict:
+    """Monta o relatório do período ``desde``..``agora`` (dicionário pronto para JSON)."""
+    from .filtros import filtro_padrao, ordenar, passa
+
+    agora = agora if agora.tzinfo else agora.replace(tzinfo=BRT)
+    desde = desde if desde.tzinfo else desde.replace(tzinfo=BRT)
+    if desde > agora:
+        raise ValueError("o início do período é posterior ao fim")
+    meta = meta or {}
+
+    dados = [_como_dict(i) for i in imoveis]
+    por_id = {d["id"]: d for d in dados if d.get("id")}
+    seguidos = _catalogo_por_id(catalogo)
+    descartados = {str(c.get("id")) for c in catalogo if c.get("etapa") == "descartado"}
+    abertos = [d for d in dados if _aberto(d, agora)]
+
+    dia_inicial, dia_final = desde.astimezone(BRT).date(), agora.astimezone(BRT).date()
+    novos = [d for d in abertos
+             if (dia := _dia(d.get("primeira_vez"))) is not None and dia_inicial <= dia <= dia_final]
+
+    ativas = [b for b in buscas if b.get("ativo", True)]
+    sem_buscas = not ativas
+    if sem_buscas:
+        ativas = [{**filtro_padrao(), "id": None, "nome": NOME_SEM_BUSCA}]
+
+    blocos_novos: list[dict] = []
+    ids_novos: set = set()
+    ids_notificar: set = set()
+    buscas_do_imovel: dict[str, list[str]] = {}
+    for busca in ativas:
+        nome = busca.get("nome") or "Busca sem nome"
+        for d in dados:
+            if d.get("id") not in descartados and passa(dict(d), busca, agora):
+                buscas_do_imovel.setdefault(d.get("id"), []).append(nome)
+        achados = [dict(d) for d in novos
+                   if d.get("id") not in descartados and passa(dict(d), busca, agora)]
+        ids_novos.update(d.get("id") for d in achados)
+        if busca.get("notificar", True):
+            ids_notificar.update(d.get("id") for d in achados)
+        blocos_novos.append({
+            "id": busca.get("id"),
+            "nome": nome,
+            "total": len(achados),
+            "itens": [_item(d, agora) for d in ordenar(achados, "relevancia", agora)[:TOPO_NOVOS]],
+        })
+
+    proximos: list[dict] = []
+    leiloes_7d = leiloes_14d = 0
+    for d in abertos:
+        item = _item(d, agora)
+        if not _ate(item["proxima_data"], agora, JANELA_PROXIMOS_DIAS):
+            continue
+        leiloes_14d += 1
+        leiloes_7d += _ate(item["proxima_data"], agora, 7)
+        ident = item["id"]
+        entrada = seguidos.get(ident)
+        acompanhado = entrada is not None and entrada.get("etapa") != "arrematado"
+        if not acompanhado and (ident not in buscas_do_imovel or ident in seguidos):
+            continue
+        item["acompanhado"] = acompanhado
+        item["buscas"] = buscas_do_imovel.get(ident, [])
+        item["dias"] = _dias_corridos(_instante(item["proxima_data"]), agora)
+        proximos.append(item)
+    proximos.sort(key=lambda i: (not i["acompanhado"], _instante(i["proxima_data"]), str(i["id"])))
+
+    fontes = meta.get("fontes") or []
+    com_erro = [{"id": f.get("id"), "nome": f.get("nome") or f.get("id"), "erro": f.get("erro")}
+                for f in fontes if not f.get("ok", True)]
+
+    alertas: list[str] = []
+    exemplo = bool(meta.get("exemplo"))
+    if exemplo:
+        alertas.append("Atenção: estes dados são fictícios, apenas para demonstração.")
+    alertas += _alertas_do_catalogo(seguidos, por_id, agora)
+    for f in com_erro:
+        motivo = f" ({_limpo(f['erro'])[:160]})" if f["erro"] else ""
+        alertas.append(f"Falha na coleta da fonte {_limpo(f['nome'])}{motivo}. Os anúncios dela "
+                       "podem estar desatualizados.")
+    for f in fontes:
+        if f.get("ok", True) and f.get("aviso"):
+            alertas.append(f"Aviso da fonte {_limpo(f.get('nome') or f.get('id'))}: "
+                           f"{_limpo(f['aviso'])[:160].rstrip('.')}.")
+    gerado = _instante(meta.get("gerado_em"))
+    if gerado and agora - gerado > DADOS_VELHOS:
+        alertas.append(f"Os dados são de {_data_curta(gerado)}. Confira datas e valores na fonte.")
+
+    eventos = _mudancas(mudancas, seguidos, por_id, desde, agora)
+    com_leilao = [i for i in proximos if i["acompanhado"]]
+    return {
+        "gerado_em": iso(agora),
+        "periodo": {"de": iso(desde), "ate": iso(agora)},
+        "exemplo": exemplo,
+        "resumo": {
+            "abertos": len(abertos),
+            "novos_no_periodo": len(novos),
+            "novos_nas_buscas": len(ids_novos),
+            "novos_para_notificar": len(ids_notificar),
+            "buscas_ativas": 0 if sem_buscas else len(ativas),
+            "leiloes_7d": leiloes_7d,
+            "leiloes_14d": leiloes_14d,
+            "acompanhados": len(seguidos),
+            "acompanhados_com_leilao_3d": sum(
+                _ate(i["proxima_data"], agora, ALERTA_LEILAO_DIAS) for i in com_leilao),
+            "acompanhados_com_leilao_7d": sum(_ate(i["proxima_data"], agora, 7) for i in com_leilao),
+            "acompanhados_com_leilao_14d": len(com_leilao),
+            "fontes_com_erro": com_erro,
+        },
+        "novos": blocos_novos,
+        "proximos": proximos,
+        "mudancas_acompanhados": eventos,
+        "mudancas": eventos,  # nome usado no documento "relatorios/<data>" do app
+        "alertas": alertas,
+    }
+
+
+# ---------------------------------------------------------------------------
+# saídas em texto
+
+
+def _linha_item(item: Mapping[str, Any], agora: datetime, prefixo: str = "") -> str:
+    partes = []
+    if item.get("municipio"):
+        km = item.get("dist_capital_km")
+        partes.append(_limpo(item["municipio"]) + (f" ({km} km da capital)" if km is not None else ""))
+    partes.append(_area(item.get("area_ha")) or "área não informada")
+    lance = _reais(item.get("lance_min"))
+    texto_lance = f"lance {lance}" if lance else "lance não informado"
+    desagio, avaliacao = item.get("desagio_pct"), _reais(item.get("avaliacao"))
+    if desagio == 0 and avaliacao:
+        texto_lance += f" (igual à avaliação de {avaliacao})"
+    elif desagio is not None and avaliacao:
+        relacao = "abaixo" if desagio >= 0 else "acima"
+        texto_lance += f" ({abs(round(desagio))}% {relacao} da avaliação de {avaliacao})"
+    elif avaliacao:
+        texto_lance += f" (avaliação {avaliacao})"
+    partes.append(texto_lance)
+    quando = _instante(item.get("proxima_data"))
+    if quando:
+        partes.append(f"{_nome_praca(item.get('praca'))} {_data_curta(quando)} "
+                      f"({_contagem(quando, agora)})")
+    else:
+        partes.append("data não informada")
+    if item.get("modalidade") in MODALIDADE_ROTULO:
+        partes.append(MODALIDADE_ROTULO[item["modalidade"]].lower())
+    if item.get("nota") is not None:
+        partes.append(f"nota {item['nota']}")
+    linha = f"- {prefixo}{_link(item.get('titulo'), item.get('url'))}: {', '.join(partes)}."
+    if item.get("sinais"):
+        linha += " Atenção: " + ", ".join(
+            SINAL_ROTULO.get(s, _limpo(s)) for s in item["sinais"]) + "."
+    return linha
+
+
+def _valor_do_evento(tipo: str, valor: Any) -> str:
+    if valor in (None, "", []):
+        return "não informado"
+    if tipo == "preco" and _numero(valor) is not None:
+        return _reais(valor)
+    if tipo == "data" and _instante(valor):
+        return _data_curta(valor)
+    if tipo in ("status", "voltou", "removido") and valor in STATUS_ROTULO:
+        return STATUS_ROTULO[valor]
+    return _limpo(valor)
+
+
+def _linha_mudanca(e: Mapping[str, Any]) -> str:
+    tipo = e.get("tipo")
+    de, para = (_valor_do_evento(tipo, e.get(c)) for c in ("de", "para"))
+    if tipo == "preco":
+        texto = f"lance mínimo mudou de {de} para {para}"
+    elif tipo == "data":
+        texto = f"data mudou de {de} para {para}"
+    elif tipo == "status":
+        texto = f"situação mudou de {de} para {para}"
+    elif tipo == "removido":
+        texto = "anúncio retirado do site da fonte"
+    else:
+        texto = "anúncio voltou ao site da fonte"
+    quando = _data_curta(e.get("quando"), com_hora=False)
+    return f"- {quando}: {_link(e.get('titulo') or e.get('id'), e.get('url'))}, {texto}."
+
+
+def para_markdown(rel: dict) -> str:
+    """Relatório em Markdown, em português."""
+    agora = _instante(rel["periodo"]["ate"])
+    desde = _instante(rel["periodo"]["de"])
+    r = rel["resumo"]
+    linhas = [
+        "# Relatório Garimpo Rural",
+        "",
+        f"Período: de {_data_curta(desde)} a {_data_curta(agora)} ({agora:%d/%m/%Y}).",
+        "",
+        "## Resumo",
+        "",
+        f"- {_plural(r['abertos'], 'anúncio aberto', 'anúncios abertos')}",
+        f"- {_plural(r['novos_no_periodo'], 'novo', 'novos')} no período, "
+        f"{r['novos_nas_buscas']} nas buscas",
+        f"- {_plural(r['leiloes_7d'], 'leilão', 'leilões')} em 7 dias, {r['leiloes_14d']} em 14 dias",
+        f"- {_plural(r['acompanhados'], 'lote acompanhado', 'lotes acompanhados')}, "
+        f"{r['acompanhados_com_leilao_14d']} com leilão em 14 dias",
+    ]
+    if r["fontes_com_erro"]:
+        linhas.append("- Fontes com erro: "
+                      + ", ".join(_limpo(f["nome"]) for f in r["fontes_com_erro"]))
+
+    linhas += ["", "## Alertas", ""]
+    linhas += [f"- {a}" for a in rel["alertas"]] or ["Nenhum alerta no período."]
+
+    linhas += ["", "## Novos nas buscas", ""]
+    if not any(b["total"] for b in rel["novos"]):
+        linhas.append("Nenhum imóvel novo no período atende às buscas.")
+    else:
+        for bloco in rel["novos"]:
+            linhas += [f"### {_limpo(bloco['nome'])} ({bloco['total']})", ""]
+            if not bloco["itens"]:
+                linhas.append("Nada novo nesta busca.")
+            linhas += [_linha_item(i, agora) for i in bloco["itens"]]
+            resto = bloco["total"] - len(bloco["itens"])
+            if resto > 0:
+                linhas.append(f"- Mais {_plural(resto, 'imóvel', 'imóveis')} nesta busca no app.")
+            linhas.append("")
+
+    if linhas[-1] != "":
+        linhas.append("")
+    linhas += [f"## Próximos leilões ({JANELA_PROXIMOS_DIAS} dias)", ""]
+    if not rel["proximos"]:
+        linhas.append("Nenhum leilão acompanhado ou das buscas nos próximos 14 dias.")
+    else:
+        seguidos = [i for i in rel["proximos"] if i["acompanhado"]]
+        demais = [i for i in rel["proximos"] if not i["acompanhado"]]
+        linhas += [_linha_item(i, agora, "Acompanhado: ") for i in seguidos]
+        linhas += [_linha_item(i, agora) for i in demais[:MAXIMO_PROXIMOS_NO_TEXTO]]
+        resto = len(demais) - MAXIMO_PROXIMOS_NO_TEXTO
+        if resto > 0:
+            linhas.append(f"- Mais {_plural(resto, 'leilão', 'leilões')} das buscas no app.")
+
+    linhas += ["", "## Mudanças nos acompanhados", ""]
+    linhas += [_linha_mudanca(e) for e in rel["mudancas_acompanhados"]] or [
+        "Nenhuma mudança nos lotes acompanhados."]
+
+    linhas += ["", "Confira datas, valores e condições no edital e no site da fonte antes de "
+                   "qualquer decisão.", ""]
+    return "\n".join(linhas)
+
+
+def para_texto_curto(rel: dict) -> str:
+    """Até 180 caracteres para a notificação, começando pelo que é mais urgente."""
+    r = rel["resumo"]
+    partes = []
+    urgentes = r.get("acompanhados_com_leilao_3d", 0)
+    if urgentes:
+        partes.append(_plural(urgentes, "leilão acompanhado", "leilões acompanhados")
+                      + f" em até {ALERTA_LEILAO_DIAS} dias")
+    novos = r.get("novos_para_notificar", r.get("novos_nas_buscas", 0))
+    if novos:
+        onde = " nas suas buscas" if r.get("buscas_ativas") else " no período"
+        partes.append(_plural(novos, "novo", "novos") + onde)
+    na_semana = r.get("acompanhados_com_leilao_7d", 0)
+    if na_semana > urgentes:
+        partes.append(_plural(na_semana, "leilão acompanhado", "leilões acompanhados")
+                      + " nos próximos 7 dias")
+    mudancas = len(rel.get("mudancas_acompanhados") or [])
+    if mudancas:
+        partes.append(_plural(mudancas, "mudança", "mudanças") + " nos acompanhados")
+    erros = len(r.get("fontes_com_erro") or [])
+    if erros:
+        partes.append(_plural(erros, "fonte com erro", "fontes com erro"))
+    if not partes:
+        partes.append("Sem novidades nas buscas e nos acompanhados")
+        if r.get("leiloes_7d"):
+            partes.append(_plural(r["leiloes_7d"], "leilão", "leilões") + " nos próximos 7 dias")
+
+    texto = "Exemplo: " if rel.get("exemplo") else ""
+    primeiro = True
+    for parte in partes:
+        candidato = texto + ("" if primeiro else "; ") + parte
+        if len(candidato) > LIMITE_TEXTO_CURTO:
+            break
+        texto, primeiro = candidato, False
+    return texto[:LIMITE_TEXTO_CURTO]

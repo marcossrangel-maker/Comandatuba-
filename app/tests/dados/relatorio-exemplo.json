@@ -1,0 +1,331 @@
+{
+ "gerado_em": "2026-12-29T07:40:00-03:00",
+ "periodo": {
+  "de": "2026-12-22T07:40:00-03:00",
+  "ate": "2026-12-29T07:40:00-03:00"
+ },
+ "exemplo": true,
+ "resumo": {
+  "abertos": 18,
+  "novos_no_periodo": 7,
+  "novos_nas_buscas": 4,
+  "novos_para_notificar": 4,
+  "buscas_ativas": 1,
+  "leiloes_7d": 5,
+  "leiloes_14d": 10,
+  "acompanhados": 3,
+  "acompanhados_com_leilao_3d": 1,
+  "acompanhados_com_leilao_7d": 2,
+  "acompanhados_com_leilao_14d": 3,
+  "fontes_com_erro": []
+ },
+ "novos": [
+  {
+   "id": "b1",
+   "nome": "Casa de campo perto de São Paulo",
+   "total": 4,
+   "itens": [
+    {
+     "id": "demo-019",
+     "titulo": "Sítio com horta, casa e vista para a serra",
+     "tipo": "sitio",
+     "municipio": "São Roque",
+     "dist_capital_km": 51,
+     "area_ha": 4.8,
+     "lance_min": 588000,
+     "avaliacao": 980000,
+     "desagio_pct": 40,
+     "proxima_data": "2027-01-08T14:00:00-03:00",
+     "praca": 2,
+     "modalidade": "judicial",
+     "sinais": [],
+     "nota": 88,
+     "url": "https://www.example.com/lotes/demo-019",
+     "status": "aberto"
+    },
+    {
+     "id": "demo-001",
+     "titulo": "Sítio com casa sede, pomar e nascente",
+     "tipo": "sitio",
+     "municipio": "Atibaia",
+     "dist_capital_km": 49,
+     "area_ha": 12.1,
+     "lance_min": 750000,
+     "avaliacao": 1500000,
+     "desagio_pct": 50,
+     "proxima_data": "2027-01-03T14:00:00-03:00",
+     "praca": 2,
+     "modalidade": "judicial",
+     "sinais": [],
+     "nota": 82,
+     "url": "https://www.example.com/lotes/demo-001",
+     "status": "aberto"
+    },
+    {
+     "id": "demo-006",
+     "titulo": "Sítio próximo à represa, com casa e galpão",
+     "tipo": "sitio",
+     "municipio": "Joanópolis",
+     "dist_capital_km": 78,
+     "area_ha": 7.3,
+     "lance_min": 640000,
+     "avaliacao": 820000,
+     "desagio_pct": 22,
+     "proxima_data": null,
+     "praca": null,
+     "modalidade": "venda_direta",
+     "sinais": [],
+     "nota": 79,
+     "url": "https://www.example.com/lotes/demo-006",
+     "status": "aberto"
+    },
+    {
+     "id": "demo-008",
+     "titulo": "Chácara com casa, pomar e vista para a serra",
+     "tipo": "chacara",
+     "municipio": "Mairiporã",
+     "dist_capital_km": 26,
+     "area_ha": 0.8,
+     "lance_min": 890000,
+     "avaliacao": 890000,
+     "desagio_pct": 0,
+     "proxima_data": "2027-01-01T10:30:00-03:00",
+     "praca": 1,
+     "modalidade": "extrajudicial",
+     "sinais": [
+      "area_abaixo_fmp"
+     ],
+     "nota": 70,
+     "url": "https://www.example.com/lotes/demo-008",
+     "status": "aberto"
+    }
+   ]
+  }
+ ],
+ "proximos": [
+  {
+   "id": "demo-004",
+   "titulo": "Haras com baias, pista de areia e casa",
+   "tipo": "haras",
+   "municipio": "Itu",
+   "dist_capital_km": 75,
+   "area_ha": 18.5,
+   "lance_min": 2100000,
+   "avaliacao": 4200000,
+   "desagio_pct": 50,
+   "proxima_data": "2026-12-30T10:00:00-03:00",
+   "praca": 2,
+   "modalidade": "judicial",
+   "sinais": [
+    "ocupado",
+    "recurso_pendente"
+   ],
+   "nota": 71,
+   "url": "https://www.example.com/lotes/demo-004",
+   "status": "aberto",
+   "acompanhado": true,
+   "buscas": [],
+   "dias": 1
+  },
+  {
+   "id": "demo-001",
+   "titulo": "Sítio com casa sede, pomar e nascente",
+   "tipo": "sitio",
+   "municipio": "Atibaia",
+   "dist_capital_km": 49,
+   "area_ha": 12.1,
+   "lance_min": 750000,
+   "avaliacao": 1500000,
+   "desagio_pct": 50,
+   "proxima_data": "2027-01-03T14:00:00-03:00",
+   "praca": 2,
+   "modalidade": "judicial",
+   "sinais": [],
+   "nota": 82,
+   "url": "https://www.example.com/lotes/demo-001",
+   "status": "aberto",
+   "acompanhado": true,
+   "buscas": [
+    "Casa de campo perto de São Paulo"
+   ],
+   "dias": 5
+  },
+  {
+   "id": "demo-007",
+   "titulo": "Parte ideal de 50% de sítio com casa",
+   "tipo": "sitio",
+   "municipio": "São Luiz do Paraitinga",
+   "dist_capital_km": 140,
+   "area_ha": 24.2,
+   "lance_min": 180000,
+   "avaliacao": 450000,
+   "desagio_pct": 60,
+   "proxima_data": "2027-01-07T14:00:00-03:00",
+   "praca": 2,
+   "modalidade": "judicial",
+   "sinais": [
+    "fracao_ideal",
+    "ocupado",
+    "preco_vil_risco"
+   ],
+   "nota": 38,
+   "url": "https://www.example.com/lotes/demo-007",
+   "status": "aberto",
+   "acompanhado": true,
+   "buscas": [
+    "Casa de campo perto de São Paulo"
+   ],
+   "dias": 9
+  },
+  {
+   "id": "demo-014",
+   "titulo": "Direitos possessórios sobre sítio com casa",
+   "tipo": "sitio",
+   "municipio": "Paraibuna",
+   "dist_capital_km": 101,
+   "area_ha": 15,
+   "lance_min": 240000,
+   "avaliacao": 240000,
+   "desagio_pct": 0,
+   "proxima_data": "2026-12-31T13:00:00-03:00",
+   "praca": 1,
+   "modalidade": "judicial",
+   "sinais": [
+    "direitos_possessorios",
+    "ocupado",
+    "sem_matricula",
+    "preco_vil_risco"
+   ],
+   "nota": 29,
+   "url": "https://www.example.com/lotes/demo-014",
+   "status": "aberto",
+   "acompanhado": false,
+   "buscas": [
+    "Casa de campo perto de São Paulo"
+   ],
+   "dias": 2
+  },
+  {
+   "id": "demo-008",
+   "titulo": "Chácara com casa, pomar e vista para a serra",
+   "tipo": "chacara",
+   "municipio": "Mairiporã",
+   "dist_capital_km": 26,
+   "area_ha": 0.8,
+   "lance_min": 890000,
+   "avaliacao": 890000,
+   "desagio_pct": 0,
+   "proxima_data": "2027-01-01T10:30:00-03:00",
+   "praca": 1,
+   "modalidade": "extrajudicial",
+   "sinais": [
+    "area_abaixo_fmp"
+   ],
+   "nota": 70,
+   "url": "https://www.example.com/lotes/demo-008",
+   "status": "aberto",
+   "acompanhado": false,
+   "buscas": [
+    "Casa de campo perto de São Paulo"
+   ],
+   "dias": 3
+  },
+  {
+   "id": "demo-019",
+   "titulo": "Sítio com horta, casa e vista para a serra",
+   "tipo": "sitio",
+   "municipio": "São Roque",
+   "dist_capital_km": 51,
+   "area_ha": 4.8,
+   "lance_min": 588000,
+   "avaliacao": 980000,
+   "desagio_pct": 40,
+   "proxima_data": "2027-01-08T14:00:00-03:00",
+   "praca": 2,
+   "modalidade": "judicial",
+   "sinais": [],
+   "nota": 88,
+   "url": "https://www.example.com/lotes/demo-019",
+   "status": "aberto",
+   "acompanhado": false,
+   "buscas": [
+    "Casa de campo perto de São Paulo"
+   ],
+   "dias": 10
+  },
+  {
+   "id": "demo-002",
+   "titulo": "Chácara em loteamento de chácaras, com casa e piscina",
+   "tipo": "chacara",
+   "municipio": "Ibiúna",
+   "dist_capital_km": 61,
+   "area_ha": 2.4,
+   "lance_min": 380000,
+   "avaliacao": 520000,
+   "desagio_pct": 27,
+   "proxima_data": "2027-01-10T11:00:00-03:00",
+   "praca": 0,
+   "modalidade": "extrajudicial",
+   "sinais": [
+    "condominio_rural"
+   ],
+   "nota": 74,
+   "url": "https://www.example.com/lotes/demo-002",
+   "status": "aberto",
+   "acompanhado": false,
+   "buscas": [
+    "Casa de campo perto de São Paulo"
+   ],
+   "dias": 12
+  }
+ ],
+ "mudancas_acompanhados": [
+  {
+   "quando": "2026-12-28T07:00:00-03:00",
+   "id": "demo-007",
+   "tipo": "preco",
+   "titulo": "Parte ideal de 50% de sítio com casa",
+   "municipio": "São Luiz do Paraitinga",
+   "de": 450000,
+   "para": 180000,
+   "url": "https://www.example.com/lotes/demo-007"
+  },
+  {
+   "quando": "2026-12-25T07:00:00-03:00",
+   "id": "demo-004",
+   "tipo": "data",
+   "titulo": "Haras com baias, pista de areia e casa",
+   "municipio": "Itu",
+   "de": "2026-12-27T10:00:00-03:00",
+   "para": "2026-12-30T10:00:00-03:00",
+   "url": "https://www.example.com/lotes/demo-004"
+  }
+ ],
+ "mudancas": [
+  {
+   "quando": "2026-12-28T07:00:00-03:00",
+   "id": "demo-007",
+   "tipo": "preco",
+   "titulo": "Parte ideal de 50% de sítio com casa",
+   "municipio": "São Luiz do Paraitinga",
+   "de": 450000,
+   "para": 180000,
+   "url": "https://www.example.com/lotes/demo-007"
+  },
+  {
+   "quando": "2026-12-25T07:00:00-03:00",
+   "id": "demo-004",
+   "tipo": "data",
+   "titulo": "Haras com baias, pista de areia e casa",
+   "municipio": "Itu",
+   "de": "2026-12-27T10:00:00-03:00",
+   "para": "2026-12-30T10:00:00-03:00",
+   "url": "https://www.example.com/lotes/demo-004"
+  }
+ ],
+ "alertas": [
+  "Atenção: estes dados são fictícios, apenas para demonstração.",
+  "Leilão amanhã: Haras com baias, pista de areia e casa (Itu), 2ª praça em qua, 30/12 10h, lance mínimo R$ 2.100.000."
+ ],
+ "texto": "# Relatório Garimpo Rural\n\nPeríodo: de ter, 22/12 7h40 a ter, 29/12 7h40 (29/12/2026).\n\n## Resumo\n\n- 18 anúncios abertos\n- 7 novos no período, 4 nas buscas\n- 5 leilões em 7 dias, 10 em 14 dias\n- 3 lotes acompanhados, 3 com leilão em 14 dias\n\n## Alertas\n\n- Atenção: estes dados são fictícios, apenas para demonstração.\n- Leilão amanhã: Haras com baias, pista de areia e casa (Itu), 2ª praça em qua, 30/12 10h, lance mínimo R$ 2.100.000.\n\n## Novos nas buscas\n\n### Casa de campo perto de São Paulo (4)\n\n- [Sítio com horta, casa e vista para a serra](https://www.example.com/lotes/demo-019): São Roque (51 km da capital), 4,8 ha, lance R$ 588.000 (40% abaixo da avaliação de R$ 980.000), 2ª praça sex, 08/01 14h (em 10 dias), leilão judicial, nota 88.\n- [Sítio com casa sede, pomar e nascente](https://www.example.com/lotes/demo-001): Atibaia (49 km da capital), 12,1 ha, lance R$ 750.000 (50% abaixo da avaliação de R$ 1.500.000), 2ª praça dom, 03/01 14h (em 5 dias), leilão judicial, nota 82.\n- [Sítio próximo à represa, com casa e galpão](https://www.example.com/lotes/demo-006): Joanópolis (78 km da capital), 7,3 ha, lance R$ 640.000 (22% abaixo da avaliação de R$ 820.000), data não informada, venda direta, nota 79.\n- [Chácara com casa, pomar e vista para a serra](https://www.example.com/lotes/demo-008): Mairiporã (26 km da capital), 0,8 ha, lance R$ 890.000 (igual à avaliação de R$ 890.000), 1ª praça sex, 01/01 10h30 (em 3 dias), leilão extrajudicial, nota 70. Atenção: área abaixo da fração mínima de parcelamento.\n\n## Próximos leilões (14 dias)\n\n- Acompanhado: [Haras com baias, pista de areia e casa](https://www.example.com/lotes/demo-004): Itu (75 km da capital), 18,5 ha, lance R$ 2.100.000 (50% abaixo da avaliação de R$ 4.200.000), 2ª praça qua, 30/12 10h (amanhã), leilão judicial, nota 71. Atenção: ocupado, recurso pendente.\n- Acompanhado: [Sítio com casa sede, pomar e nascente](https://www.example.com/lotes/demo-001): Atibaia (49 km da capital), 12,1 ha, lance R$ 750.000 (50% abaixo da avaliação de R$ 1.500.000), 2ª praça dom, 03/01 14h (em 5 dias), leilão judicial, nota 82.\n- Acompanhado: [Parte ideal de 50% de sítio com casa](https://www.example.com/lotes/demo-007): São Luiz do Paraitinga (140 km da capital), 24,2 ha, lance R$ 180.000 (60% abaixo da avaliação de R$ 450.000), 2ª praça qui, 07/01 14h (em 9 dias), leilão judicial, nota 38. Atenção: fração ideal, ocupado, lance abaixo de 50% da avaliação.\n- [Direitos possessórios sobre sítio com casa](https://www.example.com/lotes/demo-014): Paraibuna (101 km da capital), 15 ha, lance R$ 240.000 (igual à avaliação de R$ 240.000), 1ª praça qui, 31/12 13h (em 2 dias), leilão judicial, nota 29. Atenção: direitos possessórios, ocupado, matrícula não informada, lance abaixo de 50% da avaliação.\n- [Chácara com casa, pomar e vista para a serra](https://www.example.com/lotes/demo-008): Mairiporã (26 km da capital), 0,8 ha, lance R$ 890.000 (igual à avaliação de R$ 890.000), 1ª praça sex, 01/01 10h30 (em 3 dias), leilão extrajudicial, nota 70. Atenção: área abaixo da fração mínima de parcelamento.\n- [Sítio com horta, casa e vista para a serra](https://www.example.com/lotes/demo-019): São Roque (51 km da capital), 4,8 ha, lance R$ 588.000 (40% abaixo da avaliação de R$ 980.000), 2ª praça sex, 08/01 14h (em 10 dias), leilão judicial, nota 88.\n- [Chácara em loteamento de chácaras, com casa e piscina](https://www.example.com/lotes/demo-002): Ibiúna (61 km da capital), 2,4 ha, lance R$ 380.000 (27% abaixo da avaliação de R$ 520.000), encerramento dom, 10/01 11h (em 12 dias), leilão extrajudicial, nota 74. Atenção: condomínio ou loteamento rural.\n\n## Mudanças nos acompanhados\n\n- seg, 28/12: [Parte ideal de 50% de sítio com casa](https://www.example.com/lotes/demo-007), lance mínimo mudou de R$ 450.000 para R$ 180.000.\n- sex, 25/12: [Haras com baias, pista de areia e casa](https://www.example.com/lotes/demo-004), data mudou de dom, 27/12 10h para qua, 30/12 10h.\n\nConfira datas, valores e condições no edital e no site da fonte antes de qualquer decisão.\n"
+}

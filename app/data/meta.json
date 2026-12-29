@@ -1,15 +1,15 @@
 {
  "versao_esquema": 1,
  "gerado_em": "2026-12-29T07:00:00-03:00",
- "total": 18,
- "abertos": 16,
+ "total": 20,
+ "abertos": 18,
  "fontes": [
   {
    "id": "demo",
    "nome": "Dados de demonstração",
    "ok": true,
-   "itens": 18,
-   "brutos": 18,
+   "itens": 20,
+   "brutos": 20,
    "coletado_em": "2026-12-29T07:00:00-03:00",
    "duracao_s": 0.1
   }

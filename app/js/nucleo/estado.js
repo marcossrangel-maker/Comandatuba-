@@ -22,7 +22,7 @@ import {
 import * as armazenamento from "./armazenamento.js";
 import { carregarDados, dadosVazios } from "./dados.js";
 import { carregarMunicipios } from "./mapa.js";
-import { ambiente, aplicarTema, ponteAndroid, urlSegura } from "./plataforma.js";
+import { ambiente, aplicarTema, fotoValida, ponteAndroid, urlSegura } from "./plataforma.js";
 import { rolagem, rotaAtual, assinarRota } from "./rotas.js";
 import {
   filtroPadrao,
@@ -304,7 +304,7 @@ export function ProvedorEstado({ inicial, children }) {
           return false;
         }
         const agora = paraIso(Date.now());
-        const foto = urlSegura(Array.isArray(imovel.fotos) ? imovel.fotos[0] : null);
+        const foto = (Array.isArray(imovel.fotos) ? imovel.fotos : []).map(fotoValida).find(Boolean) ?? null;
         const documento = {
           id: imovel.id,
           etapa: "interesse",
@@ -348,7 +348,7 @@ export function ProvedorEstado({ inicial, children }) {
         if (VISOES.includes(visao)) despachar({ tipo: "visao", visao });
       },
 
-      /** Abre uma folha registrada em telas/folhas.js. A de filtros começa com cópia do filtro em uso. */
+      /** Abre uma folha declarada na exportação `folhas` de uma tela (ver ARQUITETURA.md). A de filtros começa com cópia do filtro em uso. */
       abrirFolha: (nome, dados = null) => despachar({ tipo: "abrirFolha", nome, dados }),
       /** Fecha a folha de cima (ou a de nome dado, junto com as que estiverem sobre ela). */
       fecharFolha: (nome) => despachar({ tipo: "fecharFolha", nome }),

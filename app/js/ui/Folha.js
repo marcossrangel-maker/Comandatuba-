@@ -6,9 +6,10 @@
  *   (ver `usarVoltarFechaFolhas`), menos dentro do artefato, onde o histórico pertence ao hospedeiro.
  * - A alça no alto é só decorativa.
  *
- * As folhas são desenhadas na raiz do app (telas/folhas.js), nunca dentro da área que rola.
+ * As folhas são desenhadas na raiz do app (main.js), nunca dentro da área que rola. Cada tela declara as
+ * suas na exportação `folhas`.
  */
-import { html, useEffect, useRef } from "../lib/preact-htm.js";
+import { html, useEffect, useLayoutEffect, useRef } from "../lib/preact-htm.js";
 import { ambiente } from "../nucleo/plataforma.js";
 import { assinarRota } from "../nucleo/rotas.js";
 import { BotaoIcone } from "./Botao.js";
@@ -31,13 +32,18 @@ export function Folha({ titulo, aoFechar, acao, rodape, cheia = false, inerte = 
   const ref = useRef(null);
   const idTitulo = usarId("folha-titulo");
 
+  // Lido no primeiro desenho: logo depois o fundo fica inerte e o navegador tira o foco de lá.
+  const anterior = useRef(undefined);
+  if (anterior.current === undefined) anterior.current = document.activeElement;
+
   useEffect(() => {
-    const anterior = document.activeElement;
     if (ref.current) ref.current.focus({ preventScroll: true });
     return () => {
-      if (anterior && anterior.isConnected && typeof anterior.focus === "function") {
-        anterior.focus({ preventScroll: true });
-      }
+      const alvo = anterior.current;
+      // Espera o fundo deixar de ser inerte. Se a tela mudou, o elemento já não está na página.
+      setTimeout(() => {
+        if (alvo && alvo.isConnected && typeof alvo.focus === "function") alvo.focus({ preventScroll: true });
+      }, 0);
     };
   }, []);
 
@@ -136,7 +142,8 @@ export function usarVoltarFechaFolhas(quantidade, aoVoltar) {
     return () => document.removeEventListener("keydown", aoTeclar);
   }, [quantidade === 0, aoVoltar]);
 
-  useEffect(() => {
+  // Junto com o desenho: se a entrada do histórico viesse depois, um voltar imediato trocaria de tela.
+  useLayoutEffect(() => {
     if (!historicoDisponivel()) return;
     ouvir();
     try {

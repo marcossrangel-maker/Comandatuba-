@@ -263,12 +263,13 @@ s {
 
 .aba-ponto {
   position: absolute;
-  top: 1px;
-  right: 12px;
-  min-width: 16px;
+  /* Ao lado do ícone, sem encobrir o desenho */
+  top: -3px;
+  left: calc(50% + 5px);
+  min-width: 8px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--ouro-vivo);
   color: var(--sobre-ouro);
   border: 2px solid var(--superficie);
@@ -359,10 +360,6 @@ s {
 
   .aba[aria-current="page"] .aba-icone {
     background: transparent;
-  }
-
-  .aba-ponto {
-    right: 2px;
   }
 
   .tela {

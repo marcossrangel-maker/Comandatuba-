@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<!--
+  Só para testes: abre o app como se estivesse no artefato. Instala o claude falso (?falso=1) e escreve
+  aqui o próprio app/index.html, com os caminhos "./" apontando para a pasta de cima, para que o teste
+  use sempre a página real. O servidor de testes serve este endereço com a CSP do artefato.
+-->
+<script src="./claude-falso.js"></script>
+<script>
+  (function () {
+    var pedido = new XMLHttpRequest();
+    pedido.open("GET", "../index.html", false);
+    pedido.send();
+    if (pedido.status !== 200) throw new Error("index.html respondeu " + pedido.status);
+    document.write(pedido.responseText.replace(/(href|src)="\.\//g, '$1="../'));
+  })();
+</script>

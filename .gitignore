@@ -14,3 +14,6 @@ playwright-report/
 .publicar/
 collector/tests/amostras_reais/
 .exemplo/
+
+# Relatórios gerados localmente (podem conter o catálogo privado)
+relatorios/

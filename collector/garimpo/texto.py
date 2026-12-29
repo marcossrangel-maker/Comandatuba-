@@ -372,6 +372,7 @@ _RE_DIREITA_PARCIAL = re.compile(
     r"\s*(?:\([^)]{0,40}\)\s*)?(?:de|em|com|sao|destinad[ao]s?\s+a|ocupad[ao]s?\s+(?:com|por))\s+"
     r"(?:pasto|pastagens?|mata|matas|reserva|app\b|preservacao|cana|eucalipto|lavoura|culturas?|cafe|"
     r"plantio|varzea|cerrado|capoeira|brejo|reflorestamento|servidao)"
+    r"|\s*,?\s*d[ae]\s+area\s+de\s+(?:reserva|preservacao)"
 )
 _RE_ESQUERDA_PARCIAL = re.compile(
     r"\b(?:reserva\s+(?:legal|florestal)|preservacao\s+permanente|app|servidao|faixa\s+de\s+dominio|"
@@ -1040,8 +1041,13 @@ def _cidade_do_cartorio(original: str, n: str, pos: int) -> Optional[str]:
         return None
     limite = 0
     for i, p in enumerate(palavras[:7]):
-        if i and not re.fullmatch(r"[\s'.-]*", cauda_n[palavras[i - 1].end():p.start()]):
-            break
+        if i:
+            entre = cauda_n[palavras[i - 1].end():p.start()]
+            if not re.fullmatch(r"[\s'.-]*", entre):
+                break
+            # ponto só une palavras depois de abreviatura ("S. José"); senão é fim de frase
+            if "." in entre and palavras[i - 1].group(0) not in ("s", "sto", "sta", "n", "pres", "dr", "cel"):
+                break
         limite = i + 1
     palavras = palavras[:limite]
     try:

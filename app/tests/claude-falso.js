@@ -18,12 +18,14 @@
  *   servidor=<ms>      demora da primeira resposta do servidor nas inscrições (padrão igual à latência)
  *   tema=dark|light    põe data-theme na raiz, como faz o hospedeiro
  *   mcp=nulo|falha     use("mcp") resolve null, ou callTool rejeita
+ *   downloads=nulo|recusa  use("downloads") resolve null, ou save rejeita
  *   quente=dados       expõe hot.data em vez de hot.ready
  *
  * Controles para os testes em `window.__falso`:
  *   violacoes          lista de usos proibidos do banco (deve terminar vazia)
  *   contadores         {leituras, escritas, apagadas, inscricoes}
  *   chamadasMcp        chamadas registradas de callTool
+ *   downloads          arquivos salvos por use("downloads").save: [{filename, data}]
  *   ler(caminho), definir(caminho, dados), apagar(caminho), limpar(), documentos()
  *   modo(nome)         troca o modo do banco durante o teste
  *   simularNovaVersao() tira o instantâneo registrado em hot.snapshot e recarrega a página
@@ -489,6 +491,7 @@
       persistencia: opcoes.persistencia,
     });
     var chamadasMcp = [];
+    var downloads = [];
     var usos = [];
     var instantaneo = null;
     var blobs = 0;
@@ -517,6 +520,19 @@
             chamadasMcp.push({ servidor: servidor, ferramenta: ferramenta, argumentos: argumentos });
             if (opcoes.mcp === "falha") return Promise.reject({ code: "unavailable", message: "conector indisponível" });
             return depois(20, { content: [{ type: "text", text: "ok" }] });
+          },
+          listTools: function () {
+            return depois(10, [{ name: "fire_trigger" }, { name: "list_triggers" }]);
+          },
+        });
+      },
+      downloads: function () {
+        if (opcoes.downloads === "nulo") return depois(5, null);
+        return depois(5, {
+          save: function (arquivo) {
+            if (opcoes.downloads === "recusa") return Promise.reject({ code: "declined", message: "download recusado" });
+            downloads.push({ filename: arquivo && arquivo.filename, data: arquivo && arquivo.data });
+            return depois(10, { ok: true });
           },
         });
       },
@@ -568,6 +584,7 @@
 
     var controle = Object.assign({}, banco.controle, {
       chamadasMcp: chamadasMcp,
+      downloads: downloads,
       usos: usos,
       tirarInstantaneo: function () {
         return typeof instantaneo === "function" ? instantaneo() : null;
@@ -615,6 +632,7 @@
     cachePrimeiro: parametros.get("cache") === "1",
     atrasoServidorMs: numero("servidor"),
     mcp: parametros.get("mcp") || undefined,
+    downloads: parametros.get("downloads") || undefined,
     quente: parametros.get("quente") || undefined,
     dadosQuentes: dadosQuentes || {},
     persistencia: {

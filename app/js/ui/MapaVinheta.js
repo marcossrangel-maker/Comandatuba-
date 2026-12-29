@@ -12,6 +12,9 @@ import { distancia } from "../dominio/formato.js";
 import { Icone } from "./icones.js";
 import { classes } from "./util.js";
 
+/** Recorte mais fechado no encaixe pequeno, para o município continuar legível. */
+const LARGURA_ENCAIXE = 80;
+
 const SEM_RAIZ = {};
 const observadores = new WeakMap();
 /** Vinhetas já desenhadas nesta visita: ao voltar para a lista elas aparecem direto, sem esperar. */
@@ -89,31 +92,36 @@ export function MapaVinheta({ ibge, km, pequeno = false, classe }) {
   let sobreposto = null;
 
   if (perto && mapa) {
-    const r = ibge ? recorte(mapa, ibge) : null;
+    const r = ibge ? recorte(mapa, ibge, pequeno ? { largura: LARGURA_ENCAIXE } : undefined) : null;
     if (r) {
       const [x, y, largura, altura] = r.caixa;
       const sedeEhCapital = Math.hypot(r.capital.x - r.sede.x, r.capital.y - r.sede.y) < 4;
-      const capitalVisivel = r.capital.dentro && !sedeEhCapital;
+      const esquerda = ((r.capital.x - x) / largura) * 100;
+      const topo = ((r.capital.y - y) / altura) * 100;
+      // Nos cantos de cima ficam o coração e os selos do cartão: ali a capital sairia encoberta, e o
+      // rótulo com distância e direção vale mais que o ponto no mapa.
+      const encoberta = topo < 30 && (esquerda > 72 || esquerda < 50);
+      const capitalVisivel = r.capital.dentro && !sedeEhCapital && !encoberta;
       desenho = html`<svg viewBox=${`${x} ${y} ${largura} ${altura}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <path class="vinheta-vizinhos" d=${r.vizinhos} />
         <path class="vinheta-destaque" d=${r.destaque} />
-        ${capitalVisivel ? html`<path class="vinheta-capital" d=${ponto(r.capital.x, r.capital.y)} />` : null}
-        <path class="vinheta-sede-aro" d=${ponto(r.sede.x, r.sede.y)} />
-        <path class="vinheta-sede" d=${ponto(r.sede.x, r.sede.y)} />
+        ${pequeno
+          ? null
+          : html`${capitalVisivel ? html`<path class="vinheta-capital" d=${ponto(r.capital.x, r.capital.y)} />` : null}
+              <path class="vinheta-sede-aro" d=${ponto(r.sede.x, r.sede.y)} />
+              <path class="vinheta-sede" d=${ponto(r.sede.x, r.sede.y)} />`}
       </svg>`;
 
       if (!pequeno) {
         const distanciaKm = typeof km === "number" && Number.isFinite(km) ? km : r.capital.km;
         if (capitalVisivel) {
-          const esquerda = ((r.capital.x - x) / largura) * 100;
-          const topo = ((r.capital.y - y) / altura) * 100;
           sobreposto = html`<span
             class=${classes("vinheta-nome-capital", esquerda > 62 && "vinheta-nome-esquerda")}
             style=${{ left: `${esquerda.toFixed(1)}%`, top: `${topo.toFixed(1)}%` }}
           >
             São Paulo
           </span>`;
-        } else if (!r.capital.dentro && distanciaKm >= 5) {
+        } else if (!sedeEhCapital && distanciaKm >= 5) {
           sobreposto = html`<span class="vinheta-rotulo">
             <span style=${{ transform: `rotate(${Math.round(r.capital.angulo + 90)}deg)` }}>
               <${Icone} nome="rumo" tamanho=${14} />

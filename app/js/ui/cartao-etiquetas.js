@@ -63,17 +63,18 @@ export function textoDoDesconto(desagio) {
 const diaEMes = (iso) => dataCurta(iso).replace(/^[^,]*, /, "").replace(/ · .*$/, "");
 
 /**
- * De onde vem a data do cartão, quando ela não é a deste anúncio.
- * @param {{divergente: object | null}} prazo prazoDe(imovel, situacao, agora)
+ * As duas datas, quando outro anúncio do mesmo imóvel marca o leilão antes: de onde vem cada uma e o que fazer.
+ * @param {{iso: string | null, divergente: object | null}} prazo prazoDe(imovel, situacao, agora)
  * @param {string | null | undefined} isoDoAnuncio data da próxima praça deste anúncio
- * @returns {{curto: string, longo: string} | null}
+ * @param {string} [fonte] site do outro anúncio, onde há espaço para dizer
+ * @returns {{etiqueta: string, texto: string} | null} texto: "31 dez em outro anúncio, 1 fev neste. Confira no edital."
  */
-export function origemDaData(prazo, isoDoAnuncio) {
-  if (!prazo.divergente) return null;
-  const dia = diaEMes(isoDoAnuncio);
+export function datasDivergentes(prazo, isoDoAnuncio, fonte = "") {
+  if (!prazo?.divergente) return null;
+  const aqui = diaEMes(isoDoAnuncio);
   return {
-    curto: "Data de outro anúncio",
-    longo: `Data de outro anúncio do mesmo imóvel.${dia ? ` Neste anúncio: ${dia}.` : ""}`,
+    etiqueta: "Datas divergentes",
+    texto: `${diaEMes(prazo.iso)} em outro anúncio${fonte ? ` (${fonte})` : ""}${aqui ? `, ${aqui} neste` : ""}. Confira no edital.`,
   };
 }
 

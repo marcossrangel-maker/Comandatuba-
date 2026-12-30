@@ -53,6 +53,11 @@ O app grava `dd_pedidos/<imovelId>`:
 `matricula`, `edital`, `laudo`, `ccir`, `car`, `outro`. Quem processa o pedido atualiza `status`,
 `atualizado_em` e grava o resultado em `dd/<imovelId>`.
 
+`aprofundada_rodadas`, `aprofundada_na_fila` e `aprofundada_vez_em` (opcionais): gravados pela rodada automática
+em pedido de nível `aprofundada` que está `em_andamento`. Dizem quantas vezes o pedido foi entregue a uma sessão,
+se ele espera a vez atrás de outro e quando foi entregue (a fila, a carência e o limite estão em
+`docs/operacao.md`). O app não usa esses campos.
+
 `disparado_em` (data ISO, opcional): gravado pelo app logo depois do pedido, quando a pessoa pôde chamar a
 análise na hora. Sem ele, o pedido espera a atualização diária. O app usa o campo para dizer se o resultado deve
 sair em minutos ou só na próxima atualização (`estadoDoPedido`, em `app/js/nucleo/dd.js`). Refazer um pedido parte
@@ -248,11 +253,11 @@ Significado dos marcadores, que a tela sempre mostra:
 - `verificado: false`: referência "a conferir" (citada de memória ou vista só em parte).
 - `conferencia: "busca"` (opcional, ao lado de `verificado: true` ou `confirmado: true`): o teor foi visto em
   resultado de busca na internet, em reprodução do texto, sem abrir a página oficial indicada no link. É o caso
-  das referências incluídas ou reconferidas em 30/12/2026 (34 ao todo: fichas de `docs/pesquisa/` e referências
+  das referências incluídas ou reconferidas em 30/12/2026 (36 ao todo: fichas de `docs/pesquisa/` e referências
   escritas em `tools/gerar_regras.py` com `conferencia="busca"`), quando o ambiente de pesquisa não conseguia
   abrir os sites oficiais. A observação de cada uma diz o que foi exibido literalmente e o que veio só em resumo
   da busca. A tela mostra o selo "Não conferido na fonte oficial".
-- Estado em 30/12/2026: das 133 referências, 6 continuam `verificado: false` (5 delas usadas em regras):
+- Estado em 30/12/2026: das 135 referências, 6 continuam `verificado: false` (5 delas usadas em regras):
   `caixa-debitos-venda-online-licitacao`, `cc-1322`, `cnj-cnn-320g-indisponibilidade`, `cnj-prov-195-2025`,
   `lei9514-26-par3-4` e `geo-carta-arrematacao`. A observação de cada uma registra o que a busca mostrou e o
   que falta. Número de julgado visto só em busca não vira jurisprudência do catálogo: aparece em `confirmar`
@@ -281,9 +286,12 @@ Itens de conferência antes do lance, com onde obter cada documento e o link da 
   quando o tribunal do leilão é conhecido e é outro; quem não usa o campo pode ignorá-lo. No item sem
   `tribunal` que cita "2ª ou 15ª Região" (`recursos_trt`), o motor e o Catálogo deixam só a região do leilão.
 - `regra` e `base` (opcionais): regra do catálogo e dispositivo curto que sustentam a afirmação do item. `base`
-  só usa referência já conferida da regra apontada (o gerador confere).
+  só usa referência já conferida da regra apontada (o gerador confere). Única exceção: o item
+  `tribunal_processo` não aponta regra e cita direto a referência `cnj-res65-1` (Resolução CNJ 65/2008, numeração
+  única dos processos), que fica só no banco de referências.
 - `url_confirmada: false` indica endereço não conferido. Os endereços conferidos na pesquisa estão em
-  `docs/pesquisa/verificacao-enderecos.json`.
+  `docs/pesquisa/verificacao-enderecos.json` (em 30/12/2026, os seis endereços da lista estavam conferidos por
+  resultado de busca em site do próprio órgão ou operador, sem abrir a página).
 
 ### Custos (`custos`)
 

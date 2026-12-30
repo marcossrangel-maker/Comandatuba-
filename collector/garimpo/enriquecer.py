@@ -60,6 +60,7 @@ __all__ = [
     "detectar_sinais",
     "justica_do_leilao",
     "lance_divergente",
+    "trecho_da_construcao",
     "trechos_dos_sinais",
     "calcular_nota",
     "carregar_fmp",
@@ -74,6 +75,7 @@ TITULO_MAX = 200
 ARQUIVO_FMP = Path(__file__).with_name("dados") / "fmp_sp.json"
 DIST_MAX_COORDENADA_KM = 100  # coordenada da fonte mais longe que isso da sede é descartada
 TRECHO_MAX = 200
+ORACAO_MIN = 40  # oração mais curta que isso não dá contexto a quem lê o trecho
 _TRECHO_OCUPADO_DA_FONTE = "Campo de ocupação informado pela fonte: ocupado"
 _TRECHO_SEM_ORIGEM = "Sinal registrado em coleta anterior; o trecho não está no texto guardado do anúncio"
 
@@ -983,6 +985,11 @@ def _ancora(sinal: str, frase: str) -> Optional[int]:
     return min(achados) if achados else None
 
 
+def _ancoras(sinal: str, frase: str) -> list[int]:
+    """Posições, em ordem, de tudo o que os padrões do sinal acham na frase."""
+    return sorted({m.start() for padrao in _ANCORAS.get(sinal, ()) for m in padrao.finditer(frase)})
+
+
 def _aciona(sinal: str, original: str, frase: str, tipo: Optional[str]) -> bool:
     """A frase, sozinha, dispara o sinal."""
     if sinal == "ocupado":
@@ -997,27 +1004,88 @@ def _aciona(sinal: str, original: str, frase: str, tipo: Optional[str]) -> bool:
     return bool(detector and detector([frase]))
 
 
-def _recorte(frase: str, posicao: int) -> str:
-    """A frase inteira ou, se longa, uma janela em volta de ``posicao``, com reticências."""
+# onde uma frase longa muda de assunto: ponto e vírgula, ponto, barra, marcador de lista e os rótulos
+# que as fontes emendam sem pontuação ("... conservação Alertas da fonte: ...")
+_RE_LIMITE_DE_ORACAO = re.compile(
+    r"\s*;\s*|(?P<ponto>\.)\s+|\s*[|\u2022\u25aa\u25cf\u25e6\u25ba]\s*|\s+[-\u2013\u2014]\s+(?=[A-ZÀ-Ý][\wÀ-ÿ]{2})|"
+    r"\s+(?=\(?(?i:obs|observaç(?:ão|ões)|alertas? da fonte|atenção|importante|ônus|gravames|ocupação|benfeitorias)\.?\s?:)"
+)
+
+
+def _oracao(frase: str, posicao: int) -> tuple[int, int]:
+    """Início e fim da oração que contém ``posicao``."""
+    inicio, fim = 0, len(frase)
+    for m in _RE_LIMITE_DE_ORACAO.finditer(frase):
+        if m.group("ponto"):
+            anterior = re.search(r"([\wº]+)$", frase[:m.start()])
+            if anterior and sem_acento(anterior.group(1)) in _ABREVIATURAS:
+                continue
+        if m.end() <= posicao:
+            inicio = m.end()
+        elif m.start() > posicao:
+            fim = m.start()
+            break
+    return inicio, fim
+
+
+def _recorte(frase: str, posicao: int, por_oracao: bool = True) -> str:
+    """A frase inteira ou, se longa, a oração em volta de ``posicao``, com reticências onde houve corte.
+
+    Oração que não cabe é recortada em volta de ``posicao``; a que é curta demais para dar contexto
+    leva junto o que há em volta, dentro do limite. Sem ``por_oracao``, o recorte é só a janela em volta
+    de ``posicao``, sem olhar onde a frase muda de assunto.
+    """
     if len(frase) <= TRECHO_MAX:
         return frase
     util = TRECHO_MAX - 6  # reticências nas duas pontas
-    inicio = max(0, min(posicao - 60, len(frase) - util))
-    if inicio and not frase[inicio - 1].isspace():
-        espaco = frase.find(" ", inicio, max(inicio, posicao))
-        inicio = espaco + 1 if espaco >= 0 else inicio
-    fim = min(len(frase), inicio + util)
-    if fim < len(frase) and not frase[fim].isspace():
-        espaco = frase.rfind(" ", inicio, fim)
-        fim = espaco if espaco > posicao else fim
+    a, b = _oracao(frase, posicao) if por_oracao else (0, len(frase))
+    if b - a < ORACAO_MIN:
+        a, b = 0, len(frase)
+    inicio, fim = a, b
+    if b - a > util:
+        inicio = max(a, min(posicao - 60, b - util))
+        if inicio > a and not frase[inicio - 1].isspace():
+            espaco = frase.find(" ", inicio, max(inicio, posicao))
+            inicio = espaco + 1 if espaco >= 0 else inicio
+        fim = min(b, inicio + util)
+        if fim < b and not frase[fim].isspace():
+            espaco = frase.rfind(" ", inicio, fim)
+            fim = espaco if espaco > posicao else fim
     trecho = frase[inicio:fim].strip(" ,;:-(/")
-    return ("..." if inicio else "") + trecho + ("..." if fim < len(frase) else "")
+    if fim < len(frase):
+        trecho = trecho.rstrip(" ,;:-(/.\u2026") + "..."
+    return ("..." if inicio else "") + trecho
+
+
+def _sustenta(sinal: str, trecho: str, tipo: Optional[str]) -> bool:
+    """O trecho recortado, sozinho, ainda acende o sinal?"""
+    nucleo = trecho.strip(" .\u2026")
+    return bool(nucleo) and _aciona(sinal, nucleo, _normalizar(nucleo).strip(), tipo)
+
+
+def _recorte_que_sustenta(sinal: str, original: str, frase: str, tipo: Optional[str]) -> str:
+    """Recorte de uma frase que acende o sinal, de modo que o trecho mostrado ainda o justifique.
+
+    Em frase longa, o corte por oração pode cair numa oração vizinha: a âncora é o primeiro termo de
+    qualquer padrão do sinal, não necessariamente o que o acendeu. Por isso cada recorte é conferido:
+    por oração em volta de cada âncora e, se nenhum servir, por janela em volta de cada uma. Sem nenhum
+    que sirva, fica a janela em volta da primeira âncora.
+    """
+    posicoes = _ancoras(sinal, frase)[:8] or [0]
+    if len(original) <= TRECHO_MAX:
+        return _recorte(original, posicoes[0])
+    for por_oracao in (True, False):
+        for posicao in posicoes:
+            trecho = _recorte(original, posicao, por_oracao)
+            if _sustenta(sinal, trecho, tipo):
+                return trecho
+    return _recorte(original, posicoes[0], por_oracao=False)
 
 
 def _trecho_do_texto(sinal: str, frases: list[tuple[str, str]], tipo: Optional[str]) -> Optional[str]:
     for original, frase in frases:
         if _aciona(sinal, original, frase, tipo):
-            return _recorte(original, _ancora(sinal, frase) or 0)
+            return _recorte_que_sustenta(sinal, original, frase, tipo)
     # sinais que só saem do conjunto (várias penhoras em frases separadas): a primeira menção
     for original, frase in frases:
         posicao = _ancora(sinal, frase)
@@ -1303,6 +1371,30 @@ def _afirma(frases: list[str], padrao: re.Pattern[str], descartar: Callable[[str
     return any(not descartar(f, m) for f, m in _afirmacoes(frases, padrao))
 
 
+def _obra_na_frase(frase: str) -> tuple[Optional[int], bool]:
+    """Posição da primeira obra que a frase afirma (``None`` se nenhuma) e se a frase nega construção."""
+    negada = False
+    for m in _RE_OBRA.finditer(frase):
+        antes, fim = frase[:m.start()], m.end()
+        if (_hipotetico(frase, m.start()) or _RE_HIPOTESE_DEPOIS.match(frase, fim)
+                or _RE_OBRA_SEM_DADO.match(frase, fim) or _RE_OBRA_POTENCIAL.search(antes)
+                or _RE_BENFEITORIA_DE_TERCEIRO.search(antes) or _RE_OBRA_EM_NOME_DE_LUGAR.search(antes)):
+            continue
+        geral = bool(m.group("generica") or m.group("geral"))
+        if _RE_OBRA_NEGADA_ANTES.search(antes) or _RE_OBRA_NEGADA_DEPOIS.match(frase, fim):
+            # "sem casa" não diz que não há galpão: só a negação geral vale como "sem construção"
+            negada = negada or (geral and not _RE_OBRA_NAO_REGISTRADA.match(frase, fim))
+            continue
+        if m.group("generica"):
+            continue
+        return m.start(), negada
+    for m in _RE_TERRA_NUA.finditer(frase):
+        antes = frase[:m.start()]
+        if not (_RE_VALOR_DA_TERRA_NUA.search(antes) or _negado(frase, m.start()) or _hipotetico(frase, m.start())):
+            negada = True
+    return None, negada
+
+
 def _construcao(frases: list[str]) -> Optional[bool]:
     """``True`` se o texto menciona construção, ``False`` se a nega expressamente, ``None`` se não diz.
 
@@ -1310,35 +1402,40 @@ def _construcao(frases: list[str]) -> Optional[bool]:
     """
     negada = False
     for frase in frases:
-        for m in _RE_OBRA.finditer(frase):
-            antes, fim = frase[:m.start()], m.end()
-            if (_hipotetico(frase, m.start()) or _RE_HIPOTESE_DEPOIS.match(frase, fim)
-                    or _RE_OBRA_SEM_DADO.match(frase, fim) or _RE_OBRA_POTENCIAL.search(antes)
-                    or _RE_BENFEITORIA_DE_TERCEIRO.search(antes) or _RE_OBRA_EM_NOME_DE_LUGAR.search(antes)):
-                continue
-            geral = bool(m.group("generica") or m.group("geral"))
-            if _RE_OBRA_NEGADA_ANTES.search(antes) or _RE_OBRA_NEGADA_DEPOIS.match(frase, fim):
-                # "sem casa" não diz que não há galpão: só a negação geral vale como "sem construção"
-                negada = negada or (geral and not _RE_OBRA_NAO_REGISTRADA.match(frase, fim))
-                continue
-            if m.group("generica"):
-                continue
+        posicao, nega = _obra_na_frase(frase)
+        if posicao is not None:
             return True
-        for m in _RE_TERRA_NUA.finditer(frase):
-            antes = frase[:m.start()]
-            if not (_RE_VALOR_DA_TERRA_NUA.search(antes) or _negado(frase, m.start()) or _hipotetico(frase, m.start())):
-                negada = True
+        negada = negada or nega
     return False if negada else None
 
 
-def _definir_construcao(imovel: Imovel, frases: list[str]) -> None:
-    """Grava ``tem_construcao``: o já apurado num texto maior que o guardado não se perde."""
+def trecho_da_construcao(titulo: str, descricao: str = "") -> Optional[str]:
+    """A frase do anúncio que afirma a casa ou outra construção, pelo mesmo teste de ``tem_construcao``."""
+    for original, frase in _frases_com_original(titulo, descricao):
+        posicao, _ = _obra_na_frase(frase)
+        if posicao is not None:
+            return _recorte(original, posicao).rstrip(" ;")
+    return None
+
+
+def _definir_construcao(imovel: Imovel, titulo: str, descricao: str, *, texto_inteiro: bool = False) -> None:
+    """Grava ``tem_construcao`` e ``construcao_trecho``.
+
+    O já apurado num texto maior que o guardado não se perde. O trecho segue a política dos sinais:
+    com ``texto_inteiro`` (coleta) manda o lido agora; sem ele, o guardado. Construção conhecida só
+    pela área construída não tem trecho.
+    """
+    frases = _frases(_normalizar(titulo, descricao))
     lida = _construcao(frases)
     if (_positivo(imovel.area_construida_m2) or imovel.tem_construcao is True or lida is True
             or any(f.get("fator") == "benfeitorias" for f in imovel.nota_fatores)):
         imovel.tem_construcao = True
-    elif lida is False:
-        imovel.tem_construcao = False
+        antigo, novo = _opcional(imovel.construcao_trecho), trecho_da_construcao(titulo, descricao)
+        imovel.construcao_trecho = (novo or antigo) if texto_inteiro else (antigo or novo)
+    else:
+        imovel.construcao_trecho = None
+        if lida is False:
+            imovel.tem_construcao = False
 
 
 def _tem_natureza(frases: list[str]) -> bool:
@@ -1649,7 +1746,7 @@ def recalcular_derivados(
         sinais.add("maior_area")
     novo.sinais = _sinais_derivados(novo, sinais, fmp)
 
-    _definir_construcao(novo, frases)
+    _definir_construcao(novo, novo.titulo, novo.descricao)
     _derivar_do_registro(novo, agora)
     _preencher_trechos(novo, novo.titulo, novo.descricao, fmp)
     _pontuar(novo, pesos)
@@ -1721,7 +1818,7 @@ def enriquecer(
 
     # 7. construção, justiça e data divergente
     frases = _frases(_normalizar(titulo, descricao))
-    _definir_construcao(novo, frases)
+    _definir_construcao(novo, titulo, descricao, texto_inteiro=True)
     _derivar_do_registro(novo, agora)
 
     # 8. nota

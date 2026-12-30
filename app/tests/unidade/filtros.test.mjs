@@ -210,7 +210,7 @@ test("com_construcao olha a área construída e o campo tem_construcao (regra 8 
     assert.equal(passa(alvo, com({ com_construcao: null }), AGORA), true, JSON.stringify(campos));
   }
   assert.deepEqual(descreverFiltro(com({ com_construcao: true })), ["com casa ou construção"]);
-  assert.deepEqual(descreverFiltro(com({ com_construcao: false })), ["sem construção"]);
+  assert.deepEqual(descreverFiltro(com({ com_construcao: false })), ["sem construção informada"]);
 });
 
 test("excluir_sinais reprova quem tem qualquer sinal listado", () => {

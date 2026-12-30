@@ -2,8 +2,9 @@
  * O que ainda falta resolver em um imóvel acompanhado e a data que manda na agenda. Funções puras, usadas
  * pelo Catálogo e por Novidades, para as duas telas dizerem a mesma coisa.
  */
-import { deIso, lanceDivergente, prazoDe } from "../../dominio/imovel.js";
-import { dataCurta, maiuscula, moeda, plural, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
+import { lanceDivergente, prazoDe } from "../../dominio/imovel.js";
+import { maiuscula, moeda, plural, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
+import { datasDivergentes } from "../../ui/cartao-etiquetas.js";
 
 /** Leilões em até tantos dias entram no bloco "Precisa de decisão". */
 export const DIAS_DE_DECISAO = 7;
@@ -14,12 +15,12 @@ export const ETAPAS_FORA = ["descartado", "arrematado"];
 // prazoDe mora no domínio, para o cartão, a página do imóvel, o Catálogo e as Novidades contarem igual.
 export { prazoDe };
 
-/** De onde vem a data mostrada, quando ela não é a do anúncio principal. "" nos demais casos. */
+/** "Datas divergentes: 31 dez em outro anúncio (Superbid), 1 fev neste. Confira no edital." "" sem divergência. */
 export function textoDaDivergencia(prazo, isoDoAnuncio) {
   if (!prazo?.divergente) return "";
   const fonte = typeof prazo.divergente.fonte === "string" ? prazo.divergente.fonte.trim() : "";
-  const aqui = deIso(isoDoAnuncio) === null ? "" : ` Neste anúncio: ${dataCurta(isoDoAnuncio)}.`;
-  return `Data de outro anúncio do mesmo imóvel${fonte ? ` (${fonte})` : ""}.${aqui} Confirme qual vale.`;
+  const { etiqueta, texto } = datasDivergentes(prazo, isoDoAnuncio, fonte);
+  return `${etiqueta}: ${texto}`;
 }
 
 /**
@@ -59,7 +60,7 @@ export function pendenciasDe({ aberto, etapa, lanceMax, lance, checklist, sinais
 
 /**
  * "Sem lance máximo, checklist 0 de 23, ação pendente". Os alertas vão pelo nome, até `quantos`, e o resto em
- * número. É o único texto de pendências do app: bloco de decisão, cartão e Novidades dizem a mesma frase.
+ * número. É a linha de pendências do cartão do Catálogo e das Novidades; o bloco de decisão usa partesDaDecisao().
  * @returns {string} "" sem pendência
  */
 export function textoDasPendencias(pendencias, sinais = [], quantos = 2) {
@@ -67,6 +68,21 @@ export function textoDasPendencias(pendencias, sinais = [], quantos = 2) {
   const resto = nomes.length - quantos;
   const alertas = [...nomes.slice(0, quantos), ...(resto > 0 ? [`mais ${plural(resto, "alerta", "alertas")}`] : [])];
   return maiuscula(pendencias.flatMap((p) => (p.tipo === "alerta" ? alertas : [p.texto])).join(", "));
+}
+
+/**
+ * As pendências do bloco "Precisa de decisão", separadas: o que depende da pessoa e o que é risco do imóvel.
+ * @returns {{fazer: string, riscos: string}} "" na parte que não tem nada
+ */
+export function partesDaDecisao(pendencias, sinais = [], quantos = 3) {
+  const fazer = pendencias.flatMap(({ tipo, texto }) => {
+    if (tipo === "sem_lance") return ["definir o lance máximo"];
+    if (tipo === "abaixo") return ["rever o lance máximo, abaixo do mínimo"];
+    return tipo === "checklist" ? [`conferir o checklist (${texto.replace("checklist ", "")})`] : [];
+  });
+  const nomes = sinaisOrdenados(sinais).map((s) => rotuloSinal(s).curto.toLowerCase());
+  const resto = nomes.length - quantos;
+  return { fazer: fazer.join(", "), riscos: nomes.slice(0, quantos).join(", ") + (resto > 0 ? ` e mais ${resto}` : "") };
 }
 
 /**

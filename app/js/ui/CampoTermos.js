@@ -31,10 +31,22 @@ export function juntarTermos(termos, texto) {
  * @param {string} [props.ajuda]
  * @param {string[]} props.termos
  * @param {(termos: string[]) => void} props.aoMudar
+ * @param {(texto: string) => void} [props.aoDigitar] recebe o texto ainda não confirmado, e "" quando o campo esvazia
+ * @param {number} [props.limpar] quando o número muda, o texto digitado e ainda não confirmado é apagado
  * @param {string} [props.idTeste]
  */
-export function CampoTermos({ rotulo, marcador, ajuda, termos, aoMudar, idTeste }) {
+export function CampoTermos({ rotulo, marcador, ajuda, termos, aoMudar, aoDigitar, limpar = 0, idTeste }) {
   const [texto, definirTexto] = useState("");
+  // Apagar por aqui, e não recriando o campo: um campo com foco, ao sair da tela, confirmaria o texto (aoSair).
+  useEffect(() => {
+    if (!limpar) return;
+    descongelar();
+    definirTexto("");
+  }, [limpar]);
+  // Quem usa o campo sabe o que está digitado e ainda não virou chip, inclusive quando o campo é esvaziado.
+  useEffect(() => {
+    aoDigitar?.(texto);
+  }, [texto]);
   // Lista mostrada enquanto o toque que tirou o foco do campo ainda não terminou (ver aoSair).
   const [congelados, definirCongelados] = useState(null);
   const espera = useRef(0);

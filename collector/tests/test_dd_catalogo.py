@@ -156,7 +156,9 @@ def test_filtros_por_modalidade_e_ramo():
     for item in cat.checklist:  # item de ramo só existe em leilão judicial
         assert not item.get("ramos") or item["modalidades"] == ["judicial"], item["id"]
         assert item.get("regra") is None or item["regra"] in cat.por_id, item["id"]
-        assert "base" not in item or item.get("regra"), item["id"]
+        # o dispositivo curto vem com a regra que o explica; a exceção é o item da numeração do processo,
+        # que cita direto a resolução do CNJ (referência "cnj-res65-1" do banco)
+        assert "base" not in item or item.get("regra") or item["id"] == "tribunal_processo", item["id"]
         assert ("url" in item) == ("url_confirmada" in item)
 
     assert "leilao_trabalhista" in ids(regras_do_imovel(cat, "judicial", "trabalho"))

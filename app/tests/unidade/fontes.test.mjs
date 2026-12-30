@@ -8,7 +8,7 @@ globalThis.window = {
   document: { documentElement: { getAttribute: () => null } },
   addEventListener() {},
 };
-const { linhasDeOutrasFontes, nomeDoSite } = await import("../../js/telas/detalhe/fontes-calculo.js");
+const { linhasDeOutrasFontes, nomeDoSite, resumoDasFontes, separarIguais } = await import("../../js/telas/detalhe/fontes-calculo.js");
 
 const PRINCIPAL = {
   lance_min: 4500000,
@@ -47,6 +47,45 @@ test("não marca como diferente o que bate com alguma praça, sem hora ou por ce
   assert.deepEqual(r.map((l) => l.difere), ["", ""]);
   const semNada = linhasDeOutrasFontes({ outras_fontes: [lj(1, { lance_min: 10, proxima_data: "2027-01-20" })] });
   assert.equal(semNada[0].difere, "", "sem valor no anúncio principal não há com o que comparar");
+});
+
+test("valor igual à avaliação é avisado, menos quando este anúncio também traz esse lance", () => {
+  const outros = [lj(1, { lance_min: 15000000, proxima_data: "2027-01-31T23:59:00-03:00" }), lj(2, { lance_min: 4500000, proxima_data: "2026-12-31T10:00:00-03:00" })];
+  const naAvaliacao = (extra) => linhas(outros, extra).filter((l) => l.naAvaliacao).map((l) => l.lance);
+  assert.deepEqual(naAvaliacao({ avaliacao: 15000000 }), ["R$ 15.000.000"]);
+  assert.deepEqual(naAvaliacao({ avaliacao: null }), []);
+  assert.deepEqual(naAvaliacao({ avaliacao: 4500000 }), [], "é o lance deste anúncio, não uma confusão");
+});
+
+test("anúncios sem data nem valor vão para uma lista só, com o site de cada um", () => {
+  const r = linhas([
+    lj(1, { lance_min: 4500000, proxima_data: "2026-12-31T10:00:00-03:00" }),
+    lj(2, { lance_min: 15000000, proxima_data: "2027-01-31T23:59:00-03:00" }),
+    lj(3, {}),
+    lj(4, {}),
+    { url: "https://www.exemplo-de-leiloes.com.br/b" },
+  ]);
+  const { aVista, iguais, vazios } = separarIguais(r);
+  assert.equal(aVista.length, 2);
+  assert.deepEqual(iguais, []);
+  assert.deepEqual(vazios.map((v) => v.site), ["exemplo-de-leiloes.com.br", "Leilões Judiciais", "Leilões Judiciais"]);
+  assert.equal(
+    resumoDasFontes(r),
+    "O mesmo imóvel aparece em mais 5 anúncios: 1 repete a data e o valor deste, 1 traz data ou valor diferente e 3 não informam nenhum dos dois.",
+  );
+  // Quem informa só um dos dois não repete data e valor.
+  assert.equal(resumoDasFontes(linhas([lj(1, { lance_min: 4500000 })])), "O mesmo imóvel aparece em mais 1 anúncio: 1 não contradiz este.");
+  // Este anúncio sem data ou sem valor: o outro não tem o que repetir, mesmo informando os dois.
+  const outro = [lj(1, { lance_min: 900000, proxima_data: "2027-02-01T10:00:00-03:00" })];
+  const semLance = linhasDeOutrasFontes({ avaliacao: 900000, pracas: [{ numero: 1, data: "2027-02-01T10:00:00-03:00", lance_min: null }], outras_fontes: outro });
+  assert.deepEqual([semLance[0].difere, semLance[0].repete, semLance[0].naAvaliacao], ["", false, true]);
+  assert.equal(resumoDasFontes(semLance), "O mesmo imóvel aparece em mais 1 anúncio: 1 não contradiz este.");
+  const semNada = linhasDeOutrasFontes({
+    outras_fontes: [lj(1, { lance_min: 500000, proxima_data: "2027-02-01T10:00:00-03:00" }), lj(2, { lance_min: 700000, proxima_data: "2027-03-01T10:00:00-03:00" })],
+  });
+  assert.equal(resumoDasFontes(semNada), "O mesmo imóvel aparece em mais 2 anúncios: 2 não contradizem este.");
+  // Os vazios não contam para recolher os demais.
+  assert.equal(separarIguais(linhas([1, 2, 3, 4, 5, 6].map((n) => lj(n, n > 1 ? {} : { lance_min: 4500000 })))).aVista.length, 1);
 });
 
 test("ignora endereço inseguro, repetido ou malformado", () => {

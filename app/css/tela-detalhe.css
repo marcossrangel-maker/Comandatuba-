@@ -287,6 +287,10 @@
   color: var(--tinta-2);
 }
 
+.tela-detalhe .detalhe-fato .detalhe-ponto-origem {
+  margin-top: 6px;
+}
+
 .tela-detalhe .detalhe-fato-fim {
   font-weight: 400;
 }
@@ -348,6 +352,16 @@
 
 .tela-detalhe .detalhe-outra-data strong {
   font-weight: 700;
+}
+
+.tela-detalhe .detalhe-outra-data-etiqueta,
+.tela-detalhe .detalhe-outra-data-apoio {
+  display: block;
+}
+
+.tela-detalhe .detalhe-outra-data-apoio {
+  margin-top: 2px;
+  font-size: var(--t-13);
 }
 
 .tela-detalhe .detalhe-outra-data-link {
@@ -755,6 +769,18 @@
   }
 }
 
+.tela-detalhe .detalhe-datas-divergem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--t-13);
+}
+
+.tela-detalhe .detalhe-datas-divergem > svg {
+  flex: none;
+  color: var(--atencao);
+}
+
 .tela-detalhe .detalhe-processo .botao {
   flex: none;
   margin-right: -12px;
@@ -965,12 +991,12 @@
   display: none;
 }
 
-/* A contagem da barra vem de outro anúncio: curto, para caber ao lado do botão */
+/* A contagem da barra vem de outro anúncio: uma linha só, ao lado do botão mesmo em 360 px */
 .tela-detalhe .detalhe-barra-outra {
   font-size: var(--t-12);
   line-height: 1.35;
+  letter-spacing: -0.01em;
   color: var(--tinta-2);
-  text-wrap: balance;
 }
 
 .tela-detalhe .detalhe-barra > .botao {
@@ -1274,6 +1300,25 @@
   flex-basis: 100%;
 }
 
+.tela-detalhe .detalhe-custo .detalhe-custo-base {
+  flex-basis: 100%;
+}
+
+.tela-detalhe .detalhe-custos-ver-base {
+  justify-self: start;
+  margin: -8px 0 0 -12px;
+}
+
+.tela-detalhe .detalhe-custos-ver-base > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tela-detalhe .detalhe-custos-ver-base[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
 .tela-detalhe .detalhe-custo > .botao-icone {
   grid-column: 3;
   grid-row: 2;
@@ -1528,6 +1573,26 @@
 .pedir-dd-anexo-erro {
   font-size: var(--t-13);
   color: var(--critico-texto);
+}
+
+/* O que falta para o nível escolhido fica colado ao botão, à vista sem rolar */
+.pedir-dd-rodape {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pedir-dd-falta {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: var(--t-13);
+  line-height: 1.4;
+}
+
+.pedir-dd-falta svg {
+  flex: none;
+  color: var(--atencao);
 }
 
 .pedir-dd-falha {

@@ -234,16 +234,42 @@ def test_primeira_coleta_e_base_inicial_e_nao_novidade():
     assert rel["resumo"]["carga_inicial"] == 4 and rel["resumo"]["novos_no_periodo"] == 4
     assert [i["id"] for i in rel["novos"][0]["itens"]] == ["b3", "b2", "b1", "b0"]
     md = para_markdown(rel)
-    assert "Primeira coleta: 4 anúncios formam a base inicial, 4 nas buscas" in md
-    assert "## Destaques da base inicial nas buscas" in md and "## Novos nas buscas" not in md
+    assert "Primeira coleta: 4 anúncios encontrados, 4 nas buscas" in md
+    assert "## Destaques da primeira coleta nas buscas" in md and "## Novos nas buscas" not in md
     assert "primeira coleta: 4 imóveis nas suas buscas" in para_texto_curto(rel)
     assert "novos" not in para_texto_curto(rel)
     # Sem busca salva o relatório não fala em "buscas" que não existem e diz como seguir critérios próprios
     sem = para_markdown(montar(imoveis, meta=_base(dia_da_base)))
-    assert "Primeira coleta: 4 anúncios formam a base inicial, 4 no filtro padrão" in sem
+    assert "Primeira coleta: 4 anúncios encontrados, 4 no filtro padrão" in sem
     assert 'Nenhuma busca salva ativa: vale o filtro padrão "Todos os rurais"' in sem
-    assert "## Destaques da base inicial" in sem and "nas buscas" not in sem
+    assert "## Destaques da primeira coleta\n" in sem and "nas buscas" not in sem
     assert "Nenhuma busca salva ativa" not in md
+
+
+def test_periodo_escreve_a_data_uma_vez_so():
+    def linha(desde, ate):
+        rel = montar_relatorio([], [], [], [], desde, ate)
+        return next(x for x in para_markdown(rel).splitlines() if x.startswith("Período"))
+
+    tarde = datetime(2026, 12, 29, 18, 57, tzinfo=BRT)
+    assert linha(tarde.replace(hour=17, minute=9), tarde) == "Período: de ter, 29/12/2026, 17h09 a 18h57."
+    assert linha(datetime(2026, 12, 28, 7, 0, tzinfo=BRT), tarde) == (
+        "Período: de seg, 28/12/2026, 7h a ter, 29/12/2026, 18h57.")
+    # virada do ano: cada data com o seu
+    assert linha(tarde, datetime(2027, 1, 2, 0, 0, tzinfo=BRT)) == "Período: de ter, 29/12/2026, 18h57 a sáb, 02/01/2027, 0h."
+
+
+def test_relatorio_fala_em_imovel_que_voce_acompanha():
+    imoveis = [imovel("a", titulo="Sítio suspenso", status="suspenso"), imovel("b", titulo="Sítio fora", status="removido")]
+    seguidos = [{"id": i, "etapa": "interesse", "resumo": {"titulo": "Chácara sumida"}} for i in ("a", "b", "c")]
+    md = para_markdown(montar(imoveis, catalogo=seguidos))
+    assert "- 3 imóveis que você acompanha, 0 com leilão em 14 dias" in md
+    assert "- Um imóvel que você acompanha está suspenso: Sítio suspenso" in md
+    assert "- O anúncio de um imóvel que você acompanha saiu do site da fonte: Sítio fora" in md
+    assert '- O imóvel "Chácara sumida", que você acompanha, não aparece nos dados atuais.' in md
+    assert "Nenhuma mudança nos imóveis que você acompanha." in md
+    assert "1 imóvel que você acompanha," in para_markdown(montar(imoveis[:1], catalogo=seguidos[:1]))
+    assert "lote" not in md.lower() and "base inicial" not in md
 
 
 def test_depois_da_primeira_coleta_so_conta_o_que_surgiu_depois():

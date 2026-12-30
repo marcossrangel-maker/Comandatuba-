@@ -2,8 +2,7 @@
 import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
-import { baseCurta, referenciaPorId, regrasInformativasPara, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
-import { ramoDe } from "../../dominio/imovel.js";
+import { baseCurta, referenciaPorId, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
 import { dataLonga, dataCurta, maiuscula, moeda, ORIGEM_INFORMADA, rotuloDaData, rotuloModalidade, rotuloStatus } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { Termo } from "../../ui/Glossario.js";
@@ -25,6 +24,7 @@ import {
 } from "./calculos.js";
 import { OutroLance } from "./OutraData.js";
 import { TalvezTermo } from "./Termos.js";
+import { repartirRegras } from "./regras-do-ramo.js";
 import { Secao } from "./Secao.js";
 import { usarLembrete } from "./usarLembrete.js";
 
@@ -120,8 +120,7 @@ function Linha({ rotulo, valor, apoio, nome }) {
 function RegrasDoRamo({ imovel }) {
   const { acoes } = usarEstado();
   const { catalogo } = usarRegras();
-  const ramo = ramoDe(imovel);
-  const regras = ramo ? regrasInformativasPara(catalogo, imovel).filter((r) => r.ramos.includes(ramo)) : [];
+  const regras = repartirRegras(catalogo, imovel).noQuadro;
   if (regras.length === 0) return null;
   return html`<ul class="detalhe-regras-do-ramo">
     ${regras.map((r) => {

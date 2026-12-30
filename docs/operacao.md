@@ -53,9 +53,20 @@ o resto são chamadas de ferramenta que só a sessão pode fazer.
   não abriu as novidades, depois da base inicial (`meta.base_em`). É a mesma regra do selo "Novo".
 - `relatorios/<AAAA-MM-DD>`: às segundas e quintas (ou com `--relatorio sim`). O período começa no relatório
   anterior; no primeiro, na base inicial. Ficam os 30 mais recentes.
-- `dd/<imovelId>` e `dd_pedidos/<imovelId>`: até 5 pedidos pendentes por rodada passam pela análise automática
+- `dd/<imovelId>` e `dd_pedidos/<imovelId>`: até 5 pedidos novos por rodada passam pela análise automática
   (`python -m garimpo dd`). Pedido de nível `aprofundada` recebe a análise automática, fica `em_andamento`
   e segue o roteiro da seção 6 de `docs/due-diligence.md`.
+  A sessão que conduz a rodada faz UMA análise aprofundada por rodada, e `dd_aprofundadas` traz só o id dela.
+  A fila está em `_fila_de_dd` (`tools/rotina.py`) e usa três campos do pedido:
+  - `aprofundada_na_fila: true`: o pedido ficou atrás de outro e espera a vez. Entra na rodada seguinte, qualquer
+    que seja (a diária ou a que o app dispara a cada pedido), antes dos pedidos novos; o mais antigo primeiro.
+  - `aprofundada_vez_em`: quando o pedido foi entregue a uma sessão. Durante 2 horas (`CARENCIA_APROFUNDADA`) nenhuma
+    outra rodada toca nele, para não refazer a análise que a sessão ainda está fazendo. Passado esse tempo sem
+    conclusão, ele volta a ser entregue, com a análise automática refeita com os dados do dia.
+  - `aprofundada_rodadas`: quantas vezes o pedido foi entregue. Depois de 3 sem conclusão, é fechado com o parecer
+    automático e um aviso em `limites`, e pode ser refeito no app.
+  Pedido `em_andamento` cuja análise aprofundada já está gravada em `dd/<imovelId>` (com `gerado_em` igual ou
+  posterior ao `pedido_em`) só é fechado. Os anexos do pedido entregue voltam em `pedidos_de_dd`.
 - `config/rotina`: `{coleta, dd, agenda, atualizado_em}`, com o id da tarefa, para o app oferecer "rodar agora".
 
 ### Avisos
@@ -63,8 +74,8 @@ o resto são chamadas de ferramenta que só a sessão pode fazer.
 - Segunda e quinta: resumo do relatório (achados novos nas buscas, leilões em 14 dias, acompanhados com
   leilão em 7 dias, fontes com falha). Sem busca salva ativa vale o filtro padrão "Todos os rurais", e o
   aviso e o relatório dizem "filtro padrão" em vez de "suas buscas".
-- Qualquer dia: lote acompanhado com leilão em até 3 dias.
-- Qualquer dia: mudança em lote acompanhado (preço, data, situação, saída ou volta ao site) registrada nas
+- Qualquer dia: imóvel que você acompanha com leilão em até 3 dias.
+- Qualquer dia: mudança em imóvel que você acompanha (preço, data, situação, saída ou volta ao site) registrada nas
   últimas 30 horas, para cada mudança ser avisada uma vez. Havendo leilão próximo e mudança, vai um aviso só.
   Em dia de relatório, o que é urgente abre o texto do aviso do relatório.
 - Falha da rodada: aviso com o motivo. Nos demais dias a rodada termina sem avisar.

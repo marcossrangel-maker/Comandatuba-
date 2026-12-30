@@ -168,13 +168,14 @@ export function ListaConfirmar({ itens }) {
 /**
  * Pendência dentro de outro texto (nota de custo, item da lista de conferência): etiqueta "A confirmar" e a
  * frase limpa. É um <span>, então cabe em parágrafo, item de lista ou ajuda de campo.
- * @param {{texto: string, classe?: string}} props sem texto, não desenha nada
+ * @param {{texto: string, classe?: string, desenhar?: (frase: string) => any}} props sem texto, não desenha nada; desenhar:
+ *   troca a frase por ela mesma com palavras explicadas
  */
-export function EtiquetaConfirmar({ texto, classe, ...resto }) {
+export function EtiquetaConfirmar({ texto, classe, desenhar, ...resto }) {
   const frase = textoConfirmar(texto);
   if (!frase) return null;
   return html`<span class=${classes("etiqueta-confirmar", classe)} data-teste="etiqueta-confirmar" ...${resto}>
-    <span class="etiqueta-confirmar-rotulo">A confirmar</span><span class="so-leitor">: </span> ${frase}
+    <span class="etiqueta-confirmar-rotulo">A confirmar</span><span class="so-leitor">: </span> ${desenhar ? desenhar(frase) : frase}
   </span>`;
 }
 
@@ -191,12 +192,33 @@ export function TextoEmTopicos({ texto, ...resto }) {
   </ul>`;
 }
 
-/** Aviso de data de conferência do catálogo. */
-export function AvisoCatalogo({ catalogo }) {
+const semConferir = (r) => r?.conferencia === "busca" && r.verificado !== false && r.confirmado !== false;
+
+/**
+ * Frase com a data das referências, sem dizer "conferidas" quando alguma da lista ainda não foi.
+ * @param {string} quando data pronta para a tela; "" não escreve nada
+ * @param {object[]} regras regras à vista, já só com as referências mostradas
+ */
+export function textoDaConferencia(quando, regras) {
+  if (!quando) return "";
+  const lista = (Array.isArray(regras) ? regras : []).filter(Boolean);
+  const referencias = lista.flatMap((r) => [...(r.base_legal ?? []), ...(r.jurisprudencia ?? [])]);
+  if (referencias.some(semConferir)) {
+    return `Referências revisadas em ${quando}. As que trazem o selo "Não conferido na fonte oficial" ainda não foram conferidas no texto oficial: confira antes de usar.`;
+  }
+  const pendente = referencias.some((r) => r?.verificado === false || r?.confirmado === false) || lista.some((r) => (r.confirmar ?? []).some(textoConfirmar));
+  return pendente ? `Referências revisadas em ${quando}. Ainda há pontos a conferir, marcados na própria regra: confira antes de usar.` : `Referências conferidas em ${quando}.`;
+}
+
+/**
+ * Aviso de data de conferência do catálogo.
+ * @param {{catalogo: object, regras?: object[]}} props regras: as que estão à vista; sem elas, o aviso fala do catálogo inteiro
+ */
+export function AvisoCatalogo({ catalogo, regras }) {
   if (!catalogo) return null;
   const quando = catalogo.conferidoEm ? dataNumerica(catalogo.conferidoEm) || catalogo.conferidoEm : "";
-  return html`<p class="ref-rodape">
-    ${quando ? `Referências conferidas em ${quando}. ` : ""}${catalogo.aviso}
+  return html`<p class="ref-rodape" data-teste="aviso-catalogo">
+    ${[textoDaConferencia(quando, regras ?? catalogo.regras), catalogo.aviso].filter(Boolean).join(" ")}
   </p>`;
 }
 
@@ -303,7 +325,7 @@ export function BlocoRegra({ regra, catalogo, origem, imovel, semTitulo = false,
           <${ListaJurisprudencia} itens=${precedentes} />
         <//>`
       : null}
-    <${AvisoCatalogo} catalogo=${catalogo} />
+    <${AvisoCatalogo} catalogo=${catalogo} regras=${[{ base_legal: base, jurisprudencia: precedentes, confirmar: regra.confirmar }]} />
   </div>`;
 }
 

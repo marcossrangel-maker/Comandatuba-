@@ -346,8 +346,8 @@ async function cartoesExplicados({ abrir }) {
   assert.deepEqual(await no("sem-nada", "cartao-alerta").allInnerTexts(), ["Rural a confirmar", "Fração ideal"]);
   assert.match(await no("sem-nada", "cartao-etiquetas").innerText(), /\+2/);
   const cartaoDeOutraData = pagina.locator(`${t("cartao")}[data-id="outra-data"]`);
-  assert.match(await cartaoDeOutraData.locator(".cartao-data").innerText(), /^qui, 31 dez · 10h\s+em 2 dias\s+Data de outro anúncio/);
-  assert.match(await no("outra-data", "cartao-outra-data").textContent(), /Data de outro anúncio do mesmo imóvel\. Neste anúncio: 1 fev\./);
+  assert.match(await cartaoDeOutraData.locator(".cartao-data").innerText(), /^qui, 31 dez · 10h\s+em 2 dias\s+Datas divergentes$/);
+  assert.equal(await no("outra-data", "cartao-datas").innerText(), "31 dez em outro anúncio, 1 fev neste. Confira no edital.");
   assert.equal(await pagina.locator(t("cartao-outra-data")).count(), 1);
   assert.equal(await pagina.locator(t("cartao-sem-preco")).count(), 0, "sem filtro de preço, basta o Não informado");
   await conferirTela(pagina, "360, cartões");
@@ -376,7 +376,7 @@ async function cartoesExplicados({ abrir }) {
   await pagina.locator(t("aplicar-filtros")).click();
   await conferirContagem(pagina, 3, "com casa ou construção");
   const resumo = pagina.locator(".explorar-pilula-apoio");
-  assert.match(await resumo.innerText(), /com casa$/);
+  assert.match(await resumo.innerText(), /com casa ou construção$/);
   assert.ok(await resumo.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth), "resumo cortado");
   await foto("fumaca-360-com-casa");
 
@@ -598,6 +598,43 @@ async function editarBusca({ abrir }) {
 
   await pagina.evaluate(() => (location.hash = "#buscas"));
   await pagina.locator(t("nova-busca")).click();
+  // Com outra busca aplicada no Explorar, a busca nova só cria: não oferece atualizar nenhuma nem aceita nome repetido.
+  await pagina.locator(t("tipo-haras")).click();
+  await pagina.locator(t("salvar-busca-filtros")).click();
+  assert.equal(await pagina.locator(t("nome-busca")).inputValue(), "Haras (2)", "a sugestão não repete o nome de outra");
+  await pagina.locator(t("nome-busca")).fill("haras");
+  assert.equal(await pagina.locator(`${t("folha-salvar-busca")} .chip`).count(), 0, "não oferece atualizar outra busca");
+  assert.equal(await pagina.locator(t("confirmar-salvar-busca")).innerText(), "Salvar busca");
+  await pagina.locator(t("confirmar-salvar-busca")).click();
+  await pagina.locator(t("folha-salvar-busca")).getByText("Já existe uma busca com este nome.").waitFor();
+  await pagina.locator(`${t("folha-salvar-busca")} ${t("folha-fechar")}`).click();
+  await pagina.waitForSelector(t("folha-salvar-busca"), { state: "detached" });
+  await pagina.locator(t("tipo-haras")).click();
+  // Sem resultado: no lugar do botão, uma frase; salvar continua. A palavra digitada já conta sem "Adicionar".
+  await pagina.locator(t("termo-inclui")).fill("unicornio");
+  await pagina.waitForSelector(t("sem-resultado"));
+  assert.equal(await pagina.locator(t("aplicar-filtros")).count(), 0);
+  assert.equal(await pagina.locator(t("sem-resultado")).innerText(), "Nenhum anúncio combina agora. Dá para salvar e ser avisado quando aparecer.");
+  await conferirTela(pagina, "360, busca nova sem resultado");
+  await foto("fumaca-360-nova-sem-resultado");
+  // Como no iPhone: o toque em "Salvar busca" não tira o foco do campo.
+  await pagina.locator(t("salvar-busca-filtros")).evaluate((el) => el.click());
+  assert.match(await pagina.locator(".salvar-busca-criterios").innerText(), /"unicornio"/);
+  await pagina.locator(`${t("folha-salvar-busca")} ${t("folha-fechar")}`).click();
+  await pagina.waitForSelector(t("folha-salvar-busca"), { state: "detached" });
+  await pagina.locator(t("limpar-tudo")).click();
+  await pagina.waitForTimeout(400);
+  assert.equal(await pagina.locator(t("termo-inclui")).inputValue(), "");
+  // "Limpar tudo" também apaga a palavra digitada e ainda não adicionada, mesmo quando o toque não tira o foco do campo.
+  await pagina.locator(t("termo-inclui")).fill("unicornio");
+  await pagina.waitForSelector(t("sem-resultado"));
+  await pagina.locator(t("limpar-tudo")).evaluate((el) => el.click());
+  await pagina.waitForSelector(t("sem-resultado"), { state: "detached" });
+  await pagina.waitForFunction((s) => document.querySelector(s).value === "", t("termo-inclui"));
+  await pagina.waitForTimeout(400);
+  assert.equal(await pagina.locator(t("termo-inclui")).inputValue(), "", "o texto não volta depois de apagado");
+  assert.equal(await pagina.locator(t("sem-resultado")).count(), 0, "a palavra apagada não volta ao filtro");
+  assert.equal(await pagina.locator(t("limpar-tudo")).isDisabled(), true, "nada mais a limpar");
   await salvarHaras("Haras de novo");
   await aviso.locator(t("aviso-acao")).click();
   await pagina.waitForSelector(`${t("busca-salva")}[aria-pressed="true"]`);
@@ -652,7 +689,7 @@ async function avisoEProximos({ abrir }) {
     const faixa = pagina.locator(t("leiloes-proximos"));
     await faixa.waitFor();
     assert.ok(Math.abs((await topoDe("perto")) - antes) <= 3, `${largura}: o cartão tocado sai do lugar`); // com o mouse em cima ele sobe 2 px
-    assert.match(await faixa.innerText(), /^1\sleilão que você acompanha em até 7 dias: seg, 4\/01\. Ver no Catálogo$/);
+    assert.match(await faixa.innerText(), /^1\sleilão que você acompanha em até 7 dias: Atibaia, seg, 4\/01\. Ver no Catálogo$/);
     const aviso = await pagina.locator(t("aviso")).boundingBox();
     assert.ok(aviso.height <= 48, `${largura}: aviso em mais de uma linha`);
     const topoFixo = await pagina.locator(".explorar-topo").boundingBox();
@@ -663,7 +700,7 @@ async function avisoEProximos({ abrir }) {
     await no("outra-data", "coracao").click();
     await no("longe", "coracao").click();
     await pagina.locator("#principal").evaluate((el) => (el.scrollTop = 0));
-    assert.match(await faixa.innerText(), /^2\sleilões que você acompanha em até 7 dias\. O próximo: seg, 4\/01\./);
+    assert.match(await faixa.innerText(), /^2\sleilões que você acompanha em até 7 dias: os dois em Atibaia\. O próximo: seg, 4\/01\./);
     await pagina.waitForFunction((s) => document.querySelector(`${s} .aba-ponto`)?.textContent === "2", t("aba-catalogo"));
     await conferirTela(pagina, `${largura}, leilões próximos`);
     await foto(`fumaca-${largura}-proximos`);

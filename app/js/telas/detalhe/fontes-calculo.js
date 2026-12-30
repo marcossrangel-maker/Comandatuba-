@@ -5,7 +5,7 @@
  */
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { deIso, partesIso, pracasDe } from "../../dominio/imovel.js";
-import { dataEHora, dominioDe, reais } from "./calculos.js";
+import { dataEHora, dominioDe, juntarNomes, reais } from "./calculos.js";
 
 /** Os mesmos nomes que o coletor usa (collector/garimpo/deduplicar.py). Site fora da lista aparece pelo endereço. */
 const NOMES_DE_SITE = {
@@ -48,13 +48,16 @@ function mesmaData(iso, outra) {
 /**
  * Linhas da tabela, em ordem de data (sem data no fim), de valor e de site.
  * @param {object} imovel registro principal, com `outras_fontes`
- * @returns {{chave: string, data: string, lance: string, site: string, difere: string, itens: {url: string}[]}[]}
- *   data e lance: texto pronto, "" quando o anúncio não informa; difere: "" ou o que não bate com o principal
+ * @returns {{chave: string, data: string, lance: string, site: string, difere: string, repete: boolean, naAvaliacao: boolean, itens: {url: string}[]}[]}
+ *   data e lance: texto pronto, "" quando o anúncio não informa; difere: "" ou o que não bate com o principal;
+ *   repete: os dois anúncios informam data e valor, e eles batem (sem `difere` pode ser só falta do que comparar);
+ *   naAvaliacao: o valor é o da avaliação, e não um lance deste anúncio
  */
 export function linhasDeOutrasFontes(imovel) {
   const pracas = pracasDe(imovel);
   const datas = [imovel.proxima_data, ...pracas.map((p) => p.data)].filter((d) => deIso(d) !== null);
   const lances = [imovel.lance_min, ...pracas.map((p) => p.lance_min)].map(lanceValido).filter((v) => v !== null);
+  const avaliacao = lanceValido(imovel.avaliacao);
   const linhas = new Map();
   const vistos = new Set();
   for (const o of Array.isArray(imovel.outras_fontes) ? imovel.outras_fontes : []) {
@@ -70,9 +73,12 @@ export function linhasDeOutrasFontes(imovel) {
     if (!linhas.has(chave)) {
       // Só conta como diferente o que os dois anúncios informam.
       const outraData = quando !== null && datas.length > 0 && !datas.some((d) => mesmaData(d, o.proxima_data));
-      const outroLance = lance !== null && lances.length > 0 && !lances.some((v) => Math.abs(v - lance) < DIFERENCA_DE_LANCE * v);
+      const nosLances = lance !== null && lances.some((v) => Math.abs(v - lance) < DIFERENCA_DE_LANCE * v);
+      const outroLance = lance !== null && lances.length > 0 && !nosLances;
+      const naAvaliacao = lance !== null && lance === avaliacao && !nosLances;
       const difere = outraData && outroLance ? "Data e valor diferentes" : outraData ? "Data diferente" : outroLance ? "Valor diferente" : "";
-      linhas.set(chave, { chave, data, lance: lance === null ? "" : reais(lance), site, difere, itens: [], ordem: [quando ?? Infinity, lance ?? Infinity] });
+      const repete = quando !== null && datas.length > 0 && !outraData && nosLances;
+      linhas.set(chave, { chave, data, lance: lance === null ? "" : reais(lance), site, difere, repete, naAvaliacao, itens: [], ordem: [quando ?? Infinity, lance ?? Infinity] });
     }
     linhas.get(chave).itens.push({ url: atributos.href });
   }
@@ -84,16 +90,51 @@ export function linhasDeOutrasFontes(imovel) {
 /** Com mais anúncios do que isto, a tela mostra só os que não batem com o principal e recolhe os iguais. */
 const MAXIMO_A_VISTA = 5;
 
+const contar = (lista) => lista.reduce((n, l) => n + l.itens.length, 0);
+
+/** Anúncio que não diz nem a data nem o valor: não ajuda a comparar. */
+const semDados = (l) => !l.data && !l.lance;
+
 /**
- * Separa as linhas que ficam à vista das que ficam recolhidas.
+ * Separa as linhas que ficam à vista das que ficam recolhidas. As quantidades são de anúncios, não de linhas.
  * @param {ReturnType<typeof linhasDeOutrasFontes>} linhas
- * @returns {{aVista: object[], iguais: object[], quantosIguais: number}} quantosIguais: anúncios (não linhas) recolhidos
+ * @returns {{aVista: object[], iguais: object[], quantosIguais: number, vazios: {url: string, site: string}[]}} vazios:
+ *   anúncios sem data nem valor, em uma lista só
  */
 export function separarIguais(linhas) {
-  const contar = (lista) => lista.reduce((n, l) => n + l.itens.length, 0);
-  if (contar(linhas) <= MAXIMO_A_VISTA) return { aVista: linhas, iguais: [], quantosIguais: 0 };
-  const iguais = linhas.filter((l) => !l.difere);
-  return { aVista: linhas.filter((l) => l.difere), iguais, quantosIguais: contar(iguais) };
+  const vazios = linhas.filter(semDados).flatMap((l) => l.itens.map((i) => ({ ...i, site: l.site })));
+  const comDados = linhas.filter((l) => !semDados(l));
+  if (contar(comDados) <= MAXIMO_A_VISTA) return { aVista: comDados, iguais: [], quantosIguais: 0, vazios };
+  const destaca = (l) => Boolean(l.difere || l.naAvaliacao);
+  const iguais = comDados.filter((l) => !destaca(l));
+  return { aVista: comDados.filter(destaca), iguais, quantosIguais: contar(iguais), vazios };
+}
+
+/**
+ * Quantos anúncios repetem este e quantos diferem, em frase: "O mesmo imóvel aparece em mais 6 anúncios: 4 repetem a
+ * data e o valor deste, 1 traz data ou valor diferente e 1 não informa nenhum dos dois."
+ * @param {ReturnType<typeof linhasDeOutrasFontes>} linhas
+ */
+export function resumoDasFontes(linhas) {
+  const conhecidas = linhas.filter((l) => !semDados(l));
+  const diferem = conhecidas.filter((l) => l.difere);
+  const repetem = conhecidas.filter((l) => !l.difere);
+  const vazias = linhas.filter(semDados);
+  const total = contar(linhas);
+  // Só repete quem informa a data e o valor, e quando este anúncio também informa os dois.
+  const completas = repetem.every((l) => l.repete);
+  const parte = (lista, um, varios) => {
+    const n = contar(lista);
+    return n === 0 ? "" : `${n} ${n === 1 ? um : varios}`;
+  };
+  const partes = [
+    completas
+      ? parte(repetem, "repete a data e o valor deste", "repetem a data e o valor deste")
+      : parte(repetem, "não contradiz este", "não contradizem este"),
+    parte(diferem, "traz data ou valor diferente", "trazem data ou valor diferente"),
+    parte(vazias, "não informa nenhum dos dois", "não informam nenhum dos dois"),
+  ].filter(Boolean);
+  return `O mesmo imóvel aparece em mais ${total} ${total === 1 ? "anúncio" : "anúncios"}: ${juntarNomes(partes)}.`;
 }
 
 /** Domínio sem os subdomínios: "documentacaoleilao.portalzuk.com.br" vira "portalzuk.com.br". */

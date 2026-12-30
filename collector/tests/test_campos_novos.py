@@ -227,6 +227,82 @@ def test_trecho_longo_e_cortado_em_volta_do_termo():
     assert trecho.startswith("...") and trecho.endswith("...")
 
 
+def test_trecho_longo_fica_na_oracao_do_termo():
+    antes = "Área com pastagem formada, cerca nova e curral de madeira perto do córrego, " * 3
+    depois = " Obs.: o antigo restaurante e o heliponto foram demolidos há muitos anos, " + "com entulho no local, " * 5
+    meio = "Alertas da fonte: Consta indisponibilidade na matrícula do imóvel"
+    recorte = lambda texto: mod._recorte(texto, texto.index("indisponibilidade"))
+    # rótulo emendado sem pontuação, como as fontes escrevem
+    assert recorte(antes + "em más condições " + meio + depois) == f"...{meio}..."
+    # os demais limites
+    outra = "Consta indisponibilidade dos bens do devedor na matrícula"
+    for limite in ("; ", ". ", " | ", " \u2022 ", " - "):
+        assert recorte("Campo aberto, " + antes + "divisa" + limite + outra + limite + "Vista" + depois) == f"...{outra}..."
+    # no começo ou no fim da frase, só há reticências do lado do corte
+    assert recorte(outra + "; " + antes) == f"{outra}..."
+    assert recorte(antes + "; " + outra + ".") == f"...{outra}."
+
+
+def test_trecho_longo_nao_corta_em_abreviatura_nem_em_dois_pontos():
+    enche = "com pasto formado, cerca nova e curral, " * 5
+    frase = f"Sítio {enche}; indisponibilidade averbada conforme o art. 5 do edital: av. 3, av. 4 e av. 7 da matrícula; {enche}"
+    assert mod._recorte(frase, frase.index("indisponibilidade")) == (
+        "...indisponibilidade averbada conforme o art. 5 do edital: av. 3, av. 4 e av. 7 da matrícula...")
+    # "Atibaia - SP" não é item de lista
+    frase = f"{enche}; indisponibilidade averbada no cartório de Atibaia - SP em favor do credor; {enche}"
+    assert mod._recorte(frase, frase.index("indisponibilidade")).endswith("Atibaia - SP em favor do credor...")
+
+
+def test_trecho_de_oracao_curta_leva_o_que_ha_em_volta():
+    enche = "com pasto formado, cerca nova e curral, " * 6
+    frase = f"Sítio {enche}; consta indisponibilidade; {enche}"
+    trecho = mod._recorte(frase, frase.index("indisponibilidade"))
+    assert "cerca nova e curral; consta indisponibilidade; com pasto" in trecho.replace(",;", ";").replace(", ;", ";")
+    assert 150 < len(trecho) <= TRECHO_MAX and trecho.startswith("...") and trecho.endswith("...")
+
+
+def test_trecho_de_oracao_longa_e_frase_curta():
+    longa = "o imóvel tem " + "pasto, cerca e curral, " * 12 + "indisponibilidade averbada, " + "junto ao rio " * 20
+    frase = f"Fazenda Alfa; {longa}; Fazenda Beta"
+    trecho = mod._recorte(frase, frase.index("indisponibilidade"))
+    assert len(trecho) <= TRECHO_MAX and "indisponibilidade" in trecho and "Fazenda" not in trecho
+    curta = "Sítio com pasto; consta indisponibilidade; aceita visita"
+    assert mod._recorte(curta, curta.index("indisponibilidade")) == curta
+
+
+def test_trecho_longo_mostra_a_oracao_que_justifica_o_sinal():
+    """A primeira âncora do sinal pode cair numa oração vizinha: o trecho mostrado tem de sustentar o sinal sozinho."""
+    casos = {
+        "debitos_arrematante": (
+            "Constam débitos de ITR no valor de R$ 12.345,67 na dívida ativa da União, referentes aos exercícios de 2019 a "
+            "2023, conforme certidão juntada aos autos em 10/03/2024 Observação: todos os débitos ficam a cargo do "
+            "arrematante, inclusive os anteriores à arrematação, sem direito a abatimento no preço",
+            "ficam a cargo do arrematante"),
+        "sem_georreferenciamento": (
+            "Sítio com 12 hectares, casa sede de 180 m², pomar, pasto e nascente, em que o arrematante arcará com os débitos "
+            "tributários \u2013 SEM GEORREFERENCIAMENTO CERTIFICADO \u2013 Av. 4 da matrícula traz a reserva legal de 20% da "
+            "área, com acesso por estrada de terra a 6 km do asfalto",
+            "SEM GEORREFERENCIAMENTO"),
+        "penhoras_multiplas": (
+            "Ônus: penhora na Av. 3 em favor do Banco do Brasil, extraída dos autos da execução em trâmite na 2ª Vara Cível - "
+            "Penhora na Av. 5 em favor da Fazenda Nacional, extraída da execução fiscal - Penhora na Av. 7 em favor de "
+            "terceiro, extraída de reclamação trabalhista",
+            "Penhora na Av. 5"),
+    }
+    for sinal, (texto, essencial) in casos.items():
+        assert len(texto) > TRECHO_MAX
+        trecho = trechos_dos_sinais([sinal], "Sítio", texto, "sitio")[sinal]
+        assert essencial in trecho and len(trecho) <= TRECHO_MAX, (sinal, trecho)
+        # três penhoras não cabem no limite: ali fica a janela, com mais de uma, e não só a primeira oração
+        assert sinal == "penhoras_multiplas" or mod._sustenta(sinal, trecho, "sitio"), (sinal, trecho)
+    # frase curta continua inteira, e o recorte por janela ignora onde a frase muda de assunto
+    curta = "Sítio com pasto, em que consta indisponibilidade averbada na matrícula"
+    assert trechos_dos_sinais(["indisponibilidade"], "", curta)["indisponibilidade"] == curta
+    longa = "pasto e curral; " * 20 + "consta indisponibilidade averbada; " + "junto ao rio; " * 20
+    janela = mod._recorte(longa, longa.index("indisponibilidade"), por_oracao=False)
+    assert "pasto e curral; " in janela and "indisponibilidade" in janela and len(janela) <= TRECHO_MAX
+
+
 def test_trecho_de_campo_da_fonte_e_de_calculo():
     r = enriquecer(imovel(ocupacao="ocupado", modalidade="judicial", avaliacao=15_000_000,
                           area_ha=0.1, pracas=[Praca(1, "2027-02-01T16:00:00-03:00", 4_500_000)]),
@@ -249,6 +325,64 @@ def test_todo_sinal_tem_trecho_e_so_eles():
 def test_recalcular_separa_indisponibilidade_de_penhoras():
     velho = imovel(descricao="Alertas da fonte: Consta indisponibilidade na matrícula.", sinais=["penhoras_multiplas"])
     assert recalcular_derivados(velho, AGORA, fmp={}).sinais == ["indisponibilidade"]
+
+
+# ----- trecho sobre a casa ------------------------------------------------------
+
+@pytest.mark.parametrize("texto, trecho", [
+    ("Sítio em Atibaia. Terra quase nua, com uma pequena casa em mau estado. Aceita visita.",
+     "Terra quase nua, com uma pequena casa em mau estado."),
+    ("Fazenda com 40 hectares; possui sede e curral; tem nascente", "possui sede e curral"),
+    ("Terreno com benfeitorias. Há um galpão de 200 metros.", "Há um galpão de 200 metros."),
+    ("Sem benfeitorias averbadas. Há casa no local.", "Há casa no local."),
+    ("Ideal para construir sua casa de campo. Há barracão.", "Há barracão."),
+])
+def test_construcao_trecho_e_a_frase_que_afirma(texto, trecho):
+    r = pronto(descricao=texto)
+    assert r.tem_construcao is True and r.construcao_trecho == trecho
+    assert Imovel.de_dict(r.para_dict()).construcao_trecho == trecho
+
+
+@pytest.mark.parametrize("texto", [
+    "Sítio sem benfeitorias.", "Gleba em terra nua.", "Terreno com benfeitorias.", "Sítio de 5 hectares.",
+    "Ideal para construir sua casa de campo.", "Imóvel na comarca de Casa Branca.",
+])
+def test_construcao_trecho_ausente_sem_mencao(texto):
+    r = pronto(descricao=texto)
+    assert r.construcao_trecho is None and "construcao_trecho" not in r.para_dict()
+    # a área construída afirma a construção, mas não há frase a citar
+    com_area = pronto(descricao=texto, area_construida_m2=90)
+    assert com_area.tem_construcao is True and com_area.construcao_trecho is None
+
+
+def test_construcao_trecho_do_titulo_e_de_frase_longa():
+    assert pronto(titulo="Sítio com casa e pomar", descricao="Aceita visita.").construcao_trecho == "Sítio com casa e pomar"
+    frase = "Área " + "com pasto formado e cerca nova, " * 9 + "uma casa simples de alvenaria, " + "junto ao córrego e à mata, " * 9
+    trecho = pronto(descricao=frase).construcao_trecho
+    assert "uma casa simples de alvenaria" in trecho and len(trecho) <= TRECHO_MAX
+    assert trecho.startswith("...") and trecho.endswith("...")
+
+
+def test_construcao_trecho_em_registro_antigo():
+    # gravado antes do campo existir: sai do texto guardado
+    antigo = imovel(descricao="Sítio com casa simples.", tem_construcao=True)
+    assert recalcular_derivados(antigo, AGORA, fmp={}).construcao_trecho == "Sítio com casa simples."
+    # descrição já cortada: o trecho guardado não se perde, nem dá lugar a outro
+    cortado = imovel(descricao="Sítio.", tem_construcao=True, construcao_trecho="Há casa no fundo.")
+    assert recalcular_derivados(cortado, AGORA, fmp={}).construcao_trecho == "Há casa no fundo."
+    assert enriquecer(cortado, AGORA, fmp={}).construcao_trecho == "Há casa no fundo."
+    cortado.descricao = "Sítio com barracão."
+    assert recalcular_derivados(cortado, AGORA, fmp={}).construcao_trecho == "Há casa no fundo."
+    assert enriquecer(cortado, AGORA, fmp={}).construcao_trecho == "Sítio com barracão."  # texto lido agora manda
+
+
+def test_validacao_do_construcao_trecho():
+    bom = pronto(descricao="Sítio com casa.").para_dict()
+    assert _validar_apurados(bom, []) == []
+    assert _validar_apurados({**bom, "construcao_trecho": None}, []) == []
+    for ruim in ({"construcao_trecho": ""}, {"construcao_trecho": "x" * (TRECHO_MAX + 1)}, {"construcao_trecho": 3},
+                 {"tem_construcao": None}):
+        assert len(_validar_apurados({**bom, **ruim}, [])) == 1
 
 
 # ----- 5. data divergente -------------------------------------------------------
@@ -380,7 +514,7 @@ def test_fusao_leva_construcao_e_trechos():
     b = pronto(id="b", fonte="outra", url="https://outro.example.test/lote/2", matricula="1234", cartorio="RI de Atibaia",
                descricao="Sítio com casa sede. Consta indisponibilidade.")
     (unico,) = deduplicar([a, b], {})
-    assert unico.tem_construcao is True
+    assert unico.tem_construcao is True and unico.construcao_trecho == "Sítio com casa sede."
     assert unico.sinais_trechos["indisponibilidade"] == "Consta indisponibilidade."
 
 

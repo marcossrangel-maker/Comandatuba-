@@ -36,6 +36,7 @@ import {
   tituloCurto,
 } from "../../dominio/formato.js";
 import { eventoIcs } from "../../nucleo/arquivos.js";
+import { datasDivergentes } from "../../ui/cartao-etiquetas.js";
 
 /** Alqueire paulista em hectares. */
 export const ALQUEIRE_PAULISTA_HA = 2.42;
@@ -257,6 +258,17 @@ export function outraDataDe(imovel, agora) {
 }
 
 /**
+ * As duas datas divergentes em uma linha curta, para a barra: "31 dez em outro, 1 fev neste". É a frase do cartão, enxuta.
+ * @param {object} prazo prazoDe(imovel, s, agora)
+ * @param {string | null | undefined} isoDaqui data da próxima praça deste anúncio
+ * @returns {string} "" quando as datas não divergem
+ */
+export function datasNaBarra(prazo, isoDaqui) {
+  const frase = datasDivergentes(prazo, isoDaqui)?.texto ?? "";
+  return frase.replace(/\. Confira.*$/, "").replace("outro anúncio", "outro");
+}
+
+/**
  * O que vai para a agenda: a praça do anúncio ou, quando a data mais próxima é de outro anúncio, essa data.
  * @param {object} s situacao(imovel, agora)
  * @param {object} prazo prazoDe(imovel, s, agora)
@@ -292,6 +304,22 @@ export function construcaoDe(imovel) {
   if (tem === true) return { rotulo, valor: "Tem casa ou construção", apoio: ", segundo o anúncio (área não informada)" };
   if (tem === false) return { rotulo, valor: "Sem construção", apoio: ", segundo o anúncio" };
   return { rotulo, valor: "", apoio: "" };
+}
+
+/** Só letras e números, sem acento: para comparar dois textos do anúncio sem depender da pontuação. */
+const soPalavras = (valor) => semAcento(valor).replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Frase do anúncio sobre a casa ou a construção (campo opcional do coletor), como citação.
+ * @returns {string} "" quando a coleta não guardou o trecho ou quando ele só repete o título, já mostrado no alto
+ */
+export function trechoDaConstrucao(imovel) {
+  const trecho = texto(imovel.construcao_trecho);
+  if (!trecho) return "";
+  const titulo = soPalavras(texto(imovel.titulo));
+  const dito = soPalavras(trecho);
+  if (dito && titulo.includes(dito)) return "";
+  return `Trecho do anúncio: "${trecho}"`;
 }
 
 /** Cartório por extenso: "RI de Atibaia" vira "Registro de Imóveis de Atibaia". */
@@ -362,8 +390,8 @@ export function textoDoLeilao(imovel, praca, lance, outra = null) {
     linhas.push(`${dataLonga(praca.data)}${partes.temHora ? " (horário de Brasília)" : " (horário não informado no anúncio)"}`);
   }
   if (outra && praca?.data === outra.iso) {
-    linhas.push(`Atenção: esta data vem de outro anúncio deste imóvel (${outra.site}). ${outra.aqui ? `Este anúncio marca ${outra.aqui}. ` : ""}Confira qual vale.`);
-  } else if (outra) linhas.push(`Atenção: outro anúncio deste imóvel indica ${outra.quando} (${outra.site}). Confira a data.`);
+    linhas.push(`Atenção, datas divergentes: esta data vem de outro anúncio deste imóvel (${outra.site})${outra.aqui ? `; este anúncio marca ${outra.aqui}` : ""}. Confira no edital.`);
+  } else if (outra) linhas.push(`Atenção, datas divergentes: outro anúncio deste imóvel indica ${outra.quando} (${outra.site}). Confira no edital.`);
   if (finito(lance)) linhas.push(`${rotuloDoLance(imovel)}: ${moeda(lance)}`);
   if (finito(imovel.avaliacao)) linhas.push(`Avaliação: ${moeda(imovel.avaliacao)}`);
   if (imovel.processo) linhas.push(`Processo: ${imovel.processo}`);
@@ -447,7 +475,7 @@ export function documentosAusentes(imovel) {
     ["laudo", "laudo de avaliação"],
   ]
     .filter(([tipo]) => !tem.has(tipo))
-    .map(([tipo, nome]) => ({ nome, termo: tipo === "laudo" ? "" : tipo }));
+    .map(([tipo, nome]) => ({ nome, termo: tipo === "laudo" ? "laudo_avaliacao" : tipo }));
 }
 
 /** Domínio de um endereço, para dizer aonde o link leva. */

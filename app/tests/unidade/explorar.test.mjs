@@ -116,9 +116,9 @@ test("resumo da barra: pedaços curtos, e nada no filtro padrão", () => {
   assert.deepEqual(partesDoResumo({ ...filtroPadrao(), tipos: ["sitio"], dist_max_km: 150, com_construcao: true }), [
     "Sítios",
     "até 150 km da capital",
-    "com casa",
+    "com casa ou construção",
   ]);
-  assert.deepEqual(partesDoResumo({ ...filtroPadrao(), com_construcao: false }), ["sem construção"]);
+  assert.deepEqual(partesDoResumo({ ...filtroPadrao(), com_construcao: false }), ["sem construção informada"]);
 });
 
 test("leilões próximos: acompanhados em até 7 dias, pela data mais próxima, sem os que saíram da disputa", () => {
@@ -133,5 +133,14 @@ test("leilões próximos: acompanhados em até 7 dias, pela data mais próxima, 
   const texto = (...docs) => textoDosProximos(leiloesProximos(docs, porId, AGORA)).replace(/\s/g, " ");
   assert.equal(texto({ id: "b", etapa: "interesse" }, { id: "a", etapa: "analise" }), "2 leilões que você acompanha em até 7 dias. O próximo: seg, 4/01.");
   assert.equal(texto({ id: "b" }), "1 leilão que você acompanha em até 7 dias: ter, 5/01.");
+  const textoEm = (...municipios) =>
+    textoDosProximos(municipios.map((municipio) => ({ iso: "2027-01-04T10:00:00-03:00", quando: 1, municipio }))).replace(/\s/g, " ");
+  assert.equal(textoEm("Atibaia"), "1 leilão que você acompanha em até 7 dias: Atibaia, seg, 4/01.");
+  assert.equal(textoEm("Franco da Rocha", "Indaiatuba"), "2 leilões que você acompanha em até 7 dias: Franco da Rocha e Indaiatuba. O próximo: seg, 4/01.");
+  assert.match(textoEm("Atibaia", "Atibaia"), /: os dois em Atibaia\. O próximo/);
+  assert.match(textoEm("Atibaia", "Itu", "Ibiúna", "Itu"), /: Atibaia e mais 2 municípios\. O próximo/);
+  assert.match(textoEm("Itu", "Itu", "Itu"), /^3 leilões que você acompanha em até 7 dias: todos em Itu\. O próximo/);
+  assert.match(textoEm("Itu", "Atibaia", "Itu"), /: Itu e Atibaia\. O próximo/);
+  assert.match(textoEm("Itu", "", "Itu"), /: Itu e mais 2\. O próximo/, "sem o município de um deles, conta os leilões");
   assert.equal(texto({ id: "c" }, { id: "d", etapa: "descartado" }, { id: "e" }, { id: "fora" }), "");
 });

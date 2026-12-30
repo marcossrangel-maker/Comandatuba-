@@ -434,6 +434,11 @@ def _validar_apurados(d: dict, sinais: list) -> list[str]:
     problemas = []
     if d.get("tem_construcao") not in (None, True, False):
         problemas.append(f"tem_construcao precisa ser true, false ou null: {d['tem_construcao']!r}")
+    trecho = d.get("construcao_trecho")
+    if trecho is not None and not (
+        isinstance(trecho, str) and 0 < len(trecho) <= TRECHO_MAX and d.get("tem_construcao") is True
+    ):
+        problemas.append(f"construcao_trecho precisa ser um texto de até {TRECHO_MAX} caracteres, com tem_construcao true")
     ramo, tribunal = d.get("ramo"), d.get("tribunal")
     if ramo is not None and ramo not in RAMOS:
         problemas.append(f"ramo inválido: {ramo!r}")

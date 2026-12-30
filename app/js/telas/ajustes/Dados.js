@@ -2,7 +2,7 @@
 import { html, useEffect, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { colecao } from "../../nucleo/armazenamento.js";
-import { dispararRotina, rotinaDisponivel } from "../../nucleo/rotina.js";
+import { dispararRotina, rotinaDisponivel, textoDaAgenda } from "../../nucleo/rotina.js";
 import { dataHoraBreve, dataNumerica, plural } from "../../dominio/formato.js";
 import { paraIso } from "../../dominio/imovel.js";
 import { Botao } from "../../ui/Botao.js";
@@ -98,7 +98,7 @@ function Rotina() {
     </p>
     ${rotina === null
       ? html`<${Esqueleto} largura="70%" altura="18px" />`
-      : html`<p data-teste="agenda">${rotina.agenda ? html`<strong>Agenda:</strong> ${rotina.agenda}` : "A agenda das atualizações ainda não foi registrada."}</p>
+      : html`<p data-teste="agenda">${rotina.agenda ? html`<strong>Agenda:</strong> ${textoDaAgenda(rotina.agenda)}` : "A agenda das atualizações ainda não foi registrada."}</p>
           ${rotina.disponivel
             ? html`<${Botao} variante="secundario" icone="atualizar" onClick=${pedir} disabled=${envio.fase === "enviando" || envio.fase === "ok"} data-teste="atualizar-agora">
                 ${envio.fase === "enviando" ? "Pedindo..." : envio.fase === "ok" ? "Coleta pedida" : "Atualizar agora"}

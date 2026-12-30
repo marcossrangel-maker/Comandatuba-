@@ -35,7 +35,9 @@ BRT = banco.BRT
 COLECOES = ("dados", "buscas", "catalogo", "config", "pedidos", "dd", "relatorios")
 DIAS_DE_RELATORIO = {0: "segunda", 3: "quinta"}
 AGENDA = "todo dia de manhã; relatório às segundas e quintas"
-MAX_DD = 5                  # pedidos de due diligence atendidos por rodada
+MAX_DD = 5                  # pedidos novos de due diligence atendidos por rodada
+MAX_RODADAS_APROFUNDADA = 3  # vezes em que um pedido aprofundado é entregue à sessão antes de fechar com o parecer automático
+CARENCIA_APROFUNDADA = dt.timedelta(hours=2)  # tempo da sessão que pegou a análise antes de o pedido ir para outra
 MAX_RELATORIOS = 30         # relatórios guardados no banco
 LIMITE_DOC = 240_000        # bytes; o banco aceita 256 KiB por documento
 RE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
@@ -104,6 +106,59 @@ def _abertos(dados: Path) -> int:
     return sum(1 for i in _ler(arquivo) if isinstance(i, dict) and i.get("status") == "aberto")
 
 
+def _rodadas(p: dict) -> int:
+    """Quantas vezes o pedido aprofundado já foi entregue a uma sessão. Valor estranho no banco conta como zero."""
+    valor = p.get("aprofundada_rodadas")
+    certo = isinstance(valor, (int, float)) and not isinstance(valor, bool) and 0 < valor < 1000
+    return int(valor) if certo else 0
+
+
+def _espera_a_vez(p: dict, agora: dt.datetime) -> bool:
+    """Pedido aprofundado ``em_andamento`` que pode ser entregue à sessão desta rodada.
+
+    Quem ficou atrás de outro numa rodada anterior (``aprofundada_na_fila``) pode entrar logo. Quem já foi entregue a
+    uma sessão só volta depois da carência: o app dispara uma rodada a cada pedido, e a rodada disparada minutos
+    depois não pode refazer a análise que outra sessão ainda está fazendo. Sem data legível, entra: é melhor
+    refazer do que deixar o pedido parado.
+    """
+    if p.get("status") != "em_andamento" or p.get("nivel") != "aprofundada":
+        return False
+    if p.get("aprofundada_na_fila") is True:
+        return True
+    entregue = _instante(p.get("aprofundada_vez_em") or p.get("atualizado_em"))
+    return entregue is None or agora - entregue >= CARENCIA_APROFUNDADA
+
+
+def _aprofundada_deste_pedido(feita: dict, p: dict) -> bool:
+    """A análise aprofundada gravada em ``dd/<id>`` é a deste pedido, e não a de um pedido anterior, depois refeito?"""
+    if feita.get("nivel") != "aprofundada" or not feita.get("memorando_md"):
+        return False
+    pedido_em, gerado_em = _instante(p.get("pedido_em")), _instante(feita.get("gerado_em"))
+    return pedido_em is None or (gerado_em is not None and gerado_em >= pedido_em)
+
+
+def _fila_de_dd(pedidos: dict[str, dict], agora: dt.datetime) -> list[tuple[str, dict]]:
+    """Pedidos de due diligence a atender nesta rodada, na ordem de atendimento.
+
+    A sessão que conduz a rodada só faz UMA análise aprofundada por rodada. Por isso entram: o pedido aprofundado
+    mais antigo que espera a vez (``_espera_a_vez``), se houver, e depois os pedidos novos (``pendente``), do mais
+    antigo para o mais novo, até ``MAX_DD``. Os outros aprofundados em espera não são tocados nesta rodada.
+    """
+    esperam, novos = [], []
+    for ident, d in pedidos.items():
+        p = d.get("data")
+        if not isinstance(p, dict) or not RE_ID.match(ident):
+            continue
+        item = ((str(p.get("pedido_em") or ""), ident), ident, d)
+        if p.get("status") == "pendente":
+            novos.append(item)
+        elif _espera_a_vez(p, agora):
+            esperam.append(item)
+    esperam.sort(key=lambda x: x[0])
+    novos.sort(key=lambda x: x[0])
+    return [(ident, d) for _, ident, d in esperam[:1] + novos[:MAX_DD]]
+
+
 def _op(op: str, caminho_doc: str, arquivo: Path, antigo: dict | None) -> dict:
     item = {"op": op, "path": caminho_doc, "file_path": str(arquivo.resolve())}
     if antigo and antigo.get("version"):
@@ -147,11 +202,10 @@ def preparar(a: argparse.Namespace) -> dict:
     folhas = [{"id": ident, "arquivo": f["arquivo"], "capas": len(f["ids"])} for ident, f in sorted(registro.items())]
 
     pedidos = []
-    for ident, d in sorted(_docs(despejos.get("pedidos")).items()):
-        p = d.get("data")
-        if isinstance(p, dict) and p.get("status") == "pendente" and RE_ID.match(ident):
-            pedidos.append({"imovel": ident, "nivel": p.get("nivel") or "automatica",
-                            "anexos": [x for x in p.get("anexos") or [] if isinstance(x, dict)]})
+    for ident, d in _fila_de_dd(_docs(despejos.get("pedidos")), agora):
+        p = d["data"]
+        pedidos.append({"imovel": ident, "nivel": p.get("nivel") or "automatica",
+                        "anexos": [x for x in p.get("anexos") or [] if isinstance(x, dict)]})
 
     _gravar(trabalho / "rotina.json", {"despejos": despejos, "agora": _iso(agora), "primeira": primeira})
     return {
@@ -159,7 +213,7 @@ def preparar(a: argparse.Namespace) -> dict:
         "coleta": {"imoveis": meta.get("total"), "abertos": depois, "abertos_antes": antes,
                    "primeira_coleta": primeira, "fontes_com_erro": com_erro},
         "folhas": folhas,
-        "pedidos_de_dd": pedidos[:MAX_DD],
+        "pedidos_de_dd": pedidos,
         "proximo": ("Olhe cada folha com Read e envie com upload_asset; depois rode fechar com um "
                     "--folha ID=ASSET para cada uma." if folhas else "Sem capas novas: rode fechar."),
     }
@@ -219,8 +273,8 @@ def aviso_do_relatorio(rel: dict, dia: str) -> dict:
         abre = _plural(r.get("novos_para_notificar", 0), f"achado novo {onde}", f"achados novos {onde}")
     partes = [abre, _plural(r.get("leiloes_14d", 0), "leilão nos próximos 14 dias", "leilões nos próximos 14 dias")]
     if r.get("acompanhados"):
-        partes.append(_plural(r.get("acompanhados_com_leilao_7d", 0), "lote acompanhado com leilão em 7 dias",
-                              "lotes acompanhados com leilão em 7 dias"))
+        partes.append(_plural(r.get("acompanhados_com_leilao_7d", 0), "imóvel que você acompanha com leilão em 7 dias",
+                              "imóveis que você acompanha com leilão em 7 dias"))
     if r.get("fontes_com_erro"):
         partes.append(_plural(len(r["fontes_com_erro"]), "fonte com falha na coleta", "fontes com falha na coleta"))
     return {"titulo": f"Garimpo Rural: relatório de {dia}", "texto": "; ".join(partes) + ". O relatório está no app."}
@@ -235,12 +289,12 @@ def aviso_de_leilao(rel: dict) -> dict | None:
         quando = "hoje" if p["dias"] <= 0 else "amanhã" if p["dias"] == 1 else f"em {p['dias']} dias"
         if p.get("data_divergente"):  # a data que aciona o aviso é a do outro anúncio
             quando += ", data de outro anúncio do mesmo imóvel"
-        nomes.append(f"{p.get('municipio') or 'lote'} ({quando})")
+        nomes.append(f"{p.get('municipio') or 'imóvel'} ({quando})")
     resto = f" e mais {len(perto) - 3}" if len(perto) > 3 else ""
     confira = (" Há data diferente entre os anúncios: confira no site do leiloeiro."
                if any(p.get("data_divergente") for p in perto) else "")
     return {"titulo": "Garimpo Rural: leilão próximo",
-            "texto": _plural(len(perto), "lote que você acompanha tem", "lotes que você acompanha têm")
+            "texto": _plural(len(perto), "imóvel que você acompanha tem", "imóveis que você acompanha têm")
             + " leilão em até 3 dias: " + ", ".join(nomes) + resto + "." + confira}
 
 
@@ -250,15 +304,15 @@ JANELA_DE_MUDANCA = dt.timedelta(hours=30)  # desde a rodada do dia anterior, co
 
 
 def aviso_de_mudanca(rel: dict, agora: dt.datetime) -> dict | None:
-    """Mudança recente (preço, data, situação, saída do site) em lote acompanhado."""
+    """Mudança recente (preço, data, situação, saída do site) em imóvel acompanhado."""
     recentes = [e for e in rel.get("mudancas_acompanhados") or []
                 if (q := _instante(e.get("quando"))) is not None and agora - JANELA_DE_MUDANCA <= q <= agora]
     if not recentes:
         return None
-    nomes = [f"{e.get('municipio') or 'lote'} ({_NOME_DA_MUDANCA.get(e.get('tipo'), 'mudança')})" for e in recentes[:3]]
+    nomes = [f"{e.get('municipio') or 'imóvel'} ({_NOME_DA_MUDANCA.get(e.get('tipo'), 'mudança')})" for e in recentes[:3]]
     resto = f" e mais {len(recentes) - 3}" if len(recentes) > 3 else ""
-    return {"titulo": "Garimpo Rural: mudança em lote acompanhado",
-            "texto": _plural(len(recentes), "mudança", "mudanças") + " nos lotes que você acompanha: "
+    return {"titulo": "Garimpo Rural: mudança em imóvel que você acompanha",
+            "texto": _plural(len(recentes), "mudança", "mudanças") + " nos imóveis que você acompanha: "
             + ", ".join(nomes) + resto + ". Veja em Novidades."}
 
 
@@ -351,14 +405,16 @@ def fechar(a: argparse.Namespace) -> dict:
     mesclas: list[dict] = []
     aprofundadas: list[str] = []
     atendidos = 0
-    for ident, d in sorted(pedidos.items()):
-        p = d.get("data")
-        if not isinstance(p, dict) or p.get("status") != "pendente" or not RE_ID.match(ident) or atendidos >= MAX_DD:
-            continue
+    for ident, d in _fila_de_dd(pedidos, agora):
+        p = d["data"]
         atendidos += 1
         situacao = {"status": "concluida", "atualizado_em": _iso(agora)}
         resultado = trabalho / "dd" / f"{ident}.json"
-        if ident not in ids:
+        esperando = p.get("status") == "em_andamento"  # aprofundado que esperava a vez
+        feita = (feitas.get(ident) or {}).get("data")
+        if esperando and isinstance(feita, dict) and _aprofundada_deste_pedido(feita, p):
+            pass  # a análise aprofundada deste pedido já está gravada e só faltou fechar o pedido: fecha agora
+        elif ident not in ids:
             situacao.update(status="erro", erro_msg="O imóvel não está mais na base coletada.")
         else:
             pedido = _gravar(trabalho / "dd" / f"{ident}.pedido.json", p)
@@ -370,10 +426,24 @@ def fechar(a: argparse.Namespace) -> dict:
             if r.returncode != 0 or not resultado.exists():
                 situacao.update(status="erro", erro_msg="A análise automática falhou; o pedido pode ser refeito no app.")
             else:
-                extras.append(_op("set", f"dd/{ident}", resultado, feitas.get(ident)))
-                if p.get("nivel") == "aprofundada":
-                    situacao["status"] = "em_andamento"
+                rodadas = _rodadas(p) if esperando else 0
+                if p.get("nivel") == "aprofundada" and rodadas >= MAX_RODADAS_APROFUNDADA:
+                    # já foi entregue vezes demais sem conclusão: fecha com o parecer automático; dá para pedir de novo
+                    parecer = _ler(resultado)
+                    limites = parecer.get("limites") if isinstance(parecer.get("limites"), list) else []
+                    parecer["limites"] = limites + [
+                        f"A análise aprofundada não pôde ser concluída em {rodadas} tentativas: este é o parecer "
+                        "automático. O pedido pode ser refeito no app."]
+                    _gravar(resultado, parecer)
+                elif p.get("nivel") == "aprofundada" and not aprofundadas:
+                    # a primeira aprofundada da rodada é a que a sessão faz agora
+                    situacao.update(status="em_andamento", aprofundada_rodadas=rodadas + 1, aprofundada_na_fila=False,
+                                    aprofundada_vez_em=_iso(agora))
                     aprofundadas.append(ident)
+                elif p.get("nivel") == "aprofundada":
+                    # as outras ficam com o parecer automático e esperam a vez numa próxima rodada
+                    situacao.update(status="em_andamento", aprofundada_rodadas=rodadas, aprofundada_na_fila=True)
+                extras.append(_op("set", f"dd/{ident}", resultado, feitas.get(ident)))
         mesclas.append(_op("merge", f"dd_pedidos/{ident}", _gravar(saida / f"mescla-pedido-{ident}.json", situacao), d))
 
     # ficha da rotina, que o app lê para oferecer "rodar agora"

@@ -20,7 +20,7 @@ const rotuloNivel = (nivel) => NIVEIS_DD.find((n) => n.id === (nivel ?? "automat
 
 function SemPedido({ aoPedir }) {
   return html`<p data-teste="dd-alcance">${ALCANCE_DD}</p>
-    <p class="texto-apoio">${DICA_DE_ANEXO} Também não substitui a leitura dos autos nem a visita ao imóvel.</p>
+    <p class="texto-apoio">${DICA_DE_ANEXO} Também não substitui a leitura dos <${Termo} id="autos">autos<//> nem a visita ao imóvel.</p>
     <${Botao} variante="secundario" icone="escudo" largo onClick=${aoPedir} data-teste="pedir-dd">Pedir análise do imóvel<//>`;
 }
 

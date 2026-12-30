@@ -1,7 +1,7 @@
 /** Documentos e links, descrição do anúncio, histórico e outras fontes. */
 import { html, useLayoutEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { caminhosDoProcesso, consultasDosAutos, usarRegras } from "../../nucleo/regras.js";
+import { caminhosDoProcesso, consultasDosAutos, termoDoGlossario, usarRegras } from "../../nucleo/regras.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { hrefDe } from "../../nucleo/rotas.js";
 import { dataCurta, dataHoraBreve, juntarValores, moeda, plural, rotuloStatus, tituloCurto } from "../../dominio/formato.js";
@@ -9,10 +9,11 @@ import { nomeDaFonte } from "../../dominio/fontes.js";
 import { prazoDe, situacao } from "../../dominio/imovel.js";
 import { Botao } from "../../ui/Botao.js";
 import { copiarComAviso } from "../../ui/Copiar.js";
+import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { classes, usarId } from "../../ui/util.js";
 import { buscaNoMapa, documentosAusentes, documentosDe, dominioDe, historicoDe, nomeDoCartorio, reais } from "./calculos.js";
-import { dataDaLinha, linhasDeOutrasFontes, separarDocumentos, separarIguais, siteDe } from "./fontes-calculo.js";
+import { dataDaLinha, linhasDeOutrasFontes, resumoDasFontes, separarDocumentos, separarIguais, siteDe } from "./fontes-calculo.js";
 import { NomesExplicados } from "./Termos.js";
 import { Secao } from "./Secao.js";
 
@@ -53,6 +54,13 @@ const linksDosAutos = (consultas, comNumero) =>
     />`,
   );
 
+/** Os títulos dos portais já são links: a explicação dos nomes deles vai em uma linha própria. */
+function NomesDosPortais({ consultas, catalogo }) {
+  const doTjsp = consultas.some((c) => c.id === "autos_processo" || c.id === "autos_eproc");
+  if (!doTjsp || !termoDoGlossario(catalogo, "esaj_eproc")) return null;
+  return html`<li class="detalhe-onde-aviso" data-teste="nomes-dos-portais"><${Termo} id="esaj_eproc">O que são o e-SAJ e o eproc<//></li>`;
+}
+
 /** Número do processo com cópia: os portais abrem em um formulário, e o número precisa ser colado lá. */
 function Processo({ imovel }) {
   const informado = !imovel.processo;
@@ -71,7 +79,8 @@ function Processo({ imovel }) {
       <${Botao} variante="fantasma" tamanho="pequeno" data-teste="copiar-processo"
         onClick=${() => copiarComAviso(acoes, processo, "Número do processo copiado")}>Copiar<span class="so-leitor"> número do processo</span><//>
     </li>
-    ${linksDosAutos(consultas, true)}`;
+    ${linksDosAutos(consultas, true)}
+    <${NomesDosPortais} consultas=${consultas} catalogo=${catalogo} />`;
 }
 
 /** Portal dos registradores, com o que a pessoa vai precisar digitar lá: o número da matrícula e o cartório. */
@@ -111,6 +120,7 @@ function OndeProcurar({ imovel }) {
       ${semMatricula ? html`<${OndeMatricula} imovel=${imovel} catalogo=${catalogo} />` : null}
       ${aviso ? html`<li class="detalhe-onde-aviso" data-teste="onde-aviso">${aviso}</li>` : null}
       ${linksDosAutos(consultas, false)}
+      <${NomesDosPortais} consultas=${consultas} catalogo=${catalogo} />
     </ul>
     <p class="texto-apoio">
       ${semProcesso ? "Se achar o número do processo, informe ao pedir a análise do imóvel. " : ""}Anote o que achar em
@@ -130,8 +140,8 @@ const linhasDeDocs = (docs) =>
       apoio=${d.titulo} url=${d.url} teste=${`doc-${d.tipo}`} />`,
   );
 
-/** @param {{imovel: object}} props */
-export function Documentos({ imovel }) {
+/** @param {{imovel: object, prazo: object}} props prazo: prazoDe() */
+export function Documentos({ imovel, prazo }) {
   const site = atributosLinkExterno(imovel.url);
   const { deste, deOutros } = separarDocumentos(imovel, documentosDe(imovel));
   const ausentes = documentosAusentes(imovel);
@@ -139,6 +149,12 @@ export function Documentos({ imovel }) {
   const doLeiloeiro = imovel.leiloeiro || imovel.modalidade === "judicial" || imovel.modalidade === "extrajudicial";
 
   return html`<${Secao} titulo="Documentos e links" nome="documentos">
+    ${prazo.divergente
+      ? html`<p class="detalhe-datas-divergem" data-teste="docs-datas-divergentes">
+          <${Icone} nome="alerta" tamanho=${20} />
+          <span>As datas divergem entre os anúncios. Confira a data no edital de cada anúncio e, em leilão judicial, nos <${Termo} id="autos">autos<//> do processo.</span>
+        </p>`
+      : null}
     ${site
       ? html`<${Botao} largo icone="link-externo" ...${site} data-teste="site-leiloeiro">
             ${doLeiloeiro ? "Ver no site do leiloeiro" : "Ver no site de origem"}
@@ -226,6 +242,7 @@ function TextoDaLinha({ linha }) {
       <span>${linha.site} (${plural(linha.itens.length, "anúncio", "anúncios")})</span>
     </span>
     ${linha.difere ? html`<span class="detalhe-fonte-difere"><${Icone} nome="alerta" tamanho=${16} />${linha.difere}</span>` : null}
+    ${linha.naAvaliacao ? html`<span class="texto-apoio" data-teste="igual-a-avaliacao">Valor igual à avaliação: pode não ser o lance mínimo</span>` : null}
   </span>`;
 }
 
@@ -253,6 +270,20 @@ function LinhaDeFonte({ linha }) {
       </ul>
     </details>
   </li>`;
+}
+
+/** Anúncios que não dizem data nem valor: uma linha só, que abre a lista. */
+function SemDados({ vazios }) {
+  if (vazios.length === 0) return null;
+  return html`<details class="detalhe-gerais" data-teste="anuncios-sem-dados">
+    <summary>
+      <span>${plural(vazios.length, "anúncio", "anúncios")} sem data nem valor</span>
+      <${Icone} nome="seta-baixo" tamanho=${20} classe="detalhe-seta" />
+    </summary>
+    <ul class="detalhe-links">
+      ${vazios.map((v, i) => html`<${LinhaLink} key=${v.url} icone="link-externo" titulo=${`${v.site}, anúncio ${i + 1}`} url=${v.url} teste="outra-fonte" />`)}
+    </ul>
+  </details>`;
 }
 
 /** Outro registro da mesma matrícula: abre a página dele no app. */
@@ -285,8 +316,7 @@ export function OutrasFontes({ imovel }) {
   const { dados, agora } = usarEstado();
   const nome = (id) => nomeDaFonte((dados.meta?.fontes ?? []).find((f) => f?.id === id) ?? { id }).nome;
   const linhas = linhasDeOutrasFontes(imovel);
-  const total = linhas.reduce((n, l) => n + l.itens.length, 0);
-  const { aVista, iguais, quantosIguais } = separarIguais(linhas);
+  const { aVista, iguais, quantosIguais, vazios } = separarIguais(linhas);
   const s = situacao(imovel, agora);
   const prazo = prazoDe(imovel, s, agora);
   const mostrado = [s.quando !== null ? dataDaLinha(s.praca.data) : "", s.lance !== null ? reais(s.lance) : ""].filter(Boolean).join(" · ");
@@ -295,7 +325,7 @@ export function OutrasFontes({ imovel }) {
   return html`${linhas.length
       ? html`<${Secao} titulo="Também anunciado em" nome="outras-fontes">
           <p class="texto-apoio" data-teste="outras-fontes-nota">
-            É o mesmo imóvel em ${plural(total, "outro anúncio", "outros anúncios")}. ${mostrado ? `Este anúncio marca ${mostrado}. ` : ""}${prazo.divergente
+            ${resumoDasFontes(linhas)} ${mostrado ? `Este anúncio marca ${juntarValores(mostrado)}. ` : ""}${prazo.divergente
               ? `A contagem desta tela usa a data mais próxima, ${dataDaLinha(prazo.iso)}. `
               : ""}Confira no site antes de decidir.
           </p>
@@ -315,6 +345,7 @@ export function OutrasFontes({ imovel }) {
                 </ul>
               </details>`
             : null}
+          <${SemDados} vazios=${vazios} />
         <//>`
       : null}
     ${relacionados.length

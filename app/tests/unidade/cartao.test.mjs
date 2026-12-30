@@ -2,11 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  datasDivergentes,
   etiquetaDeConstrucao,
   etiquetasDoCartao,
   eventoDoCartao,
   linhaDeDados,
-  origemDaData,
   textoDoDesconto,
 } from "../../js/ui/cartao-etiquetas.js";
 import { prazoDe, situacao } from "../../js/dominio/imovel.js";
@@ -66,11 +66,11 @@ test("alertas: no máximo dois à mostra, com o rural a confirmar antes dos sina
   assert.deepEqual(etiquetasDoCartao({}), { construcao: "", alertas: [], outros: 0 });
 });
 
-test("outro anúncio: a data e a contagem são as dele, e o selo diz de onde vêm e qual é a deste", () => {
+test("outro anúncio: a data e a contagem são as dele, e o cartão diz as duas datas e o que fazer", () => {
   const origem = (imovel) => {
     const s = situacao(imovel, AGORA);
     const prazo = prazoDe(imovel, s, AGORA);
-    return { iso: prazo.iso, contagem: textoDaContagem(prazo.urgencia), selo: origemDaData(prazo, s.praca?.data) };
+    return { iso: prazo.iso, contagem: textoDaContagem(prazo.urgencia), selo: datasDivergentes(prazo, s.praca?.data) };
   };
   const imovel = {
     status: "aberto",
@@ -80,7 +80,7 @@ test("outro anúncio: a data e a contagem são as dele, e o selo diz de onde vê
   assert.deepEqual(origem(imovel), {
     iso: "2026-12-31T10:00:00-03:00",
     contagem: "em 2 dias",
-    selo: { curto: "Data de outro anúncio", longo: "Data de outro anúncio do mesmo imóvel. Neste anúncio: 1 fev." },
+    selo: { etiqueta: "Datas divergentes", texto: "31 dez em outro anúncio, 1 fev neste. Confira no edital." },
   });
   const proprio = origem({ ...imovel, data_divergente: null });
   assert.deepEqual([proprio.iso, proprio.contagem, proprio.selo], ["2027-02-01T16:00:00-03:00", "em 34 dias", null]);

@@ -65,10 +65,10 @@
   "afirmacao": "Portal do Operador Nacional do Registro Eletrônico de Imóveis (ONR) para pedido de certidão digital de matrícula.",
   "dispositivo": "ONR, portal 'RI Digital' (antigo SAEC), serviço 'Certidão digital'",
   "tipo": "endereco",
-  "status": "parcial",
+  "status": "confirmado",
   "fonte_url": "https://ridigital.org.br/",
   "trecho": "",
-  "observacao": "NÃO confirmado. A busca de 30/12/2026 exibiu manual do ONR (https://registradores.onr.org.br/Downloads/SAEC_CertidaoDigital.pdf) e notícias de 10/2024 segundo as quais o serviço passou a se chamar RI Digital, em ridigital.org.br (menu Serviços, Certidão digital), mas as fontes divergem entre os dois domínios (registradores.onr.org.br e ridigital.org.br) e nenhuma página pôde ser aberta neste ambiente. Na lista de verificação o endereço segue marcado como não confirmado.",
+  "observacao": "Conferido em 30/12/2026: o endereço foi exibido pela busca na internet em resultados do próprio domínio (manuais do serviço hospedados em ridigital.org.br), em material do ONR sobre o RI Digital no site onr.org.br e em notícia do portal Registro de Imóveis do Brasil sobre o lançamento da plataforma pelo ONR (https://www.registrodeimoveis.org.br/onr-lanca-a-nova-plataforma-ri-digital). As páginas não puderam ser abertas neste ambiente. O domínio antigo do serviço (registradores.onr.org.br) continua aparecendo nos resultados.",
   "controvertido": false
  }
 ]

@@ -304,6 +304,19 @@
    "nota": "Resumo: além da comissão fixada pelo magistrado, de no mínimo 5% sobre o valor da arrematação e a cargo do arrematante, o leiloeiro tem direito ao ressarcimento de despesas de remoção, guarda e conservação dos bens, comprovadas documentalmente (resumo). O § 4º admite deduzir a comissão do produto da arrematação quando o lance superar o crédito do exequente."
   },
   {
+   "id": "cnj-res65-1",
+   "tipo": "lei",
+   "tema": "",
+   "ref": "Resolução CNJ 65/2008, art. 1º, caput e § 4º",
+   "url": "https://atos.cnj.jus.br/atos/detalhar/119",
+   "nota": "Resumo: institui a numeração única dos processos, no formato NNNNNNN-DD.AAAA.J.TR.OOOO; o campo J, de um dígito, identifica o órgão ou segmento do Poder Judiciário: 4 para a Justiça Federal, 5 para a Justiça do Trabalho e 8 para a Justiça dos Estados e do Distrito Federal e Territórios.",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: a estrutura do número (art. 1º) apareceu em resultado do texto compilado no portal de atos do CNJ; os códigos 5 e 8 do campo J apareceram em tabela de implantação do TJSP e o código 4 em página do TRF3.",
+   "conferencia": "busca"
+  },
+  {
    "id": "cpc-15",
    "tipo": "lei",
    "tema": "CPC: aplicação supletiva e subsidiária ao processo do trabalho",
@@ -976,6 +989,19 @@
    "controvertido": false,
    "fonte_oficial": true,
    "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: a criação do CAR e a obrigatoriedade (caput) e o § 2º (\"O cadastramento não será considerado título para fins de reconhecimento do direito de propriedade ou posse\") apareceram em reproduções da lei em sites jurídicos (fontes secundárias).",
+   "conferencia": "busca"
+  },
+  {
+   "id": "lei12651-51",
+   "tipo": "lei",
+   "tema": "",
+   "ref": "Lei 12.651/2012, art. 51, caput",
+   "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "nota": "Resumo: ao tomar conhecimento de desmatamento em desacordo com a lei, o órgão ambiental competente deve embargar a obra ou a atividade que deu causa ao uso alternativo do solo.",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o caput do art. 51 apareceu em resultado que reproduz o texto da lei; os parágrafos do artigo não apareceram e não são citados.",
    "conferencia": "busca"
   },
   {

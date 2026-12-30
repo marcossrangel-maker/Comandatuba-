@@ -16,7 +16,7 @@ import { Selo } from "./Selo.js";
 import { Contagem } from "./Contagem.js";
 import { Imagem } from "./Imagem.js";
 import { MapaVinheta } from "./MapaVinheta.js";
-import { etiquetasDoCartao, eventoDoCartao, linhaDeDados, origemDaData, textoDoDesconto } from "./cartao-etiquetas.js";
+import { datasDivergentes, etiquetasDoCartao, eventoDoCartao, linhaDeDados, textoDoDesconto } from "./cartao-etiquetas.js";
 import { classes, memo } from "./util.js";
 
 /** Cartões que já fizeram a animação de entrada nesta visita (ela acontece uma vez só). */
@@ -75,7 +75,7 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
   const porArea = precoPorArea(s.lance, imovel.area_ha);
   const desconto = textoDoDesconto(s.desagio);
   const rotuloDaNota = `Nota de triagem ${Math.round(imovel.nota)} de 100: não é recomendação de compra`;
-  const origem = origemDaData(prazo, s.praca?.data);
+  const divergencia = datasDivergentes(prazo, s.praca?.data);
 
   const aoTocarCoracao = (evento) => {
     evento.preventDefault();
@@ -144,12 +144,9 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
         <${Icone} nome=${aberto ? "calendario" : "martelo"} tamanho=${16} />
         ${quando ? html`<span>${quando}</span>` : null}
         <${Contagem} urgencia=${prazo.urgencia} />
-        ${origem
-          ? html`<${Selo} tom="atencao" title=${origem.longo} data-teste="cartao-outra-data"
-              ><span aria-hidden="true">${origem.curto}</span><span class="so-leitor">${origem.longo}</span><//
-            >`
-          : null}
+        ${divergencia ? html`<${Selo} tom="atencao" data-teste="cartao-outra-data">${divergencia.etiqueta}<//>` : null}
       </p>
+      ${divergencia ? html`<p class="cartao-datas" data-teste="cartao-datas">${divergencia.texto}</p>` : null}
 
       <div class="cartao-preco">
         <div class="cartao-preco-cabeca">

@@ -19,7 +19,8 @@ import { agruparPorData, agruparPorEtapa, alertasDe, semOsDoBloco, textoDaData, 
 import { FolhaExportar } from "./catalogo/FolhaExportar.js";
 import { FolhaItem, FolhaRemover } from "./catalogo/FolhaItem.js";
 import { ItemCatalogo } from "./catalogo/ItemCatalogo.js";
-import { DIAS_DE_DECISAO, precisamDeDecisao, textoDasPendencias } from "./catalogo/pendencias.js";
+import { DIAS_DE_DECISAO, partesDaDecisao, precisamDeDecisao } from "./catalogo/pendencias.js";
+import { Miniatura } from "./catalogo/pecas.js";
 import { usarItens } from "./catalogo/usarItens.js";
 import { VistosRecentemente } from "./catalogo/Vistos.js";
 
@@ -55,11 +56,16 @@ function Decisao({ item }) {
   const foco = tipos.includes("sem_lance") || tipos.includes("abaixo") ? "lance" : tipos.includes("checklist") ? "checklist" : null;
   const analise = textoDaDd(item.dd);
   const avisos = [textoDaOutraData(item), juntarValores(textoDoLanceMenor(item)), analise && `Análise do imóvel: ${analise.toLowerCase()}.`].filter(Boolean);
-  const conteudo = html`<span class="catalogo-decisao-texto">
+  const { fazer, riscos } = partesDaDecisao(item.pendencias, item.sinais);
+  const conteudo = html`<${Miniatura} item=${item} />
+    <span class="catalogo-decisao-texto">
       <span class="catalogo-decisao-titulo">${item.titulo}</span>
       <span class="catalogo-decisao-data"><span>${textoDaData(item)}</span><${Contagem} urgencia=${item.prazo.urgencia} /></span>
       <span class="catalogo-decisao-valores" data-teste="decisao-valores">${valoresDaDecisao(item)}</span>
-      <span class="catalogo-decisao-falta" data-teste="decisao-falta">${textoDasPendencias(item.pendencias, item.sinais)}</span>
+      <span class="catalogo-decisao-partes">
+        ${fazer ? html`<span class="catalogo-decisao-falta" data-teste="decisao-falta"><strong>Falta você fazer:</strong> ${fazer}.</span>` : null}
+        ${riscos ? html`<span data-teste="decisao-riscos"><strong>Riscos:</strong> ${riscos}.</span>` : null}
+      </span>
       ${avisos.map((texto) => html`<span key=${texto} class="catalogo-decisao-aviso" data-teste="decisao-aviso">${texto}</span>`)}
     </span>
     <${Icone} nome="seta-direita" tamanho=${20} />`;

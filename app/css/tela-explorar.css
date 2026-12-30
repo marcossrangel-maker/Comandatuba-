@@ -547,6 +547,19 @@
   text-wrap: pretty;
 }
 
+/* No rodapé da folha, ao lado do botão de salvar: é texto, não botão */
+.filtros-sem-resultado {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--t-13);
+  line-height: 1.35;
+  color: var(--tinta-2);
+}
+
+.folha-rodape > .filtros-sem-resultado + .botao {
+  flex: none;
+}
+
 .filtros-ajuda:empty {
   display: none;
 }

@@ -1,5 +1,6 @@
 /** Apoio da seção de due diligence: funções puras, sem DOM. */
 import { ramoDe, tribunalDe } from "../../dominio/imovel.js";
+import { estadoDoPedido, filaDaAprofundada } from "../../nucleo/dd.js";
 import { juntarNomes } from "./calculos.js";
 
 /** Números inventados, com dígito verificador certo, na numeração de cada Justiça de São Paulo. */
@@ -14,6 +15,36 @@ const EXEMPLOS_DE_PROCESSO = {
 export function exemploDeProcesso(imovel) {
   const ramo = ramoDe(imovel);
   return EXEMPLOS_DE_PROCESSO[tribunalDe(imovel)] ?? (ramo === "trabalho" ? EXEMPLOS_DE_PROCESSO.TRT2 : EXEMPLOS_DE_PROCESSO[ramo]) ?? EXEMPLOS_DE_PROCESSO.estadual;
+}
+
+/**
+ * O que acontece ao confirmar, conforme o nível e a disponibilidade. É o único texto de prazo antes do pedido.
+ * @param {{nivel: string, disponivel: boolean, agora: number, agenda?: string, local?: boolean}} p disponivel: o app
+ *   consegue iniciar a atualização na hora; agenda: config/rotina.agenda; local: o app está sem o banco do Claude
+ */
+export function textoDoPrazo({ nivel, disponivel, agora, agenda = "", local = false }) {
+  if (disponivel) {
+    return nivel === "aprofundada"
+      ? `Ao confirmar, a atualização começa na hora. A análise automática costuma levar alguns minutos, e a aprofundada demora mais. ${filaDaAprofundada(agenda)}`
+      : "Ao confirmar, a análise começa na hora. O resultado costuma levar alguns minutos.";
+  }
+  const { texto } = estadoDoPedido({ status: "pendente", nivel }, { agora, agenda, local });
+  return local ? texto : `Ao confirmar, o pedido ${texto.charAt(0).toLowerCase()}${texto.slice(1)}`;
+}
+
+/**
+ * Aviso de que falta o material da análise aprofundada (número do processo ou documento anexado). Só avisa: não impede o pedido.
+ * @param {{nivel: string, temProcesso: boolean, temAnexo: boolean, perguntaProcesso: boolean, aceitaAnexo: boolean}} p
+ *   perguntaProcesso e aceitaAnexo: o que dá para preencher nesta folha
+ * @returns {string} "" quando não falta nada
+ */
+export function faltaParaAprofundada({ nivel, temProcesso, temAnexo, perguntaProcesso, aceitaAnexo }) {
+  if (nivel !== "aprofundada" || temProcesso || temAnexo) return "";
+  let fazer = "Aqui não dá para informar nenhum dos dois: escolha a automática.";
+  if (perguntaProcesso && aceitaAnexo) fazer = "Informe um dos dois.";
+  else if (aceitaAnexo) fazer = "Anexe um documento.";
+  else if (perguntaProcesso) fazer = "Informe o número do processo.";
+  return `A análise aprofundada precisa do número do processo ou de um documento anexado. ${fazer}`;
 }
 
 const PESO = { critico: 0, atencao: 1, info: 2 };

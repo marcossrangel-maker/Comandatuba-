@@ -134,7 +134,7 @@ export default function TelaDetalhe({ id }) {
         </div>
         <${SecaoCustos} imovel=${imovel} agora=${agora} key=${`custos-${tentativa}`} aoTentar=${tentarRegras} />
         <${SecaoDd} imovel=${imovel} />
-        <${Documentos} imovel=${imovel} />
+        <${Documentos} imovel=${imovel} prazo=${prazo} />
         <${Descricao} imovel=${imovel} />
         <${Historico} id=${imovel.id} primeiraVez=${imovel.primeira_vez} />
         <${OutrasFontes} imovel=${imovel} />

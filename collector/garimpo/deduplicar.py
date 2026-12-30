@@ -616,9 +616,11 @@ _BLOCOS = (
     ("nota", ("nota", "nota_fatores")),
 )
 _NUNCA = {"id", "fonte", "url", "outras_fontes", "relacionados", "fotos", "docs", "sinais",
-          "sinais_trechos", "tem_construcao", "data_divergente", "lance_divergente", "desagio_pct", "preco_ha"}
+          "sinais_trechos", "tem_construcao", "construcao_trecho", "data_divergente", "lance_divergente",
+          "desagio_pct", "preco_ha"}
 # Campos calculados a partir dos outros: não contam para escolher o registro principal.
-_DERIVADOS = {"tem_construcao", "ramo", "tribunal", "sinais_trechos", "data_divergente", "lance_divergente"}
+_DERIVADOS = {"tem_construcao", "construcao_trecho", "ramo", "tribunal", "sinais_trechos", "data_divergente",
+              "lance_divergente"}
 
 
 def _vazio(valor) -> bool:
@@ -705,9 +707,11 @@ def fundir_campos(base: Imovel, outros: Iterable[Imovel]) -> Imovel:
         for sinal, trecho in doador.sinais_trechos.items():
             base.sinais_trechos.setdefault(sinal, trecho)
 
-    # Construção mencionada em qualquer anúncio vale; a negação só se ninguém menciona.
+    # Construção mencionada em qualquer anúncio vale; a negação só se ninguém menciona. O trecho do
+    # principal tem preferência.
     construcao = [r.tem_construcao for r in [base] + outros]
     base.tem_construcao = True if True in construcao else False if False in construcao else None
+    base.construcao_trecho = next((r.construcao_trecho for r in [base] + outros if r.construcao_trecho), None)
 
     if (base.lance_min, base.avaliacao, base.area_ha) != antes:
         if base.lance_min is not None and base.avaliacao and base.avaliacao > 0:

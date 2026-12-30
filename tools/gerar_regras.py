@@ -191,6 +191,18 @@ lei("lei12651-29", "Lei 12.651/2012, art. 29, caput e § 2º", PL + "_ato2011-20
     BUSCA + "a criação do CAR e a obrigatoriedade (caput) e o § 2º (\"O cadastramento não será considerado título para "
     "fins de reconhecimento do direito de propriedade ou posse\") apareceram em reproduções da lei em sites jurídicos "
     "(fontes secundárias).", conferencia="busca")
+lei("lei12651-51", "Lei 12.651/2012, art. 51, caput", PL + "_ato2011-2014/2012/lei/l12651.htm",
+    "ao tomar conhecimento de desmatamento em desacordo com a lei, o órgão ambiental competente deve embargar a obra "
+    "ou a atividade que deu causa ao uso alternativo do solo.", True,
+    BUSCA + "o caput do art. 51 apareceu em resultado que reproduz o texto da lei; os parágrafos do artigo não "
+    "apareceram e não são citados.", conferencia="busca")
+lei("cnj-res65-1", "Resolução CNJ 65/2008, art. 1º, caput e § 4º", "https://atos.cnj.jus.br/atos/detalhar/119",
+    "institui a numeração única dos processos, no formato NNNNNNN-DD.AAAA.J.TR.OOOO; o campo J, de um dígito, "
+    "identifica o órgão ou segmento do Poder Judiciário: 4 para a Justiça Federal, 5 para a Justiça do Trabalho e 8 "
+    "para a Justiça dos Estados e do Distrito Federal e Territórios.", True,
+    BUSCA + "a estrutura do número (art. 1º) apareceu em resultado do texto compilado no portal de atos do CNJ; os "
+    "códigos 5 e 8 do campo J apareceram em tabela de implantação do TJSP e o código 4 em página do TRF3.",
+    conferencia="busca")
 lei("cc-504", "Código Civil (Lei 10.406/2002), art. 504, caput e parágrafo único", PL + "leis/2002/l10406compilada.htm",
     "o condômino de coisa indivisível não pode vender a sua parte a estranhos se outro consorte a quiser, tanto por "
     "tanto; o condômino preterido pode, depositando o preço, haver para si a parte vendida, se o requerer em 180 dias.",
@@ -643,7 +655,7 @@ REGRAS = [
           "autuações da CETESB e da Polícia Ambiental. Verificar termos de compromisso e ações civis públicas sobre a "
           "área. Na visita, observar cursos d'água, nascentes, declividade e vegetação nativa antes de planejar a casa.",
           ["cflorestal-2-par2", "stj-sumula-623", "stj-tema-1204", "cflorestal-12", "cflorestal-4", "lei12651-29",
-           "caixa-responsabilidade-ambiental"], sinal="passivo_ambiental",
+           "lei12651-51", "caixa-responsabilidade-ambiental"], sinal="passivo_ambiental",
           confirmar=["Percentual de reserva legal e faixas de APP aplicáveis ao imóvel, conforme a redação "
                      "vigente dos arts. 4º e 12 da Lei 12.651/2012.",
                      "Se a multa ambiental depende de conduta de quem foi autuado. Segundo notícia do STJ, sim: a "
@@ -1107,12 +1119,13 @@ CHECKLIST = [
          "para consultar os autos no tribunal certo.",
          "Edital e página do lote. No número do processo, o dígito isolado depois do ano indica a Justiça: 8 é a "
          "Estadual, 5 é a do Trabalho e 4 é a Federal; os dois dígitos seguintes indicam o tribunal.",
-         quando=["judicial"]),
+         quando=["judicial"], base="Resolução CNJ 65/2008, art. 1º, § 4º (numeração única dos processos)",
+         base_refs=["cnj-res65-1"]),
     item("matricula_atualizada", "Certidão de matrícula atualizada, com ônus e ações",
          "Confirma dono, área, descrição, hipotecas, penhoras, usufruto e indisponibilidades.",
-         "Registro de Imóveis da comarca do imóvel; pedido eletrônico pelo portal dos registradores (RI Digital, "
-         "antigo SAEC). Peça a certidão digital: a visualização da matrícula serve só para consulta e não vale "
-         "como certidão.",
+         "Registro de Imóveis da comarca do imóvel; pedido eletrônico pelo RI Digital, a plataforma do ONR (operador "
+         "nacional do registro eletrônico de imóveis), antes chamada SAEC. Peça a certidão digital: a visualização "
+         "da matrícula serve só para consulta e não vale como certidão.",
          endereco="end-matricula-ridigital", precisa="número da matrícula e cartório", regra="sem_matricula"),
     item("autos_processo", "Autos do processo: penhora, avaliação, intimações e decisões",
          "É nos autos que se vê se o leilão está regular e se há impugnações.",
@@ -1208,7 +1221,9 @@ CHECKLIST = [
          "Serviço de consulta de autuações ambientais e embargos do Ibama, no portal gov.br; CETESB e Polícia "
          "Ambiental em São Paulo.",
          endereco="end-ibama-embargos", precisa="nome ou CPF/CNPJ do autuado, ou município",
-         regra="passivo_ambiental", base="Lei 12.651/2012, art. 2º, § 2º", base_refs=["cflorestal-2-par2"]),
+         regra="passivo_ambiental",
+         base="Lei 12.651/2012, art. 51 (embargo) e art. 2º, § 2º (transmissão das obrigações)",
+         base_refs=["lei12651-51", "cflorestal-2-par2"]),
     item("prefeitura", "Zoneamento e débitos municipais",
          "Pergunte em que zona o imóvel está, o que a prefeitura permite construir ali e se há IPTU ou taxas em aberto.",
          "Prefeitura do município do imóvel: peça a certidão de zoneamento (uso do solo) e a de débitos."),
@@ -1430,6 +1445,41 @@ GLOSSARIO = [
           "1 hectare = 10.000 m². 1 alqueire paulista = 2,42 hectares.",
           "O hectare (ha) equivale a 10.000 m². O alqueire paulista equivale a 2,42 hectares, ou 24.200 m². Em "
           "outros estados o alqueire tem outro tamanho."),
+    termo("autos", "Autos (do processo)",
+          "As petições, os documentos e as decisões de um processo, reunidos.",
+          "Autos são o conjunto de petições, documentos e decisões de um processo. No leilão judicial, é neles que se "
+          "conferem a penhora, a avaliação, as intimações e se há recurso pendente. A consulta é feita no site do "
+          "tribunal, pelo número do processo."),
+    termo("laudo_avaliacao", "Laudo de avaliação",
+          "Documento do processo que descreve o imóvel e diz quanto ele vale.",
+          "No leilão judicial, a avaliação é feita pelo oficial de justiça ou por avaliador nomeado pelo juiz, e o "
+          "laudo fica nos autos. Ele descreve o imóvel, as construções e o estado de conservação, e dá o valor que "
+          "serve de base ao lance mínimo.", "preco_vil_risco"),
+    termo("benfeitorias", "Benfeitorias",
+          "Construções e melhorias feitas no imóvel.",
+          "Nos anúncios, são as construções e melhorias do imóvel: casa, galpão, curral, cercas, poço, pomar. O "
+          "anúncio nem sempre diz o estado delas: confira no laudo de avaliação e na visita."),
+    termo("gleba", "Gleba",
+          "Porção contínua de terra, em geral ainda não dividida em lotes.",
+          "Gleba é uma área contínua de terra, em geral ainda não loteada. Nos anúncios, aparece como sinônimo de "
+          "área ou terreno rural."),
+    termo("cri", "CRI (Cartório de Registro de Imóveis)",
+          "Cartório onde ficam a matrícula e os registros do imóvel.",
+          "CRI é a sigla de Cartório de Registro de Imóveis. Cada imóvel é registrado no cartório da região onde "
+          "fica: é lá que se pede a certidão da matrícula e se registra a carta de arrematação.", "sem_matricula"),
+    termo("cnm", "CNM (Código Nacional de Matrícula)",
+          "Número nacional que identifica a matrícula do imóvel.",
+          "O CNM é um código numérico de âmbito nacional atribuído a cada matrícula de imóvel. Serve para localizar "
+          "a matrícula nos serviços eletrônicos dos cartórios."),
+    termo("incra", "INCRA",
+          "Órgão federal que cadastra os imóveis rurais.",
+          "O INCRA (Instituto Nacional de Colonização e Reforma Agrária) mantém o cadastro dos imóveis rurais, emite "
+          "o CCIR e certifica o georreferenciamento. Também publica a fração mínima de parcelamento de cada "
+          "município.", "ccir_itr"),
+    termo("esaj_eproc", "e-SAJ e eproc",
+          "Sistemas de consulta de processos do Tribunal de Justiça de São Paulo.",
+          "São os sistemas em que os processos do TJSP tramitam e podem ser consultados. O tribunal vem migrando do "
+          "e-SAJ para o eproc: se não achar o processo em um, procure no outro."),
 ]
 
 # --- 7. Montagem e validação ------------------------------------------------------------------------
@@ -1582,10 +1632,12 @@ for it in CHECKLIST:
     assert it.get("regra") is None or it["regra"] in ids, it["id"]
     if "base" in it:
         # o dispositivo curto só pode sair de referência já conferida da regra apontada
+        # (item sem regra, como o da numeração do processo, cita referência conferida do banco)
         conferidas = it.pop("_base_refs")
-        assert it.get("regra") and conferidas, it["id"]
+        assert conferidas, it["id"]
         for rid in conferidas:
-            assert rid in refs_da_regra[it["regra"]] and REFS[rid]["verificado"], (it["id"], rid)
+            assert REFS[rid]["verificado"], (it["id"], rid)
+            assert not it.get("regra") or rid in refs_da_regra[it["regra"]], (it["id"], rid)
     assert "url" not in it or it["url"].startswith("https://"), it["id"]
 
 ids_do_glossario = [t["id"] for t in GLOSSARIO]

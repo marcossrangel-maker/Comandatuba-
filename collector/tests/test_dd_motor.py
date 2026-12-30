@@ -175,7 +175,9 @@ def conferir_contrato(r):
         assert item["estado"] in ("pendente", "feito", "problema", "nao_aplicavel")
         assert ("url" in item) == ("url_confirmada" in item)
         assert "regra" not in item or item["regra"] in CATALOGO.por_id
-        assert "base" not in item or "regra" in item
+        # o dispositivo curto vem com a regra que o explica; a exceção é o item da numeração do processo,
+        # que cita direto a resolução do CNJ
+        assert "base" not in item or "regra" in item or item["id"] == "tribunal_processo"
     for custo in r["custos"]["itens"]:
         assert {"id", "titulo", "valor", "nota"} <= set(custo) <= {"id", "titulo", "valor", "nota", "confirmar"}
         assert "[" not in custo["nota"] and "[" not in custo.get("confirmar", "")
@@ -703,7 +705,10 @@ def test_itens_da_lista_apontam_a_regra_e_o_dispositivo():
     assert lista["ccir"]["regra"] == "ccir_itr" and lista["ccir"]["base"] == "Lei 4.947/1966, art. 22, § 1º"
     assert lista["fmp"]["regra"] == "area_abaixo_fmp" and lista["recursos_2grau"]["regra"] == "recurso_pendente"
     assert "regra" not in lista["visita"] and "base" not in lista["ocupacao"]
-    assert lista["ccir"]["url_confirmada"] is True and lista["matricula_atualizada"]["url_confirmada"] is False
+    assert lista["ccir"]["url_confirmada"] is True and lista["matricula_atualizada"]["url_confirmada"] is True
+    # o item da numeração do processo cita direto a resolução do CNJ, sem regra do catálogo
+    assert "regra" not in lista["tribunal_processo"] and "Resolução CNJ 65/2008" in lista["tribunal_processo"]["base"]
+    assert "art. 51" in lista["embargos"]["base"] and lista["embargos"]["regra"] == "passivo_ambiental"
 
 
 def test_leilao_trabalhista_so_aparece_na_justica_do_trabalho():

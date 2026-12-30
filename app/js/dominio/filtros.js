@@ -481,7 +481,7 @@ export function descreverFiltro(filtro, opcoes = {}) {
   if (f.ocupacao === "desocupado") partes.push("desocupado");
   else if (f.ocupacao === "nao_ocupado") partes.push("sem ocupação declarada");
   if (f.com_construcao === true) partes.push("com casa ou construção");
-  else if (f.com_construcao === false) partes.push("sem construção");
+  else if (f.com_construcao === false) partes.push("sem construção informada");
   if (f.nota_min !== null) partes.push(`nota ${f.nota_min} ou mais`);
   if (f.excluir_sinais.length === 1) {
     partes.push(`sem "${rotuloSinal(f.excluir_sinais[0]).rotulo.toLowerCase()}"`);

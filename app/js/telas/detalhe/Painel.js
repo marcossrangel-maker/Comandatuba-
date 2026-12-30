@@ -5,6 +5,7 @@
 import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { dataCurta, moeda, rotuloEtapa } from "../../dominio/formato.js";
+import { datasDivergentes } from "../../ui/cartao-etiquetas.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { usarItens } from "../catalogo/usarItens.js";
@@ -31,7 +32,7 @@ function Calendario({ imovel, situacao: s, prazo, agora }) {
   return html`<${Linha}
     rotulo="Calendário"
     valor=${`${baixa ? "Adicionar" : "Copiar"} ${dataCurta(prazo.iso)}`}
-    apoio=${prazo.divergente ? `Data de outro anúncio. Este marca ${dataCurta(s.praca.data)}` : ""}
+    apoio=${prazo.divergente ? datasDivergentes(prazo, s.praca?.data).texto : ""}
     icone=${baixa ? "calendario" : "copiar"}
     onClick=${baixa ? adicionar : copiar}
     data-teste="painel-calendario"

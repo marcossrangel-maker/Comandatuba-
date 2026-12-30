@@ -25,6 +25,8 @@ import { AvisoDeData, AvisoDeLance } from "./pecas.js";
 import { textoDaEtapa, textoDoQueFaltaConferir } from "./pendencias.js";
 import { classes } from "../../ui/util.js";
 import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
+import { eventoDoPrazo } from "../detalhe/calculos.js";
+import { usarLembrete } from "../detalhe/usarLembrete.js";
 import { usarItens } from "./usarItens.js";
 
 const SITUACOES = { salvando: "Salvando", salvo: "Salvo", erro: "Não salvo" };
@@ -162,6 +164,7 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
         ${site ? html`<a class="catalogo-folha-link" ...${site}>Site do leilão<${Icone} nome="link-externo" tamanho=${16} /></a>` : null}
         ${outroAnuncio ? html`<a class="catalogo-folha-link" ...${outroAnuncio} data-teste="catalogo-outro-anuncio">Ver o outro anúncio<${Icone} nome="link-externo" tamanho=${16} /></a>` : null}
         ${comLanceMenor ? html`<a class="catalogo-folha-link" ...${comLanceMenor} data-teste="catalogo-anuncio-menor">Ver o anúncio com lance menor<${Icone} nome="link-externo" tamanho=${16} /></a>` : null}
+        ${item.imovel && sit.status === "aberto" && item.prazo.iso ? html`<${Calendario} item=${item} />` : null}
       </p>
     </section>
 
@@ -219,6 +222,26 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
 
     <${Checklist} item=${item} regras=${regras} analise=${analise} aoMarcar=${(checklist) => gravarJa({ checklist })} />
   </div>`;
+}
+
+/**
+ * A data da folha na agenda da pessoa, com o mesmo arquivo da página do imóvel. Onde não dá para salvar arquivo, ou
+ * depois da primeira tentativa, aparece também a cópia de data e link.
+ */
+function Calendario({ item }) {
+  const { agora } = usarEstado();
+  const { baixa, adicionar, copiar } = usarLembrete({ imovel: item.imovel, ...eventoDoPrazo(item.sit, item.prazo), agora });
+  const [tentou, definirTentou] = useState(false);
+  const aoAdicionar = async () => {
+    await adicionar();
+    definirTentou(true);
+  };
+  return html`${baixa
+    ? html`<button type="button" class="catalogo-folha-link" onClick=${aoAdicionar} data-teste="catalogo-calendario">Adicionar ao calendário<${Icone} nome="calendario" tamanho=${18} /></button>`
+    : null}
+  ${!baixa || tentou
+    ? html`<button type="button" class="catalogo-folha-link" onClick=${copiar} data-teste="catalogo-copiar-data">Copiar data e link<${Icone} nome="copiar" tamanho=${18} /></button>`
+    : null}`;
 }
 
 /** "Leilão judicial, 2ª praça", com a explicação de cada termo a um toque. */

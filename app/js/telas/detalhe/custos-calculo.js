@@ -3,7 +3,7 @@
  * As contas ficam em dominio/custos.js; os itens e as notas vêm do catálogo de regras.
  */
 import { itensDeCusto } from "../../dominio/custos.js";
-import { reais } from "./calculos.js";
+import { juntarNomes, reais } from "./calculos.js";
 
 const valido = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
@@ -77,15 +77,26 @@ function noMeio(titulo) {
   return /^\p{Lu}{2}/u.test(titulo) ? titulo : titulo.charAt(0).toLowerCase() + titulo.slice(1);
 }
 
+/** Nomes curtos dos itens do catálogo, para a frase do que ficou fora da soma. Item desconhecido entra pelo título. */
+const NOME_CURTO = {
+  comissao: ["comissão do leiloeiro"],
+  itbi: ["ITBI"],
+  registro: ["registro"],
+  debitos: ["dívidas do imóvel"],
+  desocupacao: ["desocupação"],
+  georreferenciamento: ["georreferenciamento", "regularização"],
+  outros: ["reforma", "outros gastos"],
+};
+
 /**
- * Itens da conta que ninguém orçou ainda, em frase. Nenhum valor é suposto para eles.
+ * O que a soma deixa de fora por não ter valor, em frase. Nenhum valor é suposto.
  * @returns {{quantos: number, frase: string}} frase "" quando todos têm valor
  */
 export function faltaOrcar(itens, valores) {
-  const nomes = itens.filter((i) => valorEmUso(i, valores) === null).map((i) => noMeio(String(i.titulo ?? "")));
-  if (nomes.length === 0) return { quantos: 0, frase: "" };
-  const inicio = nomes.length === 1 ? "Falta 1 item por orçar" : `Faltam ${nomes.length} itens por orçar`;
-  return { quantos: nomes.length, frase: `${inicio}: ${nomes.join("; ")}.` };
+  const semValor = itens.filter((i) => valorEmUso(i, valores) === null);
+  if (semValor.length === 0) return { quantos: 0, frase: "" };
+  const nomes = semValor.flatMap((i) => NOME_CURTO[i.id] ?? [noMeio(String(i.titulo ?? ""))]);
+  return { quantos: semValor.length, frase: `Fora desta soma: ${juntarNomes(nomes)}.` };
 }
 
 /**
@@ -96,7 +107,7 @@ export function rotuloDoTotal({ lance, minimo, maximo, parcial, venda }) {
   let com = venda ? "com este preço" : "com este lance";
   if (lance === maximo) com = "com o seu máximo";
   else if (lance === minimo) com = venda ? "com o preço de venda" : "com o lance mínimo";
-  return `Total ${parcial ? "parcial" : "estimado"} ${com}`;
+  return `${parcial ? "Soma parcial" : "Total estimado"} ${com}`;
 }
 
 /**
@@ -108,5 +119,5 @@ export function fraseDoTotal({ lance, total, minimo, maximo, parcial, venda }) {
   let inicio = venda ? "Com um preço de" : "Com um lance de";
   if (lance === maximo) inicio = "Com o seu máximo de";
   else if (lance === minimo) inicio = venda ? "Com o preço de venda de" : "Com o lance mínimo de";
-  return `${inicio} ${reais(lance)}, o total ${parcial ? "parcial" : "estimado"} é ${reais(total)}.`;
+  return `${inicio} ${reais(lance)}, ${parcial ? "a soma parcial" : "o total estimado"} é ${reais(total)}.`;
 }

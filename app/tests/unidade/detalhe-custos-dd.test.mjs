@@ -62,33 +62,38 @@ test("modalidade desconhecida mostra todos os itens e avisa", () => {
   }
 });
 
-test("falta orçar: conta e nomeia só o que não tem valor; zero informado conta como orçado", () => {
+test("fora da soma: conta e nomeia só o que não tem valor; zero informado conta como orçado", () => {
   const itens = [
     { id: "a", titulo: "Comissão", padrao: 5 },
     { id: "b", titulo: "ITBI", valor: null },
     { id: "c", titulo: "Desocupação", valor: null },
     { id: "d", titulo: "Dívidas", valor: null },
   ];
-  assert.deepEqual(faltaOrcar(itens, { d: 0 }), { quantos: 2, frase: "Faltam 2 itens por orçar: ITBI; desocupação." });
-  assert.deepEqual(faltaOrcar(itens, { b: 1, d: 0 }), { quantos: 1, frase: "Falta 1 item por orçar: desocupação." });
+  assert.deepEqual(faltaOrcar(itens, { d: 0 }), { quantos: 2, frase: "Fora desta soma: ITBI e desocupação." });
+  assert.deepEqual(faltaOrcar(itens, { b: 1, d: 0 }), { quantos: 1, frase: "Fora desta soma: desocupação." });
   assert.deepEqual(faltaOrcar(itens, { b: 1, c: 1, d: 1 }), { quantos: 0, frase: "" });
+  // Itens do catálogo entram pelo nome curto.
+  assert.deepEqual(faltaOrcar(itensDaConta(custos, "judicial").itens, {}), {
+    quantos: 5,
+    frase: "Fora desta soma: registro, dívidas do imóvel, desocupação, georreferenciamento, regularização, reforma e outros gastos.",
+  });
 });
 
 test("frase do total fala do valor que está no campo", () => {
   const p = { lance: 900000, total: 963000, minimo: 640000, maximo: 900000, parcial: false, venda: false };
   assert.equal(fraseDoTotal(p), "Com o seu máximo de R$ 900.000, o total estimado é R$ 963.000.");
-  assert.equal(fraseDoTotal({ ...p, lance: 640000, total: 684800.5, parcial: true }), "Com o lance mínimo de R$ 640.000, o total parcial é R$ 684.800,50.");
+  assert.equal(fraseDoTotal({ ...p, lance: 640000, total: 684800.5, parcial: true }), "Com o lance mínimo de R$ 640.000, a soma parcial é R$ 684.800,50.");
   assert.equal(fraseDoTotal({ ...p, lance: 700000, maximo: null }), "Com um lance de R$ 700.000, o total estimado é R$ 963.000.");
   assert.equal(fraseDoTotal({ ...p, lance: 640000, venda: true }), "Com o preço de venda de R$ 640.000, o total estimado é R$ 963.000.");
 });
 
 test("rótulo do total diz se é parcial e com que valor a conta foi feita", () => {
   const p = { lance: 900000, minimo: 640000, maximo: 900000, parcial: true, venda: false };
-  assert.equal(rotuloDoTotal(p), "Total parcial com o seu máximo");
-  assert.equal(rotuloDoTotal({ ...p, lance: 640000 }), "Total parcial com o lance mínimo");
+  assert.equal(rotuloDoTotal(p), "Soma parcial com o seu máximo");
+  assert.equal(rotuloDoTotal({ ...p, lance: 640000 }), "Soma parcial com o lance mínimo");
   assert.equal(rotuloDoTotal({ ...p, lance: 700000, parcial: false }), "Total estimado com este lance");
-  assert.equal(rotuloDoTotal({ ...p, lance: 640000, venda: true }), "Total parcial com o preço de venda");
-  assert.equal(rotuloDoTotal({ ...p, lance: 1, venda: true }), "Total parcial com este preço");
+  assert.equal(rotuloDoTotal({ ...p, lance: 640000, venda: true }), "Soma parcial com o preço de venda");
+  assert.equal(rotuloDoTotal({ ...p, lance: 1, venda: true }), "Soma parcial com este preço");
 });
 
 test("como estimar: todo item sem valor de partida tem orientação, sem número inventado nem lei", () => {

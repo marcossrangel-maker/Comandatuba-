@@ -2,13 +2,28 @@
 import { html } from "../../lib/preact-htm.js";
 import { Termo } from "../../ui/Glossario.js";
 
-const SIGLAS = { CCIR: "ccir", ITR: "itr", CAR: "car", ITBI: "itbi" };
+/** Palavras que os textos da calculadora usam, com o termo do glossário que explica cada uma. */
+const PALAVRAS = {
+  CCIR: "ccir",
+  ITR: "itr",
+  CAR: "car",
+  ITBI: "itbi",
+  INCRA: "incra",
+  Incra: "incra",
+  CRI: "cri",
+  CNM: "cnm",
+  emolumentos: "emolumentos",
+  benfeitorias: "benfeitorias",
+  gleba: "gleba",
+  autos: "autos",
+};
+const RE_PALAVRAS = new RegExp(`(?<![\\p{L}])(${Object.keys(PALAVRAS).join("|")})(?![\\p{L}])`, "u");
 
-/** Texto vindo do catálogo com as siglas que o glossário explica. */
+/** Texto do catálogo com as siglas e palavras que o glossário explica. */
 export function ComSiglas({ texto }) {
   return String(texto ?? "")
-    .split(/\b(CCIR|ITR|CAR|ITBI)\b/)
-    .map((parte, i) => (i % 2 ? html`<${Termo} key=${i} id=${SIGLAS[parte]}>${parte}<//>` : parte));
+    .split(RE_PALAVRAS)
+    .map((parte, i) => (i % 2 ? html`<${Termo} key=${i} id=${PALAVRAS[parte]}>${parte}<//>` : parte));
 }
 
 /** Explica `children` quando há termo; sem termo, devolve o texto como está. */

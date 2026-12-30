@@ -5,6 +5,7 @@ import {
   arquivoDoLeilao,
   buscaNoMapa,
   construcaoDe,
+  datasNaBarra,
   documentosAusentes,
   documentosDe,
   equivalentesDeArea,
@@ -22,11 +23,13 @@ import {
   pctDaAvaliacao,
   procedenciaDoSinal,
   rotuloDaMatricula,
+  trechoDaConstrucao,
   ruralAConfirmar,
   seloDoLeilao,
   textoDaMudanca,
   textoDoLeilao,
 } from "../../js/telas/detalhe/calculos.js";
+import { repartirRegras } from "../../js/telas/detalhe/regras-do-ramo.js";
 import { separarDocumentos, separarIguais, siteDe } from "../../js/telas/detalhe/fontes-calculo.js";
 import { prazoDe, situacao } from "../../js/dominio/imovel.js";
 
@@ -169,7 +172,7 @@ test("documentos: ordem de leitura, só https, e o que falta", () => {
     ],
   };
   assert.deepEqual(documentosDe(imovel).map((d) => [d.rotulo, d.titulo]), [["Edital", ""], ["Matrícula", ""]]);
-  assert.deepEqual(documentosAusentes(imovel), [{ nome: "laudo de avaliação", termo: "" }]);
+  assert.deepEqual(documentosAusentes(imovel), [{ nome: "laudo de avaliação", termo: "laudo_avaliacao" }]);
 });
 
 test("histórico: frases, ordem e entrada pela primeira vez", () => {
@@ -240,7 +243,7 @@ test("outra data: aviso com data, hora e site, só com o imóvel aberto e a data
   assert.deepEqual([praca.data, lance], ["2026-12-31T10:00:00-03:00", 750000]);
   const copiado = textoDoLeilao(imovel, praca, lance, outraDataDe(imovel, AGORA));
   assert.match(copiado, /31 de dezembro de 2026, às 10h/);
-  assert.match(copiado, /esta data vem de outro anúncio deste imóvel \(Outro site\)\. Este anúncio marca 03\/01\/2027, às 14h\. Confira qual vale\./);
+  assert.match(copiado, /Atenção, datas divergentes: esta data vem de outro anúncio deste imóvel \(Outro site\); este anúncio marca 03\/01\/2027, às 14h\. Confira no edital\./);
   const semOutra = situacao(IMOVEL, AGORA);
   assert.deepEqual(eventoDoPrazo(semOutra, prazoDe(IMOVEL, semOutra, AGORA)), { praca: semOutra.praca, lance: semOutra.lance });
 });
@@ -274,11 +277,47 @@ test("documentos: os do anúncio primeiro, os de outros anúncios à parte", () 
 });
 
 test("outros anúncios: acima de cinco, os iguais ficam recolhidos", () => {
-  const linha = (difere, n) => ({ difere, itens: Array(n).fill({}) });
+  const linha = (difere, n) => ({ data: "x", lance: "y", difere, itens: Array(n).fill({}) });
   const poucas = [linha("Data diferente", 1), linha("", 4)];
-  assert.deepEqual(separarIguais(poucas), { aVista: poucas, iguais: [], quantosIguais: 0 });
+  assert.deepEqual(separarIguais(poucas), { aVista: poucas, iguais: [], quantosIguais: 0, vazios: [] });
   const muitas = [linha("Data diferente", 1), linha("", 4), linha("", 2)];
-  assert.deepEqual(separarIguais(muitas), { aVista: muitas.slice(0, 1), iguais: muitas.slice(1), quantosIguais: 6 });
+  assert.deepEqual(separarIguais(muitas), { aVista: muitas.slice(0, 1), iguais: muitas.slice(1), quantosIguais: 6, vazios: [] });
+});
+
+test("datas divergentes na barra: a frase do cartão em uma linha curta", () => {
+  const prazo = { iso: "2026-12-31T10:00:00-03:00", divergente: {} };
+  assert.equal(datasNaBarra(prazo, "2027-02-01T16:00:00-03:00"), "31 dez em outro, 1 fev neste");
+  assert.equal(datasNaBarra(prazo, null), "31 dez em outro");
+  assert.equal(datasNaBarra({ ...prazo, divergente: null }, null), "");
+});
+
+test("trecho do anúncio sobre a casa: campo opcional, mostrado como citação", () => {
+  assert.equal(trechoDaConstrucao({ construcao_trecho: " casa sede com varanda e paiol " }), 'Trecho do anúncio: "casa sede com varanda e paiol"');
+  for (const vazio of [{}, { construcao_trecho: null }, { construcao_trecho: " " }, { construcao_trecho: 3 }]) assert.equal(trechoDaConstrucao(vazio), "");
+  // Trecho que só repete o título, já mostrado no alto da página, não aparece de novo.
+  const titulo = "Sítio com casa sede e galpão, 4,5 ha, em Atibaia/SP";
+  assert.equal(trechoDaConstrucao({ titulo, construcao_trecho: "Sítio com casa-sede e galpão, 4,5 ha, em Atibaia/SP" }), "");
+  assert.equal(trechoDaConstrucao({ titulo, construcao_trecho: "sítio com casa sede e galpão" }), "");
+  assert.equal(
+    trechoDaConstrucao({ titulo, construcao_trecho: "casa sede de três dormitórios e galpão de 200 m²" }),
+    'Trecho do anúncio: "casa sede de três dormitórios e galpão de 200 m²"',
+  );
+});
+
+test("regra própria da Justiça do leilão fica só no quadro, e não na lista", () => {
+  const regra = (id, ramos, sinal = null) => ({ id, sinal, ramos, modalidades: ["judicial"] });
+  const catalogo = { regras: [regra("geral", ["estadual", "federal", "trabalho"]), regra("so_trabalho", ["trabalho"]), regra("alerta", ["trabalho"], "ocupado"), { id: "sem_ramo", sinal: null, ramos: [], modalidades: ["judicial"] }] };
+  const ids = (imovel) => Object.values(repartirRegras(catalogo, imovel)).map((l) => l.map((r) => r.id));
+  const [noQuadro, naLista] = ids({ modalidade: "judicial", ramo: "trabalho" });
+  assert.ok(noQuadro.includes("so_trabalho"));
+  assert.ok(!naLista.includes("so_trabalho"));
+  assert.ok(naLista.includes("sem_ramo"));
+  assert.ok(![...noQuadro, ...naLista].includes("alerta"));
+  // Sem saber a Justiça, não há quadro: a regra continua na lista, com a condição dela.
+  const semRamo = repartirRegras(catalogo, { modalidade: "judicial" });
+  assert.deepEqual(semRamo.noQuadro, []);
+  assert.ok(semRamo.naLista.some((r) => r.id === "so_trabalho"));
+  assert.deepEqual(repartirRegras(null, {}), { noQuadro: [], naLista: [] });
 });
 
 test("procedência: trecho entre aspas; frase da coleta como está", () => {

@@ -4,7 +4,7 @@
  */
 import { html, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { basePara, notaDoCusto, notaDoRamo, regrasInformativasPara, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
+import { basePara, notaDoCusto, notaDoRamo, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
 import { ramoDe, situacao } from "../../dominio/imovel.js";
 import { juntarValores, moeda, ORIGEM_INFORMADA, plural, precoPorArea, rotuloRamo } from "../../dominio/formato.js";
 import { calcularCustos, lanceParaTotal, simularParcelamento } from "../../dominio/custos.js";
@@ -19,6 +19,7 @@ import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
 import { enxuto, pctDaAvaliacao, rotuloDoLance } from "./calculos.js";
 import { comoEstimar, comValor, faltaOrcar, fraseDoTotal, itensDaConta, lerPercentual, lerQuantidade, rotuloDoTotal, valorEmUso } from "./custos-calculo.js";
 import { alternarAcompanhamento, chaveDoLimite, usarCustosGuardados } from "./custos-guardados.js";
+import { repartirRegras } from "./regras-do-ramo.js";
 import { Secao } from "./Secao.js";
 import { ComSiglas, TalvezTermo } from "./Termos.js";
 
@@ -88,13 +89,13 @@ const TERMO_DO_ITEM = {
 
 function NotaDoItem({ item }) {
   const { nota, confirmar } = notaDoCusto(item);
-  return html`${nota ? html`<span><${ComSiglas} texto=${nota} /></span>` : null}<${EtiquetaConfirmar} texto=${confirmar} />`;
+  return html`${nota ? html`<span><${ComSiglas} texto=${nota} /></span>` : null}<${EtiquetaConfirmar} texto=${confirmar} desenhar=${(frase) => html`<${ComSiglas} texto=${frase} />`} />`;
 }
 
 /** Dispositivos do item, em uma linha: os que ele traz ou, sem eles, os da regra do item. */
 const textoDaBase = (item, catalogo, imovel) => (typeof item.base === "string" && item.base.trim()) || basePara(catalogo.porId.get(item.regra), imovel);
 
-function ItemDeCusto({ item, base, imovel, linha, valores, aoMudar, aoSair }) {
+function ItemDeCusto({ item, base, mostrarBase, imovel, linha, valores, aoMudar, aoSair }) {
   const { acoes } = usarEstado();
   const percentual = item.tipo === "pct_lance";
   const emUso = valorEmUso(item, valores);
@@ -115,9 +116,9 @@ function ItemDeCusto({ item, base, imovel, linha, valores, aoMudar, aoSair }) {
   };
   const estimar = emUso === null ? comoEstimar(item) : "";
   const apoio =
-    (percentual && linha) || item.nota || item.confirmar || base || estimar
-      ? html`${percentual && linha ? html`<strong>${moeda(linha.valor)}</strong>` : null}<${NotaDoItem} item=${item} />${base
-          ? html`<span data-teste=${`custo-base-${item.id}`}>Base: ${base}</span>`
+    (percentual && linha) || item.nota || item.confirmar || (base && mostrarBase) || estimar
+      ? html`${percentual && linha ? html`<strong>${moeda(linha.valor)}</strong>` : null}<${NotaDoItem} item=${item} />${base && mostrarBase
+          ? html`<span class="detalhe-custo-base" data-teste=${`custo-base-${item.id}`}>Base: ${base}</span>`
           : null}${estimar
           ? html`<span class="detalhe-custo-estimar" data-teste=${`custo-estimar-${item.id}`}><strong>Como estimar:</strong> ${estimar}</span>`
           : null}`
@@ -173,7 +174,7 @@ function Total({ conta, imovel, minimo, maximo, falta }) {
     ${parcial
       ? html`<p class="detalhe-custos-falta" data-teste="custos-falta">
           <${Icone} nome="alerta" tamanho=${18} />
-          <span>${falta.frase} O total sobe quando você preencher.</span>
+          <span>${falta.frase} O custo real é maior: preencha o que souber abaixo.</span>
         </p>`
       : null}
     <ul class="detalhe-custos-comparacoes">
@@ -194,7 +195,7 @@ function PagamentoNoRamo({ imovel, catalogo }) {
   const nota = notaDoRamo(regra, imovel);
   // Ramo com regra própria já tem o quadro dela na seção do leilão: um só basta.
   const ramo = ramoDe(imovel);
-  if (!nota || regrasInformativasPara(catalogo, imovel).some((r) => r.ramos.includes(ramo))) return null;
+  if (!nota || repartirRegras(catalogo, imovel).noQuadro.length) return null;
   return html`<div class="detalhe-no-ramo" data-teste="pagamento-no-ramo">
     <h3 class="detalhe-custos-titulo">Pagamento na ${rotuloRamo(ramo)}</h3>
     <p>${nota}</p>
@@ -380,6 +381,8 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
   // Com máximo definido, a conta abre nele; o que a pessoa digitar no campo prevalece.
   const lance = usarRascunho(`detalhe-lance-${imovel.id}`, guardado ?? minimo);
   const { valores, mudar, salvar } = usarCustosGuardados(imovel.id);
+  const [mostrarBase, definirMostrarBase] = useState(false);
+  const idDosItens = usarId("detalhe-custos-itens");
   const custos = catalogo?.custos ?? null;
 
   if (!custos) {
@@ -402,6 +405,7 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
   const conta = calcularCustos({ lance: lance.valor, ...base, areaHa: imovel.area_ha, avaliacao: imovel.avaliacao });
   const falta = faltaOrcar(itens, valores);
   const editados = itens.some((i) => i.id in valores);
+  const bases = new Map(itens.map((i) => [i.id, textoDaBase(i, catalogo, imovel)]));
 
   return html`<${Secao} titulo="Quanto custa de verdade" nome="custos">
     <${CampoDoLance} imovel=${imovel} lance=${lance} minimo=${minimo} maximo=${maximo} />
@@ -410,12 +414,19 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
     <div class="detalhe-custos-bloco">
       <h3 class="detalhe-custos-titulo">O que entra na conta</h3>
       ${geral ? html`<p class="texto-apoio">Modalidade não informada: a conta mostra todos os itens.</p>` : null}
-      <ul class="detalhe-custos-itens">
+      ${[...bases.values()].some(Boolean)
+        ? html`<${Botao} variante="fantasma" tamanho="pequeno" classe="detalhe-custos-ver-base" aria-expanded=${mostrarBase ? "true" : "false"}
+            aria-controls=${idDosItens} onClick=${() => definirMostrarBase(!mostrarBase)} data-teste="custos-ver-base">
+            ${mostrarBase ? "Ocultar" : "Ver"} a base legal de cada item<${Icone} nome="seta-baixo" tamanho=${18} />
+          <//>`
+        : null}
+      <ul class="detalhe-custos-itens" id=${idDosItens}>
         ${itens.map(
           (item) => html`<${ItemDeCusto}
             key=${item.id}
             item=${item}
-            base=${textoDaBase(item, catalogo, imovel)}
+            base=${bases.get(item.id)}
+            mostrarBase=${mostrarBase}
             imovel=${imovel}
             linha=${conta?.linhas.find((l) => l.id === item.id)}
             valores=${valores}

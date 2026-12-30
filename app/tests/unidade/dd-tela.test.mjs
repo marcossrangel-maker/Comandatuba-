@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ALCANCE_DD, estadoDoPedido, NIVEIS_DD } from "../../js/nucleo/dd.js";
-import { fraseDaProximaRodada, previsaoDaRodada } from "../../js/nucleo/rotina.js";
+import { faltaParaAprofundada, textoDoPrazo } from "../../js/telas/detalhe/dd-calculo.js";
+import { fraseDaProximaRodada, previsaoDaRodada, textoDaAgenda } from "../../js/nucleo/rotina.js";
 import {
   analiseLimitada,
   fatosDaAnalise,
@@ -17,19 +18,20 @@ const AGORA = Date.parse("2026-12-30T08:30:00-03:00");
 const MADRUGADA = Date.parse("2026-12-30T05:00:00-03:00");
 const PEDIDO = { id: "x", status: "pendente", nivel: "automatica", pedido_em: "2026-12-30T08:29:00-03:00" };
 
-test("previsão da atualização automática: hoje antes das 6h17 de Brasília, amanhã depois", () => {
-  assert.match(previsaoDaRodada(AGORA), /^amanhã, por volta das 6h17/);
-  assert.match(previsaoDaRodada(MADRUGADA), /^hoje, por volta das 6h17/);
+test("previsão da atualização automática: hoje antes das 6h20 de Brasília, amanhã depois", () => {
+  assert.match(previsaoDaRodada(AGORA), /^amanhã, por volta das 6h20/);
+  assert.match(previsaoDaRodada(MADRUGADA), /^hoje, por volta das 6h20/);
   assert.match(previsaoDaRodada(Date.parse("2026-12-30T23:30:00-03:00")), /^amanhã/);
   assert.equal(previsaoDaRodada(AGORA, "segundas e quintas"), "");
-  assert.match(fraseDaProximaRodada(""), /todos os dias de manhã, por volta das 6h17/);
-  assert.match(fraseDaProximaRodada("todo dia de manhã; relatório às segundas e quintas"), /por volta das 6h17/);
+  assert.equal(textoDaAgenda("todo dia de manhã; relatório às segundas e quintas"), "todo dia, por volta das 6h20 (horário de Brasília)");
+  assert.match(fraseDaProximaRodada(""), /todo dia, por volta das 6h20 \(horário de Brasília\)\.$/);
+  assert.match(fraseDaProximaRodada("todo dia de manhã; relatório às segundas e quintas"), /por volta das 6h20/);
 });
 
 test("pedido em curso: um estado só, conforme a análise começou na hora ou não", () => {
   const fila = estadoDoPedido(PEDIDO, { agora: AGORA });
   assert.equal(fila.situacao, "fila");
-  assert.match(fila.texto, /^Entra na próxima atualização automática: amanhã, por volta das 6h17/);
+  assert.match(fila.texto, /^Entra na próxima atualização automática: amanhã, por volta das 6h20/);
   const chamada = estadoDoPedido({ ...PEDIDO, disparado_em: "2026-12-30T08:29:30-03:00" }, { agora: AGORA });
   assert.equal(chamada.situacao, "chamada");
   assert.match(chamada.texto, /^A análise foi pedida em 30\/12 às 8h29\. O resultado costuma levar alguns minutos e aparece na tela do imóvel\.$/);
@@ -41,13 +43,54 @@ test("pedido em curso: um estado só, conforme a análise começou na hora ou n�
   assert.equal(porAgenda.texto, "Entra na próxima atualização automática. Ela acontece segundas e quintas.");
   const textos = [fila, chamada, atrasada, porAgenda, estadoDoPedido({ ...PEDIDO, status: "em_andamento", nivel: "aprofundada" }, { agora: AGORA })];
   for (const e of textos) assert.doesNotMatch(e.texto, /rodada|sessão/);
-  assert.match(NIVEIS_DD.find((n) => n.id === "aprofundada").ajuda, /número do processo ou dos documentos anexados.*Fica pronta na atualização automática seguinte \(por volta das 6h20\), uma análise aprofundada por dia\./);
+  assert.match(NIVEIS_DD.find((n) => n.id === "aprofundada").ajuda, /número do processo ou de um documento anexado.*uma por atualização/);
   assert.equal(estadoDoPedido({ ...PEDIDO, status: "em_andamento" }, { agora: AGORA }).situacao, "andamento");
   assert.equal(estadoDoPedido(PEDIDO, { agora: AGORA, local: true }).situacao, "local");
-  assert.match(estadoDoPedido({ ...PEDIDO, nivel: "aprofundada" }, { agora: AGORA }).texto, /parte aprofundada vem depois/);
+  const naFila = estadoDoPedido({ ...PEDIDO, nivel: "aprofundada" }, { agora: AGORA }).texto;
+  assert.equal(naFila, "Entra na próxima atualização automática: amanhã, por volta das 6h20 (horário de Brasília). É feita uma análise aprofundada por atualização: se houver outra na frente, a sua fica para a seguinte.");
+  // Onde o texto em volta não diz quando é a atualização, a frase da fila diz, e segue a agenda gravada.
+  const emCurso = (agenda) => estadoDoPedido({ ...PEDIDO, status: "em_andamento", nivel: "aprofundada" }, { agora: AGORA, agenda }).texto;
+  assert.match(emCurso(""), /a sua fica para a seguinte\. As atualizações automáticas acontecem todo dia, por volta das 6h20 \(horário de Brasília\)\. O resultado aparece aqui\.$/);
+  assert.match(emCurso("terças e sextas de manhã"), /As atualizações automáticas acontecem terças e sextas de manhã\./);
+  assert.doesNotMatch(emCurso("terças e sextas de manhã"), /todo dia|6h20/);
+  const comAgenda = estadoDoPedido({ ...PEDIDO, nivel: "aprofundada" }, { agora: AGORA, agenda: "terças e sextas de manhã" }).texto;
+  assert.equal((comAgenda.match(/terças e sextas de manhã/g) ?? []).length, 1, "a agenda aparece uma vez só");
+  assert.doesNotMatch(comAgenda, /todo dia|6h20/);
   for (const status of ["concluida", "erro"]) assert.equal(estadoDoPedido({ ...PEDIDO, status }, { agora: AGORA }), null);
   assert.equal(estadoDoPedido(null, { agora: AGORA }), null);
   assert.match(ALCANCE_DD, /Não substitui a leitura da matrícula e do edital/);
+});
+
+test("prazo do pedido: um texto só para cada nível, com a atualização começando na hora ou não", () => {
+  const prazo = (nivel, disponivel, extra) => textoDoPrazo({ nivel, disponivel, agora: AGORA, ...extra });
+  assert.equal(prazo("automatica", true), "Ao confirmar, a análise começa na hora. O resultado costuma levar alguns minutos.");
+  const naHora = prazo("aprofundada", true);
+  assert.match(naHora, /^Ao confirmar, a atualização começa na hora\. A análise automática costuma levar alguns minutos, e a aprofundada demora mais\./);
+  assert.match(naHora, /uma análise aprofundada por atualização.*As atualizações automáticas acontecem todo dia, por volta das 6h20/);
+  const outraAgenda = prazo("aprofundada", false, { agenda: "terças e sextas de manhã" });
+  assert.equal((outraAgenda.match(/terças e sextas de manhã/g) ?? []).length, 1);
+  assert.doesNotMatch(outraAgenda, /todo dia|6h20/);
+  for (const nivel of ["automatica", "aprofundada"]) {
+    assert.match(prazo(nivel, false), /^Ao confirmar, o pedido entra na próxima atualização automática: amanhã, por volta das 6h20/);
+    assert.doesNotMatch(prazo(nivel, false), /na hora|alguns minutos/);
+    assert.match(prazo(nivel, false, { local: true }), /^Fora do Claude/);
+  }
+  assert.doesNotMatch(prazo("automatica", false), /aprofundada/);
+  assert.match(prazo("automatica", false, { agenda: "segundas e quintas" }), /segundas e quintas/);
+  // A ajuda do nível não promete prazo próprio: quem fala de prazo é o pé da folha.
+  assert.doesNotMatch(NIVEIS_DD.find((n) => n.id === "aprofundada").ajuda, /\d+h|por dia|na hora/);
+  // Depois de confirmar, a aprofundada também não promete resultado em minutos.
+  const chamada = estadoDoPedido({ ...PEDIDO, nivel: "aprofundada", disparado_em: "2026-12-30T08:29:30-03:00" }, { agora: AGORA });
+  assert.match(chamada.texto, /A aprofundada demora mais\. É feita uma análise aprofundada por atualização/);
+});
+
+test("aprofundada sem número do processo nem anexo: a folha diz o que falta, conforme o que dá para preencher", () => {
+  const base = { nivel: "aprofundada", temProcesso: false, temAnexo: false, perguntaProcesso: true, aceitaAnexo: true };
+  assert.equal(faltaParaAprofundada(base), "A análise aprofundada precisa do número do processo ou de um documento anexado. Informe um dos dois.");
+  assert.match(faltaParaAprofundada({ ...base, perguntaProcesso: false }), /Anexe um documento\.$/);
+  assert.match(faltaParaAprofundada({ ...base, aceitaAnexo: false }), /Informe o número do processo\.$/);
+  assert.match(faltaParaAprofundada({ ...base, perguntaProcesso: false, aceitaAnexo: false }), /escolha a automática\.$/);
+  for (const ok of [{ temProcesso: true }, { temAnexo: true }, { nivel: "automatica" }]) assert.equal(faltaParaAprofundada({ ...base, ...ok }), "");
 });
 
 const naoLido = (tipo, titulo, obs) => ({ tipo, titulo, lido: false, paginas: 0, obs, url: `https://www.example.com/${titulo}` });

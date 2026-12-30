@@ -3,13 +3,13 @@
  * tela, salva o filtro em uso. Nome igual ao de uma busca existente atualiza aquela busca.
  *
  * Aberta a partir de "Nova busca", na tela Buscas salvas, grava sem tocar no filtro do Explorar: quem quer ver o
- * resultado usa "Ver os imóveis", no aviso.
+ * resultado usa "Ver os imóveis", no aviso. Ali a folha só cria: não oferece atualizar busca nenhuma.
  */
 import { html, useEffect, useState } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
 import { navegar } from "../nucleo/rotas.js";
-import { descreverFiltro, filtrosIguais, nomeSugerido, normalizarFiltro } from "../dominio/filtros.js";
-import { LIMITE_NOME, documentoDaBusca, textoDaConfirmacao } from "../telas/buscas/calculo.js";
+import { descreverFiltro, filtrosIguais, nomeSugerido } from "../dominio/filtros.js";
+import { LIMITE_NOME, documentoDaBusca, erroDoNome, nomeLivre, textoDaConfirmacao } from "../telas/buscas/calculo.js";
 import { Botao } from "./Botao.js";
 import { Campo } from "./Campo.js";
 import { Chip } from "./Chip.js";
@@ -27,13 +27,18 @@ export function FolhaSalvarBusca({ aoFechar, inerte }) {
   const [erro, definirErro] = useState("");
   const [salvando, definirSalvando] = useState(false);
   // O nome começa com a sugestão e só muda por ação da pessoa.
-  const [sugestao] = useState(() => nomeSugerido(criterios, { nomeMunicipio }));
+  const [sugestao] = useState(() => {
+    const nome = nomeSugerido(criterios, { nomeMunicipio });
+    return campos[CAMPO_EDICAO] ? nomeLivre(nome, buscas) : nome;
+  });
 
   const nome = campos[CAMPO_NOME] ?? sugestao;
-  const mesma = buscas.find((b) => String(b.nome).trim().toLowerCase() === nome.trim().toLowerCase()) ?? null;
+  const doExplorar = !campos[CAMPO_EDICAO];
+  // Fora da busca nova, o nome igual ao de outra troca os critérios dela, com aviso no campo.
+  const mesma = doExplorar ? (buscas.find((b) => String(b.nome).trim().toLowerCase() === nome.trim().toLowerCase()) ?? null) : null;
   const notificar = campos[CAMPO_AVISO] ?? (mesma ? mesma.notificar === true : true);
   const ativa = buscas.find((b) => b.id === buscaAtivaId) ?? null;
-  const podeAtualizar = ativa && ativa !== mesma && !filtrosIguais(ativa, criterios);
+  const podeAtualizar = doExplorar && ativa && ativa !== mesma && !filtrosIguais(ativa, criterios);
   const descricao = descreverFiltro(criterios, { nomeMunicipio });
 
   useEffect(
@@ -47,12 +52,12 @@ export function FolhaSalvarBusca({ aoFechar, inerte }) {
   const salvar = async (evento) => {
     evento?.preventDefault();
     if (salvando) return;
-    if (!nome.trim()) {
-      definirErro("Dê um nome para a busca.");
+    const problema = erroDoNome(nome, doExplorar ? [] : buscas);
+    if (problema) {
+      definirErro(problema);
       return;
     }
     definirSalvando(true);
-    const doExplorar = !campos[CAMPO_EDICAO];
     const resposta = doExplorar ? await acoes.salvarBusca({ nome, notificar, filtro: criterios }) : await gravarSemAplicar();
     definirSalvando(false);
     if (!resposta.ok) return; // a ação já avisou o motivo; a folha fica aberta para tentar de novo
@@ -68,11 +73,7 @@ export function FolhaSalvarBusca({ aoFechar, inerte }) {
 
   const gravarSemAplicar = async () => {
     const nova = documentoDaBusca({ nome, filtro: criterios, notificar, agora: Date.now() });
-    const id = mesma ? mesma.id : nova.id;
-    const resposta = await acoes.atualizarBusca(id, mesma ? { ...normalizarFiltro(criterios), notificar } : nova);
-    // A busca trocada pelo nome igual é a que o Explorar já mostra: ele acompanha os critérios novos.
-    if (resposta.ok && id === buscaAtivaId) acoes.definirFiltro(criterios, id);
-    return { ...resposta, id };
+    return { ...(await acoes.atualizarBusca(nova.id, nova)), id: nova.id };
   };
 
   return html`<${Folha}

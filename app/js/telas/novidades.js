@@ -8,6 +8,7 @@ import { usarEstado } from "../nucleo/estado.js";
 import { hrefDe } from "../nucleo/rotas.js";
 import { deIso } from "../dominio/imovel.js";
 import { dataCurta, dataHoraBreve, moeda, numero, plural, rotuloEtapa, tituloCurto } from "../dominio/formato.js";
+import { textoDaAgenda } from "../nucleo/rotina.js";
 import { Botao } from "../ui/Botao.js";
 import { textoDaContagem } from "../ui/Contagem.js";
 import { Esqueleto } from "../ui/Esqueleto.js";
@@ -254,7 +255,7 @@ function Relatorios({ lista, sincronizada }) {
       <span class="so-leitor">Carregando os relatórios</span><${Esqueleto} altura="56px" />
     </div>`;
   } else if (lista.length === 0) {
-    corpo = html`<${Nada}>Nenhum relatório ainda. A atualização automática grava um aqui às segundas e quintas.<//>`;
+    corpo = html`<${Nada}>Nenhum relatório ainda. A atualização automática roda ${textoDaAgenda("")}, e grava um aqui às segundas e quintas.<//>`;
   } else {
     const visiveis = tudo ? lista : lista.slice(0, POR_LISTA);
     corpo = html`<ul class="novidades-linhas">

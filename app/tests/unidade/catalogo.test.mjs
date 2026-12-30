@@ -20,7 +20,7 @@ import {
   pracaNumerada,
   semOsDoBloco,
 } from "../../js/telas/catalogo/agenda.js";
-import { precisamDeDecisao, textoDaEtapa, textoDasPendencias, textoDoQueFaltaConferir } from "../../js/telas/catalogo/pendencias.js";
+import { partesDaDecisao, precisamDeDecisao, textoDaEtapa, textoDasPendencias, textoDoQueFaltaConferir } from "../../js/telas/catalogo/pendencias.js";
 import { prepararRegras } from "../../js/nucleo/regras.js";
 import { montarCsv } from "../../js/nucleo/arquivos.js";
 
@@ -308,9 +308,16 @@ test("pendências: o que falta, em palavras", () => {
   const abaixo = um(doc("a", { lance_max: 100 }), imovel("a", "2027-01-02", { sinais }));
   assert.match(textoDasPendencias(abaixo.pendencias, abaixo.sinais), new RegExp(`^Máximo abaixo do mínimo, checklist 0 de ${total}, .*, mais 1 alerta$`));
 
+  // No bloco de decisão, o que depende da pessoa e o risco do imóvel vão separados.
+  assert.deepEqual(partesDaDecisao(sem.pendencias, sem.sinais), { fazer: `definir o lance máximo, conferir o checklist (0 de ${total})`, riscos: "ação pendente" });
+  const quatro = partesDaDecisao(abaixo.pendencias, [...sinais, "arrendamento"]);
+  assert.match(quatro.fazer, /^rever o lance máximo, abaixo do mínimo, conferir o checklist/);
+  assert.match(quatro.riscos, /^[^,]+, [^,]+, [^,]+ e mais 1$/);
+
   const tudoMarcado = Object.fromEntries(regras.checklist.map((i) => [i.id, true]));
   const resolvido = um(doc("a", { lance_max: 800000, checklist: tudoMarcado }), imovel("a", "2027-01-02"));
   assert.deepEqual(resolvido.pendencias, []);
+  assert.deepEqual(partesDaDecisao([], []), { fazer: "", riscos: "" });
   assert.deepEqual(precisamDeDecisao([resolvido]), []);
   assert.deepEqual(um(doc("a", { etapa: "descartado" }), imovel("a", "2027-01-02")).pendencias, []);
   assert.deepEqual(um(doc("a"), imovel("a", "2026-12-01")).pendencias, [], "leilão encerrado não tem o que decidir");
@@ -338,10 +345,10 @@ test("data de outro anúncio do mesmo imóvel manda na agenda e é avisada", () 
   assert.deepEqual(grupos(agruparPorData([longe, perto])), [["semana", ["a", "b"]]]);
   assert.match(textoDaData(perto), /31 dez · 10h/);
   assert.equal(perto.prazo.urgencia.dias, 2);
-  assert.match(textoDaOutraData(perto), /Superbid.*Neste anúncio: seg, 1 fev · 16h/);
+  assert.match(textoDaOutraData(perto), /^Datas divergentes: 31 dez em outro anúncio \(Superbid\), 1 fev neste\. Confira no edital\.$/);
   assert.equal(textoDaOutraData(longe), "");
   assert.deepEqual(precisamDeDecisao([perto, longe]).map((i) => i.id), ["a", "b"]);
-  assert.match(resumoEmTexto([perto], AGORA), /outro anúncio do mesmo imóvel/);
+  assert.match(resumoEmTexto([perto], AGORA), /Datas divergentes: 31 dez em outro anúncio/);
   const linha = linhasDoCsv([perto])[0];
   assert.equal(linha[CABECALHO_CSV.indexOf("Próxima data")], "01/02/2027 16:00");
   assert.equal(linha[CABECALHO_CSV.indexOf("Data em outro anúncio")], "31/12/2026 10:00");

@@ -17,7 +17,7 @@ import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { documentosDe } from "./calculos.js";
-import { anexoAceito, documentosEmFrase, exemploDeProcesso, imovelDoPedido, tipoPeloNome } from "./dd-calculo.js";
+import { anexoAceito, documentosEmFrase, exemploDeProcesso, faltaParaAprofundada, imovelDoPedido, textoDoPrazo, tipoPeloNome } from "./dd-calculo.js";
 import { aoTeclarNoGrupo } from "./opcoes.js";
 import { usarEstadoDoPedido } from "./usarEstadoDoPedido.js";
 
@@ -30,8 +30,6 @@ const PROBLEMA_DO_PROCESSO = {
   formato: (exemplo) => `O número do processo tem 20 algarismos, neste formato: ${exemplo}. Corrija ou deixe em branco.`,
   digito: () => "Este número não confere: algum algarismo está trocado. Corrija ou deixe em branco.",
 };
-
-const minuscula = (frase) => frase.charAt(0).toLowerCase() + frase.slice(1);
 
 function Nivel({ nivel, aoMudar }) {
   const grupo = useRef(null);
@@ -239,7 +237,14 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
   }
 
   const naFila = situacaoDd(pedido, null);
-  const naFilaAgora = estadoEm({ status: "pendente", nivel });
+  const local = banco.modo === "local";
+  const falta = faltaParaAprofundada({
+    nivel,
+    temProcesso: Boolean(String(publicado?.processo ?? "").trim() || ((perguntarProcesso || !publicado) && lido.valor)),
+    temAnexo: anexos.some((a) => a.situacao !== "erro"),
+    perguntaProcesso: perguntarProcesso,
+    aceitaAnexo: envio !== "nao",
+  });
   const pedindo = fase === "pedindo";
   const rotuloBotao = pedindo ? "Registrando" : enviando ? "Enviando arquivos" : "Pedir análise do imóvel";
   return html`<${Folha}
@@ -248,7 +253,14 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
     inerte=${inerte}
     cheia
     idTeste="folha-pedir-dd"
-    rodape=${html`<${Botao} largo disabled=${pedindo || enviando} onClick=${pedir} data-teste="confirmar-dd">${rotuloBotao}<//>`}
+    rodape=${html`<div class="pedir-dd-rodape">
+      <div role="status">
+        ${falta
+          ? html`<p class="pedir-dd-falta" data-teste="dd-falta-material"><${Icone} nome="alerta" tamanho=${18} /><span>${falta}</span></p>`
+          : null}
+      </div>
+      <${Botao} largo disabled=${pedindo || enviando} onClick=${pedir} data-teste="confirmar-dd">${rotuloBotao}<//>
+    </div>`}
   >
     <div class="pedir-dd">
       <div class="pedir-dd-abertura texto-apoio">
@@ -286,7 +298,7 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
               inputmode="text"
               autocomplete="off"
               maxlength="40"
-              ajuda="O anúncio não traz o número. Com ele, dá para saber em que Justiça o leilão corre e consultar os autos."
+              ajuda=${html`<span>O anúncio não traz o número. Com ele, dá para saber em que Justiça o leilão corre e consultar os <${Termo} id="autos">autos<//>.</span>`}
               erro=${cobrarProcesso ? PROBLEMA_DO_PROCESSO[lido.problema](exemplo) : ""}
               data-teste="dd-processo"
             />
@@ -340,11 +352,7 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
       ${comErro ? html`<p class="campo-erro">Os arquivos que não foram enviados ficam fora do pedido.</p>` : null}
       ${rotina && fase !== "falhou"
         ? html`<p class="texto-apoio" data-teste="dd-quando">
-            ${rotina.disponivel
-              ? "Ao confirmar, a análise começa na hora. O resultado costuma levar alguns minutos."
-              : banco.modo === "local"
-                ? naFilaAgora.texto
-                : `Ao confirmar, o pedido ${minuscula(naFilaAgora.texto)}`}
+            ${textoDoPrazo({ nivel, disponivel: rotina.disponivel, agora, agenda: rotina.agenda, local })}
           </p>`
         : null}
       ${fase === "falhou"

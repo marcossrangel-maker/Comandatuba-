@@ -247,6 +247,7 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   assert.equal(await pagina.locator(t("mudanca")).count(), 0);
   assert.match(await pagina.locator(t("contador-proximos")).innerText(), /acompanhados com leilão em 14\sdias/);
   assert.match(await pagina.locator(t("sem-acompanhados")).innerText(), /^Você ainda não acompanha nenhum imóvel\.$/, "sem relatório não há número geral");
+  assert.match(await pagina.locator(t("tela-novidades")).innerText(), /A atualização automática roda todo dia, por volta das 6h20 \(horário de Brasília\), e grava um aqui às segundas e quintas\./);
   await conferirTela(pagina, `${nome}: vazio`);
   await foto(`nb-${nome}-1-vazio`);
 

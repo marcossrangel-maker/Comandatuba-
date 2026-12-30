@@ -164,6 +164,8 @@ class Imovel:
     area_construida_m2: Optional[float] = None
     # True: o anúncio menciona construção (ou há área construída); False: nega expressamente.
     tem_construcao: Optional[bool] = None
+    # Frase do título ou da descrição que afirma a construção, até 200 caracteres.
+    construcao_trecho: Optional[str] = None
 
     # Leilão
     modalidade: str = "outro"             # um de MODALIDADES

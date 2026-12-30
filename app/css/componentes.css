@@ -1140,6 +1140,13 @@
   margin-right: -2px;
 }
 
+/* As duas datas, quando os anúncios do imóvel divergem */
+.cartao-datas {
+  font-size: var(--t-13);
+  line-height: 1.4;
+  color: var(--tinta-2);
+}
+
 .cartao-preco {
   display: grid;
   gap: 0;

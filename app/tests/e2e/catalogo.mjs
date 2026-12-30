@@ -154,8 +154,10 @@ async function percorrer({ abrir }, modo, tema, tela) {
   // "Precisa de decisão": só leilão em até 7 dias, do mais urgente para o menos, dizendo o que falta.
   const decisao = (id) => pagina.locator(`${t("precisa-de-decisao")} ${t("decisao")}[data-id="${id}"]`);
   assert.deepEqual(await pagina.locator(t("decisao")).evaluateAll((l) => l.map((e) => e.dataset.id)), ["demo-005", "demo-004"]);
-  assert.match(await decisao("demo-005").locator(t("decisao-falta")).innerText(), /Sem lance máximo, checklist 0 de/);
-  assert.match(await decisao("demo-004").locator(t("decisao-falta")).innerText(), /Máximo abaixo do mínimo/);
+  assert.match(await decisao("demo-005").locator(t("decisao-falta")).innerText(), /^Falta você fazer: definir o lance máximo, conferir o checklist \(0 de \d+\)\.$/);
+  assert.match((await pagina.locator(t("decisao-riscos")).allInnerTexts()).join("\n"), /^Riscos: [a-zç].*\.$/m);
+  assert.equal(await pagina.locator(`${t("decisao")} .catalogo-miniatura`).count(), 2);
+  assert.match(await decisao("demo-004").locator(t("decisao-falta")).innerText(), /rever o lance máximo, abaixo do mínimo/);
   assert.match(await decisao("demo-005").locator(t("decisao-valores")).innerText(), /^Lance mínimo R\$\s290 mil$/);
   assert.match(await decisao("demo-004").locator(t("decisao-valores")).innerText(), /Lance mínimo R\$\s[\d,]+ mi · Meu máximo R\$\s1,9 mi/);
   await conferirTela(pagina, `${nome}: agenda`);
@@ -196,6 +198,17 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await pagina.waitForSelector(t("catalogo-conferencia"));
   await conferirTela(pagina, `${nome}: folha do item`);
   await foto(`${nome}-5-item`);
+  // A data da folha vai para o calendário da pessoa, com o mesmo arquivo da página do imóvel.
+  if (modo === "artefato") {
+    await pagina.locator(t("catalogo-calendario")).click();
+    await pagina.waitForFunction(() => window.__falso.downloads.length === 1);
+    assert.match(JSON.stringify(await pagina.evaluate(() => window.__falso.downloads[0])), /demo-005\.ics/);
+  } else {
+    const [baixado] = await Promise.all([pagina.waitForEvent("download"), pagina.locator(t("catalogo-calendario")).click()]);
+    assert.match(baixado.suggestedFilename(), /-demo-005\.ics$/);
+  }
+  await pagina.locator(t("catalogo-copiar-data")).waitFor();
+  await conferirTela(pagina, `${nome}: folha com calendário`);
   await pagina.locator(t("etapa-analise")).click();
   await gravado(pagina, modo, "catalogo/demo-005", (d) => d.etapa === "analise", `${nome}: etapa`);
   await pagina.locator(t("catalogo-notas")).fill("Conferir acesso pela estrada municipal.");
@@ -203,11 +216,12 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await pagina.waitForFunction((s) => document.querySelector(s).textContent === "Salvo", t("catalogo-situacao"));
   const conferencia = (id) => pagina.locator(`${t("catalogo-conferencia")}[data-id="${id}"]`);
   assert.equal(await conferencia("consolidacao").count(), 0, "item de outra modalidade");
-  assert.equal(await conferencia("matricula_atualizada").locator(t("catalogo-url-nao-confirmada")).count(), 1);
-  assert.match(await conferencia("matricula_atualizada").locator(t("catalogo-url-nao-confirmada")).innerText(), /\.gov\.br ou \.jus\.br/);
   assert.equal(await conferencia("car").locator(t("catalogo-url-nao-confirmada")).count(), 0);
+  // Só o endereço que o catálogo marca como não confirmado traz o aviso para conferir quem é o dono do site.
+  const comAviso = await pagina.locator(t("catalogo-conferencia")).filter({ has: pagina.locator(t("catalogo-url-nao-confirmada")) }).evaluateAll((l) => l.map((e) => e.dataset.id));
   // Base e "Ver base legal" só onde o catálogo traz; a regra abre por cima e fechar volta à lista.
   const naTela = await pagina.locator(t("catalogo-conferencia")).evaluateAll((l) => l.map((e) => e.dataset.id));
+  assert.deepEqual(comAviso, naTela.filter((id) => regras.checklist.some((i) => i.id === id && i.url && i.url_confirmada === false)));
   const comRegra = regras.checklist.filter((i) => naTela.includes(i.id) && regras.regras.some((r) => r.id === i.regra));
   assert.equal(await pagina.locator(t("catalogo-base-legal")).count(), comRegra.length);
   assert.equal(await pagina.locator(t("catalogo-base")).count(), regras.checklist.filter((i) => naTela.includes(i.id) && i.base).length);
@@ -228,7 +242,7 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await foto(`${nome}-6-checklist`);
   await pagina.locator(t("catalogo-pronto")).click();
   await pagina.waitForSelector(t("folha-catalogo-item"), { state: "detached" });
-  assert.match(await decisao("demo-005").locator(t("decisao-falta")).innerText(), /checklist 2 de \d+/i);
+  assert.match(await decisao("demo-005").locator(t("decisao-falta")).innerText(), /checklist \(2 de \d+\)/i);
 
   // Checklist de quem tem análise: a folha abre na lista e mostra o que a análise apontou.
   await cartao(pagina, "demo-007").locator(t("catalogo-checklist")).click();
@@ -295,8 +309,9 @@ async function percorrer({ abrir }, modo, tema, tela) {
   let csv;
   if (modo === "artefato") {
     await pagina.locator(t("catalogo-baixar")).click();
-    await pagina.waitForFunction(() => window.__falso.downloads.length === 1);
-    csv = await pagina.evaluate(() => window.__falso.downloads[0]);
+    // O primeiro arquivo foi o do calendário.
+    await pagina.waitForFunction(() => window.__falso.downloads.length === 2);
+    csv = await pagina.evaluate(() => window.__falso.downloads[1]);
     assert.equal(csv.filename, "catalogo-garimpo-2026-12-29.csv");
     csv = csv.data;
   } else {

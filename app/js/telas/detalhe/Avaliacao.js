@@ -1,7 +1,7 @@
 /** Nota da triagem, pontos de atenção e regras que valem para o tipo de venda. Os textos vêm do catálogo de regras. */
 import { html, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { condicaoDoRamo, regrasDosSinais, regrasInformativasPara, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
+import { condicaoDoRamo, regrasDosSinais, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
 import { maiuscula, plural, rotuloModalidade, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
 import { gravidadeInfo } from "../../ui/Referencias.js";
 import { Botao } from "../../ui/Botao.js";
@@ -9,6 +9,7 @@ import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { procedenciaDoSinal } from "./calculos.js";
+import { repartirRegras } from "./regras-do-ramo.js";
 import { Secao } from "./Secao.js";
 
 /** @param {{imovel: object}} props */
@@ -93,7 +94,8 @@ function RegrasGerais({ imovel }) {
   const { acoes } = usarEstado();
   const { catalogo } = usarRegras();
   const [aberto, definir] = useState(false);
-  const regras = regrasInformativasPara(catalogo, imovel);
+  // As próprias do ramo já estão no quadro da seção do leilão: não se repetem aqui.
+  const regras = repartirRegras(catalogo, imovel).naLista;
   if (regras.length === 0) return null;
   const conhecida = imovel.modalidade && imovel.modalidade !== "outro";
   const tipo = conhecida ? rotuloModalidade(imovel.modalidade).toLowerCase() : "leilão";

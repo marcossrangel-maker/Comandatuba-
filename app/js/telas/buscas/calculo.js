@@ -57,6 +57,14 @@ export function erroDoNome(nome, buscas, id = null) {
   return "";
 }
 
+/** O nome sugerido para uma busca nova, sem repetir o de outra e já no tamanho em que é gravado: "Haras", "Haras (2)"... */
+export function nomeLivre(nome, buscas) {
+  const base = String(nome ?? "").trim().slice(0, LIMITE_NOME).trimEnd();
+  let candidato = base;
+  for (let n = 2; base && erroDoNome(candidato, buscas); n += 1) candidato = `${base.slice(0, LIMITE_NOME - 6).trimEnd()} (${n})`;
+  return candidato;
+}
+
 /** "Sítios (cópia)", "Sítios (cópia 2)"... sempre livre e dentro do limite. */
 export function nomeDaCopia(nome, buscas) {
   const base = String(nome ?? "").trim().replace(/ \(cópia(?: \d+)?\)$/, "") || "Busca";

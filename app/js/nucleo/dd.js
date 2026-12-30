@@ -18,8 +18,18 @@ export const TIPOS_ANEXO = [
 
 export const NIVEIS_DD = [
   { id: "automatica", rotulo: "Automática", ajuda: "Leitura do anúncio e dos documentos disponíveis, com as regras do catálogo." },
-  { id: "aprofundada", rotulo: "Aprofundada", ajuda: "Precisa do número do processo ou dos documentos anexados. Fica pronta na atualização automática seguinte (por volta das 6h20), uma análise aprofundada por dia." },
+  { id: "aprofundada", rotulo: "Aprofundada", ajuda: "Precisa do número do processo ou de um documento anexado. Demora mais que a automática, e é feita uma por atualização." },
 ];
+
+/**
+ * Quando sai a aprofundada: a mesma regra na folha do pedido, no cartão do imóvel e na tela da análise.
+ * @param {string} [agenda] config/rotina.agenda
+ * @param {boolean} [comAgenda] diz também quando as atualizações acontecem; false onde o texto em volta já diz
+ */
+export function filaDaAprofundada(agenda = "", comAgenda = true) {
+  const fila = "É feita uma análise aprofundada por atualização: se houver outra na frente, a sua fica para a seguinte.";
+  return comAgenda ? `${fila} As atualizações automáticas acontecem ${textoDaAgenda(agenda)}.` : fila;
+}
 
 /** O que a análise automática faz e o que ela não faz: aparece antes e depois do pedido, sempre igual. */
 export const ALCANCE_DD =
@@ -73,7 +83,7 @@ export function estadoDoPedido(pedido, { agora, agenda = "", local = false }) {
       situacao: "andamento",
       titulo: "Análise em andamento",
       texto: aprofundada
-        ? "A parte automática deste pedido já foi feita. Falta a aprofundada, que sai na atualização automática da manhã, uma por dia. O resultado aparece aqui."
+        ? `A parte automática deste pedido já foi feita. Falta a aprofundada. ${filaDaAprofundada(agenda)} O resultado aparece aqui.`
         : "A leitura dos documentos já começou. O resultado aparece aqui.",
     };
   }
@@ -87,13 +97,16 @@ export function estadoDoPedido(pedido, { agora, agenda = "", local = false }) {
   }
   const chamada = deIso(pedido.disparado_em);
   const feito = dataHoraBreve(deIso(pedido.pedido_em) === null ? pedido.disparado_em : pedido.pedido_em);
-  const depois = aprofundada ? " A parte aprofundada vem depois, na atualização automática da manhã, uma por dia." : "";
+  // Na fila e no atraso, a frase anterior já diz quando é a próxima atualização.
+  const depois = aprofundada ? ` ${filaDaAprofundada(agenda, false)}` : "";
   if (chamada !== null && agora - chamada < PRAZO_DA_CHAMADA_MS) {
     return {
       situacao: "chamada",
       titulo: "Análise a caminho",
       comData: true,
-      texto: `A análise foi pedida em ${feito}. O resultado costuma levar alguns minutos e aparece na tela do imóvel.${depois}`,
+      texto: aprofundada
+        ? `A análise foi pedida em ${feito}. A parte automática costuma levar alguns minutos e aparece na tela do imóvel. A aprofundada demora mais. ${filaDaAprofundada(agenda)}`
+        : `A análise foi pedida em ${feito}. O resultado costuma levar alguns minutos e aparece na tela do imóvel.`,
     };
   }
   const previsao = previsaoDaRodada(agora, agenda);

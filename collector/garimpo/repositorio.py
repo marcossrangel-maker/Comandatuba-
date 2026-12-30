@@ -168,7 +168,7 @@ def _derivar(imovel: Imovel, agora: datetime) -> None:
     """
     novo = recalcular_derivados(imovel, agora)
     for campo in ("titulo", "descricao", "endereco", "cartorio", "proxima_data", "lance_min", "desagio_pct",
-                  "preco_ha", "sinais", "sinais_trechos", "tem_construcao", "ramo", "tribunal",
+                  "preco_ha", "sinais", "sinais_trechos", "tem_construcao", "construcao_trecho", "ramo", "tribunal",
                   "data_divergente", "lance_divergente", "nota", "nota_fatores"):
         setattr(imovel, campo, getattr(novo, campo))
 

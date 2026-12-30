@@ -1,10 +1,7 @@
 /** Resumo do filtro na barra do alto: pedaços curtos, para caber em telas de 360 px. Função pura. */
 import { descreverFiltro } from "../../dominio/filtros.js";
 
-const CURTOS = new Map([
-  ["com casa ou construção", "com casa"],
-  ["só anúncios completos", "só completos"],
-]);
+const CURTOS = new Map([["só anúncios completos", "só completos"]]);
 
 /**
  * @param {object} filtro

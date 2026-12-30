@@ -26,7 +26,7 @@ import { criteriosDoPerfil } from "../telas/explorar/perfil-filtro.js";
 import { Botao } from "./Botao.js";
 import { Campo } from "./Campo.js";
 import { CampoMunicipios } from "./CampoMunicipios.js";
-import { CampoTermos } from "./CampoTermos.js";
+import { CampoTermos, juntarTermos } from "./CampoTermos.js";
 import { Chip } from "./Chip.js";
 import { Folha } from "./Folha.js";
 import { Termo } from "./Glossario.js";
@@ -73,6 +73,16 @@ const TERMOS_DOS_SINAIS = [
   ["penhora", "penhora"],
   ["georreferenciamento", "georreferenciamento"],
 ];
+
+/** Os critérios com o que está digitado nos campos de palavras e ainda não virou chip. */
+function comPendentes(f, pendentes) {
+  const soma = {};
+  for (const [campo, texto] of Object.entries(pendentes)) {
+    const termos = juntarTermos(f[campo], texto);
+    if (termos.length !== f[campo].length) soma[campo] = termos;
+  }
+  return Object.keys(soma).length ? { ...f, ...soma } : f;
+}
 
 /** Põe ou tira um item de uma lista, sem alterar a original. */
 const alternar = (lista, item) => (lista.includes(item) ? lista.filter((x) => x !== item) : [...lista, item]);
@@ -164,7 +174,29 @@ export function FolhaFiltros({ aoFechar, inerte }) {
   const [erroNome, definirErroNome] = useState("");
   const refNome = useRef(null);
 
-  const total = useMemo(() => contar(dados.imoveis, f, agora), [dados.imoveis, f, agora]);
+  // Palavra digitada e ainda sem "Adicionar" já conta: entra no número do botão e vai junto ao mostrar ou salvar.
+  const [pendentes, definirPendentes] = useState({});
+  const completo = useMemo(() => comPendentes(f, pendentes), [f, pendentes]);
+  // CampoTermos confirma o texto ao perder o foco. No iPhone, tocar em um botão não tira o foco do campo.
+  // O campo avisa o que está digitado, e avisa "" quando esvazia (palavra confirmada, repetida ou apagada).
+  const aoDigitarTermo = (campo) => (texto) => definirPendentes((p) => ((p[campo] ?? "") === texto ? p : { ...p, [campo]: texto }));
+  const mudarTermos = (campo) => (termos) => editar({ [campo]: termos });
+  // "Limpar tudo" também apaga o que está digitado e ainda não virou chip, nos dois campos de palavras.
+  const [limpezas, definirLimpezas] = useState(0);
+  const limparTudo = () => {
+    acoes.limparRascunho();
+    definirPendentes({});
+    definirLimpezas((n) => n + 1);
+  };
+  const comTudo = (seguir) => () => {
+    if (completo !== f) editar({ texto_inclui: completo.texto_inclui, texto_exclui: completo.texto_exclui });
+    definirPendentes({});
+    seguir();
+  };
+  const verImoveis = comTudo(acoes.aplicarRascunho);
+  const salvarBusca = comTudo(() => acoes.abrirFolha("salvar-busca"));
+
+  const total = useMemo(() => contar(dados.imoveis, completo, agora), [dados.imoveis, completo, agora]);
 
   const quantosPorMunicipio = useMemo(() => {
     const mapa = new Map();
@@ -212,7 +244,11 @@ export function FolhaFiltros({ aoFechar, inerte }) {
   const semContagem = dados.fase !== "ok";
   const quantos = plural(total, "imóvel", "imóveis");
   const mostrar = semContagem ? "Aplicar filtros" : total === 0 ? "Nenhum imóvel" : `Mostrar ${quantos}`;
-  const ver = semContagem ? "Ver sem salvar" : total === 0 ? "Nenhum imóvel" : `Ver ${quantos}`;
+  // Sem resultado não há o que ver: no lugar do botão, a frase diz que ainda vale a pena salvar.
+  const ver =
+    !semContagem && total === 0
+      ? html`<p class="filtros-sem-resultado" role="status" data-teste="sem-resultado">Nenhum anúncio combina agora. Dá para salvar e ser avisado quando aparecer.</p>`
+      : html`<${Botao} variante="secundario" onClick=${verImoveis} data-teste="aplicar-filtros">${semContagem ? "Ver sem salvar" : `Ver ${quantos}`}<//>`;
 
   /** Grava o nome e os critérios na busca em edição. O filtro em uso no Explorar não muda. */
   const salvarAlteracoes = async () => {
@@ -224,7 +260,7 @@ export function FolhaFiltros({ aoFechar, inerte }) {
       refNome.current?.querySelector("input")?.focus();
       return;
     }
-    const criterios = normalizarFiltro(f);
+    const criterios = normalizarFiltro(completo);
     const limpo = nome.trim();
     if (limpo === editada.nome && filtrosIguais(editada, criterios)) {
       acoes.fecharFolhas();
@@ -247,17 +283,17 @@ export function FolhaFiltros({ aoFechar, inerte }) {
   let rodape;
   if (editada) {
     titulo = `Editar: ${editada.nome}`;
-    rodape = html`<${Botao} variante="secundario" onClick=${acoes.aplicarRascunho} data-teste="aplicar-filtros">${ver}<//>
+    rodape = html`${ver}
       <${Botao} onClick=${salvarAlteracoes} disabled=${salvando} data-teste="salvar-alteracoes">Salvar alterações<//>`;
   } else if (edicao) {
     titulo = "Nova busca";
-    rodape = html`<${Botao} variante="secundario" onClick=${acoes.aplicarRascunho} data-teste="aplicar-filtros">${ver}<//>
-      <${Botao} onClick=${() => acoes.abrirFolha("salvar-busca")} data-teste="salvar-busca-filtros">Salvar busca<//>`;
+    rodape = html`${ver}
+      <${Botao} onClick=${salvarBusca} data-teste="salvar-busca-filtros">Salvar busca<//>`;
   } else {
-    rodape = html`<${Botao} variante="secundario" onClick=${() => acoes.abrirFolha("salvar-busca")} data-teste="salvar-busca-filtros">
+    rodape = html`<${Botao} variante="secundario" onClick=${salvarBusca} data-teste="salvar-busca-filtros">
         Salvar busca
       <//>
-      <${Botao} onClick=${acoes.aplicarRascunho} data-teste="aplicar-filtros">${mostrar}<//>`;
+      <${Botao} onClick=${verImoveis} data-teste="aplicar-filtros">${mostrar}<//>`;
   }
 
   return html`<${Folha}
@@ -269,8 +305,8 @@ export function FolhaFiltros({ aoFechar, inerte }) {
     acao=${html`<${Botao}
       variante="fantasma"
       tamanho="pequeno"
-      disabled=${filtroEhPadrao(f)}
-      onClick=${acoes.limparRascunho}
+      disabled=${filtroEhPadrao(completo)}
+      onClick=${limparTudo}
       data-teste="limpar-tudo"
       >Limpar tudo<//
     >`}
@@ -302,11 +338,13 @@ export function FolhaFiltros({ aoFechar, inerte }) {
           nomeMunicipio=${nomeMunicipio}
         />
         <${CampoTermos}
+          limpar=${limpezas}
           rotulo="Palavras no anúncio"
           marcador="Ex.: nascente"
           ajuda="Procura no título, na descrição, no município e no bairro. Com mais de uma palavra, o anúncio precisa ter todas."
           termos=${f.texto_inclui}
-          aoMudar=${(termos) => editar({ texto_inclui: termos })}
+          aoMudar=${mudarTermos("texto_inclui")}
+          aoDigitar=${aoDigitarTermo("texto_inclui")}
           idTeste="termo-inclui"
         />
       <//>
@@ -542,10 +580,12 @@ export function FolhaFiltros({ aoFechar, inerte }) {
         />
         <${Explicados} termos=${TERMOS_DOS_SINAIS} />
         <${CampoTermos}
+          limpar=${limpezas}
           rotulo="Com estas palavras no anúncio"
           marcador="Ex.: usufruto"
           termos=${f.texto_exclui}
-          aoMudar=${(termos) => editar({ texto_exclui: termos })}
+          aoMudar=${mudarTermos("texto_exclui")}
+          aoDigitar=${aoDigitarTermo("texto_exclui")}
           idTeste="termo-exclui"
         />
       <//>

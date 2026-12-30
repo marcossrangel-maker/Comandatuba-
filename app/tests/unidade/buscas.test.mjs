@@ -9,6 +9,7 @@ import {
   documentoDaBusca,
   erroDoNome,
   nomeDaCopia,
+  nomeLivre,
   nomeNovoDaBusca,
   sugestoesPendentes,
   textoDaConfirmacao,
@@ -58,6 +59,16 @@ test("nomes: vazio, repetido e cópia", () => {
   for (const nada of ["Sítios", " Sítios ", "", "sítios (cópia)", undefined]) assert.equal(nomeNovoDaBusca(nada, buscas[0], buscas), null);
   assert.equal(nomeNovoDaBusca("Perto", undefined, buscas), null, "busca excluída em outro aparelho");
   assert.ok(nomeDaCopia("x".repeat(60), []).length <= LIMITE_NOME);
+  assert.equal(nomeLivre("Haras", [{ id: "1", nome: "Sítios" }]), "Haras");
+  assert.equal(nomeLivre("Haras", [{ id: "1", nome: "haras" }, { id: "2", nome: "Haras (2)" }]), "Haras (3)");
+  // O nome é gravado com até 60 caracteres: a sugestão já nasce desse tamanho, para a repetição ser vista.
+  const longo = `Sítios com ${"nascente, casa sede, represa, energia elétrica e pomar formado"} em Atibaia`;
+  assert.ok(longo.length > LIMITE_NOME);
+  const gravado = nomeLivre(longo, []);
+  assert.equal(gravado, longo.slice(0, LIMITE_NOME).trimEnd());
+  const segundo = nomeLivre(longo, [{ id: "1", nome: gravado }]);
+  assert.ok(segundo.endsWith(" (2)") && segundo.length <= LIMITE_NOME && segundo !== gravado);
+  assert.equal(nomeLivre("  ", []), "");
 });
 
 test("desfechoDaEdicao: só quem pede para ver os imóveis sai da tela ou responde pergunta", () => {

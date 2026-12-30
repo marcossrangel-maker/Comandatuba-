@@ -16,7 +16,7 @@ Escolhas de interpretação:
   Quando é a divergente, o texto diz isso. ``proxima_data`` segue sendo a do registro principal.
 - Quem acompanha um anúncio que depois foi reunido a outro do mesmo imóvel (o id dele está em
   ``outras_fontes``) continua acompanhando o imóvel, pelo registro que ficou.
-- Lotes acompanhados na etapa ``descartado`` não aparecem. Na etapa ``arrematado`` continuam
+- Imóveis acompanhados na etapa ``descartado`` não aparecem. Na etapa ``arrematado`` continuam
   contados, mas não geram alerta nem entram nos próximos leilões.
 - Sem nenhuma busca salva ativa, vale o filtro padrão com o nome "Todos os rurais".
 """
@@ -208,8 +208,19 @@ def _data_curta(quando: Any, com_hora: bool = True) -> Optional[str]:
     dt = dt.astimezone(BRT)
     texto = f"{_DIAS_SEMANA[dt.weekday()]}, {dt:%d/%m}"
     if com_hora and (dt.hour, dt.minute) != (23, 59):
-        texto += f" {dt.hour}h" + (f"{dt.minute:02d}" if dt.minute else "")
+        texto += f" {_hora(dt)}"
     return texto
+
+
+def _hora(dt: datetime) -> str:
+    return f"{dt.hour}h" + (f"{dt.minute:02d}" if dt.minute else "")
+
+
+def _periodo(desde: datetime, agora: datetime) -> str:
+    """"de ter, 29/12/2026, 17h09 a 18h57"; em dias diferentes, as duas datas com o ano."""
+    de, ate = desde.astimezone(BRT), agora.astimezone(BRT)
+    dia = lambda dt: f"{_DIAS_SEMANA[dt.weekday()]}, {dt:%d/%m/%Y}, "
+    return f"de {dia(de)}{_hora(de)} a {'' if de.date() == ate.date() else dia(ate)}{_hora(ate)}"
 
 
 def _contagem(quando: datetime, agora: datetime) -> str:
@@ -301,7 +312,7 @@ def _alertas_do_catalogo(
         d = por_id.get(ident)
         if d is None:
             resumo = entrada.get("resumo") if isinstance(entrada.get("resumo"), Mapping) else {}
-            frase = (f"O lote acompanhado \"{_limpo(resumo.get('titulo') or ident)}\" não aparece "
+            frase = (f"O imóvel \"{_limpo(resumo.get('titulo') or ident)}\", que você acompanha, não aparece "
                      "nos dados atuais. Confira o anúncio na fonte.")
             quando = _instante(resumo.get("proxima_data"))
             if quando and quando >= agora:
@@ -312,15 +323,15 @@ def _alertas_do_catalogo(
         local = _local(titulo, d.get("municipio"))
         status = d.get("status", "aberto")
         if status == "removido":
-            outros.append(f"O anúncio acompanhado saiu do site da fonte: {titulo}{local}. "
+            outros.append(f"O anúncio de um imóvel que você acompanha saiu do site da fonte: {titulo}{local}. "
                           "Confirme a situação com o leiloeiro ou o vendedor.")
             continue
         if status != "aberto":
-            outros.append(f"Lote acompanhado {STATUS_ROTULO.get(status, _limpo(status))}: "
+            outros.append(f"Um imóvel que você acompanha está {STATUS_ROTULO.get(status, _limpo(status))}: "
                           f"{titulo}{local}.")
             continue
         if not _aberto(d, agora):
-            outros.append(f"As praças do lote acompanhado já passaram: {titulo}{local}. "
+            outros.append(f"As praças de um imóvel que você acompanha já passaram: {titulo}{local}. "
                           "Verifique o resultado na fonte.")
             continue
         item = _item(d, agora)
@@ -591,18 +602,18 @@ def para_markdown(rel: dict) -> str:
     linhas = [
         "# Relatório Garimpo Rural",
         "",
-        f"Período: de {_data_curta(desde)} a {_data_curta(agora)} ({agora:%d/%m/%Y}).",
+        f"Período: {_periodo(desde, agora)}.",
         "",
         "## Resumo",
         "",
         f"- {_plural(r['abertos'], 'anúncio aberto', 'anúncios abertos')}",
-        (f"- Primeira coleta: {_plural(carga, 'anúncio forma', 'anúncios formam')} a base inicial, "
+        (f"- Primeira coleta: {_plural(carga, 'anúncio encontrado', 'anúncios encontrados')}, "
          f"{r['novos_nas_buscas']} {onde}. Daqui em diante só conta como novo o que surgir depois"
          if carga else
          f"- {_plural(r['novos_no_periodo'], 'novo', 'novos')} no período, "
          f"{r['novos_nas_buscas']} {onde}"),
         f"- {_plural(r['leiloes_7d'], 'leilão', 'leilões')} em 7 dias, {r['leiloes_14d']} em 14 dias",
-        f"- {_plural(r['acompanhados'], 'lote acompanhado', 'lotes acompanhados')}, "
+        f"- {_plural(r['acompanhados'], 'imóvel que você acompanha', 'imóveis que você acompanha')}, "
         f"{r['acompanhados_com_leilao_14d']} com leilão em 14 dias",
     ]
     if not r.get("buscas_ativas"):
@@ -616,9 +627,9 @@ def para_markdown(rel: dict) -> str:
     linhas += [f"- {a}" for a in rel["alertas"]] or ["Nenhum alerta no período."]
 
     if not r.get("buscas_ativas"):
-        linhas += ["", "## Destaques da base inicial" if carga else "## Novos no filtro padrão", ""]
+        linhas += ["", "## Destaques da primeira coleta" if carga else "## Novos no filtro padrão", ""]
     else:
-        linhas += ["", "## Destaques da base inicial nas buscas" if carga else "## Novos nas buscas", ""]
+        linhas += ["", "## Destaques da primeira coleta nas buscas" if carga else "## Novos nas buscas", ""]
     if not any(b["total"] for b in rel["novos"]):
         linhas.append("Nenhum imóvel novo no período atende às buscas.")
     else:
@@ -648,7 +659,7 @@ def para_markdown(rel: dict) -> str:
 
     linhas += ["", "## Mudanças nos acompanhados", ""]
     linhas += [_linha_mudanca(e) for e in rel["mudancas_acompanhados"]] or [
-        "Nenhuma mudança nos lotes acompanhados."]
+        "Nenhuma mudança nos imóveis que você acompanha."]
 
     linhas += ["", "Confira datas, valores e condições no edital e no site da fonte antes de "
                    "qualquer decisão.",

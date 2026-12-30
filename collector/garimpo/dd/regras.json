@@ -869,6 +869,14 @@
      "conferencia": "busca"
     },
     {
+     "id": "lei12651-51",
+     "ref": "Lei 12.651/2012, art. 51, caput",
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+     "nota": "Resumo: ao tomar conhecimento de desmatamento em desacordo com a lei, o órgão ambiental competente deve embargar a obra ou a atividade que deu causa ao uso alternativo do solo.",
+     "verificado": true,
+     "conferencia": "busca"
+    },
+    {
      "id": "caixa-responsabilidade-ambiental",
      "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 (a numeração muda entre versões)",
      "url": "https://venda-imoveis.caixa.gov.br/editais/EA00420326CPVERE.PDF",
@@ -2753,13 +2761,14 @@
    "onde": "Edital e página do lote. No número do processo, o dígito isolado depois do ano indica a Justiça: 8 é a Estadual, 5 é a do Trabalho e 4 é a Federal; os dois dígitos seguintes indicam o tribunal.",
    "modalidades": [
     "judicial"
-   ]
+   ],
+   "base": "Resolução CNJ 65/2008, art. 1º, § 4º (numeração única dos processos)"
   },
   {
    "id": "matricula_atualizada",
    "titulo": "Certidão de matrícula atualizada, com ônus e ações",
    "por_que": "Confirma dono, área, descrição, hipotecas, penhoras, usufruto e indisponibilidades.",
-   "onde": "Registro de Imóveis da comarca do imóvel; pedido eletrônico pelo portal dos registradores (RI Digital, antigo SAEC). Peça a certidão digital: a visualização da matrícula serve só para consulta e não vale como certidão.",
+   "onde": "Registro de Imóveis da comarca do imóvel; pedido eletrônico pelo RI Digital, a plataforma do ONR (operador nacional do registro eletrônico de imóveis), antes chamada SAEC. Peça a certidão digital: a visualização da matrícula serve só para consulta e não vale como certidão.",
    "modalidades": [
     "judicial",
     "extrajudicial",
@@ -2767,7 +2776,7 @@
     "licitacao"
    ],
    "url": "https://ridigital.org.br/",
-   "url_confirmada": false,
+   "url_confirmada": true,
    "precisa": "número da matrícula e cartório",
    "regra": "sem_matricula"
   },
@@ -3070,7 +3079,7 @@
    "url_confirmada": true,
    "precisa": "nome ou CPF/CNPJ do autuado, ou município",
    "regra": "passivo_ambiental",
-   "base": "Lei 12.651/2012, art. 2º, § 2º"
+   "base": "Lei 12.651/2012, art. 51 (embargo) e art. 2º, § 2º (transmissão das obrigações)"
   },
   {
    "id": "prefeitura",
@@ -3510,6 +3519,57 @@
    "termo": "Hectare e alqueire paulista",
    "curto": "1 hectare = 10.000 m². 1 alqueire paulista = 2,42 hectares.",
    "texto": "O hectare (ha) equivale a 10.000 m². O alqueire paulista equivale a 2,42 hectares, ou 24.200 m². Em outros estados o alqueire tem outro tamanho."
+  },
+  {
+   "id": "autos",
+   "termo": "Autos (do processo)",
+   "curto": "As petições, os documentos e as decisões de um processo, reunidos.",
+   "texto": "Autos são o conjunto de petições, documentos e decisões de um processo. No leilão judicial, é neles que se conferem a penhora, a avaliação, as intimações e se há recurso pendente. A consulta é feita no site do tribunal, pelo número do processo."
+  },
+  {
+   "id": "laudo_avaliacao",
+   "termo": "Laudo de avaliação",
+   "curto": "Documento do processo que descreve o imóvel e diz quanto ele vale.",
+   "texto": "No leilão judicial, a avaliação é feita pelo oficial de justiça ou por avaliador nomeado pelo juiz, e o laudo fica nos autos. Ele descreve o imóvel, as construções e o estado de conservação, e dá o valor que serve de base ao lance mínimo.",
+   "regra": "preco_vil_risco"
+  },
+  {
+   "id": "benfeitorias",
+   "termo": "Benfeitorias",
+   "curto": "Construções e melhorias feitas no imóvel.",
+   "texto": "Nos anúncios, são as construções e melhorias do imóvel: casa, galpão, curral, cercas, poço, pomar. O anúncio nem sempre diz o estado delas: confira no laudo de avaliação e na visita."
+  },
+  {
+   "id": "gleba",
+   "termo": "Gleba",
+   "curto": "Porção contínua de terra, em geral ainda não dividida em lotes.",
+   "texto": "Gleba é uma área contínua de terra, em geral ainda não loteada. Nos anúncios, aparece como sinônimo de área ou terreno rural."
+  },
+  {
+   "id": "cri",
+   "termo": "CRI (Cartório de Registro de Imóveis)",
+   "curto": "Cartório onde ficam a matrícula e os registros do imóvel.",
+   "texto": "CRI é a sigla de Cartório de Registro de Imóveis. Cada imóvel é registrado no cartório da região onde fica: é lá que se pede a certidão da matrícula e se registra a carta de arrematação.",
+   "regra": "sem_matricula"
+  },
+  {
+   "id": "cnm",
+   "termo": "CNM (Código Nacional de Matrícula)",
+   "curto": "Número nacional que identifica a matrícula do imóvel.",
+   "texto": "O CNM é um código numérico de âmbito nacional atribuído a cada matrícula de imóvel. Serve para localizar a matrícula nos serviços eletrônicos dos cartórios."
+  },
+  {
+   "id": "incra",
+   "termo": "INCRA",
+   "curto": "Órgão federal que cadastra os imóveis rurais.",
+   "texto": "O INCRA (Instituto Nacional de Colonização e Reforma Agrária) mantém o cadastro dos imóveis rurais, emite o CCIR e certifica o georreferenciamento. Também publica a fração mínima de parcelamento de cada município.",
+   "regra": "ccir_itr"
+  },
+  {
+   "id": "esaj_eproc",
+   "termo": "e-SAJ e eproc",
+   "curto": "Sistemas de consulta de processos do Tribunal de Justiça de São Paulo.",
+   "texto": "São os sistemas em que os processos do TJSP tramitam e podem ser consultados. O tribunal vem migrando do e-SAJ para o eproc: se não achar o processo em um, procure no outro."
   }
  ]
 }

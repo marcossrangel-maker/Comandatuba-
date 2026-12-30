@@ -1,17 +1,14 @@
 /** Barra fixa com lance, contagem e botão principal, e a folha que muda a etapa do catálogo. */
 import { html, useRef } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { ETAPAS, dataCurta, dataNumerica, moeda, rotuloEtapa, tituloCurto } from "../../dominio/formato.js";
+import { ETAPAS, dataCurta, moeda, rotuloEtapa, tituloCurto } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { Contagem } from "../../ui/Contagem.js";
 import { Folha } from "../../ui/Folha.js";
 import { Icone } from "../../ui/icones.js";
-import { rotuloDoLance } from "./calculos.js";
+import { datasNaBarra, rotuloDoLance } from "./calculos.js";
 import { alternarAcompanhamento } from "./custos-guardados.js";
 import { aoTeclarNoGrupo } from "./opcoes.js";
-
-/** "31/12", para caber na barra. */
-const diaEMes = (iso) => dataNumerica(iso).slice(0, 5);
 
 /** @param {{imovel: object, situacao: object, prazo: object}} props prazo: prazoDe(), a data que a tela inteira conta */
 export function Barra({ imovel, situacao: s, prazo }) {
@@ -19,6 +16,7 @@ export function Barra({ imovel, situacao: s, prazo }) {
   const { catalogo, acoes } = estado;
   const item = catalogo.get(imovel.id);
   const quando = s.status === "aberto" && prazo.quando !== null ? dataCurta(prazo.iso) : "";
+  const divergem = datasNaBarra(prazo, s.praca?.data);
   return html`<div class="detalhe-barra" role="region" aria-label="Lance e acompanhamento" data-teste="barra">
     <div class="detalhe-barra-lance">
       <p class="detalhe-barra-rotulo"><span>${rotuloDoLance(imovel)}</span><${Contagem} urgencia=${prazo.urgencia} /></p>
@@ -26,8 +24,8 @@ export function Barra({ imovel, situacao: s, prazo }) {
         ? html`<p class="detalhe-ausente">Não informado</p>`
         : html`<p class="detalhe-barra-valor">${moeda(s.lance)}</p>`}
       ${quando ? html`<p class="detalhe-barra-data">${quando}</p>` : null}
-      ${prazo.divergente
-        ? html`<p class="detalhe-barra-outra" data-teste="barra-outra-data">${diaEMes(prazo.iso)} em outro anúncio${s.quando === null ? "" : `, ${diaEMes(s.praca.data)} neste`}</p>`
+      ${divergem
+        ? html`<p class="detalhe-barra-outra" data-teste="barra-outra-data"><span class="so-leitor">Datas divergentes: </span>${divergem}</p>`
         : null}
     </div>
     ${item

@@ -1,5 +1,6 @@
-/** Avisos de que outro anúncio do mesmo imóvel traz uma data anterior ou um lance mínimo menor que os da tela. */
+/** Avisos sobre outro anúncio do mesmo imóvel: a data mostrada vem dele, ou ele tem lance mínimo menor. */
 import { html } from "../../lib/preact-htm.js";
+import { textoDaContagem } from "../../ui/Contagem.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { Icone } from "../../ui/icones.js";
 import { outraDataDe, outroLanceDe, rotuloDoLance } from "./calculos.js";
@@ -17,13 +18,18 @@ function Aviso({ url, nome, children }) {
   </div>`;
 }
 
-/** @param {{imovel: object, agora: number, nome: string}} props nome: vira o data-teste */
-export function OutraData({ imovel, agora, nome }) {
-  const outra = outraDataDe(imovel, agora);
+/**
+ * A data mostrada é de outro anúncio: diz qual é, de onde vem e o que este anúncio marca.
+ * @param {{imovel: object, prazo: object, agora: number, nome: string}} props prazo: prazoDe(); nome: vira o data-teste
+ */
+export function OutraData({ imovel, prazo, agora, nome }) {
+  const outra = prazo.divergente ? outraDataDe(imovel, agora) : null;
   if (!outra) return null;
+  const falta = textoDaContagem(prazo.urgencia);
   return html`<${Aviso} url=${outra.url} nome=${nome}>
-    Outro anúncio deste imóvel indica leilão em <strong>${outra.quando}</strong> (${outra.site}), antes da data mostrada aqui. Confira no
-    site do leiloeiro.
+    Outro anúncio deste imóvel (${outra.site}) marca o leilão para <strong>${outra.quando}${falta ? ` (${falta})` : ""}</strong>. ${outra.aqui
+      ? `Este anúncio marca ${outra.aqui}. `
+      : ""}Confirme qual data vale no site do leiloeiro.
   <//>`;
 }
 

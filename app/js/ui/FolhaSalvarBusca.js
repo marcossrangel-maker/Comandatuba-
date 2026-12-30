@@ -1,10 +1,15 @@
 /**
  * Folha "Salvar busca": nome e avisos. Aberta por cima da folha de filtros, salva o rascunho; aberta da
  * tela, salva o filtro em uso. Nome igual ao de uma busca existente atualiza aquela busca.
+ *
+ * Aberta a partir de "Nova busca", na tela Buscas salvas, grava sem tocar no filtro do Explorar: quem quer ver o
+ * resultado usa "Ver os imóveis", no aviso.
  */
 import { html, useEffect, useState } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
-import { descreverFiltro, filtrosIguais, nomeSugerido } from "../dominio/filtros.js";
+import { navegar } from "../nucleo/rotas.js";
+import { descreverFiltro, filtrosIguais, nomeSugerido, normalizarFiltro } from "../dominio/filtros.js";
+import { LIMITE_NOME, documentoDaBusca, textoDaConfirmacao } from "../telas/buscas/calculo.js";
 import { Botao } from "./Botao.js";
 import { Campo } from "./Campo.js";
 import { Chip } from "./Chip.js";
@@ -13,7 +18,8 @@ import { Interruptor } from "./Interruptor.js";
 
 const CAMPO_NOME = "salvar-busca-nome";
 const CAMPO_AVISO = "salvar-busca-avisar";
-const LIMITE_NOME = 60;
+/** Presente quando a folha de filtros foi aberta pela tela Buscas salvas (telas/buscas/edicao.js). */
+const CAMPO_EDICAO = "buscas-edicao";
 
 export function FolhaSalvarBusca({ aoFechar, inerte }) {
   const { filtro, rascunho, buscas, buscaAtivaId, campos, nomeMunicipio, acoes } = usarEstado();
@@ -46,11 +52,27 @@ export function FolhaSalvarBusca({ aoFechar, inerte }) {
       return;
     }
     definirSalvando(true);
-    const resposta = await acoes.salvarBusca({ nome, notificar, filtro: criterios });
+    const doExplorar = !campos[CAMPO_EDICAO];
+    const resposta = doExplorar ? await acoes.salvarBusca({ nome, notificar, filtro: criterios }) : await gravarSemAplicar();
     definirSalvando(false);
     if (!resposta.ok) return; // a ação já avisou o motivo; a folha fica aberta para tentar de novo
+    acoes.guardarCampo(CAMPO_EDICAO, undefined);
     acoes.fecharFolhas();
-    acoes.avisar(mesma ? "Busca atualizada" : "Busca salva", { tom: "ok" });
+    const texto = textoDaConfirmacao({ atualizou: Boolean(mesma), avisa: notificar && mesma?.ativo !== false });
+    const ver = () => {
+      acoes.definirFiltro(criterios, resposta.id);
+      navegar("explorar");
+    };
+    acoes.avisar(texto, { tom: "ok", acao: doExplorar ? null : { rotulo: "Ver os imóveis", aoAcionar: ver } });
+  };
+
+  const gravarSemAplicar = async () => {
+    const nova = documentoDaBusca({ nome, filtro: criterios, notificar, agora: Date.now() });
+    const id = mesma ? mesma.id : nova.id;
+    const resposta = await acoes.atualizarBusca(id, mesma ? { ...normalizarFiltro(criterios), notificar } : nova);
+    // A busca trocada pelo nome igual é a que o Explorar já mostra: ele acompanha os critérios novos.
+    if (resposta.ok && id === buscaAtivaId) acoes.definirFiltro(criterios, id);
+    return { ...resposta, id };
   };
 
   return html`<${Folha}
@@ -85,7 +107,7 @@ export function FolhaSalvarBusca({ aoFechar, inerte }) {
         <p>${descricao.length ? descricao.join(" · ") : "Todos os imóveis abertos, sem restrições."}</p>
       </div>
       <${Interruptor}
-        rotulo="Avisar sobre novidades"
+        rotulo=${html`Avisar sobre novidades <span class="salvar-busca-estado" aria-hidden="true">${notificar ? "Ligado" : "Desligado"}</span>`}
         ajuda="Imóveis novos que combinam com esta busca entram nos avisos."
         ligado=${notificar}
         aoMudar=${(ligado) => acoes.guardarCampo(CAMPO_AVISO, ligado)}

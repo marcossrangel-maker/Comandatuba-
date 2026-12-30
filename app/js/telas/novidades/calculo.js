@@ -4,7 +4,7 @@
  */
 import { criarPredicado, ordenar } from "../../dominio/filtros.js";
 import { deIso, instante, situacao } from "../../dominio/imovel.js";
-import { dataCurta, moeda, plural, rotuloStatus } from "../../dominio/formato.js";
+import { dataCurta, dataHoraBreve, moeda, plural, rotuloStatus } from "../../dominio/formato.js";
 import { blocos } from "../../ui/Markdown.js";
 import { ETAPAS_FORA, prazoDe } from "../catalogo/pendencias.js";
 
@@ -78,6 +78,17 @@ export function leiloesProximos({ catalogo, porId, agora, dias = DIAS_PROXIMOS }
 /** Instante a partir do qual algo conta como novidade. */
 export function inicioDasNovidades(vistoAte, agora) {
   return deIso(vistoAte) ?? instante(agora) - JANELA_SEM_VISITA * MS_DIA;
+}
+
+/**
+ * Período que a tela cobre. Quando não resta nada a ver (inclusive porque o relatório foi aberto, sem "Marcar tudo
+ * como visto"), a frase diz isso junto da data, para não contradizer o "Tudo visto" ao lado.
+ * @param {string} desde data da última marcação já escrita ("27/12 às 8h"); "" quando nunca houve
+ * @param {boolean} haNovidade
+ */
+export function textoDoPeriodo(desde, haNovidade) {
+  if (haNovidade) return desde ? `Desde ${desde}` : `Últimos ${JANELA_SEM_VISITA} dias`;
+  return desde ? `Nada mais a ver desde ${desde}` : `Nada mais a ver nos últimos ${JANELA_SEM_VISITA} dias`;
 }
 
 /**
@@ -175,6 +186,12 @@ export function ordenarRelatorios(lista) {
 /** Data do relatório para títulos: do campo gerado_em ou, sem ele, do id (AAAA-MM-DD). */
 export function dataDoRelatorio(relatorio) {
   return dataCurta(relatorio?.gerado_em) || dataCurta(relatorio?.id) || "Sem data";
+}
+
+/** Aviso no alto do relatório aberto: ele não muda depois de escrito, e o app sim. */
+export function retratoDoRelatorio(relatorio) {
+  const quando = dataHoraBreve(relatorio?.gerado_em) || dataHoraBreve(relatorio?.id);
+  return `Retrato${quando ? ` de ${quando}` : " do dia em que foi escrito"}: os números são daquele momento e podem ter mudado.`;
 }
 
 export function relatorioEhNovo(relatorio, vistoAte, agora) {

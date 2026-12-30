@@ -43,6 +43,11 @@ async function regraPorTipo({ abrir }) {
     assert.equal(await link.getAttribute("target"), "_blank");
     assert.match(await link.innerText(), /^abrir a fonte/);
   }
+  // Cada pendência começa por uma linha curta, com o link junto dela; o resto do texto vem abaixo, menor.
+  for (const item of await falta.locator("li:has(a)").all()) {
+    assert.equal(await item.evaluate((li) => Boolean(li.querySelector("a ~ .ref-pendencia-resto"))), true);
+  }
+  assert.doesNotMatch(await pagina.locator(t("folha-regra")).textContent(), /releia na fonte/);
   await conferirTela(pagina, "regra por tipo de venda");
   await falta.evaluate((e) => e.scrollIntoView({ block: "center" }));
   await foto("detalhe-regra-por-tipo");
@@ -774,19 +779,83 @@ async function ddSemRecursos({ abrir }) {
   await fechar();
 }
 
+/** Data única sem número de praça, documentos de outros anúncios e muitos anúncios iguais. Dados inventados. */
+async function umaData({ abrir }) {
+  const { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: "#imovel-demo-019" });
+  await pagina.waitForSelector(t("secao-leilao"));
+  const site = (n) => `https://www.leilao-${n}.example.com/lote`;
+  await comImoveis(pagina, (lista) => {
+    const x = lista.find((i) => i.id === "demo-019");
+    const data = x.pracas.at(-1).data;
+    Object.assign(x, {
+      url: "https://www.leilao-principal.com.br/lote",
+      leiloeiro: "Leiloeiro de exemplo",
+      avaliacao: 1000000,
+      lance_min: 500000,
+      pracas: [{ n: 1, data, lance_min: 500000 }],
+      data_divergente: null,
+      lance_divergente: null,
+      docs: [
+        { tipo: "edital", titulo: "", url: "https://www.leilao-outro.com.br/edital.pdf" },
+        { tipo: "edital", titulo: "", url: "https://www.leilao-principal.com.br/edital.pdf" },
+      ],
+      outras_fontes: [
+        { fonte: "Site diferente", url: "https://www.leilao-outro.com.br/lote", proxima_data: data, lance_min: 900000 },
+        ...[1, 2, 3, 4, 5, 6].map((n) => ({ fonte: `Site ${n}`, url: site(n), proxima_data: data, lance_min: 500000 })),
+      ],
+    });
+    return lista;
+  });
+  await pagina.waitForSelector(t("praca-unica"));
+  const leilao = semEspaco(await pagina.locator(t("secao-leilao")).innerText());
+  assert.doesNotMatch(leilao, /1ª praça/);
+  assert.match(leilao, /O anúncio traz uma única data, com lance mínimo de 50% da avaliação\. O preço mínimo é fixado no edital: confira nele se esta é a primeira ou a segunda praça\./);
+  assert.match(await pagina.locator(`${t("praca-unica")} a`).getAttribute("href"), /^https:/);
+  assert.match(await pagina.locator(`${t("praca-unica")} a`).innerText(), /^Base legal: CPC, art\. 886/);
+
+  const editais = await pagina.locator(t("doc-edital")).allInnerTexts();
+  assert.deepEqual(editais.map((x) => semEspaco(x).replace(/ \(abre.*/, "")), ["Edital, leilao-principal.com.br", "Edital, leilao-outro.com.br"]);
+  assert.equal(await pagina.locator(`${t("docs-de-outros")} ${t("doc-edital")}`).count(), 1);
+  assert.match(await pagina.locator(t("docs-de-outros")).innerText(), /De outros anúncios do mesmo imóvel/);
+
+  const iguais = pagina.locator(t("anuncios-iguais"));
+  assert.match(await iguais.locator("> summary").innerText(), /Ver os 6 anúncios iguais/);
+  assert.equal(await iguais.evaluate((d) => d.open), false);
+  await iguais.locator("> summary").click();
+  await conferirTela(pagina, "uma data");
+  await ver(pagina, "praca-unica");
+  await foto("detalhe-uma-data");
+  await ver(pagina, "secao-outras-fontes");
+  await foto("detalhe-anuncios-iguais");
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
 /** Data de outro anúncio, regras do ramo, alertas com procedência, "Rural a confirmar" e o que falta no anúncio. */
 async function alertas({ abrir }) {
   let { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: "#imovel-demo-003" });
   await pagina.waitForSelector(t("outra-data"));
   const outra = BASE.find((i) => i.id === "demo-003").data_divergente;
-  for (const nome of ["outra-data", "outra-data-fontes"]) {
-    const aviso = pagina.locator(t(nome));
-    assert.match(semEspaco(await aviso.innerText()), /Outro anúncio deste imóvel indica leilão em \d\d\/\d\d\/\d{4}, às \d+h.*antes da data mostrada aqui\. Confira no site do leiloeiro\./);
-    assert.ok((await aviso.innerText()).includes(outra.fonte));
-    assert.equal(await aviso.locator("a").getAttribute("href"), outra.url);
-  }
-  // Vem antes da linha do tempo.
-  assert.ok(await pagina.evaluate(() => document.querySelector('[data-teste="outra-data"]').compareDocumentPosition(document.querySelector(".detalhe-pracas")) & 4));
+  const aviso = pagina.locator(t("outra-data"));
+  assert.equal(await aviso.count(), 1, "o aviso aparece uma vez só");
+  assert.match(
+    semEspaco(await aviso.innerText()),
+    /Outro anúncio deste imóvel \(.+\) marca o leilão para \d\d\/\d\d\/\d{4}, às \d+h \(.+\)\. Este anúncio marca \d\d\/\d\d\/\d{4}, às \d+h\. Confirme qual data vale no site do leiloeiro\./,
+  );
+  assert.ok((await aviso.innerText()).includes(outra.fonte));
+  assert.equal(await aviso.locator("a").getAttribute("href"), outra.url);
+  // Vem logo abaixo do título, antes dos dados do imóvel.
+  const depoisDe = (a, b) => pagina.evaluate(([x, y]) => Boolean(document.querySelector(x).compareDocumentPosition(document.querySelector(y)) & 4), [a, b]);
+  assert.ok(await depoisDe(".detalhe-titulo", t("outra-data")));
+  assert.ok(await depoisDe(t("outra-data"), t("secao-fatos")));
+  assert.ok(await depoisDe(t("data-mais-proxima"), ".detalhe-pracas"));
+  // Uma contagem só na tela: a barra, a seção do leilão e o aviso falam da mesma data.
+  const conta = semEspaco(await pagina.locator(`${t("data-mais-proxima")} .contagem`).innerText());
+  assert.ok(semEspaco(await aviso.innerText()).includes(`(${conta})`));
+  assert.equal(semEspaco(await pagina.locator(".detalhe-barra .contagem").innerText()), conta);
+  assert.equal(await pagina.locator(".detalhe-pracas .contagem").count(), 0);
+  assert.match(await pagina.locator(t("barra-outra-data")).innerText(), /^\d\d\/\d\d em outro anúncio, \d\d\/\d\d neste$/);
+  assert.match(semEspaco(await pagina.locator(t("outras-fontes-nota")).innerText()), /Este anúncio marca .* A contagem desta tela usa a data mais próxima/);
   // O lance menor de outro anúncio vem no mesmo estilo; lance igual à avaliação não é deságio.
   const menor = BASE.find((i) => i.id === "demo-003").lance_divergente;
   assert.ok(menor, "o exemplo precisa de um anúncio com lance menor");
@@ -812,7 +881,8 @@ async function alertas({ abrir }) {
   for (const linha of await pagina.locator(t("ponto")).all()) {
     const sinal = await linha.getAttribute("data-sinal");
     const regra = CATALOGO.regras.find((x) => x.sinal === sinal);
-    assert.equal(semEspaco(await linha.locator(t("ponto-resumo")).innerText()), semEspaco(regra.em_resumo));
+    const doTipo = (regra.em_resumo_partes ?? []).filter((p) => !p.modalidades || p.modalidades.includes("judicial")).map((p) => p.texto);
+    assert.equal(semEspaco(await linha.locator(t("ponto-resumo")).innerText()), semEspaco(doTipo.join(" ") || regra.em_resumo));
     const trecho = imovel.sinais_trechos[sinal];
     assert.ok(trecho, `o exemplo precisa de trecho para ${sinal}`);
     assert.ok(semEspaco(await linha.locator(t("ponto-origem")).innerText()).includes(semEspaco(trecho)));
@@ -838,7 +908,8 @@ async function alertas({ abrir }) {
   await pagina.waitForSelector(t("regra-do-ramo"));
   assert.match(await pagina.locator(t("justica")).innerText(), /Justiça do Trabalho, TRT-15/);
   assert.equal(await pagina.locator(t("regra-do-ramo")).first().getAttribute("data-regra"), "leilao_trabalhista");
-  assert.ok(semEspaco(await pagina.locator(t("pagamento-no-ramo")).innerText()).includes(semEspaco(regraDe("pagamento_carta").notas_ramo.trabalho)));
+  assert.match(await pagina.locator(t("regra-do-ramo-base")).innerText(), /^Base: CLT, art\. 888/);
+  assert.equal(await pagina.locator(t("pagamento-no-ramo")).count(), 0, "a regra das 24 horas fica em um quadro só, o da seção do leilão");
   if (await pagina.locator(t("abrir-parcelamento")).count()) {
     await pagina.locator(t("abrir-parcelamento")).click();
     assert.ok(semEspaco(await pagina.locator(t("parcelas-no-ramo")).innerText()).includes(semEspaco(regraDe("parcelamento_judicial").notas_ramo.trabalho)));
@@ -869,8 +940,8 @@ async function processoInformado({ abrir }) {
   });
   await pagina.waitForSelector(t("onde-procurar"));
   const onde = pagina.locator(t("onde-procurar"));
-  assert.match(await onde.innerText(), /Anúncio de origem[\s\S]*Se achar o número do processo, informe ao pedir a análise[\s\S]*Checklist e anotações/);
-  assert.equal(await pagina.locator('[data-teste^="consulta-autos_"]').count(), 0, "sem saber a Justiça, nenhum portal é indicado");
+  assert.match(await onde.innerText(), /Matrícula no portal dos registradores[\s\S]*O anúncio não informa em qual Justiça o processo corre[\s\S]*Se achar o número do processo, informe ao pedir a análise[\s\S]*Checklist e anotações/);
+  for (const id of ["processo", "trt2", "trt15", "trf3"]) assert.equal(await onde.locator(t(`consulta-autos_${id}`)).count(), 1, `sem saber a Justiça, falta ${id}`);
   assert.equal(await pagina.locator(t("justica")).count(), 0);
 
   // A regra trabalhista entra na lista, com a condição escrita, e a folha começa por ela.
@@ -888,6 +959,8 @@ async function processoInformado({ abrir }) {
   // Número incompleto ou trocado não passa; em branco, o campo não cobra nada.
   await pagina.locator(t("pedir-dd")).click();
   const campo = pagina.locator(t("dd-processo"));
+  assert.match(await campo.getAttribute("placeholder"), /\.8\.26\./, "sem a Justiça no anúncio, o exemplo é o da Estadual");
+  assert.equal(await pagina.locator(`${t("dd-entrega")} li`).count(), 3);
   await campo.fill("0010777-93.2023");
   await campo.blur();
   assert.match(await pagina.locator(t("folha-pedir-dd")).innerText(), /20 algarismos/);
@@ -1011,6 +1084,7 @@ const ETAPAS = {
   },
   "dd-sem-recursos": ddSemRecursos,
   processo: processoInformado,
+  "uma-data": umaData,
   "regra-por-tipo": regraPorTipo,
   ausentes: async (f) => {
     await ausentes(f, "light");

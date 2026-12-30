@@ -9,12 +9,13 @@ a tela do app.
 1. **Nada é inventado.** Todo fato aponta a evidência (trecho e fonte). Toda referência legal traz o
    dispositivo exato (lei, artigo, parágrafo, inciso) e o link da fonte oficial. Jurisprudência só entra
    com tribunal, órgão julgador, número e link; quando o número não foi confirmado, o texto diz
-   "não tenho o número do julgado, confirme no site do tribunal antes de usar".
+   "Número do julgado não localizado: confirme no site do tribunal antes de usar".
 2. **Resumo não é transcrição.** O campo `nota` de uma referência legal é sempre resumo ou
    interpretação e é rotulado assim na tela. Texto de lei só aparece entre aspas quando copiado da
    fonte oficial.
 3. **Dúvida fica visível.** O que depende de confirmação fica na lista `confirmar` da regra ou do achado,
-   em frases simples, sem colchetes: a tela mostra a lista sob o título "A confirmar antes de usar". No
+   em frases simples, sem colchetes: a tela mostra a lista sob o título "O que falta conferir" (padrão de
+   redação na seção 5). No
    relatório em Markdown e no memorando, documentos para o advogado, cada pendência vai entre colchetes, no
    formato `[CONFIRMAR: frase]` (em Python, `garimpo.dd.catalogo.pendencia_em_markdown`). Entendimento
    controvertido ou em evolução é sinalizado como tal e vem com uma linha (`controversia`) que diz qual é o
@@ -137,13 +138,14 @@ Regras:
   ao pedido; em `limites`, os documentos não baixados pelo mesmo motivo saem numa linha só.
 - **Modalidade e ramo da Justiça.** O achado leva só o texto e as referências da regra que valem para a
   modalidade da venda e, no leilão judicial, só as referências do ramo da Justiça (`estadual`, `trabalho` ou
-  `federal`). `por_que_importa` e `o_que_fazer` saem com as partes gerais e as da modalidade (seção 5,
+  `federal`). `em_resumo`, `por_que_importa` e `o_que_fazer` saem com as partes gerais e as da modalidade (seção 5,
   `por_que_partes`). O ramo vem do campo `ramo` do imóvel ou, na falta dele, do número CNJ do processo (dígito 8,
   5 ou 4 depois do ano). Quando
   a regra tem parágrafo próprio para o ramo (`notas_ramo`), ele vem no fim de `por_que_importa`. Sem ramo
   conhecido, nada é escondido e `limites` avisa. A regra `leilao_trabalhista` só vira achado em leilão da
   Justiça do Trabalho.
-- `em_resumo` e `controversia` de cada achado são cópia da regra; em achado sem regra no catálogo
+- `em_resumo` (na parte da modalidade, quando a regra traz `em_resumo_partes`) e `controversia` de cada achado são
+  cópia da regra; em achado sem regra no catálogo
   (divergências, pontos favoráveis, movimentos do processo) valem `""` e `null`.
 - `checklist` segue a mesma lógica: itens com `ramos` só aparecem no leilão judicial daquele ramo (Justiça do
   Trabalho não recebe a consulta do TJSP, e vice-versa); com o tribunal identificado, sai a consulta dos outros
@@ -218,12 +220,24 @@ Campos e convenções:
   licitação, e também para o leilão extrajudicial quando a regra lista a referência da Caixa para ele.
 - `o_que_fazer_partes` (opcional): mesmo formato, para `o_que_fazer`. Só existe quando há providência própria de um
   tipo de venda.
+- `em_resumo_partes` e `o_que_e_partes` (opcionais): mesmo formato, para `em_resumo` e para `resumo` (o "O que é" da
+  tela). Só existem quando há frase própria de um tipo de venda, hoje na regra `ocupado`. Em Python,
+  `texto_da_venda(regra, "em_resumo", modalidade)` e `texto_da_venda(regra, "resumo", modalidade)`.
+- Tamanho: para cada tipo de venda, `em_resumo` tem no máximo 2 frases e `por_que_importa` no máximo 5 (o gerador
+  confere). Uma ideia por parte, com o dispositivo dela; a ressalva de conferência fica só em `confirmar`.
 - `notas_ramo`: parágrafo adicional da regra para o leilão daquele ramo, exibido depois de `por_que_importa`.
 - `base` (opcional, nas regras `parcelamento_judicial` e `comissao_leiloeiro` e no bloco
   `custos.parcelamento_judicial`): dispositivos para exibir ao lado dos números. Na comissão, são os rótulos
   exatos das referências da própria regra, montados pelo gerador, e a tela tira os que não valem para o tipo de
   venda do imóvel.
 - `confirmar`: frases simples. A tela põe o título; o relatório em Markdown põe os colchetes (seção 1).
+  Padrão de redação: um item por pendência, curto e impessoal, dizendo o que falta e onde confirmar. Modelos:
+  "Não conferido no texto oficial: <dispositivo>. Confirme a numeração e a redação vigentes."; "Conferido só em
+  reproduções: confirme no texto oficial."; "Número do julgado não localizado: confirme no site do tribunal antes de
+  usar."; "Inteiro teor não conferido: confirme no site do tribunal antes de usar.". Nada de contar como a pesquisa foi
+  feita (busca, página que não abriu, primeira pessoa): isso fica nas fichas de `docs/pesquisa/` e no campo `obs` de
+  `referencias.json`, que não vão para a tela. O gerador para com erro se uma dessas expressões aparecer em regra,
+  item da lista, custo ou glossário.
 - Referência nova só entra com `verificado: true` quando a fonte foi vista na pesquisa, com endereço e
   trecho registrados na ficha em `docs/pesquisa/`. Sem isso entra com `verificado: false` e a afirmação
   correspondente vai para `confirmar`.
@@ -234,11 +248,11 @@ Significado dos marcadores, que a tela sempre mostra:
 - `verificado: false`: referência "a conferir" (citada de memória ou vista só em parte).
 - `conferencia: "busca"` (opcional, ao lado de `verificado: true` ou `confirmado: true`): o teor foi visto em
   resultado de busca na internet, em reprodução do texto, sem abrir a página oficial indicada no link. É o caso
-  das referências incluídas ou reconferidas em 30/12/2026 (30 ao todo: fichas de `docs/pesquisa/` e referências
+  das referências incluídas ou reconferidas em 30/12/2026 (34 ao todo: fichas de `docs/pesquisa/` e referências
   escritas em `tools/gerar_regras.py` com `conferencia="busca"`), quando o ambiente de pesquisa não conseguia
   abrir os sites oficiais. A observação de cada uma diz o que foi exibido literalmente e o que veio só em resumo
-  da busca. A tela mostra o selo "Visto em busca: releia na fonte".
-- Estado em 30/12/2026: das 130 referências, 6 continuam `verificado: false` (5 delas usadas em regras):
+  da busca. A tela mostra o selo "Não conferido na fonte oficial".
+- Estado em 30/12/2026: das 133 referências, 6 continuam `verificado: false` (5 delas usadas em regras):
   `caixa-debitos-venda-online-licitacao`, `cc-1322`, `cnj-cnn-320g-indisponibilidade`, `cnj-prov-195-2025`,
   `lei9514-26-par3-4` e `geo-carta-arrematacao`. A observação de cada uma registra o que a busca mostrou e o
   que falta. Número de julgado visto só em busca não vira jurisprudência do catálogo: aparece em `confirmar`
@@ -246,7 +260,7 @@ Significado dos marcadores, que a tela sempre mostra:
 - Jurisprudência com `confirmado: true` teve tribunal, órgão e número confirmados em pelo menos uma
   fonte; `fonte_oficial: false` avisa que o link é de fonte secundária e que o inteiro teor deve ser
   conferido no site do tribunal. Precedente sem número confirmado não entra como jurisprudência: vira
-  item de `confirmar`, com a frase "não tenho o número do julgado, confirme no site do tribunal antes de usar".
+  item de `confirmar`, com a frase "Número do julgado não localizado: confirme no site do tribunal antes de usar".
 - `controvertido: true`: entendimento disputado ou em evolução, sempre com a linha `controversia`.
 
 ### Lista de verificação (`checklist`)
@@ -264,7 +278,8 @@ Itens de conferência antes do lance, com onde obter cada documento e o link da 
   Justiça do Trabalho; `autos_trf3` é da Justiça Federal. O item `tribunal_processo`, sem ramo, manda
   identificar o tribunal e o número do processo no edital.
 - `tribunal` (opcional): tribunal da consulta (`TJSP`, `TRT2`, `TRT15`, `TRF3`). O motor em Python tira o item
-  quando o tribunal do leilão é conhecido e é outro; quem não usa o campo pode ignorá-lo.
+  quando o tribunal do leilão é conhecido e é outro; quem não usa o campo pode ignorá-lo. No item sem
+  `tribunal` que cita "2ª ou 15ª Região" (`recursos_trt`), o motor e o Catálogo deixam só a região do leilão.
 - `regra` e `base` (opcionais): regra do catálogo e dispositivo curto que sustentam a afirmação do item. `base`
   só usa referência já conferida da regra apontada (o gerador confere).
 - `url_confirmada: false` indica endereço não conferido. Os endereços conferidos na pesquisa estão em
@@ -274,6 +289,8 @@ Itens de conferência antes do lance, com onde obter cada documento e o link da 
 
 Itens da estimativa de custo total, todos editáveis no app; percentuais são ponto de partida. Cada item tem
 `nota` (texto simples) e, quando há algo a conferir, `confirmar` (a tela mostra com a etiqueta "A confirmar").
+`base` (opcional, em `itbi` e `registro`) traz em uma linha os dispositivos do item; as leis citadas têm de estar,
+já conferidas, na base legal da regra apontada. A da comissão está na própria regra (`comissao_leiloeiro`).
 O bloco `parcelamento_judicial` traz os números do parcelamento do CPC, a `regra` e a `base`.
 
 ### Glossário (`glossario`)

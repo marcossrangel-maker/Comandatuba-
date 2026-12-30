@@ -4,7 +4,7 @@
  */
 import { html, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { basePara, notaDoCusto, notaDoRamo, usarRegras } from "../../nucleo/regras.js";
+import { basePara, notaDoCusto, notaDoRamo, regrasInformativasPara, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
 import { ramoDe, situacao } from "../../dominio/imovel.js";
 import { juntarValores, moeda, ORIGEM_INFORMADA, plural, precoPorArea, rotuloRamo } from "../../dominio/formato.js";
 import { calcularCustos, lanceParaTotal, simularParcelamento } from "../../dominio/custos.js";
@@ -17,7 +17,7 @@ import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
 import { enxuto, pctDaAvaliacao, rotuloDoLance } from "./calculos.js";
-import { comValor, faltaOrcar, fraseDoTotal, itensDaConta, lerPercentual, lerQuantidade, rotuloDoTotal, valorEmUso } from "./custos-calculo.js";
+import { comoEstimar, comValor, faltaOrcar, fraseDoTotal, itensDaConta, lerPercentual, lerQuantidade, rotuloDoTotal, valorEmUso } from "./custos-calculo.js";
 import { alternarAcompanhamento, chaveDoLimite, usarCustosGuardados } from "./custos-guardados.js";
 import { Secao } from "./Secao.js";
 import { ComSiglas, TalvezTermo } from "./Termos.js";
@@ -91,6 +91,9 @@ function NotaDoItem({ item }) {
   return html`${nota ? html`<span><${ComSiglas} texto=${nota} /></span>` : null}<${EtiquetaConfirmar} texto=${confirmar} />`;
 }
 
+/** Dispositivos do item, em uma linha: os que ele traz ou, sem eles, os da regra do item. */
+const textoDaBase = (item, catalogo, imovel) => (typeof item.base === "string" && item.base.trim()) || basePara(catalogo.porId.get(item.regra), imovel);
+
 function ItemDeCusto({ item, base, imovel, linha, valores, aoMudar, aoSair }) {
   const { acoes } = usarEstado();
   const percentual = item.tipo === "pct_lance";
@@ -110,10 +113,13 @@ function ItemDeCusto({ item, base, imovel, linha, valores, aoMudar, aoSair }) {
       aoMudar(comValor(valores, item.id, novo));
     }
   };
+  const estimar = emUso === null ? comoEstimar(item) : "";
   const apoio =
-    (percentual && linha) || item.nota || item.confirmar || base
+    (percentual && linha) || item.nota || item.confirmar || base || estimar
       ? html`${percentual && linha ? html`<strong>${moeda(linha.valor)}</strong>` : null}<${NotaDoItem} item=${item} />${base
           ? html`<span data-teste=${`custo-base-${item.id}`}>Base: ${base}</span>`
+          : null}${estimar
+          ? html`<span class="detalhe-custo-estimar" data-teste=${`custo-estimar-${item.id}`}><strong>Como estimar:</strong> ${estimar}</span>`
           : null}`
       : null;
 
@@ -186,9 +192,11 @@ function PagamentoNoRamo({ imovel, catalogo }) {
   const { acoes } = usarEstado();
   const regra = catalogo.porId.get("pagamento_carta");
   const nota = notaDoRamo(regra, imovel);
-  if (!nota) return null;
+  // Ramo com regra própria já tem o quadro dela na seção do leilão: um só basta.
+  const ramo = ramoDe(imovel);
+  if (!nota || regrasInformativasPara(catalogo, imovel).some((r) => r.ramos.includes(ramo))) return null;
   return html`<div class="detalhe-no-ramo" data-teste="pagamento-no-ramo">
-    <h3 class="detalhe-custos-titulo">Pagamento na ${rotuloRamo(ramoDe(imovel))}</h3>
+    <h3 class="detalhe-custos-titulo">Pagamento na ${rotuloRamo(ramo)}</h3>
     <p>${nota}</p>
     <${OrigemDoRamo} imovel=${imovel} />
     <${Botao} variante="fantasma" tamanho="pequeno" classe="detalhe-custos-restaurar" aria-haspopup="dialog"
@@ -291,6 +299,7 @@ function Parcelamento({ imovel, lance, catalogo }) {
   const p = lerQuantidade(parcelas.valor);
   const regra = catalogo.porId.get(limites.regra);
   const base = limites.base || regra?.base || "";
+  const resumo = ["em_resumo", "resumo"].map((campo) => textoParaVenda(regra, campo, imovel).aqui.join(" ")).find(Boolean);
   const ramo = ramoDe(imovel);
   const doRamo = notaDoRamo(regra, imovel);
   // Fora da Justiça Estadual, a regra geral pode não valer: a tela diz isso antes dela.
@@ -327,10 +336,10 @@ function Parcelamento({ imovel, lance, catalogo }) {
             <${OrigemDoRamo} imovel=${imovel} />
           </div>`
         : null}
-      ${regra?.em_resumo || regra?.resumo
+      ${resumo
         ? html`<div data-teste="parcelas-regra-geral">
             ${foraDaGeral ? html`<h4 class="detalhe-subtitulo">Regra geral, que pode não valer aqui</h4>` : null}
-            <p>${regra.em_resumo || regra.resumo}</p>
+            <p>${resumo}</p>
             ${base ? html`<p class="texto-apoio" data-teste="parcelas-base">Base: ${base}</p>` : null}
           </div>`
         : null}
@@ -406,7 +415,7 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
           (item) => html`<${ItemDeCusto}
             key=${item.id}
             item=${item}
-            base=${basePara(catalogo.porId.get(item.regra), imovel)}
+            base=${textoDaBase(item, catalogo, imovel)}
             imovel=${imovel}
             linha=${conta?.linhas.find((l) => l.id === item.id)}
             valores=${valores}

@@ -1,5 +1,20 @@
 /** Apoio da seção de due diligence: funções puras, sem DOM. */
+import { ramoDe, tribunalDe } from "../../dominio/imovel.js";
 import { juntarNomes } from "./calculos.js";
+
+/** Números inventados, com dígito verificador certo, na numeração de cada Justiça de São Paulo. */
+const EXEMPLOS_DE_PROCESSO = {
+  estadual: "1234567-32.2024.8.26.0999",
+  TRT2: "1234567-50.2024.5.02.0999",
+  TRT15: "1234567-87.2024.5.15.0999",
+  federal: "1234567-07.2024.4.03.0999",
+};
+
+/** Exemplo de número de processo na Justiça do anúncio; sem ela, na Estadual, que é a mais comum. */
+export function exemploDeProcesso(imovel) {
+  const ramo = ramoDe(imovel);
+  return EXEMPLOS_DE_PROCESSO[tribunalDe(imovel)] ?? (ramo === "trabalho" ? EXEMPLOS_DE_PROCESSO.TRT2 : EXEMPLOS_DE_PROCESSO[ramo]) ?? EXEMPLOS_DE_PROCESSO.estadual;
+}
 
 const PESO = { critico: 0, atencao: 1, info: 2 };
 

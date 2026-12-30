@@ -1103,12 +1103,55 @@ _RE_TJ_DO_ESTADO = _re(
 )
 _RE_EM_SP = _re(r"(?:/|-)\s*sp\s*\)?\s*$|(?:/|-)\s*sao\s+paulo\s*$")
 
+# Tribunal do trabalho pela sede da vara. O TRT da 2ª Região informa jurisdição sobre a capital e
+# as regiões de Guarulhos, Osasco, ABC paulista e Baixada Santista, 46 municípios (página "Quem
+# somos" do tribunal, vista em resultado de busca em 30/12/2026, sem abrir a página). O TRT da 15ª
+# Região, com sede em Campinas, ficou com a área do estado não abrangida pela 2ª Região
+# (Lei 7.520/1986, art. 1º). A primeira lista foi montada de memória e é conservadora de propósito:
+# por isso existe a zona de dúvida, em que o tribunal fica em branco.
+_SEDES_TRT2 = (
+    "São Paulo", "Arujá", "Barueri", "Caieiras", "Cajamar", "Carapicuíba", "Cotia", "Cubatão", "Diadema",
+    "Embu das Artes", "Ferraz de Vasconcelos", "Franco da Rocha", "Guarujá", "Guarulhos",
+    "Itapecerica da Serra", "Itapevi", "Itaquaquecetuba", "Jandira", "Mauá", "Mogi das Cruzes", "Osasco",
+    "Poá", "Praia Grande", "Ribeirão Pires", "Santana de Parnaíba", "Santo André", "Santos",
+    "São Bernardo do Campo", "São Caetano do Sul", "São Vicente", "Suzano", "Taboão da Serra",
+)
+_SEDES_EM_DUVIDA = (
+    "Biritiba-Mirim", "Embu-Guaçu", "Francisco Morato", "Guararema", "Juquitiba", "Mairiporã",
+    "Pirapora do Bom Jesus", "Rio Grande da Serra", "Salesópolis", "Santa Isabel", "São Lourenço da Serra",
+    "Vargem Grande Paulista", "Bertioga", "Itanhaém", "Mongaguá", "Peruíbe",
+)
+_RE_VARA_COM_SEDE = _re(r"\bvaras?\s+do\s+trabalho\s+d[eoa]\s+")
+_RE_SEDE_EM_SP = _re(r"([^/(),;:\d]{3,60}?)\s*(?:[/-]\s*sp\b|\(\s*sp\s*\))")
+
+
+@lru_cache(maxsize=1)
+def _trt_por_ibge() -> Mapping[int, Optional[str]]:
+    """Só as sedes das duas listas; as demais do estado são da 15ª Região."""
+    listas = ((_SEDES_TRT2, "TRT2"), (_SEDES_EM_DUVIDA, None))
+    return {municipios.achar(nome)["ibge"]: trt for nomes, trt in listas for nome in nomes}
+
+
+def _trt_pela_sede(texto: str) -> Optional[str]:
+    """Tribunal da vara com sede declarada em São Paulo ("Vara do Trabalho de <município>/SP").
+
+    ``texto`` sem acento e em minúsculas. Basta uma vara citada com sede desconhecida, de outro
+    estado ou na zona de dúvida, ou varas de tribunais diferentes, para a resposta ser ``None``.
+    """
+    achados: set[Optional[str]] = set()
+    for vara in _RE_VARA_COM_SEDE.finditer(texto):
+        m = _RE_SEDE_EM_SP.match(texto, vara.end())
+        sede = municipios.achar(m.group(1)) if m else None
+        achados.add(_trt_por_ibge().get(sede["ibge"], "TRT15") if sede else None)
+    return achados.pop() if len(achados) == 1 else None
+
 
 def justica_do_leilao(processo: Optional[str], origem: Optional[str]) -> tuple[Optional[str], Optional[str]]:
     """``(ramo, tribunal)`` pelo número CNJ ou, sem ele, pelo texto do comitente.
 
-    Sem indício seguro, ``None``: o tribunal só sai do texto quando é dito ou quando a vara é
-    estadual ou federal com sede declarada em São Paulo (há dois tribunais do trabalho no estado).
+    Sem indício seguro, ``None``: o tribunal só sai do texto quando é dito ou quando a vara tem
+    sede declarada em São Paulo. Como há dois tribunais do trabalho no estado, na vara do trabalho
+    é o município da sede que decide (``_trt_pela_sede``).
     """
     cnj = formatar_cnj(processo)
     if cnj:
@@ -1125,7 +1168,9 @@ def justica_do_leilao(processo: Optional[str], origem: Optional[str]) -> tuple[O
     texto = sem_acento(origem).translate(_TRACOS)
     if _RE_RAMO_TRABALHO.search(texto):
         m = _RE_TRT.search(texto)
-        numero = int(m.group(1) or m.group(2)) if m else 0
+        if not m:
+            return "trabalho", _trt_pela_sede(texto)
+        numero = int(m.group(1) or m.group(2))
         return "trabalho", f"TRT{numero}" if 1 <= numero <= 24 else None
     if _RE_RAMO_FEDERAL.search(texto):
         m = _RE_TRF.search(texto)

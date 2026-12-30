@@ -2,7 +2,7 @@
 import { html, useState } from "../../lib/preact-htm.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { juntarValores, plural } from "../../dominio/formato.js";
-import { FaltaConferir, gravidadeInfo, ListaBaseLegal, ListaJurisprudencia } from "../../ui/Referencias.js";
+import { FaltaConferir, gravidadeInfo, ListaBaseLegal, ListaJurisprudencia, TextoEmTopicos } from "../../ui/Referencias.js";
 import { ComTermos } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { Selo } from "../../ui/Selo.js";
@@ -73,8 +73,8 @@ function Achado({ achado, origem, aberto, aoAlternar }) {
             ${origem || "A análise não indicou trecho nem fonte para este ponto."}
           </p>`}
     <//>
-    ${ehTexto(achado.por_que_importa) ? html`<${Bloco} titulo="Por que importa"><p class="ref-texto"><${ComTermos} texto=${achado.por_que_importa} /></p><//>` : null}
-    ${ehTexto(achado.o_que_fazer) ? html`<${Bloco} titulo="O que fazer"><p class="ref-texto"><${ComTermos} texto=${achado.o_que_fazer} /></p><//>` : null}
+    ${ehTexto(achado.por_que_importa) ? html`<${Bloco} titulo="Por que importa"><${TextoEmTopicos} texto=${achado.por_que_importa} /><//>` : null}
+    ${ehTexto(achado.o_que_fazer) ? html`<${Bloco} titulo="O que fazer"><${TextoEmTopicos} texto=${achado.o_que_fazer} /><//>` : null}
     ${ehTexto(achado.controversia) ? html`<${Bloco} titulo="Pontos controvertidos"><p class="ref-texto"><${ComTermos} texto=${achado.controversia} /></p><//>` : null}
     <${FaltaConferir} itens=${confirmar} />
     ${base.length

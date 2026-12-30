@@ -17,8 +17,10 @@ import {
   textoDaOrigem,
   textoDaOutraData,
   textoDoLanceMenor,
+  pracaNumerada,
+  semOsDoBloco,
 } from "../../js/telas/catalogo/agenda.js";
-import { precisamDeDecisao, textoDasPendencias } from "../../js/telas/catalogo/pendencias.js";
+import { precisamDeDecisao, textoDaEtapa, textoDasPendencias, textoDoQueFaltaConferir } from "../../js/telas/catalogo/pendencias.js";
 import { prepararRegras } from "../../js/nucleo/regras.js";
 import { montarCsv } from "../../js/nucleo/arquivos.js";
 
@@ -244,11 +246,65 @@ test("a folha diz que lista está mostrando", () => {
   assert.equal(textoDaLista({ modalidade: "extrajudicial" }), "");
 });
 
+test("tribunal do trabalho preenchido pela coleta: a lista fala só dele", () => {
+  const extra = { modalidade: "judicial", ramo: "trabalho", processo: null };
+  const com = um(doc("t"), imovel("t", "2027-01-03", { ...extra, tribunal: "TRT2" }));
+  assert.equal(textoDaLista(com.referencia), "Lista para leilão da Justiça do Trabalho (TRT-2).");
+  const lista = itensDoChecklist(regras, com.referencia, null);
+  const ids = lista.map((i) => i.id);
+  assert.ok(ids.includes("autos_trt2") && !ids.includes("autos_trt15"));
+  assert.doesNotMatch(JSON.stringify(lista.map((i) => [i.titulo, i.por_que, i.onde])), /15ª/);
+  // Sem o campo e sem número de processo, ficam as duas regiões e o aviso.
+  const sem = um(doc("t"), imovel("t", "2027-01-03", { ...extra, tribunal: null }));
+  assert.match(textoDaLista(sem.referencia), /não informa o tribunal/);
+  assert.match(JSON.stringify(itensDoChecklist(regras, sem.referencia, null).map((i) => i.onde)), /15ª Região/);
+});
+
+test("etapa Aprovado para lance: a frase depende do máximo e do lance vigente", () => {
+  const frase = (extra) => textoDaEtapa({ etapa: "aprovado", aberto: true, modalidade: "judicial", lanceMax: 5e6, lance: 7.41e6, ...extra });
+  assert.equal(frase(), "Seu máximo (R$ 5.000.000,00) está abaixo do lance mínimo (R$ 7.410.000,00): com esse limite não dá para dar lance nesta praça.");
+  assert.equal(frase({ lanceMax: null }), "Defina o seu lance máximo antes do leilão.");
+  assert.match(frase({ lanceMax: 7.41e6 }), /dá para dar lance até o seu máximo \(R\$ 7\.410\.000,00\)/);
+  assert.match(frase({ lance: null }), /não informa o lance mínimo/);
+  assert.doesNotMatch(frase({ lance: null }), /dá para dar lance/);
+  assert.match(frase({ modalidade: "venda_direta" }), /abaixo do preço de venda/);
+  assert.doesNotMatch(["", null].map((lanceMax) => frase({ modalidade: "venda_direta", lanceMax })).join(), /praça|leilão/);
+  assert.equal(frase({ aberto: false }), "Estudo feito.", "leilão encerrado não promete lance");
+  assert.match(frase({ etapa: "analise" }), /^Em estudo/);
+});
+
+test("ao aprovar, a folha lista o que ainda falta conferir", () => {
+  const de = (extra) => um(doc("a", { etapa: "aprovado", lance_max: 100, ...extra }), imovel("a", "2027-01-02", { sinais: ["recurso_pendente"] }));
+  const item = de();
+  assert.equal(textoDoQueFaltaConferir(item), `Ainda a conferir: checklist 0 de ${item.checklist.total}, ação pendente.`);
+  assert.equal(textoDoQueFaltaConferir(de({ etapa: "analise" })), "");
+  assert.equal(textoDoQueFaltaConferir({ etapa: "aprovado", pendencias: [{ tipo: "sem_lance", texto: "sem lance máximo" }], sinais: [] }), "");
+});
+
+test("agenda não repete quem está no bloco de decisão, e o número do grupo conta todos", () => {
+  const itens = montar([
+    [doc("a"), imovel("a", "2027-01-02")],
+    [doc("b"), imovel("b", "2027-01-03")],
+    [doc("c"), imovel("c", "2027-02-10")],
+  ]);
+  const ver = (ids) => semOsDoBloco(agruparPorData(itens), new Set(ids)).map((g) => [g.id, g.itens.map((i) => i.id), g.total, g.acima]);
+  assert.deepEqual(ver(["a"]), [["semana", ["b"], 2, 1], ["depois", ["c"], 1, 0]]);
+  assert.deepEqual(ver(["a", "b"]), [["semana", [], 2, 2], ["depois", ["c"], 1, 0]]);
+});
+
+test("com uma data só, a praça não ganha número", () => {
+  const data = "2027-01-05T10:00:00-03:00";
+  const praca = (pracas) => pracaNumerada(um(doc("p"), imovel("p", data, { modalidade: "judicial", pracas })))?.n ?? null;
+  assert.equal(praca([{ n: 1, data, lance_min: 1 }]), null);
+  assert.equal(praca([{ n: 2, data, lance_min: 1 }]), 2);
+  assert.equal(praca([{ n: 1, data, lance_min: 2 }, { n: 2, data: "2027-01-20T10:00:00-03:00", lance_min: 1 }]), 1);
+});
+
 test("pendências: o que falta, em palavras", () => {
   const sinais = ["recurso_pendente", "ocupado", "fracao_ideal"];
   const total = um(doc("a"), imovel("a", "2027-01-02")).checklist.total;
   const sem = um(doc("a"), imovel("a", "2027-01-02", { sinais: ["recurso_pendente"] }));
-  assert.equal(textoDasPendencias(sem.pendencias, sem.sinais), `Sem lance máximo, checklist 0 de ${total}, recurso pendente`);
+  assert.equal(textoDasPendencias(sem.pendencias, sem.sinais), `Sem lance máximo, checklist 0 de ${total}, ação pendente`);
   const abaixo = um(doc("a", { lance_max: 100 }), imovel("a", "2027-01-02", { sinais }));
   assert.match(textoDasPendencias(abaixo.pendencias, abaixo.sinais), new RegExp(`^Máximo abaixo do mínimo, checklist 0 de ${total}, .*, mais 1 alerta$`));
 

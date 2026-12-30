@@ -40,8 +40,8 @@ test("pedido em curso: um estado só, conforme a análise começou na hora ou n�
   const porAgenda = estadoDoPedido(PEDIDO, { agora: AGORA, agenda: "segundas e quintas" });
   assert.equal(porAgenda.texto, "Entra na próxima atualização automática. Ela acontece segundas e quintas.");
   const textos = [fila, chamada, atrasada, porAgenda, estadoDoPedido({ ...PEDIDO, status: "em_andamento", nivel: "aprofundada" }, { agora: AGORA })];
-  for (const e of textos) assert.doesNotMatch(e.texto, /rodada/);
-  assert.match(NIVEIS_DD.find((n) => n.id === "aprofundada").ajuda, /número do processo ou dos documentos anexados.*Demora mais.*sessão própria/);
+  for (const e of textos) assert.doesNotMatch(e.texto, /rodada|sessão/);
+  assert.match(NIVEIS_DD.find((n) => n.id === "aprofundada").ajuda, /número do processo ou dos documentos anexados.*Fica pronta na atualização automática seguinte \(por volta das 6h20\), uma análise aprofundada por dia\./);
   assert.equal(estadoDoPedido({ ...PEDIDO, status: "em_andamento" }, { agora: AGORA }).situacao, "andamento");
   assert.equal(estadoDoPedido(PEDIDO, { agora: AGORA, local: true }).situacao, "local");
   assert.match(estadoDoPedido({ ...PEDIDO, nivel: "aprofundada" }, { agora: AGORA }).texto, /parte aprofundada vem depois/);

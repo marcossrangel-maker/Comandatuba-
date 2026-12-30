@@ -79,26 +79,24 @@ export function documentoDaBusca({ nome, filtro, notificar = true, ativo = true,
   };
 }
 
+/** Confirmação de "Salvar busca", com o estado do aviso: "Busca salva, com aviso de novidades". */
+export function textoDaConfirmacao({ atualizou = false, avisa }) {
+  return `Busca ${atualizou ? "atualizada" : "salva"}, ${avisa ? "com aviso de novidades" : "sem aviso"}`;
+}
+
 /**
- * O que fazer quando a folha de filtros fecha depois de aberta por esta tela.
+ * O que fazer quando a folha de filtros, aberta por esta tela, fecha sem salvar.
  *
  * @param {object} dados
  * @param {{id: string | null, original: object}} dados.edicao busca em edição (id null: busca nova) e critérios de antes
  * @param {object} dados.filtro filtro em uso agora
- * @param {string | null} dados.buscaAtivaId
  * @param {object[]} dados.buscas
- * @param {boolean} dados.trocouAberta o filtro em uso mudou com a folha aberta: só "Salvar busca" faz isso
- * @param {boolean} dados.trocouAoFechar o filtro em uso mudou junto com o fechamento
+ * @param {boolean} dados.aplicou a pessoa tocou em "Ver N imóveis": o rascunho virou o filtro em uso
  * @param {string | null} [dados.nomeNovo] nome novo e válido digitado na edição, ainda não gravado
- * @returns {"cancelada" | "salva" | "ver" | "confirmar"} ver: seguir para Explorar com o filtro aplicado
+ * @returns {"cancelada" | "ver" | "confirmar"} ver: seguir para Explorar com o filtro aplicado
  */
-export function desfechoDaEdicao({ edicao, filtro, buscaAtivaId, buscas, trocouAberta, trocouAoFechar, nomeNovo = null }) {
-  if (trocouAberta) return "salva";
-  if (!trocouAoFechar) return "cancelada";
-  const mudou = !filtrosIguais(filtro, edicao.original);
-  const ativa = buscas.find((b) => b.id === buscaAtivaId) ?? null;
-  // Salvar e fechar podem chegar no mesmo desenho: a busca ativa já traz os critérios novos.
-  if (mudou && ativa && filtrosIguais(ativa, filtro)) return "salva";
-  if (edicao.id === null || (!mudou && !nomeNovo)) return "ver";
+export function desfechoDaEdicao({ edicao, filtro, buscas, aplicou, nomeNovo = null }) {
+  if (!aplicou) return "cancelada";
+  if (edicao.id === null || (filtrosIguais(filtro, edicao.original) && !nomeNovo)) return "ver";
   return buscas.some((b) => b.id === edicao.id) ? "confirmar" : "ver";
 }

@@ -150,7 +150,7 @@ function UsarPerfil({ perfil, filtro, aoUsar }) {
 }
 
 export function FolhaFiltros({ aoFechar, inerte }) {
-  const { dados, rascunho, filtro, municipios, nomeMunicipio, agora, buscas, campos, config, acoes } = usarEstado();
+  const { dados, rascunho, filtro, municipios, nomeMunicipio, agora, buscas, buscaAtivaId, campos, config, acoes } = usarEstado();
   const f = rascunho ?? filtro;
   const editar = acoes.editarRascunho;
   const [todosOsSinais, definirTodosOsSinais] = useState(false);
@@ -214,7 +214,7 @@ export function FolhaFiltros({ aoFechar, inerte }) {
   const mostrar = semContagem ? "Aplicar filtros" : total === 0 ? "Nenhum imóvel" : `Mostrar ${quantos}`;
   const ver = semContagem ? "Ver sem salvar" : total === 0 ? "Nenhum imóvel" : `Ver ${quantos}`;
 
-  /** Grava o nome e os critérios na busca em edição. O filtro em uso no Explorar volta a ser o de antes. */
+  /** Grava o nome e os critérios na busca em edição. O filtro em uso no Explorar não muda. */
   const salvarAlteracoes = async () => {
     if (salvando) return;
     const problema = erroDoNome(nome, buscas, editada.id);
@@ -235,8 +235,10 @@ export function FolhaFiltros({ aoFechar, inerte }) {
     const resposta = await acoes.atualizarBusca(editada.id, { ...criterios, nome: limpo });
     definirSalvando(false);
     if (!resposta.ok) return; // a ação já avisou o motivo; a folha fica aberta para tentar de novo
-    // Se o Explorar já estava com esta busca, ele passa a usar os critérios novos.
-    if (edicao.anterior?.buscaAtivaId === editada.id) acoes.definirFiltro(criterios, editada.id);
+    // Se o Explorar está com esta busca, ele passa a usar os critérios novos.
+    if (buscaAtivaId === editada.id) acoes.definirFiltro(criterios, editada.id);
+    acoes.guardarCampo(CAMPO_EDICAO, undefined);
+    acoes.guardarCampo(CAMPO_NOME, undefined);
     acoes.fecharFolhas();
     acoes.avisar("Alterações salvas", { tom: "ok" });
   };

@@ -189,6 +189,25 @@ def test_custos_em_linguagem_comum():
     assert por_id["comissao"]["nota"] == "Percentual fixado no edital. O app parte de 5%."
 
 
+def test_itbi_e_registro_trazem_a_base():
+    cat = carregar_catalogo()
+    por_id = {i["id"]: i for i in cat.custos["itens"]}
+    assert por_id["itbi"]["base"] == "Constituição Federal, art. 156, II, e lei do município do imóvel"
+    assert "10.169/2000" in por_id["registro"]["base"] and "11.331/2002" in por_id["registro"]["base"]
+    refs = {b["id"]: b for b in cat.por_id["itbi_registro"]["base_legal"]}
+    assert set(refs) == {"cf-156-ii", "lei-10169-2000", "lei-sp-11331-2002"}
+    assert all(b["verificado"] and b["conferencia"] == "busca" for b in refs.values())
+
+
+def test_lista_car_e_prefeitura():
+    cat = carregar_catalogo()
+    lista = {i["id"]: i for i in cat.checklist}
+    assert "art. 29" in lista["car"]["base"] and "art. 2º, § 2º" in lista["car"]["base"]
+    assert {"lei12651-29", "cflorestal-2-par2"} <= {b["id"] for b in cat.por_id["passivo_ambiental"]["base_legal"]}
+    # orientação prática: não afirma efeito jurídico, por isso não cita dispositivo
+    assert lista["prefeitura"]["por_que"].startswith("Pergunte") and "base" not in lista["prefeitura"]
+
+
 def test_base_da_comissao_usa_o_rotulo_exato_das_referencias_da_regra():
     regra = carregar_catalogo().por_id["comissao_leiloeiro"]
     refs = {b["id"]: b for b in regra["base_legal"]}
@@ -202,7 +221,8 @@ def test_base_da_comissao_usa_o_rotulo_exato_das_referencias_da_regra():
 # --------------------------------------------------------------------------- #
 
 VENDAS = ("judicial", "extrajudicial", "venda_direta", "licitacao")
-CAMPOS_EM_PARTES = (("por_que_importa", "por_que_partes"), ("o_que_fazer", "o_que_fazer_partes"))
+CAMPOS_EM_PARTES = (("por_que_importa", "por_que_partes"), ("o_que_fazer", "o_que_fazer_partes"),
+                    ("em_resumo", "em_resumo_partes"), ("resumo", "o_que_e_partes"))
 
 
 def test_partes_somam_o_texto_inteiro_e_marcam_so_modalidades_da_regra():
@@ -218,8 +238,8 @@ def test_partes_somam_o_texto_inteiro_e_marcam_so_modalidades_da_regra():
                 assert set(parte) == {"texto", "modalidades"} and parte["texto"].endswith("."), regra["id"]
                 marca = parte["modalidades"]
                 assert marca is None or (marca and set(marca) < set(regra["modalidades"])), (regra["id"], parte)
-        if "o_que_fazer_partes" in regra:
-            assert any(p["modalidades"] for p in regra["o_que_fazer_partes"]), "só existe quando divide de fato"
+        for em_partes in ("o_que_fazer_partes", "em_resumo_partes", "o_que_e_partes"):
+            assert em_partes not in regra or any(p["modalidades"] for p in regra[em_partes]), "só existe quando divide de fato"
 
 
 def test_texto_da_venda_nao_mistura_regimes():
@@ -234,7 +254,9 @@ def test_texto_da_venda_nao_mistura_regimes():
         if len(regra["modalidades"]) == 1:
             continue
         for modalidade in regra["modalidades"]:
-            for campo, _ in CAMPOS_EM_PARTES:
+            for campo, em_partes in CAMPOS_EM_PARTES:
+                if campo in ("em_resumo", "resumo") and em_partes not in regra:
+                    continue  # resumo único: pode citar mais de um tipo de venda
                 if regra["id"] == "preco_vil_risco" and modalidade in ("venda_direta", "licitacao"):
                     continue  # sem frase própria: ver o teste seguinte
                 if regra["id"] == "penhoras_multiplas" and campo == "por_que_importa" and modalidade != "judicial":
@@ -249,6 +271,41 @@ def test_texto_da_venda_do_imovel_ocupado():
     assert judicial.startswith("No leilão judicial, a carta") and judicial.endswith("ação própria.")
     assert "60 dias" in extrajudicial and "vendas da Caixa" in extrajudicial, "a Caixa também vende em leilão extrajudicial"
     assert direta == licitacao == "Nas vendas da Caixa, a desocupação é responsabilidade e custo do comprador."
+
+
+def test_resumo_e_o_que_e_do_ocupado_por_tipo_de_venda():
+    ocupado = carregar_catalogo().por_sinal["ocupado"]
+    for campo in ("em_resumo", "resumo"):
+        judicial, extrajudicial, direta, licitacao = (texto_da_venda(ocupado, campo, m) for m in VENDAS)
+        assert "por conta de quem compra" not in judicial and "outras vendas" not in judicial, campo
+        assert "posse" in judicial and "posse" not in direta, campo
+        assert "por conta de quem compra" in extrajudicial and extrajudicial == direta == licitacao, campo
+        assert texto_da_venda(ocupado, campo, None) == ocupado[campo]
+    assert texto_da_venda({"id": "a"}, "em_resumo", "judicial") == "", "catálogo antigo sem o campo"
+
+
+def test_indisponibilidade_em_partes_curtas_e_sem_ressalva_no_texto():
+    regra = carregar_catalogo().por_sinal["indisponibilidade"]
+    for campo, em_partes in CAMPOS_EM_PARTES[:2]:
+        assert all(len(p["texto"]) <= 270 for p in regra[em_partes]), campo
+        assert not re.search(r"CNJ|conferid|a confirmar", regra[campo]), "a ressalva fica só em confirmar"
+    assert any("art. 320-G" in c and c.startswith("Não conferido no texto oficial") for c in regra["confirmar"])
+
+
+def test_por_que_importa_nao_passa_de_cinco_frases_por_tipo_de_venda():
+    for regra in carregar_catalogo().regras:
+        for modalidade in regra["modalidades"]:
+            texto = texto_da_venda(regra, "por_que_importa", modalidade)
+            assert len(re.split(r"(?<=[.!?]) (?=[A-ZÁÉÍÓÚÂÊÔ])", texto)) <= 5, (regra["id"], modalidade)
+
+
+def test_texto_da_tela_nao_conta_o_bastidor_da_pesquisa():
+    bruto = json.loads(ARQUIVO_REGRAS.read_text(encoding="utf-8"))
+    tela = json.dumps([bruto[k] for k in ("regras", "checklist", "custos", "glossario")], ensure_ascii=False)
+    for trecho in ("não tenho", "exibido em busca", "exibida em busca", "exibidos em busca", "exibidas em busca",
+                   "busca na internet", "resultado de busca", "resultados de busca", "fontes secundárias",
+                   "não foi aberto", "não foram abertas", " na pesquisa", "A pesquisa não"):
+        assert trecho not in tela, trecho
 
 
 def test_texto_da_venda_mostra_tudo_quando_nao_sabe_dividir():

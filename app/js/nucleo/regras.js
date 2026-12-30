@@ -11,7 +11,7 @@
 import { urlDoApp } from "./plataforma.js";
 import { useEffect, useState } from "../lib/preact-htm.js";
 import { ramoDe, tribunalDe } from "../dominio/imovel.js";
-import { rotuloRamo, semAcento, separarConfirmar, textoConfirmar } from "../dominio/formato.js";
+import { rotuloRamo, rotuloTribunal, semAcento, separarConfirmar, textoConfirmar } from "../dominio/formato.js";
 
 const LIMITE_MS = 20000;
 let promessa = null;
@@ -101,15 +101,15 @@ function valePara(item, imovel) {
 
 const modalidadeConhecida = (imovel) => (imovel?.modalidade && imovel.modalidade !== "outro" ? imovel.modalidade : null);
 
-/** Campo com o texto inteiro e o mesmo texto dividido por tipo de venda. */
-const EM_PARTES = { por_que_importa: "por_que_partes", o_que_fazer: "o_que_fazer_partes" };
+/** Campos cuja divisão por tipo de venda não se chama "<campo>_partes". */
+const EM_PARTES = { por_que_importa: "por_que_partes", resumo: "o_que_e_partes" };
 
 /**
  * Texto de uma regra para o tipo de venda do imóvel: os trechos que valem para ele (mais os gerais) e, à parte,
  * os que só valem em outros tipos de venda. Sem imóvel, sem modalidade conhecida ou sem a divisão no catálogo,
  * vale o texto inteiro.
  * @param {object} regra
- * @param {"por_que_importa" | "o_que_fazer"} campo
+ * @param {"em_resumo" | "resumo" | "por_que_importa" | "o_que_fazer"} campo resumo é o "O que é"
  * @param {object} [imovel]
  * @returns {{aqui: string[], outras: {texto: string, modalidades: string[]}[]}} aqui: [] quando a regra não traz o texto
  */
@@ -117,7 +117,7 @@ export function textoParaVenda(regra, campo, imovel) {
   const inteiro = textoOuVazio(regra?.[campo]);
   const tudo = { aqui: inteiro ? [inteiro] : [], outras: [] };
   const modalidade = modalidadeConhecida(imovel);
-  const partes = listaOuVazia(regra?.[EM_PARTES[campo]])
+  const partes = listaOuVazia(regra?.[EM_PARTES[campo] ?? `${campo}_partes`])
     .map((p) => ({ texto: textoOuVazio(p?.texto), modalidades: listaOuVazia(p?.modalidades) }))
     .filter((p) => p.texto);
   if (!modalidade || partes.length === 0) return tudo;
@@ -125,6 +125,50 @@ export function textoParaVenda(regra, campo, imovel) {
   const aqui = partes.filter(vale).map((p) => p.texto);
   // Nenhum trecho para este tipo de venda: melhor o texto inteiro do que uma explicação vazia.
   return aqui.length ? { aqui, outras: partes.filter((p) => !vale(p)) } : tudo;
+}
+
+/** Abreviação no fim do trecho ("art.", "Rel. Min.", "S.A.") não termina frase. */
+const RE_ABREVIACAO = /(?:^|[\s(])(?:arts?|incs?|al|n|nº|rel|min|des|dr|dra|sr|sra|j|dje|ed|vol|pág|p|c\/c|[A-Z]|(?:[A-Z]\.)+[A-Z])\.$/i;
+
+/** Frases de um texto corrido, sem quebrar em abreviação. */
+export function frasesDe(texto) {
+  const frases = [];
+  for (const parte of textoOuVazio(texto).split(/(?<=[.!?])\s+(?=[\p{Lu}"])/u)) {
+    if (frases.length && RE_ABREVIACAO.test(frases[frases.length - 1])) frases[frases.length - 1] += ` ${parte}`;
+    else if (parte) frases.push(parte);
+  }
+  return frases;
+}
+
+/**
+ * Texto do catálogo em tópicos, uma ideia por linha: a divisão que ele já traz e, no trecho que ainda ficar longo,
+ * uma frase por tópico. Até duas frases no total, fica um parágrafo só.
+ * @param {string | string[]} trechos o texto, ou `aqui` de textoParaVenda()
+ * @returns {string[]} [] sem texto; um item quando cabe em um parágrafo
+ */
+export function topicosDe(trechos) {
+  const partes = [].concat(trechos ?? []).map((t) => frasesDe(t)).filter((f) => f.length);
+  const total = partes.reduce((n, f) => n + f.length, 0);
+  if (total === 0) return [];
+  if (total <= 2) return [partes.map((f) => f.join(" ")).join(" ")];
+  return partes.flatMap((f) => (f.length > 2 ? f : [f.join(" ")]));
+}
+
+/**
+ * Referência legal pelo id, em qualquer regra do catálogo.
+ * @returns {{id: string, ref: string, url: string} | null}
+ */
+export function referenciaPorId(catalogo, id) {
+  for (const regra of catalogo?.regras ?? []) {
+    const achada = regra.base_legal.find((b) => b?.id === id);
+    if (achada) return achada;
+  }
+  return null;
+}
+
+/** Referência em uma linha curta, sem as datas e redações entre parênteses: "CLT, art. 888, caput e §§ 1º a 4º". */
+export function baseCurta(ref) {
+  return textoOuVazio(ref).replace(/\s*\([^()]*\)/g, "");
 }
 
 /**
@@ -148,6 +192,23 @@ export function consultasDosAutos(catalogo, imovel) {
   return checklistDoImovel(catalogo, imovel).filter(
     (i) => i.id.startsWith("autos_") && i.url && (tribunal ? i.tribunal === tribunal : Boolean(i.tribunal)),
   );
+}
+
+/**
+ * Onde consultar um processo judicial cujo número o anúncio não traz, com os endereços da lista de conferência: só o
+ * tribunal conhecido, os do ramo ou, sem nada conhecido, os de todas as Justiças. `aviso` diz o que falta saber.
+ * @returns {{consultas: object[], aviso: string}}
+ */
+export function caminhosDoProcesso(catalogo, imovel) {
+  const tribunal = tribunalDe(imovel);
+  const ramo = ramoDe(imovel);
+  const consultas =
+    tribunal || ramo ? consultasDosAutos(catalogo, imovel) : checklistDoImovel(catalogo, imovel).filter((i) => i.id.startsWith("autos_") && i.url && i.tribunal);
+  let aviso = "";
+  if (tribunal) aviso = consultas.length ? "" : `O processo corre no ${rotuloTribunal(tribunal)}: procure no site desse tribunal.`;
+  else if (!ramo) aviso = "O anúncio não informa em qual Justiça o processo corre. O edital costuma trazer o número e o tribunal.";
+  else if (new Set(consultas.map((i) => i.tribunal)).size > 1) aviso = `O processo corre na ${rotuloRamo(ramo)}, mas o anúncio não informa o tribunal. Veja no edital.`;
+  return { consultas, aviso };
 }
 
 /**

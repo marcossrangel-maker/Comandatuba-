@@ -239,7 +239,7 @@ async function avisos({ abrir }, nome, opcoes) {
   }
   await pagina.clock.resume();
 
-  // Acima da barra de abas, com margem, em até duas linhas.
+  // No alto da tela, longe da barra de abas, em até duas linhas.
   await pagina.locator("#avisar").click();
   await aviso.waitFor();
   await foto(`pecas-${nome}-aviso`);

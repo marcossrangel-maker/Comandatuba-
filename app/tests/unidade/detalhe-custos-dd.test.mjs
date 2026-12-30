@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  comoEstimar,
   comValor,
   faltaOrcar,
   fraseDoTotal,
@@ -12,7 +13,8 @@ import {
   valorEmUso,
   valoresValidos,
 } from "../../js/telas/detalhe/custos-calculo.js";
-import { achadosPrincipais, anexoAceito, documentosEmFrase, imovelDoPedido, tipoPeloNome } from "../../js/telas/detalhe/dd-calculo.js";
+import { lerProcesso } from "../../js/dominio/imovel.js";
+import { achadosPrincipais, anexoAceito, documentosEmFrase, exemploDeProcesso, imovelDoPedido, tipoPeloNome } from "../../js/telas/detalhe/dd-calculo.js";
 
 const { custos } = JSON.parse(readFileSync(new URL("../../data/regras.json", import.meta.url), "utf8"));
 
@@ -87,6 +89,33 @@ test("rótulo do total diz se é parcial e com que valor a conta foi feita", () 
   assert.equal(rotuloDoTotal({ ...p, lance: 700000, parcial: false }), "Total estimado com este lance");
   assert.equal(rotuloDoTotal({ ...p, lance: 640000, venda: true }), "Total parcial com o preço de venda");
   assert.equal(rotuloDoTotal({ ...p, lance: 1, venda: true }), "Total parcial com este preço");
+});
+
+test("como estimar: todo item sem valor de partida tem orientação, sem número inventado nem lei", () => {
+  for (const item of custos.itens) {
+    const texto = comoEstimar(item);
+    assert.ok(texto, item.id);
+    if (!item.como_estimar) assert.doesNotMatch(texto, /\d|%|R\$|\bart\.|\bLei\b/, item.id);
+  }
+  assert.equal(comoEstimar({ id: "registro", como_estimar: "texto do catálogo" }), "texto do catálogo");
+  assert.equal(comoEstimar({ id: "desconhecido" }), "");
+});
+
+test("exemplo de processo: número da Justiça do anúncio, com dígito que confere", () => {
+  const casos = [
+    [{ modalidade: "judicial" }, ".8.26."],
+    [{ modalidade: "judicial", ramo: "estadual" }, ".8.26."],
+    [{ modalidade: "judicial", ramo: "trabalho" }, ".5.02."],
+    [{ modalidade: "judicial", ramo: "trabalho", tribunal: "TRT2" }, ".5.02."],
+    [{ modalidade: "judicial", ramo: "trabalho", tribunal: "TRT15" }, ".5.15."],
+    [{ modalidade: "judicial", ramo: "federal" }, ".4.03."],
+    [undefined, ".8.26."],
+  ];
+  for (const [imovel, trecho] of casos) {
+    const exemplo = exemploDeProcesso(imovel);
+    assert.ok(exemplo.includes(trecho), `${exemplo} devia ter ${trecho}`);
+    assert.deepEqual([lerProcesso(exemplo).valor, lerProcesso(exemplo).problema], [exemplo, ""]);
+  }
 });
 
 test("documentos em frase: agrupa por tipo e não repete", () => {

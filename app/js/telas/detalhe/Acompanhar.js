@@ -1,7 +1,7 @@
 /** Barra fixa com lance, contagem e botão principal, e a folha que muda a etapa do catálogo. */
 import { html, useRef } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { ETAPAS, dataCurta, moeda, rotuloEtapa, tituloCurto } from "../../dominio/formato.js";
+import { ETAPAS, dataCurta, dataNumerica, moeda, rotuloEtapa, tituloCurto } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { Contagem } from "../../ui/Contagem.js";
 import { Folha } from "../../ui/Folha.js";
@@ -10,19 +10,25 @@ import { rotuloDoLance } from "./calculos.js";
 import { alternarAcompanhamento } from "./custos-guardados.js";
 import { aoTeclarNoGrupo } from "./opcoes.js";
 
-/** @param {{imovel: object, situacao: object}} props */
-export function Barra({ imovel, situacao: s }) {
+/** "31/12", para caber na barra. */
+const diaEMes = (iso) => dataNumerica(iso).slice(0, 5);
+
+/** @param {{imovel: object, situacao: object, prazo: object}} props prazo: prazoDe(), a data que a tela inteira conta */
+export function Barra({ imovel, situacao: s, prazo }) {
   const estado = usarEstado();
   const { catalogo, acoes } = estado;
   const item = catalogo.get(imovel.id);
-  const quando = s.status === "aberto" && s.quando !== null ? dataCurta(s.praca.data) : "";
+  const quando = s.status === "aberto" && prazo.quando !== null ? dataCurta(prazo.iso) : "";
   return html`<div class="detalhe-barra" role="region" aria-label="Lance e acompanhamento" data-teste="barra">
     <div class="detalhe-barra-lance">
-      <p class="detalhe-barra-rotulo"><span>${rotuloDoLance(imovel)}</span><${Contagem} urgencia=${s.urgencia} /></p>
+      <p class="detalhe-barra-rotulo"><span>${rotuloDoLance(imovel)}</span><${Contagem} urgencia=${prazo.urgencia} /></p>
       ${s.lance === null
         ? html`<p class="detalhe-ausente">Não informado</p>`
         : html`<p class="detalhe-barra-valor">${moeda(s.lance)}</p>`}
       ${quando ? html`<p class="detalhe-barra-data">${quando}</p>` : null}
+      ${prazo.divergente
+        ? html`<p class="detalhe-barra-outra" data-teste="barra-outra-data">${diaEMes(prazo.iso)} em outro anúncio${s.quando === null ? "" : `, ${diaEMes(s.praca.data)} neste`}</p>`
+        : null}
     </div>
     ${item
       ? html`<${Botao}

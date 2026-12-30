@@ -13,7 +13,7 @@ import { Folha } from "../../ui/Folha.js";
 import { Icone } from "../../ui/icones.js";
 import { Markdown } from "../../ui/Markdown.js";
 import { Selo } from "../../ui/Selo.js";
-import { dataDoRelatorio, novosPorBusca, secoesDoRelatorio, textoSemTitulo } from "./calculo.js";
+import { dataDoRelatorio, novosPorBusca, retratoDoRelatorio, secoesDoRelatorio, textoSemTitulo } from "./calculo.js";
 import { LinhaImovel } from "./linha.js";
 
 /** dados: {buscaId} ou {buscaId: null} para os novos que não combinam com nenhuma busca ativa. */
@@ -99,6 +99,7 @@ export function FolhaRelatorio({ dados, aoFechar, inerte }) {
     rodape=${texto ? html`<${Botao} variante="secundario" icone="copiar" largo=${true} onClick=${copiar} data-teste="copiar-relatorio">Copiar texto<//>` : null}
   >
     ${doc ? html`<p class="novidades-relatorio-data">${dataDoRelatorio(doc)}</p>` : null}
+    ${texto ? html`<p class="novidades-relatorio-retrato" data-teste="relatorio-retrato">${retratoDoRelatorio(doc)}</p>` : null}
     ${corpo}
   <//>`;
 }

@@ -22,10 +22,6 @@
   margin: -8px -12px -8px 0;
 }
 
-.tela-catalogo .segmentado-opcao[aria-pressed="true"] {
-  color: var(--mata-forte);
-}
-
 .tela-catalogo .catalogo-erro {
   flex-wrap: wrap;
   align-items: center;
@@ -127,24 +123,23 @@
   color: var(--tinta-2);
 }
 
-.tela-catalogo .catalogo-decisao-falta,
-.tela-catalogo .catalogo-decisao-data-outra {
+.tela-catalogo .catalogo-decisao-falta {
   color: var(--atencao-texto);
   font-weight: 600;
 }
 
-.tela-catalogo .catalogo-decisao-data-outra {
-  font-weight: 500;
+.tela-catalogo .catalogo-decisao-aviso {
+  color: var(--tinta-2);
 }
 
 @media (min-width: 900px) {
   .tela-catalogo .catalogo-decisao-texto {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 7fr);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 4fr) minmax(0, 6fr);
     align-items: center;
     gap: 2px 16px;
   }
 
-  .tela-catalogo .catalogo-decisao-data-outra {
+  .tela-catalogo .catalogo-decisao-aviso {
     grid-column: 1 / -1;
   }
 }
@@ -256,6 +251,15 @@
   font-size: var(--t-17);
   font-weight: 600;
   letter-spacing: -0.005em;
+}
+
+.tela-catalogo .catalogo-grupo-acima {
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+.tela-catalogo .catalogo-grupo-acima + .catalogo-lista {
+  margin-top: 10px;
 }
 
 .tela-catalogo .catalogo-grupo-total {
@@ -707,6 +711,16 @@
   color: var(--tinta-2);
 }
 
+.catalogo-folha-etapa {
+  display: grid;
+  gap: 4px;
+}
+
+.catalogo-folha-alerta {
+  color: var(--atencao-texto);
+  font-weight: 600;
+}
+
 .catalogo-folha-links {
   display: flex;
   flex-wrap: wrap;
@@ -842,6 +856,7 @@
   }
 
   .tela-catalogo .catalogo-pe-botao:last-child {
+    margin-left: auto;
     padding-left: 6px;
     padding-right: 10px;
   }

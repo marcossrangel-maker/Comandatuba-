@@ -8,10 +8,12 @@ import {
   documentosAusentes,
   documentosDe,
   equivalentesDeArea,
+  eventoDoPrazo,
   faltam,
   faltamNoAnuncio,
   historicoDe,
   justicaDe,
+  lanceDaPracaUnica,
   lanceDianteDaAvaliacao,
   linhaDoTempo,
   nomeDoCartorio,
@@ -25,7 +27,8 @@ import {
   textoDaMudanca,
   textoDoLeilao,
 } from "../../js/telas/detalhe/calculos.js";
-import { situacao } from "../../js/dominio/imovel.js";
+import { separarDocumentos, separarIguais, siteDe } from "../../js/telas/detalhe/fontes-calculo.js";
+import { prazoDe, situacao } from "../../js/dominio/imovel.js";
 
 const AGORA = Date.parse("2026-12-29T09:00:00-03:00");
 const IMOVEL = {
@@ -220,10 +223,62 @@ test("Justiça e tribunal, só no leilão judicial", () => {
 test("outra data: aviso com data, hora e site, só com o imóvel aberto e a data ainda por vir", () => {
   const data_divergente = { data: "2026-12-31T10:00:00-03:00", fonte: "Outro site", url: "https://www.example.com/o", lance_min: null };
   const imovel = { ...IMOVEL, data_divergente };
-  assert.deepEqual(outraDataDe(imovel, AGORA), { quando: "31/12/2026, às 10h", site: "Outro site", url: "https://www.example.com/o" });
+  assert.deepEqual(outraDataDe(imovel, AGORA), {
+    iso: "2026-12-31T10:00:00-03:00",
+    quando: "31/12/2026, às 10h",
+    aqui: "03/01/2027, às 14h",
+    site: "Outro site",
+    url: "https://www.example.com/o",
+  });
   assert.equal(outraDataDe({ ...imovel, status: "suspenso" }, AGORA), null);
   assert.equal(outraDataDe(IMOVEL, AGORA), null);
   assert.match(textoDoLeilao(imovel, null, null, outraDataDe(imovel, AGORA)), /outro anúncio deste imóvel indica 31\/12\/2026, às 10h \(Outro site\)/);
+
+  // Agenda e texto copiado usam a mesma data que a tela conta, e dizem de onde ela vem.
+  const s = situacao(imovel, AGORA);
+  const { praca, lance } = eventoDoPrazo(s, prazoDe(imovel, s, AGORA));
+  assert.deepEqual([praca.data, lance], ["2026-12-31T10:00:00-03:00", 750000]);
+  const copiado = textoDoLeilao(imovel, praca, lance, outraDataDe(imovel, AGORA));
+  assert.match(copiado, /31 de dezembro de 2026, às 10h/);
+  assert.match(copiado, /esta data vem de outro anúncio deste imóvel \(Outro site\)\. Este anúncio marca 03\/01\/2027, às 14h\. Confira qual vale\./);
+  const semOutra = situacao(IMOVEL, AGORA);
+  assert.deepEqual(eventoDoPrazo(semOutra, prazoDe(IMOVEL, semOutra, AGORA)), { praca: semOutra.praca, lance: semOutra.lance });
+});
+
+test("data única de número 1: a tela não afirma que é a 1ª praça", () => {
+  const unica = { ...IMOVEL, pracas: [{ n: 1, data: "2027-01-03T14:00:00-03:00", lance_min: 750000 }] };
+  const s = situacao(unica, AGORA);
+  assert.equal(linhaDoTempo(unica, AGORA)[0].rotulo, "Data do leilão");
+  assert.doesNotMatch(seloDoLeilao(unica, s), /praça/);
+  assert.doesNotMatch(textoDoLeilao(unica, unica.pracas[0], 750000), /praça/);
+  assert.equal(lanceDaPracaUnica(unica, s), "50% da avaliação");
+  // Lance igual à avaliação, leilão extrajudicial, número 2 ou duas datas: nada a observar.
+  for (const outro of [
+    { ...unica, avaliacao: 750000 },
+    { ...unica, modalidade: "extrajudicial" },
+    { ...unica, pracas: [{ ...unica.pracas[0], n: 2 }] },
+    IMOVEL,
+  ]) assert.equal(lanceDaPracaUnica(outro, situacao(outro, AGORA)), "");
+  assert.equal(linhaDoTempo({ ...unica, pracas: [{ ...unica.pracas[0], n: 2 }] }, AGORA)[0].rotulo, "2ª praça");
+  assert.deepEqual(linhaDoTempo(IMOVEL, AGORA).map((p) => p.rotulo), ["1ª praça", "2ª praça"]);
+});
+
+test("documentos: os do anúncio primeiro, os de outros anúncios à parte", () => {
+  assert.equal(siteDe("https://arquivos.leilao-a.com.br/x.pdf"), "leilao-a.com.br");
+  assert.equal(siteDe("https://www.leilao-b.net/x.pdf"), "leilao-b.net");
+  const doc = (url) => ({ url });
+  const docs = ["https://cdn.leilao-a.com.br/1.pdf", "https://www.casa-do-leiloeiro.com.br/2.pdf", "https://docs.leilao-b.net/3.pdf"].map(doc);
+  const imovel = { url: "https://www.leilao-a.com.br/lote", leiloeiro: "Fulano - casa-do-leiloeiro.com.br", outras_fontes: [{ url: "https://leilao-b.net/9" }] };
+  assert.deepEqual(separarDocumentos(imovel, docs), { deste: docs.slice(0, 2), deOutros: docs.slice(2) });
+  assert.deepEqual(separarDocumentos({ ...imovel, outras_fontes: [] }, docs), { deste: docs, deOutros: [] }, "sem outro anúncio, são todos dele");
+});
+
+test("outros anúncios: acima de cinco, os iguais ficam recolhidos", () => {
+  const linha = (difere, n) => ({ difere, itens: Array(n).fill({}) });
+  const poucas = [linha("Data diferente", 1), linha("", 4)];
+  assert.deepEqual(separarIguais(poucas), { aVista: poucas, iguais: [], quantosIguais: 0 });
+  const muitas = [linha("Data diferente", 1), linha("", 4), linha("", 2)];
+  assert.deepEqual(separarIguais(muitas), { aVista: muitas.slice(0, 1), iguais: muitas.slice(1), quantosIguais: 6 });
 });
 
 test("procedência: trecho entre aspas; frase da coleta como está", () => {

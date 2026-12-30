@@ -12,7 +12,7 @@ Formato do catálogo: seção 5 de docs/due-diligence.md. Em resumo, cada regra 
 advogado (resumo, por_que_importa, o_que_fazer, base_legal, jurisprudencia, confirmar) e o texto para
 o leigo (em_resumo); o que é controvertido diz em uma linha qual é a controvérsia; referências e itens
 da lista podem valer só para uma modalidade de venda ou para um ramo da Justiça.
-Os textos por_que e o_que_fazer aceitam partes marcadas com as modalidades a que se aplicam, para que quem
+Os textos resumo, em_resumo, por_que e o_que_fazer aceitam partes marcadas com as modalidades a que se aplicam, para que quem
 vê um leilão judicial não leia a frase do extrajudicial (ver ``partes``).
 """
 import json
@@ -125,6 +125,16 @@ REFS["lei5868-8-par4-excecoes"]["nota"] = (
     "incorporado à zona urbana do município.")
 REFS["lrp-176-par5-certificacao-incra"]["ref"] = "Lei 6.015/1973, art. 176, § 5º; Decreto 4.449/2002, art. 9º"
 REFS["lei14711-9-hipoteca"]["ref"] = "Lei 14.711/2023, art. 9º"
+REFS["caixa-responsabilidade-ambiental"]["ref"] = (
+    "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões "
+    "de 2026 (a numeração muda entre versões)")
+REFS["caixa-debitos-venda-online-licitacao"]["nota"] = REFS["caixa-debitos-venda-online-licitacao"]["nota"].replace(
+    "Em editais de Licitação Aberta de 2025 e 2026 exibidos em busca, uma", "Em editais de Licitação Aberta de 2025 e 2026, uma")
+REFS["cnj-cnn-320g-indisponibilidade"]["nota"] = (
+    "Resumo: na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o "
+    "cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). "
+    "Não conferido no texto oficial: confirme a numeração e a redação vigentes, inclusive as mudanças dos Provimentos CNJ "
+    "217/2026 (art. 320-I, § 2º) e 224/2026 (arts. 320-X a 320-AJ).")
 
 # --- 2. Referências adicionais (conferidas em 29/12/2026, salvo indicação) ---------------------
 PL = "https://www.planalto.gov.br/ccivil_03/"
@@ -175,9 +185,12 @@ lei("cflorestal-4", "Lei 12.651/2012, art. 4º", PL + "_ato2011-2014/2012/lei/l1
     "resumo da busca, os cursos d'água efêmeros ficam fora, e há decisões do STF sobre o artigo (ADC 42 e ADI 4.903) "
     "cujo teor não foi exibido.",
     conferencia="busca")
-lei("cflorestal-29", "Lei 12.651/2012, art. 29, caput e § 2º", PL + "_ato2011-2014/2012/lei/l12651.htm",
-    "a inscrição no Cadastro Ambiental Rural (CAR) é obrigatória para todos os imóveis rurais; o cadastro não é "
-    "título de reconhecimento de propriedade ou posse (§ 2º).", True)
+lei("lei12651-29", "Lei 12.651/2012, art. 29, caput e § 2º", PL + "_ato2011-2014/2012/lei/l12651.htm",
+    "cria o Cadastro Ambiental Rural (CAR), registro público eletrônico de âmbito nacional, obrigatório para todos os "
+    "imóveis rurais; o cadastro não é título de reconhecimento de propriedade ou posse (§ 2º).", True,
+    BUSCA + "a criação do CAR e a obrigatoriedade (caput) e o § 2º (\"O cadastramento não será considerado título para "
+    "fins de reconhecimento do direito de propriedade ou posse\") apareceram em reproduções da lei em sites jurídicos "
+    "(fontes secundárias).", conferencia="busca")
 lei("cc-504", "Código Civil (Lei 10.406/2002), art. 504, caput e parágrafo único", PL + "leis/2002/l10406compilada.htm",
     "o condômino de coisa indivisível não pode vender a sua parte a estranhos se outro consorte a quiser, tanto por "
     "tanto; o condômino preterido pode, depositando o preço, haver para si a parte vendida, se o requerer em 180 dias.",
@@ -255,6 +268,28 @@ lei("lrp-195", "Lei 6.015/1973, art. 195", PL + "leis/l6015compilada.htm",
     "registro do título anterior, para manter a continuidade do registro.", True,
     BUSCA + "redação do artigo exibida na republicação atualizada da lei no site da Câmara dos Deputados.",
     conferencia="busca")
+
+lei("cf-156-ii", "Constituição Federal, art. 156, II, e § 2º, II", PL + "constituicao/constituicao.htm",
+    "compete aos municípios instituir imposto sobre a transmissão entre vivos, a qualquer título, por ato oneroso, de bens "
+    "imóveis e de direitos reais sobre imóveis, com as exceções do próprio inciso (é o ITBI); o imposto cabe ao município "
+    "da situação do bem (§ 2º, II).", True,
+    BUSCA + "o § 2º, II (\"compete ao Município da situação do bem\") e o início do inciso II apareceram no texto "
+    "consolidado do site do Senado; a redação do inciso II até a palavra \"exceto\" apareceu em fontes secundárias, e o "
+    "trecho final (direitos de garantia e cessão de direitos) não foi exibido: releia no texto oficial.",
+    conferencia="busca")
+lei("lei-10169-2000", "Lei 10.169/2000, art. 1º", PL + "leis/l10169.htm",
+    "normas gerais para a fixação de emolumentos: os Estados e o Distrito Federal fixam o valor dos emolumentos dos "
+    "serviços notariais e de registro, que deve corresponder ao custo efetivo e à remuneração adequada e suficiente do "
+    "serviço.", True,
+    BUSCA + "o art. 1º e o parágrafo único apareceram literalmente no texto da lei no site da Câmara dos Deputados.",
+    conferencia="busca")
+lei("lei-sp-11331-2002", "Lei estadual de São Paulo 11.331/2002, art. 1º",
+    "https://www.al.sp.gov.br/repositorio/legislacao/lei/2002/compilacao-lei-11331-26.12.2002.html",
+    "trata dos emolumentos dos serviços notariais e de registro no Estado de São Paulo, devidos pela prestação desses "
+    "serviços.", True,
+    BUSCA + "o art. 1º (\"Os emolumentos relativos aos serviços notariais e de registro têm por fato gerador a prestação "
+    "de serviços públicos notariais e de registro\") apareceu no site da Assembleia Legislativa de São Paulo. A lei foi "
+    "alterada depois de 2002, e a tabela de valores vigente não foi conferida.", conferencia="busca")
 
 juris("stj-tema-1134", "STJ", "1ª Seção",
       "Tema Repetitivo 1.134 (REsp 1.914.902/SP, REsp 1.944.757/SP e REsp 1.961.835/SP, Rel. Min. Teodoro Silva Santos)",
@@ -347,20 +382,20 @@ CONTROVERSIA_REF = {
                                     "13.465/2017 e sobre o que basta como prova de ciência do devedor.",
     "stj-resp-2096465": "É precedente de Turma, criticado em doutrina porque a lei fixa a dívida como referência do "
                         "segundo leilão.",
-    "stj-resp-2167979": "A pesquisa não confirmou se há tema repetitivo sobre o que o edital do leilão extrajudicial "
-                        "precisa informar (afetação noticiada em 2024).",
+    "stj-resp-2167979": "Falta confirmar, no site do STJ, se há tema repetitivo sobre o que o edital do leilão "
+                        "extrajudicial precisa informar (afetação noticiada em 2024).",
     "lrp-176-par13-confrontantes": "Discute-se o alcance da dispensa de anuência dos confrontantes: parte da doutrina "
                                    "e decisões de corregedorias a limitam aos casos dos §§ 3º e 4º e mantêm a anuência "
                                    "na retificação de área.",
     "lrp-225-par3-autos-judiciais": "Na prática, muitas execuções penhoram e vendem o imóvel com a descrição da "
-                                    "matrícula, sem memorial georreferenciado; não foi confirmado se o Decreto "
-                                    "12.689/2025 alterou a regra para ações posteriores a 2005.",
+                                    "matrícula, sem memorial georreferenciado. Falta confirmar, no texto "
+                                    "oficial, se o Decreto 12.689/2025 alterou a regra para ações posteriores a 2005.",
     "dec12689-2025-prazo-unico-2029": "Discute-se se o decreto adiou só a certificação no INCRA ou toda a exigência de "
                                       "descrição georreferenciada; há liminar que suspende parte dele.",
     "jfma-acao-popular-liminar-2026": "Decisão provisória, sujeita a recurso; as fontes divergem sobre o limite de "
                                       "área (100 ou 101 hectares) e sobre o alcance nacional.",
-    "csm-sp-geo-tempus-regit-actum": "A decisão trata de títulos apresentados antes do decreto; não foi localizado "
-                                     "acórdão do CSM-SP sobre título apresentado depois de 21/10/2025.",
+    "csm-sp-geo-tempus-regit-actum": "A decisão trata de títulos apresentados antes do decreto. Falta confirmar, no site "
+                                     "do TJSP, se há acórdão sobre título apresentado depois de 21/10/2025.",
     "cc-447": "Discute-se contra quem a garantia pode ser exercida na arrematação judicial (exequente ou executado) e "
               "com que extensão.",
     "et-92-par5": "Discute-se se a regra vale para a arrematação judicial.",
@@ -390,18 +425,19 @@ def regra(id_, grupo, gravidade, titulo, resumo, em_resumo, por_que, o_que_fazer
           controversia=None, modalidades=None, ramos=None, notas_ramo=None, base=None):
     """``controversia`` (uma linha dizendo O QUE é controvertido) é o que marca a regra como controvertida.
 
-    ``por_que`` e ``o_que_fazer`` são texto único ou lista de partes (ver ``partes``). As partes saem em
-    ``por_que_partes`` nas regras com mais de uma modalidade e em ``o_que_fazer_partes`` só quando alguma
-    providência é própria de um tipo de venda."""
-    r = {"id": id_, "grupo": grupo, "sinal": sinal, "gravidade": gravidade, "titulo": titulo, "resumo": resumo,
-         "em_resumo": em_resumo, "por_que_importa": texto_inteiro(por_que), "o_que_fazer": texto_inteiro(o_que_fazer),
+    ``resumo``, ``em_resumo``, ``por_que`` e ``o_que_fazer`` são texto único ou lista de partes (ver ``partes``).
+    As partes saem em ``por_que_partes`` nas regras com mais de uma modalidade e, em ``o_que_e_partes`` (do
+    ``resumo``), ``em_resumo_partes`` e ``o_que_fazer_partes``, só quando alguma frase é própria de um tipo de venda."""
+    r = {"id": id_, "grupo": grupo, "sinal": sinal, "gravidade": gravidade, "titulo": titulo,
+         "resumo": texto_inteiro(resumo), "em_resumo": texto_inteiro(em_resumo), "por_que_importa": texto_inteiro(por_que), "o_que_fazer": texto_inteiro(o_que_fazer),
          "refs": list(refs),
          "confirmar": list(confirmar), "controvertido": controversia is not None, "controversia": controversia,
          "modalidades": modalidades or TODAS}
     if len(r["modalidades"]) > 1:
         r["por_que_partes"] = partes(por_que)
-    if any(p["modalidades"] for p in partes(o_que_fazer)):
-        r["o_que_fazer_partes"] = partes(o_que_fazer)
+    for campo, texto in (("o_que_e_partes", resumo), ("em_resumo_partes", em_resumo), ("o_que_fazer_partes", o_que_fazer)):
+        if any(p["modalidades"] for p in partes(texto)):
+            r[campo] = partes(texto)
     if ramos:
         r["ramos"] = list(ramos)
     if notas_ramo:
@@ -411,7 +447,10 @@ def regra(id_, grupo, gravidade, titulo, resumo, em_resumo, por_que, o_que_fazer
     return r
 
 
-SEM_NUMERO = "não tenho o número do julgado, confirme no site do tribunal antes de usar"
+# Pendências em linguagem de quem lê: o que falta e onde confirmar, uma frase curta e impessoal por item. Como a pesquisa
+# chegou a cada coisa fica nas fichas e no campo "obs" das referências, que não vão para a tela.
+SEM_NUMERO = "Número do julgado não localizado: confirme no site do tribunal antes de usar"
+SEM_INTEIRO_TEOR = "Inteiro teor não conferido: confirme no site do tribunal antes de usar"
 
 REGRAS = [
     regra("fracao_ideal", "titulo", "critico",
@@ -560,14 +599,13 @@ REGRAS = [
            "dec12689-2025-prazo-unico-2029", "dec4449-10-calendario-anterior", "lrp-225-par3-autos-judiciais",
            "lrp-176-par13-confrontantes", "cnj-prov-195-2025", "jfma-acao-popular-liminar-2026",
            "csm-sp-geo-tempus-regit-actum", "stj-resp-1646179-possessoria-geo"], sinal="sem_georreferenciamento",
-          confirmar=["Georreferenciamento para registrar carta de arrematação: a busca na internet indicou decisão "
-                     "do Conselho Superior da Magistratura de São Paulo (Apelação Cível 1001285-94.2019.8.26.0438, "
-                     "comarca de Penápolis, julgada em 25/08/2022) que admitiu o registro da arrematação de fração "
-                     "ideal sem o georreferenciamento, exigível quando houver alienação voluntária ou desmembramento "
-                     "da área arrematada. Teor visto só em reproduções; os resultados de busca também listam decisões "
-                     "do mesmo Conselho que mantiveram a exigência para outros títulos judiciais (carta de adjudicação "
-                     "e formal de partilha). Confirme no site do TJSP e com o Registro de Imóveis da comarca antes de "
-                     "usar.",
+          confirmar=["Se a carta de arrematação pode ser registrada sem o georreferenciamento. O Conselho Superior da "
+                     "Magistratura de São Paulo admitiu o registro da arrematação de fração ideal sem ele, exigível "
+                     "quando houver alienação voluntária ou desmembramento da área (Apelação Cível 1001285-94.2019.8.26.0438, comarca "
+                     "de Penápolis, julgada em 25/08/2022). Conferido só em reproduções: confirme no site do TJSP e com o "
+                     "Registro de Imóveis da comarca.",
+                     "Há notícia de decisões do mesmo Conselho que mantiveram a exigência para carta de adjudicação e "
+                     "formal de partilha. Inteiro teor não conferido: confirme no site do TJSP antes de usar.",
                      "Situação atual da liminar na Ação Popular 1086967-47.2025.4.01.3700 (SJMA) e de eventual recurso "
                      "no TRF-1."],
           controversia="Discute-se se o Decreto 12.689/2025 adiou para 2029 toda a exigência de georreferenciamento ou "
@@ -604,20 +642,18 @@ REGRAS = [
           "Consultar o CAR do imóvel (situação, reserva legal declarada, sobreposições). Pesquisar embargos do Ibama e "
           "autuações da CETESB e da Polícia Ambiental. Verificar termos de compromisso e ações civis públicas sobre a "
           "área. Na visita, observar cursos d'água, nascentes, declividade e vegetação nativa antes de planejar a casa.",
-          ["cflorestal-2-par2", "stj-sumula-623", "stj-tema-1204", "cflorestal-12", "cflorestal-4", "cflorestal-29",
+          ["cflorestal-2-par2", "stj-sumula-623", "stj-tema-1204", "cflorestal-12", "cflorestal-4", "lei12651-29",
            "caixa-responsabilidade-ambiental"], sinal="passivo_ambiental",
           confirmar=["Percentual de reserva legal e faixas de APP aplicáveis ao imóvel, conforme a redação "
                      "vigente dos arts. 4º e 12 da Lei 12.651/2012.",
-                     "STJ, 1ª Seção, EREsp 1.318.051/RJ, Rel. Min. Mauro Campbell Marques, julgado em 08/05/2019: "
-                     "segundo notícia do tribunal exibida em busca, a responsabilidade administrativa ambiental é "
-                     "subjetiva, isto é, a multa depende de conduta de quem foi autuado, ao contrário da "
-                     "obrigação de reparar o dano. O inteiro teor não foi aberto: confirme no site do tribunal "
-                     "antes de usar (notícia: "
+                     "Se a multa ambiental depende de conduta de quem foi autuado. Segundo notícia do STJ, sim: a "
+                     "responsabilidade administrativa é subjetiva, ao contrário da obrigação de reparar o dano (1ª Seção, EREsp "
+                     "1.318.051/RJ, Rel. Min. Mauro Campbell Marques, julgado em 08/05/2019). "
+                     f"{SEM_INTEIRO_TEOR} (notícia: "
                      "https://www.stj.jus.br/sites/portalp/Paginas/Comunicacao/Noticias/2019/Primeira-Secao-consolida-entendimento-de-que-responsabilidade-administrativa-ambiental-e-subjetiva.aspx).",
-                     "STJ, 1ª Turma, REsp 1.823.083/AL, julgado em 11/06/2024: segundo notícia do tribunal "
-                     "exibida em busca, a multa administrativa ambiental não se transmite com o imóvel (o caso "
-                     "era de herdeiro). O inteiro teor não foi aberto: confirme no site do tribunal antes de "
-                     "usar, inclusive se o entendimento alcança quem compra."]),
+                     "Multa ambiental: segundo notícia do STJ, ela não se transmite com o imóvel, em caso de herdeiro (1ª "
+                     f"Turma, REsp 1.823.083/AL, julgado em 11/06/2024). {SEM_INTEIRO_TEOR}, inclusive se o "
+                     "entendimento alcança quem compra."]),
     regra("debitos_arrematante", "onus", "atencao",
           "Há indicação de dívidas por conta de quem compra",
           "Há indicação de que débitos do imóvel (impostos, taxas, condomínio ou outros) ficam por conta de quem "
@@ -636,11 +672,11 @@ REGRAS = [
            "for de responsabilidade do comprador."],
           ["ctn-130", "stj-tema-1134", "cpc-908-par1", "lei9393-5-sucessor", "caixa-debitos-leilao",
            "caixa-debitos-venda-online-licitacao"], sinal="debitos_arrematante",
-          confirmar=["Data de publicação da ata do julgamento do Tema Repetitivo 1.134 do STJ (sessão de "
-                     "09/10/2024), marco a partir do qual a tese se aplica aos editais. A modulação foi vista em "
-                     "notícia do tribunal exibida em busca, sem abrir o acórdão.",
-                     "Tratamento de débitos condominiais e de associação quando o edital os atribui ao "
-                     "arrematante."],
+          confirmar=["Tema Repetitivo 1.134 do STJ (sessão de 09/10/2024): modulação dos efeitos e data de publicação da "
+                     "ata, a partir da qual a tese se aplica aos editais. Acórdão não conferido: confirme no site do "
+                     "tribunal.",
+                     "Quem responde por débitos de condomínio e de associação quando o edital os atribui ao arrematante: "
+                     "confirme no edital e nos precedentes atuais do tribunal."],
           controversia="Para impostos, o STJ definiu que o edital do leilão judicial não pode passar a dívida ao "
                        "arrematante (Tema 1.134) e limitou os efeitos no tempo: a tese vale para editais "
                        "divulgados depois da publicação da ata do julgamento de 09/10/2024, ressalvados os "
@@ -653,38 +689,35 @@ REGRAS = [
           "Pode haver uma ordem que bloqueia os bens do dono e aparece na matrícula. O risco é o cartório demorar a "
           "passar o imóvel para o seu nome: pesquise de onde veio a ordem e quem pede o cancelamento antes de dar lance.",
           ["A indisponibilidade é uma ordem, em geral judicial, que bloqueia os bens de uma pessoa e é averbada na "
-           "matrícula (Lei 6.015/1973, art. 247). Uma das origens é a execução fiscal: o juiz a decreta quando o devedor "
-           "citado não paga nem apresenta bens e não se encontram bens penhoráveis (CTN, art. 185-A). Ela costuma vir "
-           "de outro processo, às vezes de outro ramo da Justiça. Enquanto estiver averbada, o registro da carta de "
-           "arrematação ou da escritura pode sofrer exigência do cartório, e o cancelamento depende de decisão da "
-           "autoridade que a decretou.",
-           ("No leilão judicial, o cancelamento depende dessa decisão ou do que o juízo da execução decidir sobre "
-            "ela.", SO_NO_JUDICIAL),
-           "Como isso se resolve hoje, pelas regras do CNJ sobre a Central Nacional de Indisponibilidade de Bens, está "
-           "nos itens a confirmar: o texto oficial não foi conferido.",
-           ("Ainda no leilão judicial, o edital deve mencionar os ônus que recaem sobre o bem, e o arrematante pode "
-            "desistir, com devolução do depósito, se provar nos 10 dias seguintes ônus real ou gravame não mencionado "
-            "no edital (CPC, arts. 886 e 903, § 5º).", SO_NO_JUDICIAL)],
-          ["Pedir a certidão de matrícula atualizada e ler a averbação: quem decretou, em que processo e contra "
-           "quem. Verificar se a ordem veio do mesmo processo do leilão ou de outro.",
-           ("No leilão judicial, conferir se o edital menciona a indisponibilidade e pedir ao juízo da execução, com a "
-            "carta de arrematação, decisão expressa sobre ela, que mencione uma a uma as indisponibilidades e também "
-            "as penhoras de outros processos, porque o cartório pode não estender a ordem de umas às outras.",
+           "matrícula (Lei 6.015/1973, art. 247).",
+           "Ela costuma vir de outro processo, às vezes de outro ramo da Justiça, como a execução fiscal em que o devedor "
+           "citado não paga nem apresenta bens e não se encontram bens penhoráveis (CTN, art. 185-A).",
+           "Enquanto ela estiver averbada, o cartório pode fazer exigências para registrar a compra.",
+           ("No leilão judicial, o cancelamento depende de decisão da autoridade que a decretou ou do que o juízo da "
+            "execução decidir sobre ela.", SO_NO_JUDICIAL),
+           ("O edital do leilão judicial deve mencionar os ônus do bem: se houver ônus real ou gravame não mencionado, "
+            "quem arrematou pode desistir, com devolução do depósito, se o provar nos 10 dias seguintes (CPC, arts. 886 "
+            "e 903, § 5º).", SO_NO_JUDICIAL),
+           ("No leilão extrajudicial e na venda direta, o cancelamento depende de decisão da autoridade que a "
+            "decretou.", FORA_DO_JUDICIAL)],
+          ["Pedir a certidão de matrícula atualizada e ler a averbação: quem decretou, em que processo e contra quem.",
+           ("No leilão judicial, ver se a ordem veio do mesmo processo ou de outro e se o edital a menciona.",
             SO_NO_JUDICIAL),
+           ("Pedir ao juízo da execução, com a carta de arrematação, decisão expressa que cite uma a uma as "
+            "indisponibilidades e as penhoras de outros processos: o cartório pode não estender a ordem de umas às "
+            "outras.", SO_NO_JUDICIAL),
            ("No leilão extrajudicial e na venda direta, perguntar ao vendedor quem providencia o cancelamento e em que "
             "prazo.", FORA_DO_JUDICIAL),
            "Consultar antes o Registro de Imóveis sobre o que será exigido."],
           ["lrp-247", "ctn-185a", "cnj-cnn-320g-indisponibilidade", "cpc-886", "cpc-903-par5"], sinal="indisponibilidade",
-          confirmar=["Redação vigente dos arts. 320-A a 320-N do Código Nacional de Normas do CNJ (incluídos pelo "
-                     "Provimento 188/2024), em especial o art. 320-G: segundo trecho exibido em busca, na "
-                     "arrematação, alienação ou adjudicação a autoridade judicial que a determinou deve prever "
-                     "expressamente o cancelamento das demais constrições vindas de outros processos, e o "
-                     "interessado paga os emolumentos. O texto oficial não foi aberto, e há notícia de alteração "
-                     "parcial dessas regras pelo Provimento CNJ 217/2026.",
-                     "STJ, 3ª Turma, REsp 1.493.067/RJ, Rel. Min. Nancy Andrighi, julgado em 21/03/2017 (DJe "
-                     "24/03/2017): segundo fontes secundárias, a indisponibilidade de bens não impede a "
-                     "adjudicação do bem em outra execução. O inteiro teor não foi aberto: confirme no site do "
-                     "tribunal antes de usar, inclusive se o entendimento alcança a arrematação.",
+          confirmar=["Não conferido no texto oficial: Código Nacional de Normas do CNJ, art. 320-G (Provimento 188/2024), "
+                     "sobre a ordem judicial expressa que cancela, na arrematação, as constrições vindas de outros "
+                     "processos, com emolumentos por conta do interessado. Confirme a numeração e a redação vigentes.",
+                     "Mudanças posteriores nos arts. 320-A a 320-N do mesmo Código, inclusive pelo Provimento CNJ "
+                     "217/2026: confirme a versão compilada no site do CNJ.",
+                     "A indisponibilidade não impediria a adjudicação do bem em outra execução (STJ, 3ª Turma, REsp "
+                     "1.493.067/RJ, Rel. Min. Nancy Andrighi, julgado em 21/03/2017, DJe 24/03/2017). "
+                     f"{SEM_INTEIRO_TEOR}, inclusive se o entendimento alcança a arrematação.",
                      "Exigência atual do Registro de Imóveis da comarca para registrar carta de arrematação ou "
                      "escritura de imóvel com indisponibilidade averbada."]),
     regra("penhoras_multiplas", "onus", "atencao",
@@ -770,10 +803,15 @@ REGRAS = [
                                  "8.212/1991, art. 98, II e § 11, a conferir no texto oficial)."}),
     regra("ocupado", "posse", "atencao",
           "Há indicação de imóvel ocupado",
-          "Há indicação de ocupante no imóvel. A desocupação fica por conta de quem compra e pode levar meses.",
-          "Parece haver gente no imóvel: no leilão judicial, o juiz pode mandar entregar a posse a quem "
-          "arrematou; nas outras vendas, a desocupação costuma ficar por conta de quem compra. Nos dois casos "
-          "pode levar meses e ter custo: descubra quem ocupa e por quê.",
+          ["Há indicação de ocupante no imóvel.",
+           ("No leilão judicial, a ordem de entrega da posse sai com a carta de arrematação, e a desocupação pode levar "
+            "meses.", SO_NO_JUDICIAL),
+           ("No leilão extrajudicial e na venda direta, a desocupação fica por conta de quem compra e pode levar meses.",
+            FORA_DO_JUDICIAL)],
+          ["Parece haver gente no imóvel, e a saída pode levar meses e ter custo: descubra quem ocupa e por quê.",
+           ("No leilão judicial, o juiz pode mandar entregar a posse a quem arrematou.", SO_NO_JUDICIAL),
+           ("No leilão extrajudicial e na venda direta, a desocupação costuma ficar por conta de quem compra.",
+            FORA_DO_JUDICIAL)],
           [("No leilão judicial, a carta de arrematação é expedida com o mandado de imissão na posse; se o ocupante for "
             "terceiro com título próprio (arrendatário, parceiro, comodatário, posseiro antigo), pode haver embargos "
             "de terceiro ou necessidade de ação própria.", SO_NO_JUDICIAL),
@@ -785,7 +823,7 @@ REGRAS = [
           ["cpc-901", "cpc-675", "lei9514-30-caput", "lei9514-30-par-unico", "lei9514-37a", "caixa-desocupacao"],
           sinal="ocupado",
           confirmar=["Entendimento do STJ de que a imissão do arrematante na posse de bem em poder do executado se faz "
-                     f"por mandado nos próprios autos da execução: {SEM_NUMERO} (notícia: https://irib.org.br/noticias/"
+                     f"por mandado nos próprios autos da execução. {SEM_NUMERO} (notícia: https://irib.org.br/noticias/"
                      "detalhes/stj-juizo-da-execucao-e-competente-para-determinar-imissao-na-posse-de-bem-arrematado)."]),
     regra("arrendamento", "posse", "atencao",
           "Há indicação de arrendamento ou parceria rural em vigor",
@@ -796,8 +834,8 @@ REGRAS = [
           ["O Estatuto da Terra dispõe que a alienação do imóvel não interrompe o arrendamento ou a parceria e que o "
            "adquirente fica sub-rogado nos direitos e obrigações do alienante.",
            # a linha de controvérsia da regra trata deste ponto como próprio da arrematação em juízo
-           ("Há precedente recente da 3ª Turma do STJ no sentido de que a perda da propriedade por decisão judicial "
-            "extingue o arrendamento, e doutrina em sentido contrário para a arrematação: o ponto é controvertido.",
+           ("Há notícia de precedente recente da 3ª Turma do STJ no sentido de que a perda da propriedade por decisão "
+            "judicial extingue o arrendamento, e doutrina em sentido contrário para a arrematação: o ponto é controvertido.",
             SO_NO_JUDICIAL),
            "O arrendatário também tem direito de preferência na alienação, condicionado, segundo o STJ, aos requisitos "
            "do Estatuto (exploração direta e familiar)."],
@@ -805,16 +843,14 @@ REGRAS = [
           "cientificado da venda. Considerar que a posse direta pode ficar com ele até o fim do prazo e que a retomada "
           "pode exigir notificação e ação de despejo.",
           ["et-92-par5", "et-92-par3-4", "dec59566-26-VIII", "stj-arrendamento-preferencia"], sinal="arrendamento",
-          confirmar=["Precedente da 3ª Turma do STJ, noticiado em 2026, segundo o qual a perda da propriedade por "
-                     "decisão judicial extingue o arrendamento rural: a busca na internet indicou o REsp 2.187.412/MT, "
-                     "julgado em 10/02/2026, com divergência entre as notícias quanto ao relator. Número, relator e "
-                     "alcance vistos só em resultado de busca: confirme no site do tribunal antes de usar (notícia: "
+          confirmar=["Se a perda da propriedade por decisão judicial extingue o arrendamento rural. Há notícia de precedente "
+                     "da 3ª Turma do STJ nesse sentido (REsp 2.187.412/MT, julgado em 10/02/2026). Número, relator e alcance "
+                     "não conferidos: confirme no site do tribunal antes de usar (notícia: "
                      "https://www.conjur.com.br/?p=889244).",
-                     "Aplicação do direito de preferência do arrendatário (Estatuto da Terra, art. 92, §§ 3º e 4º) à "
-                     "alienação judicial: uma das buscas na internet exibiu trecho atribuído ao REsp 1.280.218/MG "
-                     "(3ª Turma do STJ), segundo o qual seria inviável excluir do alcance da preferência a alienação "
-                     "coativa ou judicial; outra busca não localizou o julgado. Número e teor não conferidos: confirme "
-                     "no site do tribunal antes de usar (publicação indicada pela busca: "
+                     "Preferência do arrendatário (Estatuto da Terra, art. 92, §§ 3º e 4º) na alienação judicial: seria "
+                     "inviável excluir dela a alienação coativa ou judicial, segundo trecho atribuído ao REsp "
+                     "1.280.218/MG (3ª Turma do STJ). Número e teor não conferidos: confirme no site do tribunal antes de "
+                     "usar (publicação: "
                      "https://www.stj.jus.br/docs_internet/revista/eletronica/stj-revista-eletronica-2016_243_1_capTerceiraTurma.pdf)."],
           controversia="Discute-se se o arrendamento continua valendo contra quem arremata em juízo e se o "
                        "arrendatário tem preferência na alienação judicial."),
@@ -887,18 +923,15 @@ REGRAS = [
           "parcelamento. Consultar o processo no TRT indicado no edital (2ª ou 15ª Região, em São Paulo). Ter o valor "
           "disponível: o prazo de pagamento é curto. Verificar se o exequente pediu a adjudicação.",
           ["clt-888", "clt-889", "clt-769", "cpc-15", "clt-897-a", "tst-in39-3-XX", "cpc-891", "cpc-895-caput"],
-          confirmar=["Entendimento atual do TST e dos TRTs da 2ª e da 15ª Região sobre lance vil em leilão "
-                     "trabalhista (notícias exibidas em busca relatam decisões regionais nos dois sentidos): não "
-                     "tenho o número do julgado, confirme no site do tribunal antes de usar.",
-                     "Normas internas dos tribunais de São Paulo sobre leilões (Provimento GP/CR 4/2026 do TRT da "
-                     "2ª Região e Provimento GP-CR 4/2019 do TRT da 15ª Região, com alterações posteriores): "
-                     "segundo trechos exibidos em busca, preveem sinal mínimo de 20%, saldo no primeiro dia útil "
-                     "seguinte e parcelamento com entrada de 25%. As normas não foram abertas: confira a versão "
-                     "vigente no site de cada tribunal.",
-                     "Vigência atual do art. 3º, XX, da Instrução Normativa 39/2016 do TST: a instrução foi "
-                     "alterada depois de 2016 e a versão compilada no site do TST não foi aberta na pesquisa.",
-                     "Redação literal do art. 888 da CLT no texto oficial: prazos e parágrafos foram conferidos "
-                     "em reproduções e comentários."],
+          confirmar=["Entendimento atual do TST e dos TRTs da 2ª e da 15ª Região sobre lance vil em leilão trabalhista: há "
+                     f"notícia de decisões regionais nos dois sentidos. {SEM_NUMERO}.",
+                     "Regras de pagamento dos TRTs da 2ª e da 15ª Região, não conferidas no texto oficial. São o "
+                     "Provimento GP/CR 4/2026 do TRT da 2ª Região e o Provimento GP-CR 4/2019 do TRT da 15ª Região, que "
+                     "preveriam sinal mínimo de 20%, saldo no primeiro dia útil seguinte "
+                     "e parcelamento com entrada de 25%. Confirme a versão vigente no site de cada tribunal.",
+                     "Não conferida no texto oficial: versão atual da Instrução Normativa 39/2016 do TST, art. 3º, XX (a "
+                     "instrução foi alterada depois de 2016). Confirme no site do TST.",
+                     "Prazos e parágrafos do art. 888 da CLT conferidos só em reproduções: confirme no texto oficial."],
           controversia="Discute-se se o piso de preço vil do CPC (art. 891, parágrafo único) vale no leilão "
                        "trabalhista, porque a CLT manda vender pelo maior lance e não fixa percentual mínimo. O "
                        "parcelamento depende das normas do tribunal e do edital, com condições que podem ser "
@@ -926,8 +959,8 @@ REGRAS = [
                                  "(Lei 6.830/1980, art. 22, § 1º), e o STJ exige, em regra, a intimação pessoal "
                                  "do devedor sobre o dia e a hora do leilão (Súmula 121, de 1994, anterior ao CPC "
                                  "atual). Há julgados que dispensam a intimação pessoal quando o devedor não é "
-                                 "localizado ou quando o advogado dele tem ciência do leilão: não tenho o número "
-                                 "do julgado, confirme no site do tribunal antes de usar."}),
+                                 "localizado ou quando o advogado dele tem ciência do leilão. "
+                                 f"{SEM_NUMERO}."}),
     regra("pagamento_carta", "processo", "info",
           "Pagamento, auto e carta de arrematação",
           "O pagamento é imediato, salvo decisão em contrário. A carta sai depois do depósito, da comissão e das "
@@ -964,12 +997,11 @@ REGRAS = [
           "início do primeiro leilão, por valor não inferior ao da avaliação; até o início do segundo, por valor que "
           "não seja vil.",
           ["cpc-895-caput", "cpc-895-par1", "cpc-895-par4-5", "cpc-895-par7-8", "tst-in39-3-XX", "clt-888", "lei8212-98"],
-          confirmar=["Condições atuais do parcelamento da arrematação em execução fiscal da União (Lei "
-                     "8.212/1991, art. 98, e Portaria PGFN/MF 1.026/2024): segundo trecho de edital da Justiça "
-                     "Federal de São Paulo exibido em busca, entrada de 25% e até 60 prestações. As normas não "
-                     "foram abertas na pesquisa.",
-                     "Normas dos TRTs da 2ª e da 15ª Região sobre parcelamento do lance (ver o ponto sobre leilão "
-                     "da Justiça do Trabalho): não foram abertas na pesquisa."],
+          confirmar=["Não conferidas no texto oficial: condições do parcelamento da arrematação em execução fiscal da União "
+                     "(Lei 8.212/1991, art. 98, e Portaria PGFN/MF 1.026/2024). Há edital da Justiça Federal de São Paulo "
+                     "com entrada de 25% e até 60 prestações: confirme as normas vigentes e o edital do leilão.",
+                     "Não conferidas no texto oficial: normas dos TRTs da 2ª e da 15ª Região sobre parcelamento do lance. "
+                     "Confirme no site de cada tribunal."],
           modalidades=["judicial"], base="CPC, art. 895, §§ 1º e 4º",
           notas_ramo={"trabalho": "Na Justiça do Trabalho, o TST incluiu o art. 895 do CPC entre os aplicáveis ao "
                                   "processo do trabalho (Instrução Normativa 39/2016, art. 3º, XX, no texto de "
@@ -1006,11 +1038,11 @@ REGRAS = [
           "seguem tabela estadual. Em imóvel rural, o georreferenciamento pode ser o maior custo adicional.",
           "Consultar a alíquota do ITBI na lei do município. Estimar emolumentos pela tabela do Registro de Imóveis. "
           "Orçar topografia se o imóvel não for georreferenciado.",
-          [],
-          confirmar=["Precedentes do STJ segundo os quais a base de cálculo do ITBI na arrematação é o valor da "
-                     "arrematação (citados em fontes secundárias: AgInt no AREsp 2.050.401, AREsp 1.542.296 e AREsp "
-                     "1.425.219) e a tese do Tema Repetitivo 1.113 (REsp 1.937.821/SP): confirme no site do tribunal "
-                     "antes de usar.",
+          ["cf-156-ii", "lei-10169-2000", "lei-sp-11331-2002"],
+          confirmar=["Se a base de cálculo do ITBI na arrematação é o valor da arrematação. Há notícia de precedentes "
+                     "do STJ nesse sentido (AgInt no AREsp 2.050.401, AREsp 1.542.296 e AREsp 1.425.219). "
+                     f"{SEM_INTEIRO_TEOR}.",
+                     f"Tese do Tema Repetitivo 1.113 do STJ (REsp 1.937.821/SP), sobre a base do ITBI. {SEM_INTEIRO_TEOR}.",
                      "Alíquota e base de cálculo do ITBI na lei do município do imóvel.",
                      "Tabela de emolumentos vigente do Registro de Imóveis em São Paulo."]),
     regra("quem_pode_lancar", "processo", "info",
@@ -1156,9 +1188,12 @@ CHECKLIST = [
          "Consulta ao cadastro de imóvel rural.",
          "https://www.gov.br/pt-br/servicos/consultar-cadastro-nacional-de-imovel-rural", precisa="CIB (antigo NIRF)"),
     item("car", "CAR: situação, reserva legal e sobreposições",
-         "Pendências ambientais e sobreposição com vizinhos ou áreas protegidas acompanham o imóvel.",
+         "O cadastro é obrigatório para todo imóvel rural e mostra a reserva legal declarada e as sobreposições com "
+         "vizinhos ou áreas protegidas. A obrigação de recuperar a área acompanha o imóvel.",
          "Portal do Cadastro Ambiental Rural.", "https://www.car.gov.br/", precisa="número do CAR ou localização",
-         regra="passivo_ambiental", base="Lei 12.651/2012, art. 2º, § 2º", base_refs=["cflorestal-2-par2"]),
+         regra="passivo_ambiental",
+         base="Lei 12.651/2012, art. 29 (criação do CAR) e art. 2º, § 2º (transmissão das obrigações)",
+         base_refs=["lei12651-29", "cflorestal-2-par2"]),
     item("sigef", "Parcela georreferenciada e certificada (SIGEF)",
          "Indica se o perímetro já foi certificado pelo INCRA, o que facilita o registro.",
          "Consulta de parcelas do SIGEF.", "https://sigef.incra.gov.br/consultar/parcelas/",
@@ -1175,8 +1210,8 @@ CHECKLIST = [
          endereco="end-ibama-embargos", precisa="nome ou CPF/CNPJ do autuado, ou município",
          regra="passivo_ambiental", base="Lei 12.651/2012, art. 2º, § 2º", base_refs=["cflorestal-2-par2"]),
     item("prefeitura", "Zoneamento e débitos municipais",
-         "Define se o imóvel é rural ou urbano, o que se pode construir e se há IPTU ou taxas em aberto.",
-         "Prefeitura do município do imóvel."),
+         "Pergunte em que zona o imóvel está, o que a prefeitura permite construir ali e se há IPTU ou taxas em aberto.",
+         "Prefeitura do município do imóvel: peça a certidão de zoneamento (uso do solo) e a de débitos."),
     item("certidoes_executado", "Outras ações contra o executado",
          "Outras execuções, falência ou recuperação podem atingir o imóvel ou gerar disputa sobre o preço.",
          "Certidões de distribuição do TJSP.", "https://www.tjsp.jus.br/Certidoes/Certidoes/CertidoesPrimeiraInstancia",
@@ -1202,7 +1237,8 @@ CHECKLIST = [
 ]
 
 # --- 5. Parâmetros de custo (estimativas editáveis no app) ------------------------------------------
-# "nota" é texto simples para a tela; "confirmar" diz o que o usuário precisa conferir (a tela põe o rótulo).
+# "base" (opcional) traz os dispositivos, em uma linha, e só cita o que está na base legal da regra do item, mais a lei
+# municipal, que muda de cidade para cidade. "nota" é texto simples para a tela; "confirmar" diz o que o usuário precisa conferir (a tela põe o rótulo).
 CUSTOS = {
     "aviso": "Estimativa para apoiar a decisão. Os percentuais dependem do edital, da lei municipal e da tabela "
              "de emolumentos: confira cada um antes do lance.",
@@ -1211,9 +1247,11 @@ CUSTOS = {
          "nota": "Percentual fixado no edital. O app parte de 5%.",
          "confirmar": "O percentual no edital do leilão.", "modalidades": ["judicial", "extrajudicial"]},
         {"id": "itbi", "titulo": "ITBI", "tipo": "pct_lance", "padrao": 2.0, "regra": "itbi_registro",
+         "base": "Constituição Federal, art. 156, II, e lei do município do imóvel",
          "nota": "Imposto da prefeitura sobre a compra. O app parte de 2% apenas como ponto de partida.",
          "confirmar": "A alíquota e a base de cálculo na lei do município do imóvel.", "modalidades": TODAS},
         {"id": "registro", "titulo": "Registro, certidões e carta", "tipo": "valor", "padrao": None, "regra": "itbi_registro",
+         "base": "Lei 10.169/2000 (normas gerais de emolumentos) e Lei estadual de São Paulo 11.331/2002",
          "nota": "Taxas do cartório para registrar a compra e emitir certidões. Informe o valor orçado.",
          "confirmar": "O valor pela tabela de emolumentos do Registro de Imóveis.", "modalidades": TODAS},
         {"id": "debitos", "titulo": "Dívidas assumidas pelo comprador", "tipo": "valor", "padrao": None,
@@ -1403,8 +1441,33 @@ GRAVIDADES = {"critico", "atencao", "info", "favoravel"}
 MARCAS_DE_RASCUNHO = ("[", "CONFIRMAR:", "VERIFICAR:")
 
 
+# expressões de quem pesquisou, que não podem chegar à tela
+BASTIDOR = re.compile(r"não tenho|(exibid|vist|indic)\w* (só )?em (resultado de )?busca|buscas? na internet|segund[ao] busca|"
+                      r"resultados? de busca|fontes? secundárias?|não (foi|foram) abert|(na|da) pesquisa\b|[Aa] pesquisa ",
+                      re.IGNORECASE)
+
+
 def sem_rascunho(texto: str) -> bool:
     return not any(m in texto for m in MARCAS_DE_RASCUNHO)
+
+
+def textos(valor):
+    """Todos os textos dentro de um valor do catálogo."""
+    if isinstance(valor, str):
+        yield valor
+    elif isinstance(valor, (dict, list)):
+        for v in valor.values() if isinstance(valor, dict) else valor:
+            yield from textos(v)
+
+
+def da_venda(r: dict, campo: str, inteiro: str, modalidade: str) -> str:
+    """O texto que a tela mostra para a modalidade (mesma conta de ``garimpo.dd.catalogo.texto_da_venda``)."""
+    lidas = [p["texto"] for p in r.get(campo, []) if not p["modalidades"] or modalidade in p["modalidades"]]
+    return " ".join(lidas) or r[inteiro]
+
+
+PARTES = (("por_que_partes", "por_que_importa"), ("o_que_fazer_partes", "o_que_fazer"),
+          ("em_resumo_partes", "em_resumo"), ("o_que_e_partes", "resumo"))
 
 
 def frases(texto: str) -> int:
@@ -1430,7 +1493,7 @@ def expandir(r: dict) -> dict:
                 limites["modalidades"] = ["judicial"]
             limites["ramos"] = list(alcance["ramos"])
         if ref["tipo"] == "sintese":
-            conf.append("Síntese da pesquisa, sem precedente específico: " + ref["nota"][8:])
+            conf.append("Sem precedente específico: " + ref["nota"][8:])
             continue
         if ref["tipo"] == "jurisprudencia":
             novo = {"id": rid, "tribunal": ref["tribunal"], "orgao": ref["orgao"], "numero": ref["numero"],
@@ -1463,14 +1526,18 @@ assert {r["sinal"] for r in regras if r["sinal"]} == set(SINAIS), set(SINAIS) ^ 
 for r in regras:
     assert r["grupo"] in GRUPOS and r["gravidade"] in GRAVIDADES, r["id"]
     assert set(r["modalidades"]) <= set(TODAS), r["id"]
-    assert r["em_resumo"] and frases(r["em_resumo"]) <= 2 and len(r["em_resumo"]) <= 330, r["id"]
+    assert r["em_resumo"] and len(r["em_resumo"]) <= 330, r["id"]
+    for m in r["modalidades"]:
+        assert frases(da_venda(r, "em_resumo_partes", "em_resumo", m)) <= 2, (r["id"], m)
+        # texto longo demais para um tipo de venda: resuma ou marque as partes
+        assert frases(da_venda(r, "por_que_partes", "por_que_importa", m)) <= 5, (r["id"], m)
     assert not re.search(r"\bart\.|§|\bLei \d|CPC|CLT", r["em_resumo"]), f"{r['id']}: em_resumo cita lei"
     assert r["controvertido"] == bool(r["controversia"]), r["id"]
     assert all(c.strip() and sem_rascunho(c) and c.rstrip().endswith(".") for c in r["confirmar"]), r["id"]
     assert set(r.get("ramos", [])) <= set(RAMOS) and (not r.get("ramos") or r["modalidades"] == ["judicial"]), r["id"]
     assert set(r.get("notas_ramo", {})) <= set(RAMOS) and (not r.get("notas_ramo") or "judicial" in r["modalidades"]), r["id"]
     assert ("por_que_partes" in r) == (len(r["modalidades"]) > 1), r["id"]
-    for campo, inteiro in (("por_que_partes", "por_que_importa"), ("o_que_fazer_partes", "o_que_fazer")):
+    for campo, inteiro in PARTES:
         if campo not in r:
             continue
         assert " ".join(p["texto"] for p in r[campo]) == r[inteiro], (r["id"], campo)
@@ -1494,8 +1561,16 @@ for r in regras:
 for it in CUSTOS["itens"]:
     assert it["regra"] is None or it["regra"] in ids, it
     assert sem_rascunho(it["nota"]) and sem_rascunho(it.get("confirmar", "")), it["id"]
+    # as leis do campo "base" têm de estar, já conferidas, na base legal da regra do item
+    citadas = re.findall(r"\d+\.\d+/\d{4}|art\. \d+, II", it.get("base", ""))
+    assert "base" not in it or citadas, it["id"]
+    for lei_citada in citadas:
+        assert any(lei_citada in b["ref"] and b["verificado"] for b in por_id[it["regra"]]["base_legal"]), (it["id"], lei_citada)
 assert por_id["comissao_leiloeiro"]["base"]
 assert CUSTOS["parcelamento_judicial"]["base"] == por_id["parcelamento_judicial"]["base"]
+
+for texto in textos([regras, CHECKLIST, CUSTOS, GLOSSARIO]):
+    assert not BASTIDOR.search(texto), texto
 
 refs_da_regra = {r["id"]: {e[0] if isinstance(e, tuple) else e for e in r["refs"]} for r in REGRAS}
 ids_da_lista = [i["id"] for i in CHECKLIST]
@@ -1529,7 +1604,7 @@ catalogo = {
     "legenda": {
         "verificado": "Teor conferido durante a pesquisa em reprodução do texto ou em fonte oficial; o link aponta para "
                       "a fonte, que deve ser consultada antes de citar.",
-        "nao_verificado": "Referência a conferir: citada de memória ou vista só em parte.",
+        "nao_verificado": "Referência a conferir no texto oficial antes de usar.",
         "conferencia": "Quando vale \"busca\", o teor foi visto em resultado de busca na internet, em reprodução do "
                        "texto, sem abrir a página oficial indicada no link (caso das referências incluídas em "
                        "30/12/2026): releia o dispositivo na fonte antes de citar.",
@@ -1537,7 +1612,8 @@ catalogo = {
                          "confira o inteiro teor no site do tribunal.",
         "controversia": "Quando a regra ou a referência é controvertida, uma linha diz qual é o ponto em discussão.",
         "por_que_partes": "O texto de por_que_importa dividido em partes. Cada parte diz a que tipos de venda se "
-                          "aplica; sem indicação, vale para todos. O mesmo formato vale em o_que_fazer_partes.",
+                          "aplica; sem indicação, vale para todos. O mesmo formato vale em o_que_fazer_partes, em_resumo_partes "
+                          "(de em_resumo) e o_que_e_partes (de resumo).",
         "ramos": "Regra, referência ou item que só vale para o leilão judicial daquele ramo da Justiça (estadual, "
                  "trabalho ou federal).",
     },

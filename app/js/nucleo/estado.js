@@ -349,7 +349,7 @@ export function ProvedorEstado({ inicial, children }) {
         const capa = pecaValida(imovel.capa);
         if (capa) documento.capa = capa;
         conferir(catalogo.gravar(imovel.id, documento));
-        if (avisaEntrada) avisarDoCatalogo("Acompanhando: está no seu catálogo", () => catalogo.remover(imovel.id));
+        if (avisaEntrada) avisarDoCatalogo("Acompanhando no Catálogo", () => catalogo.remover(imovel.id));
         return true;
       },
 

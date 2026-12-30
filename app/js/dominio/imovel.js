@@ -394,6 +394,30 @@ export function proximaDataEfetiva(imovel, agora) {
 }
 
 /**
+ * Prazo que vale para a contagem e para os avisos, em TODAS as telas (cartão, página do imóvel, Catálogo e
+ * Novidades): a data mais próxima entre a do anúncio principal e a de outro anúncio do mesmo imóvel.
+ * @param {object} imovel
+ * @param {{status: string, quando: number | null, praca: object | null, urgencia: object}} sit situacao(imovel, agora)
+ * @param {number | string} agora
+ * @returns {{iso: string | null, quando: number | null, urgencia: object, divergente: object | null}}
+ *   `divergente` é o `data_divergente` do registro quando a data mostrada vem de outro anúncio; senão, null
+ */
+export function prazoDe(imovel, sit, agora) {
+  const doAnuncio = { iso: sit.quando === null ? null : sit.praca.data, quando: sit.quando, urgencia: sit.urgencia, divergente: null };
+  if (sit.status !== "aberto") return doAnuncio;
+  const efetiva = proximaDataEfetiva(imovel, agora);
+  if (!efetiva || efetiva.origem !== "divergente") return doAnuncio;
+  // Data sem horário vale até o fim do dia: a conta não pode dizer "encerrado" na manhã do leilão.
+  const referencia = Math.min(instante(agora), efetiva.quando);
+  return {
+    iso: efetiva.iso,
+    quando: efetiva.quando,
+    urgencia: urgencia({ status: "aberto", pracas: [{ data: efetiva.iso }] }, referencia),
+    divergente: efetiva.divergente,
+  };
+}
+
+/**
  * Lance mínimo menor em outro anúncio do mesmo imóvel (campo opcional `lance_divergente`, vindo do coletor).
  * Só vale enquanto for menor que o lance vigente do anúncio principal e enquanto a data dele, se houver,
  * não tiver passado.

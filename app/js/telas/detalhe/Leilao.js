@@ -1,7 +1,8 @@
 /** Leilão: situação, linha do tempo das praças, avaliação, condições, Justiça e lembrete no calendário. */
 import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { regrasInformativasPara, usarRegras } from "../../nucleo/regras.js";
+import { atributosLinkExterno } from "../../nucleo/plataforma.js";
+import { baseCurta, referenciaPorId, regrasInformativasPara, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
 import { ramoDe } from "../../dominio/imovel.js";
 import { dataLonga, dataCurta, maiuscula, moeda, ORIGEM_INFORMADA, rotuloDaData, rotuloModalidade, rotuloStatus } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
@@ -9,8 +10,20 @@ import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { Selo } from "../../ui/Selo.js";
 import { Contagem } from "../../ui/Contagem.js";
-import { faltam, justicaDe, lanceDianteDaAvaliacao, linhaDoTempo, pctDaAvaliacao, rotuloDoLance, termoDaModalidade, termoDoEvento } from "./calculos.js";
-import { OutraData, OutroLance } from "./OutraData.js";
+import {
+  eventoDoPrazo,
+  faltam,
+  justicaDe,
+  lanceDaPracaUnica,
+  lanceDianteDaAvaliacao,
+  linhaDoTempo,
+  outraDataDe,
+  pctDaAvaliacao,
+  rotuloDoLance,
+  termoDaModalidade,
+  termoDoEvento,
+} from "./calculos.js";
+import { OutroLance } from "./OutraData.js";
 import { TalvezTermo } from "./Termos.js";
 import { Secao } from "./Secao.js";
 import { usarLembrete } from "./usarLembrete.js";
@@ -22,18 +35,22 @@ export function RotuloDoLance({ imovel }) {
   return html`<${TalvezTermo} id=${imovel.modalidade === "venda_direta" ? "" : "lance_minimo"}>${rotuloDoLance(imovel)}<//>`;
 }
 
-function Praca({ item, imovel, situacao: s, agora }) {
+const porExtenso = (iso) => maiuscula(dataLonga(iso)).replace(", às ", ", às\u00a0");
+
+/** Uma praça do anúncio. Quando a data mais próxima é de outro anúncio, a contagem fica só nela (DataMaisProxima). */
+function Praca({ item, imovel, prazo, agora }) {
   const proxima = item.estado === "proxima";
   const venda = imovel.modalidade === "venda_direta";
-  const data = proxima ? maiuscula(dataLonga(item.iso)).replace(", às ", ", às\u00a0") : dataCurta(item.iso, { comAno: true });
-  const falta = proxima ? faltam(item.iso, agora) : "";
+  const data = proxima ? porExtenso(item.iso) : dataCurta(item.iso, { comAno: true });
+  const conta = proxima && !prazo.divergente;
+  const falta = conta ? faltam(item.iso, agora) : "";
   return html`<li class=${`detalhe-praca detalhe-praca-${item.estado}`} data-teste=${`praca-${item.estado}`}>
     <span class="detalhe-praca-marco" aria-hidden="true" />
     <div class="detalhe-praca-corpo">
       <p class="detalhe-praca-topo">
         <strong><${TalvezTermo} id=${item.termo}>${item.rotulo}<//></strong>
         ${item.estado === "passada" ? html`<span class="texto-apoio">data já passou</span>` : null}
-        ${proxima ? html`<${Contagem} urgencia=${s.urgencia} />` : null}
+        ${conta ? html`<${Contagem} urgencia=${prazo.urgencia} />` : null}
         ${falta ? html`<span class="detalhe-praca-falta">${falta}</span>` : null}
       </p>
       ${venda && data ? html`<p class="texto-apoio">${rotuloDaData(imovel)}</p>` : null}
@@ -47,6 +64,39 @@ function Praca({ item, imovel, situacao: s, agora }) {
       </p>
     </div>
   </li>`;
+}
+
+/** A data que vale para a contagem quando ela vem de outro anúncio do mesmo imóvel. */
+function DataMaisProxima({ imovel, prazo, agora }) {
+  const outra = prazo.divergente ? outraDataDe(imovel, agora) : null;
+  if (!outra) return null;
+  const falta = faltam(prazo.iso, agora);
+  return html`<div class="detalhe-mais-proxima" data-teste="data-mais-proxima">
+    <p class="detalhe-praca-topo">
+      <strong>Data mais próxima</strong><${Contagem} urgencia=${prazo.urgencia} />
+      ${falta ? html`<span class="detalhe-praca-falta">${falta}</span>` : null}
+    </p>
+    <p class="detalhe-praca-data">${porExtenso(prazo.iso)}</p>
+    <p class="texto-apoio">Em outro anúncio deste imóvel (${outra.site}). Abaixo, o que este anúncio marca.</p>
+  </div>`;
+}
+
+/** Uma data só, com lance abaixo da avaliação: o anúncio não diz qual praça é. */
+function PracaUnica({ imovel, situacao: s }) {
+  const { catalogo } = usarRegras();
+  const pct = lanceDaPracaUnica(imovel, s);
+  if (!pct) return null;
+  const base = referenciaPorId(catalogo, "cpc-886");
+  const link = base ? atributosLinkExterno(base.url) : null;
+  return html`<div class="detalhe-no-ramo" data-teste="praca-unica">
+    <p>
+      O anúncio traz uma única data, com lance mínimo de ${pct}. O preço mínimo é fixado no edital: confira nele se esta é a primeira ou a
+      segunda praça.
+    </p>
+    ${link
+      ? html`<a class="ref-link" ...${link}>Base legal: ${baseCurta(base.ref)}<${Icone} nome="link-externo" tamanho=${16} /><span class="so-leitor"> (abre em outra janela)</span></a>`
+      : null}
+  </div>`;
 }
 
 function Lembrete(props) {
@@ -74,28 +124,31 @@ function RegrasDoRamo({ imovel }) {
   const regras = ramo ? regrasInformativasPara(catalogo, imovel).filter((r) => r.ramos.includes(ramo)) : [];
   if (regras.length === 0) return null;
   return html`<ul class="detalhe-regras-do-ramo">
-    ${regras.map(
-      (r) => html`<li key=${r.id}>
+    ${regras.map((r) => {
+      const resumo = textoParaVenda(r, "em_resumo", imovel).aqui.join(" ");
+      const base = r.base || baseCurta(r.base_legal[0]?.ref);
+      return html`<li key=${r.id}>
         <button type="button" class="detalhe-regra-do-ramo" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("regra", { id: r.id, imovel: imovel.id })}
           data-teste="regra-do-ramo" data-regra=${r.id}>
           <${Icone} nome="martelo" tamanho=${22} />
           <span class="detalhe-ponto-texto">
             <span class="detalhe-ponto-titulo">${r.titulo}</span>
-            ${r.em_resumo ? html`<span class="detalhe-ponto-resumo">${r.em_resumo}</span>` : null}
+            ${resumo ? html`<span class="detalhe-ponto-resumo">${resumo}</span>` : null}
+            ${base ? html`<span class="detalhe-ponto-origem" data-teste="regra-do-ramo-base">Base: ${base}</span>` : null}
           </span>
           <${Icone} nome="seta-direita" tamanho=${20} classe="detalhe-seta" />
         </button>
-      </li>`,
-    )}
+      </li>`;
+    })}
   </ul>`;
 }
 
-/** @param {{imovel: object, situacao: object, agora: number}} props */
-export function Leilao({ imovel, situacao: s, agora }) {
+/** @param {{imovel: object, situacao: object, prazo: object, agora: number}} props prazo: prazoDe() */
+export function Leilao({ imovel, situacao: s, prazo, agora }) {
   const itens = linhaDoTempo(imovel, agora).map((i) => ({ ...i, termo: termoDoEvento(imovel, i.praca) }));
   const temAvaliacao = typeof imovel.avaliacao === "number" && imovel.avaliacao > 0;
   const condicao = (valor) => (valor ? "Aceita, segundo o anúncio" : "Não aceita, segundo o anúncio");
-  const lembrar = s.status === "aberto" && s.quando !== null;
+  const lembrar = s.status === "aberto" && prazo.quando !== null;
   const venda = imovel.modalidade === "venda_direta";
   const justica = justicaDe(imovel);
   const diante = lanceDianteDaAvaliacao(imovel, s.lance);
@@ -106,11 +159,11 @@ export function Leilao({ imovel, situacao: s, agora }) {
     nome="leilao"
     lado=${html`<${Selo} tom=${TOM_STATUS[s.status] ?? "neutro"} data-teste="situacao">${rotuloStatus(s.status)}<//>`}
   >
-    <${OutraData} imovel=${imovel} agora=${agora} nome="outra-data" />
+    <${DataMaisProxima} imovel=${imovel} prazo=${prazo} agora=${agora} />
     <${OutroLance} imovel=${imovel} agora=${agora} nome="outro-lance" />
     ${itens.length
       ? html`<ol class="detalhe-pracas">
-          ${itens.map((item) => html`<${Praca} key=${item.chave} item=${item} imovel=${imovel} situacao=${s} agora=${agora} />`)}
+          ${itens.map((item) => html`<${Praca} key=${item.chave} item=${item} imovel=${imovel} prazo=${prazo} agora=${agora} />`)}
         </ol>`
       : html`<div class="detalhe-sem-praca">
           <p class="texto-apoio"><${RotuloDoLance} imovel=${imovel} /></p>
@@ -122,7 +175,8 @@ export function Leilao({ imovel, situacao: s, agora }) {
           </p>
           <p class="texto-apoio">O anúncio não informa ${venda ? "prazo" : "data"}.</p>
         </div>`}
-    ${lembrar ? html`<${Lembrete} imovel=${imovel} praca=${s.praca} lance=${s.lance} agora=${agora} />` : null}
+    <${PracaUnica} imovel=${imovel} situacao=${s} />
+    ${lembrar ? html`<${Lembrete} imovel=${imovel} ...${eventoDoPrazo(s, prazo)} agora=${agora} />` : null}
     <dl class="detalhe-linhas">
       <${Linha}
         rotulo=${html`<${Termo} id="avaliacao">Avaliação<//>`}

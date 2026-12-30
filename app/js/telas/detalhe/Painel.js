@@ -8,7 +8,7 @@ import { dataCurta, moeda, rotuloEtapa } from "../../dominio/formato.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { usarItens } from "../catalogo/usarItens.js";
-import { outraDataDe } from "./calculos.js";
+import { eventoDoPrazo } from "./calculos.js";
 import { usarLembrete } from "./usarLembrete.js";
 
 const primeiraLinha = (notas) => (typeof notas === "string" ? notas.split("\n").map((l) => l.trim()).find(Boolean) ?? "" : "");
@@ -26,21 +26,20 @@ function Linha({ rotulo, valor, apoio, vazio, icone = "seta-direita", ...resto }
   </li>`;
 }
 
-function Calendario({ imovel, situacao: s, agora }) {
-  const { baixa, adicionar, copiar } = usarLembrete({ imovel, praca: s.praca, lance: s.lance, agora });
-  const outra = outraDataDe(imovel, agora);
+function Calendario({ imovel, situacao: s, prazo, agora }) {
+  const { baixa, adicionar, copiar } = usarLembrete({ imovel, ...eventoDoPrazo(s, prazo), agora });
   return html`<${Linha}
     rotulo="Calendário"
-    valor=${`${baixa ? "Adicionar" : "Copiar"} ${dataCurta(s.praca.data)}`}
-    apoio=${outra ? `Outro anúncio indica ${outra.quando}` : ""}
+    valor=${`${baixa ? "Adicionar" : "Copiar"} ${dataCurta(prazo.iso)}`}
+    apoio=${prazo.divergente ? `Data de outro anúncio. Este marca ${dataCurta(s.praca.data)}` : ""}
     icone=${baixa ? "calendario" : "copiar"}
     onClick=${baixa ? adicionar : copiar}
     data-teste="painel-calendario"
   />`;
 }
 
-/** @param {{imovel: object, situacao: object, agora: number}} props */
-export function Painel({ imovel, situacao: s, agora }) {
+/** @param {{imovel: object, situacao: object, prazo: object, agora: number}} props prazo: prazoDe() */
+export function Painel({ imovel, situacao: s, prazo, agora }) {
   const { acoes } = usarEstado();
   const { itens } = usarItens();
   const titulo = usarId("detalhe-painel");
@@ -49,7 +48,7 @@ export function Painel({ imovel, situacao: s, agora }) {
   const abrir = (foco) => () => acoes.abrirFolha("catalogo-item", { id: imovel.id, foco });
   const { feitos, total } = item.checklist;
   const notas = primeiraLinha(item.doc.notas);
-  const comData = s.status === "aberto" && s.quando !== null;
+  const comData = s.status === "aberto" && prazo.quando !== null;
 
   return html`<section class="detalhe-painel" aria-labelledby=${titulo} data-teste="acompanhamento">
     <h2 class="detalhe-painel-titulo" id=${titulo}>Meu acompanhamento</h2>
@@ -71,7 +70,7 @@ export function Painel({ imovel, situacao: s, agora }) {
         onClick=${abrir("checklist")}
         data-teste="painel-checklist"
       />
-      ${comData ? html`<${Calendario} imovel=${imovel} situacao=${s} agora=${agora} />` : null}
+      ${comData ? html`<${Calendario} imovel=${imovel} situacao=${s} prazo=${prazo} agora=${agora} />` : null}
     </ul>
   </section>`;
 }

@@ -7,6 +7,7 @@ import { juntarTermos } from "../../js/ui/CampoTermos.js";
 import { partesDoResumo } from "../../js/telas/explorar/resumo.js";
 import { poucoAlemDaDistancia, separarIncompletos } from "../../js/telas/explorar/avisos-calculo.js";
 import { criteriosDoPerfil } from "../../js/telas/explorar/perfil-filtro.js";
+import { leiloesProximos, textoDosProximos } from "../../js/telas/explorar/proximos.js";
 import { saidasDoFiltro } from "../../js/telas/explorar/saidas.js";
 import { contar, filtrar, filtroPadrao } from "../../js/dominio/filtros.js";
 
@@ -118,4 +119,19 @@ test("resumo da barra: pedaços curtos, e nada no filtro padrão", () => {
     "com casa",
   ]);
   assert.deepEqual(partesDoResumo({ ...filtroPadrao(), com_construcao: false }), ["sem construção"]);
+});
+
+test("leilões próximos: acompanhados em até 7 dias, pela data mais próxima, sem os que saíram da disputa", () => {
+  const im = (id, data, resto = {}) => [id, { id, status: "aberto", pracas: [{ n: 1, data }], ...resto }];
+  const porId = new Map([
+    im("a", "2027-01-04T10:00:00-03:00"),
+    im("b", "2027-02-01T10:00:00-03:00", { data_divergente: { data: "2027-01-05T10:00:00-03:00" } }),
+    im("c", "2027-01-06T10:00:00-03:00"),
+    im("d", "2026-12-30T10:00:00-03:00"),
+    im("e", "2027-01-05T10:00:00-03:00", { status: "removido" }),
+  ]);
+  const texto = (...docs) => textoDosProximos(leiloesProximos(docs, porId, AGORA)).replace(/\s/g, " ");
+  assert.equal(texto({ id: "b", etapa: "interesse" }, { id: "a", etapa: "analise" }), "2 leilões que você acompanha em até 7 dias. O próximo: seg, 4/01.");
+  assert.equal(texto({ id: "b" }), "1 leilão que você acompanha em até 7 dias: ter, 5/01.");
+  assert.equal(texto({ id: "c" }, { id: "d", etapa: "descartado" }, { id: "e" }, { id: "fora" }), "");
 });

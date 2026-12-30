@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from garimpo import enriquecer as mod
+from garimpo import municipios
 from garimpo.cli import _validar_apurados
 from garimpo.deduplicar import deduplicar, nome_do_site
 from garimpo.enriquecer import (
@@ -142,7 +143,7 @@ def test_area_do_terreno_nao_vira_construida():
     ("0000456-78.2020.8.16.0001", None, ("estadual", "TJPR")),
     ("5000123-45.2020.4.03.6100", None, ("federal", "TRF3")),
     (None, "Tribunal Regional do Trabalho da 15ª Região", ("trabalho", "TRT15")),
-    (None, "10ª Vara do Trabalho de São Paulo/SP", ("trabalho", None)),
+    (None, "10ª Vara do Trabalho de São Paulo/SP", ("trabalho", "TRT2")),
     (None, "2ª Vara Federal de Campinas/SP", ("federal", "TRF3")),
     (None, "Justiça Federal", ("federal", None)),
     (None, "3ª Vara Cível do Foro de Atibaia/SP", ("estadual", "TJSP")),
@@ -155,6 +156,54 @@ def test_area_do_terreno_nao_vira_construida():
 ])
 def test_justica_do_leilao(processo, origem, esperado):
     assert justica_do_leilao(processo, origem) == esperado
+
+
+@pytest.mark.parametrize("origem, tribunal", [
+    # sede na lista da 2ª Região
+    ("3ª Vara do Trabalho de Santos/SP", "TRT2"),
+    ("1ª VARA DO TRABALHO DE SANTO ANDRE - SP", "TRT2"),
+    ("1ª e 2ª Varas do Trabalho de Mogi das Cruzes (SP)", "TRT2"),
+    ("Vara do Trabalho de Embu / SP", "TRT2"),
+    ("Vara do Trabalho de Poá \u2013 SP, leilão unificado", "TRT2"),
+    # zona de dúvida
+    ("Vara do Trabalho de Mairiporã/SP", None),
+    ("Vara do Trabalho de Embu-Guaçu/SP", None),
+    ("VARA DO TRABALHO DE ITANHAEM - SP", None),
+    # demais municípios do estado
+    ("Vara do Trabalho de Atibaia/SP", "TRT15"),
+    ("2ª VARA DO TRABALHO DE JUNDIAI-SP", "TRT15"),
+    ("1ª e 2ª Varas do Trabalho de São José dos Campos (SP)", "TRT15"),
+    ("Vara do Trabalho de Santa Bárbara d'Oeste - SP", "TRT15"),
+    ("Vara do Trabalho da Comarca de Registro/SP", "TRT15"),
+    # sem SP explícito, outro estado, sede não reconhecida
+    ("Vara do Trabalho de São Paulo", None),
+    ("Vara do Trabalho de Campinas", None),
+    ("Vara do Trabalho/SP", None),
+    ("1ª Vara do Trabalho de Goiânia/GO", None),
+    ("1ª Vara do Trabalho de Goiânia/GO, imóvel em Campinas/SP", None),
+    ("Vara do Trabalho de Cidade Inventada/SP", None),
+    ("Varas do Trabalho do Estado de São Paulo/SP", None),
+    # mais de uma sede
+    ("Vara do Trabalho de Santos/SP e Vara do Trabalho de Cubatão/SP", "TRT2"),
+    ("Vara do Trabalho de Santos/SP e Vara do Trabalho de Campinas/SP", None),
+    ("Vara do Trabalho de Santos/SP e Vara do Trabalho de Bertioga/SP", None),
+    ("Varas do Trabalho de Santos e Campinas/SP", None),
+    # a região dita no texto manda sobre a sede
+    ("Vara do Trabalho de Mairiporã/SP, TRT 15ª Região", "TRT15"),
+])
+def test_tribunal_do_trabalho_pela_sede_da_vara(origem, tribunal):
+    assert justica_do_leilao(None, origem) == ("trabalho", tribunal)
+
+
+def test_numero_cnj_manda_sobre_a_sede_da_vara():
+    assert justica_do_leilao("0000123-45.2014.5.15.0001", "Vara do Trabalho de Santos/SP") == ("trabalho", "TRT15")
+
+
+def test_listas_de_sedes_batem_com_a_tabela_de_municipios():
+    nomes = {m["nome"] for m in municipios.todos()}
+    listados = mod._SEDES_TRT2 + mod._SEDES_EM_DUVIDA
+    assert {municipios.achar(n)["nome"] for n in listados} <= nomes
+    assert len(mod._trt_por_ibge()) == len(listados) == 48
 
 
 def test_justica_so_no_leilao_judicial():

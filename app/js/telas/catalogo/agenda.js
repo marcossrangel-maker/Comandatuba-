@@ -56,11 +56,18 @@ export function itensDoChecklist(regras, imovel, analise) {
   const base = checklistDoImovel(regras, imovel);
   // Item do catálogo que não vale para este imóvel (outro ramo, outra modalidade) não volta por uma análise antiga.
   const conhecidos = new Set((regras?.checklist ?? []).map((i) => i.id));
-  const juntar = (item, extra) => ({ ...item, estado: extra?.estado ?? null, nota: extra?.nota || "" });
+  const tribunal = tribunalDe(imovel);
+  const juntar = (item, extra) => ({ ...item, onde: doTribunal(item.onde, tribunal), estado: extra?.estado ?? null, nota: extra?.nota || "" });
   return [
     ...base.map((i) => juntar(i, porId.get(i.id))),
     ...daAnalise.filter((i) => !conhecidos.has(i.id) && i.titulo).map((i) => juntar(i, i)),
   ];
+}
+
+/** "(2ª ou 15ª Região)" vira só a região do leilão, quando o tribunal é conhecido. */
+function doTribunal(onde, tribunal) {
+  const regiao = /^TRT-?(\d{1,2})$/.exec(tribunal ?? "")?.[1];
+  return regiao && typeof onde === "string" ? onde.replace("2ª ou 15ª Região", `${Number(regiao)}ª Região`) : onde;
 }
 
 /** Quantos itens estão marcados. O que a análise diz não se aplicar só conta se a pessoa marcar. */
@@ -208,6 +215,16 @@ export function textoDaLista(referencia) {
   return `Lista para leilão da ${ramo} (${tribunal}).${referencia.ramo_informado ? ` ${ORIGEM_INFORMADA}` : ""}`;
 }
 
+/**
+ * Praça a nomear na tela. Com uma data só, o "1" é do coletor e não do anúncio: fica sem número.
+ * @returns {object | null}
+ */
+export function pracaNumerada(item) {
+  const { praca } = item.sit;
+  if (!praca) return null;
+  return praca.n === 1 && (item.imovel?.pracas ?? []).length < 2 ? null : praca;
+}
+
 /* ------------------------------------------------------------------ grupos */
 
 const GRUPOS_AGENDA = [
@@ -251,6 +268,19 @@ function agrupar(grupos, itens, grupoDe) {
 /** Grupos da agenda que têm itens, na ordem de exibição. */
 export function agruparPorData(itens) {
   return agrupar(GRUPOS_AGENDA, itens, grupoDaAgenda);
+}
+
+/**
+ * Grupos da agenda sem repetir quem já está à vista no bloco "Precisa de decisão". `total` conta todos os do grupo;
+ * `acima`, quantos deles estão no bloco.
+ * @param {ReturnType<typeof agruparPorData>} grupos
+ * @param {Set<string>} noBloco ids à vista no bloco
+ */
+export function semOsDoBloco(grupos, noBloco) {
+  return grupos.map((g) => {
+    const itens = g.itens.filter((i) => !noBloco.has(i.id));
+    return { ...g, itens, total: g.itens.length, acima: g.itens.length - itens.length };
+  });
 }
 
 /** Grupos por etapa que têm itens, na ordem do caminho até o lance. */
@@ -379,7 +409,7 @@ export function linhasDoCsv(itens) {
       i.modalidade ? rotuloModalidade(i.modalidade) : "",
       i.fora === "ausente" ? "Fora dos dados atuais" : i.origem === "resumo" ? "" : rotuloStatus(i.sit.status),
       dataEHora(i.dataIso),
-      i.sit.praca ? rotuloDoEvento({ modalidade: i.modalidade }, i.sit.praca) : "",
+      i.sit.praca ? rotuloDoEvento({ modalidade: i.modalidade }, pracaNumerada(i)) : "",
       decimal(i.sit.lance),
       decimal(i.imovel?.avaliacao),
       i.sit.desagio ?? "",

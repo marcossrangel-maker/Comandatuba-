@@ -4,11 +4,11 @@
  "aviso": "Resumos para triagem, não transcrições da lei. Cada referência traz o link da fonte. Legislação e jurisprudência mudam: confira a redação vigente e o inteiro teor antes de usar.",
  "legenda": {
   "verificado": "Teor conferido durante a pesquisa em reprodução do texto ou em fonte oficial; o link aponta para a fonte, que deve ser consultada antes de citar.",
-  "nao_verificado": "Referência a conferir: citada de memória ou vista só em parte.",
+  "nao_verificado": "Referência a conferir no texto oficial antes de usar.",
   "conferencia": "Quando vale \"busca\", o teor foi visto em resultado de busca na internet, em reprodução do texto, sem abrir a página oficial indicada no link (caso das referências incluídas em 30/12/2026): releia o dispositivo na fonte antes de citar.",
   "fonte_oficial": "Indica se o link é de site oficial (Planalto, Câmara, tribunais, CNJ, Caixa). Quando não é, confira o inteiro teor no site do tribunal.",
   "controversia": "Quando a regra ou a referência é controvertida, uma linha diz qual é o ponto em discussão.",
-  "por_que_partes": "O texto de por_que_importa dividido em partes. Cada parte diz a que tipos de venda se aplica; sem indicação, vale para todos. O mesmo formato vale em o_que_fazer_partes.",
+  "por_que_partes": "O texto de por_que_importa dividido em partes. Cada parte diz a que tipos de venda se aplica; sem indicação, vale para todos. O mesmo formato vale em o_que_fazer_partes, em_resumo_partes (de em_resumo) e o_que_e_partes (de resumo).",
   "ramos": "Regra, referência ou item que só vale para o leilão judicial daquele ramo da Justiça (estadual, trabalho ou federal)."
  },
  "regras": [
@@ -403,7 +403,7 @@
      "nota": "Resumo: nos autos judiciais que versem sobre imóveis rurais, a localização, os limites e as confrontações devem ser obtidos a partir de memorial descritivo assinado por profissional habilitado, com ART, com coordenadas georreferenciadas ao Sistema Geodésico Brasileiro; isenção de custos até quatro módulos fiscais.",
      "verificado": true,
      "controvertido": true,
-     "controversia": "Na prática, muitas execuções penhoram e vendem o imóvel com a descrição da matrícula, sem memorial georreferenciado; não foi confirmado se o Decreto 12.689/2025 alterou a regra para ações posteriores a 2005.",
+     "controversia": "Na prática, muitas execuções penhoram e vendem o imóvel com a descrição da matrícula, sem memorial georreferenciado. Falta confirmar, no texto oficial, se o Decreto 12.689/2025 alterou a regra para ações posteriores a 2005.",
      "modalidades": [
       "judicial"
      ]
@@ -594,7 +594,8 @@
    "por_que_importa": "A Lei de Registros Públicos exige a descrição georreferenciada do imóvel rural em qualquer transferência, nos prazos fixados por decreto. O Decreto 12.689/2025 adiou a exigência para 21/10/2029, mas a leitura é controvertida: há liminar da Justiça Federal que suspendeu parte do decreto, e o Conselho Superior da Magistratura de São Paulo manteve a exigência para títulos prenotados antes dele. Na prática, o registrador pode exigir o memorial georreferenciado, e o custo e o prazo do levantamento ficam com o comprador.",
    "o_que_fazer": "Ver na matrícula se há averbação de georreferenciamento e certificação. Consultar a parcela no SIGEF. Perguntar ao Registro de Imóveis competente qual é a exigência atual para o título (carta de arrematação ou escritura). Orçar o levantamento topográfico e incluir no custo total.",
    "confirmar": [
-    "Georreferenciamento para registrar carta de arrematação: a busca na internet indicou decisão do Conselho Superior da Magistratura de São Paulo (Apelação Cível 1001285-94.2019.8.26.0438, comarca de Penápolis, julgada em 25/08/2022) que admitiu o registro da arrematação de fração ideal sem o georreferenciamento, exigível quando houver alienação voluntária ou desmembramento da área arrematada. Teor visto só em reproduções; os resultados de busca também listam decisões do mesmo Conselho que mantiveram a exigência para outros títulos judiciais (carta de adjudicação e formal de partilha). Confirme no site do TJSP e com o Registro de Imóveis da comarca antes de usar.",
+    "Se a carta de arrematação pode ser registrada sem o georreferenciamento. O Conselho Superior da Magistratura de São Paulo admitiu o registro da arrematação de fração ideal sem ele, exigível quando houver alienação voluntária ou desmembramento da área (Apelação Cível 1001285-94.2019.8.26.0438, comarca de Penápolis, julgada em 25/08/2022). Conferido só em reproduções: confirme no site do TJSP e com o Registro de Imóveis da comarca.",
+    "Há notícia de decisões do mesmo Conselho que mantiveram a exigência para carta de adjudicação e formal de partilha. Inteiro teor não conferido: confirme no site do TJSP antes de usar.",
     "Situação atual da liminar na Ação Popular 1086967-47.2025.4.01.3700 (SJMA) e de eventual recurso no TRF-1."
    ],
    "controvertido": true,
@@ -656,7 +657,7 @@
      "nota": "Resumo: nos autos judiciais que versem sobre imóveis rurais, a localização, os limites e as confrontações devem ser obtidos a partir de memorial descritivo assinado por profissional habilitado, com ART, com coordenadas georreferenciadas ao Sistema Geodésico Brasileiro; isenção de custos até quatro módulos fiscais.",
      "verificado": true,
      "controvertido": true,
-     "controversia": "Na prática, muitas execuções penhoram e vendem o imóvel com a descrição da matrícula, sem memorial georreferenciado; não foi confirmado se o Decreto 12.689/2025 alterou a regra para ações posteriores a 2005.",
+     "controversia": "Na prática, muitas execuções penhoram e vendem o imóvel com a descrição da matrícula, sem memorial georreferenciado. Falta confirmar, no texto oficial, se o Decreto 12.689/2025 alterou a regra para ações posteriores a 2005.",
      "modalidades": [
       "judicial"
      ]
@@ -703,7 +704,7 @@
      "confirmado": true,
      "fonte_oficial": false,
      "controvertido": true,
-     "controversia": "A decisão trata de títulos apresentados antes do decreto; não foi localizado acórdão do CSM-SP sobre título apresentado depois de 21/10/2025."
+     "controversia": "A decisão trata de títulos apresentados antes do decreto. Falta confirmar, no site do TJSP, se há acórdão sobre título apresentado depois de 21/10/2025."
     },
     {
      "id": "stj-resp-1646179-possessoria-geo",
@@ -818,8 +819,8 @@
    "o_que_fazer": "Consultar o CAR do imóvel (situação, reserva legal declarada, sobreposições). Pesquisar embargos do Ibama e autuações da CETESB e da Polícia Ambiental. Verificar termos de compromisso e ações civis públicas sobre a área. Na visita, observar cursos d'água, nascentes, declividade e vegetação nativa antes de planejar a casa.",
    "confirmar": [
     "Percentual de reserva legal e faixas de APP aplicáveis ao imóvel, conforme a redação vigente dos arts. 4º e 12 da Lei 12.651/2012.",
-    "STJ, 1ª Seção, EREsp 1.318.051/RJ, Rel. Min. Mauro Campbell Marques, julgado em 08/05/2019: segundo notícia do tribunal exibida em busca, a responsabilidade administrativa ambiental é subjetiva, isto é, a multa depende de conduta de quem foi autuado, ao contrário da obrigação de reparar o dano. O inteiro teor não foi aberto: confirme no site do tribunal antes de usar (notícia: https://www.stj.jus.br/sites/portalp/Paginas/Comunicacao/Noticias/2019/Primeira-Secao-consolida-entendimento-de-que-responsabilidade-administrativa-ambiental-e-subjetiva.aspx).",
-    "STJ, 1ª Turma, REsp 1.823.083/AL, julgado em 11/06/2024: segundo notícia do tribunal exibida em busca, a multa administrativa ambiental não se transmite com o imóvel (o caso era de herdeiro). O inteiro teor não foi aberto: confirme no site do tribunal antes de usar, inclusive se o entendimento alcança quem compra."
+    "Se a multa ambiental depende de conduta de quem foi autuado. Segundo notícia do STJ, sim: a responsabilidade administrativa é subjetiva, ao contrário da obrigação de reparar o dano (1ª Seção, EREsp 1.318.051/RJ, Rel. Min. Mauro Campbell Marques, julgado em 08/05/2019). Inteiro teor não conferido: confirme no site do tribunal antes de usar (notícia: https://www.stj.jus.br/sites/portalp/Paginas/Comunicacao/Noticias/2019/Primeira-Secao-consolida-entendimento-de-que-responsabilidade-administrativa-ambiental-e-subjetiva.aspx).",
+    "Multa ambiental: segundo notícia do STJ, ela não se transmite com o imóvel, em caso de herdeiro (1ª Turma, REsp 1.823.083/AL, julgado em 11/06/2024). Inteiro teor não conferido: confirme no site do tribunal antes de usar, inclusive se o entendimento alcança quem compra."
    ],
    "controvertido": false,
    "controversia": null,
@@ -860,15 +861,16 @@
      "conferencia": "busca"
     },
     {
-     "id": "cflorestal-29",
+     "id": "lei12651-29",
      "ref": "Lei 12.651/2012, art. 29, caput e § 2º",
      "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
-     "nota": "Resumo: a inscrição no Cadastro Ambiental Rural (CAR) é obrigatória para todos os imóveis rurais; o cadastro não é título de reconhecimento de propriedade ou posse (§ 2º).",
-     "verificado": true
+     "nota": "Resumo: cria o Cadastro Ambiental Rural (CAR), registro público eletrônico de âmbito nacional, obrigatório para todos os imóveis rurais; o cadastro não é título de reconhecimento de propriedade ou posse (§ 2º).",
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "caixa-responsabilidade-ambiental",
-     "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 exibidas em busca (a numeração muda entre versões)",
+     "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 (a numeração muda entre versões)",
      "url": "https://venda-imoveis.caixa.gov.br/editais/EA00420326CPVERE.PDF",
      "nota": "Resumo: editais de Licitação Aberta da Caixa trazem cláusula pela qual a Caixa não responde por dano ambiental, desmatamento não autorizado ou contaminação de solo e subsolo, qualquer que seja a época do fato.",
      "verificado": true,
@@ -916,8 +918,8 @@
    "por_que_importa": "No leilão judicial, os impostos sobre a propriedade (ITR ou IPTU) anteriores à arrematação se sub-rogam no preço, e o STJ fixou, no Tema Repetitivo 1.134, que é inválida a cláusula de edital que transfere esses débitos tributários ao arrematante. Ainda no leilão judicial, para dívidas não tributárias (condomínio, associação), a discussão é outra e a previsão do edital pesa. No leilão extrajudicial e nas vendas diretas de bancos não há hasta pública: vale o que o edital e o contrato estabelecem, e é comum o comprador assumir os débitos.",
    "o_que_fazer": "Ler a cláusula de débitos do edital e pedir ao leiloeiro o valor atualizado das dívidas. Em leilão judicial, conferir nos autos se a Fazenda habilitou crédito. Emitir a certidão de débitos do imóvel rural (ITR) e consultar a prefeitura. Somar ao custo total o que for de responsabilidade do comprador.",
    "confirmar": [
-    "Data de publicação da ata do julgamento do Tema Repetitivo 1.134 do STJ (sessão de 09/10/2024), marco a partir do qual a tese se aplica aos editais. A modulação foi vista em notícia do tribunal exibida em busca, sem abrir o acórdão.",
-    "Tratamento de débitos condominiais e de associação quando o edital os atribui ao arrematante."
+    "Tema Repetitivo 1.134 do STJ (sessão de 09/10/2024): modulação dos efeitos e data de publicação da ata, a partir da qual a tese se aplica aos editais. Acórdão não conferido: confirme no site do tribunal.",
+    "Quem responde por débitos de condomínio e de associação quando o edital os atribui ao arrematante: confirme no edital e nos precedentes atuais do tribunal."
    ],
    "controvertido": true,
    "controversia": "Para impostos, o STJ definiu que o edital do leilão judicial não pode passar a dívida ao arrematante (Tema 1.134) e limitou os efeitos no tempo: a tese vale para editais divulgados depois da publicação da ata do julgamento de 09/10/2024, ressalvados os processos e pedidos então pendentes. Para condomínio e associação, a questão segue discutida.",
@@ -1000,7 +1002,7 @@
      "id": "caixa-debitos-venda-online-licitacao",
      "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185) e \"Regras da Venda Online\" (seção de débitos e pendências do imóvel)",
      "url": "https://www.caixa.gov.br/Downloads/habitacao-documentos-gerais/regras-da-venda-online-imoveis-caixa.pdf",
-     "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026 exibidos em busca, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador.",
+     "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador.",
      "verificado": false,
      "modalidades": [
       "venda_direta",
@@ -1033,11 +1035,12 @@
    "titulo": "Há indicação de indisponibilidade de bens",
    "resumo": "Há indicação de ordem de indisponibilidade sobre o imóvel ou sobre os bens do dono. Enquanto ela estiver averbada na matrícula, o registro em nome de quem compra pode sofrer exigência do cartório.",
    "em_resumo": "Pode haver uma ordem que bloqueia os bens do dono e aparece na matrícula. O risco é o cartório demorar a passar o imóvel para o seu nome: pesquise de onde veio a ordem e quem pede o cancelamento antes de dar lance.",
-   "por_que_importa": "A indisponibilidade é uma ordem, em geral judicial, que bloqueia os bens de uma pessoa e é averbada na matrícula (Lei 6.015/1973, art. 247). Uma das origens é a execução fiscal: o juiz a decreta quando o devedor citado não paga nem apresenta bens e não se encontram bens penhoráveis (CTN, art. 185-A). Ela costuma vir de outro processo, às vezes de outro ramo da Justiça. Enquanto estiver averbada, o registro da carta de arrematação ou da escritura pode sofrer exigência do cartório, e o cancelamento depende de decisão da autoridade que a decretou. No leilão judicial, o cancelamento depende dessa decisão ou do que o juízo da execução decidir sobre ela. Como isso se resolve hoje, pelas regras do CNJ sobre a Central Nacional de Indisponibilidade de Bens, está nos itens a confirmar: o texto oficial não foi conferido. Ainda no leilão judicial, o edital deve mencionar os ônus que recaem sobre o bem, e o arrematante pode desistir, com devolução do depósito, se provar nos 10 dias seguintes ônus real ou gravame não mencionado no edital (CPC, arts. 886 e 903, § 5º).",
-   "o_que_fazer": "Pedir a certidão de matrícula atualizada e ler a averbação: quem decretou, em que processo e contra quem. Verificar se a ordem veio do mesmo processo do leilão ou de outro. No leilão judicial, conferir se o edital menciona a indisponibilidade e pedir ao juízo da execução, com a carta de arrematação, decisão expressa sobre ela, que mencione uma a uma as indisponibilidades e também as penhoras de outros processos, porque o cartório pode não estender a ordem de umas às outras. No leilão extrajudicial e na venda direta, perguntar ao vendedor quem providencia o cancelamento e em que prazo. Consultar antes o Registro de Imóveis sobre o que será exigido.",
+   "por_que_importa": "A indisponibilidade é uma ordem, em geral judicial, que bloqueia os bens de uma pessoa e é averbada na matrícula (Lei 6.015/1973, art. 247). Ela costuma vir de outro processo, às vezes de outro ramo da Justiça, como a execução fiscal em que o devedor citado não paga nem apresenta bens e não se encontram bens penhoráveis (CTN, art. 185-A). Enquanto ela estiver averbada, o cartório pode fazer exigências para registrar a compra. No leilão judicial, o cancelamento depende de decisão da autoridade que a decretou ou do que o juízo da execução decidir sobre ela. O edital do leilão judicial deve mencionar os ônus do bem: se houver ônus real ou gravame não mencionado, quem arrematou pode desistir, com devolução do depósito, se o provar nos 10 dias seguintes (CPC, arts. 886 e 903, § 5º). No leilão extrajudicial e na venda direta, o cancelamento depende de decisão da autoridade que a decretou.",
+   "o_que_fazer": "Pedir a certidão de matrícula atualizada e ler a averbação: quem decretou, em que processo e contra quem. No leilão judicial, ver se a ordem veio do mesmo processo ou de outro e se o edital a menciona. Pedir ao juízo da execução, com a carta de arrematação, decisão expressa que cite uma a uma as indisponibilidades e as penhoras de outros processos: o cartório pode não estender a ordem de umas às outras. No leilão extrajudicial e na venda direta, perguntar ao vendedor quem providencia o cancelamento e em que prazo. Consultar antes o Registro de Imóveis sobre o que será exigido.",
    "confirmar": [
-    "Redação vigente dos arts. 320-A a 320-N do Código Nacional de Normas do CNJ (incluídos pelo Provimento 188/2024), em especial o art. 320-G: segundo trecho exibido em busca, na arrematação, alienação ou adjudicação a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos. O texto oficial não foi aberto, e há notícia de alteração parcial dessas regras pelo Provimento CNJ 217/2026.",
-    "STJ, 3ª Turma, REsp 1.493.067/RJ, Rel. Min. Nancy Andrighi, julgado em 21/03/2017 (DJe 24/03/2017): segundo fontes secundárias, a indisponibilidade de bens não impede a adjudicação do bem em outra execução. O inteiro teor não foi aberto: confirme no site do tribunal antes de usar, inclusive se o entendimento alcança a arrematação.",
+    "Não conferido no texto oficial: Código Nacional de Normas do CNJ, art. 320-G (Provimento 188/2024), sobre a ordem judicial expressa que cancela, na arrematação, as constrições vindas de outros processos, com emolumentos por conta do interessado. Confirme a numeração e a redação vigentes.",
+    "Mudanças posteriores nos arts. 320-A a 320-N do mesmo Código, inclusive pelo Provimento CNJ 217/2026: confirme a versão compilada no site do CNJ.",
+    "A indisponibilidade não impediria a adjudicação do bem em outra execução (STJ, 3ª Turma, REsp 1.493.067/RJ, Rel. Min. Nancy Andrighi, julgado em 21/03/2017, DJe 24/03/2017). Inteiro teor não conferido: confirme no site do tribunal antes de usar, inclusive se o entendimento alcança a arrematação.",
     "Exigência atual do Registro de Imóveis da comarca para registrar carta de arrematação ou escritura de imóvel com indisponibilidade averbada."
    ],
    "controvertido": false,
@@ -1050,33 +1053,51 @@
    ],
    "por_que_partes": [
     {
-     "texto": "A indisponibilidade é uma ordem, em geral judicial, que bloqueia os bens de uma pessoa e é averbada na matrícula (Lei 6.015/1973, art. 247). Uma das origens é a execução fiscal: o juiz a decreta quando o devedor citado não paga nem apresenta bens e não se encontram bens penhoráveis (CTN, art. 185-A). Ela costuma vir de outro processo, às vezes de outro ramo da Justiça. Enquanto estiver averbada, o registro da carta de arrematação ou da escritura pode sofrer exigência do cartório, e o cancelamento depende de decisão da autoridade que a decretou.",
+     "texto": "A indisponibilidade é uma ordem, em geral judicial, que bloqueia os bens de uma pessoa e é averbada na matrícula (Lei 6.015/1973, art. 247).",
      "modalidades": null
     },
     {
-     "texto": "No leilão judicial, o cancelamento depende dessa decisão ou do que o juízo da execução decidir sobre ela.",
+     "texto": "Ela costuma vir de outro processo, às vezes de outro ramo da Justiça, como a execução fiscal em que o devedor citado não paga nem apresenta bens e não se encontram bens penhoráveis (CTN, art. 185-A).",
+     "modalidades": null
+    },
+    {
+     "texto": "Enquanto ela estiver averbada, o cartório pode fazer exigências para registrar a compra.",
+     "modalidades": null
+    },
+    {
+     "texto": "No leilão judicial, o cancelamento depende de decisão da autoridade que a decretou ou do que o juízo da execução decidir sobre ela.",
      "modalidades": [
       "judicial"
      ]
     },
     {
-     "texto": "Como isso se resolve hoje, pelas regras do CNJ sobre a Central Nacional de Indisponibilidade de Bens, está nos itens a confirmar: o texto oficial não foi conferido.",
-     "modalidades": null
-    },
-    {
-     "texto": "Ainda no leilão judicial, o edital deve mencionar os ônus que recaem sobre o bem, e o arrematante pode desistir, com devolução do depósito, se provar nos 10 dias seguintes ônus real ou gravame não mencionado no edital (CPC, arts. 886 e 903, § 5º).",
+     "texto": "O edital do leilão judicial deve mencionar os ônus do bem: se houver ônus real ou gravame não mencionado, quem arrematou pode desistir, com devolução do depósito, se o provar nos 10 dias seguintes (CPC, arts. 886 e 903, § 5º).",
      "modalidades": [
       "judicial"
+     ]
+    },
+    {
+     "texto": "No leilão extrajudicial e na venda direta, o cancelamento depende de decisão da autoridade que a decretou.",
+     "modalidades": [
+      "extrajudicial",
+      "venda_direta",
+      "licitacao"
      ]
     }
    ],
    "o_que_fazer_partes": [
     {
-     "texto": "Pedir a certidão de matrícula atualizada e ler a averbação: quem decretou, em que processo e contra quem. Verificar se a ordem veio do mesmo processo do leilão ou de outro.",
+     "texto": "Pedir a certidão de matrícula atualizada e ler a averbação: quem decretou, em que processo e contra quem.",
      "modalidades": null
     },
     {
-     "texto": "No leilão judicial, conferir se o edital menciona a indisponibilidade e pedir ao juízo da execução, com a carta de arrematação, decisão expressa sobre ela, que mencione uma a uma as indisponibilidades e também as penhoras de outros processos, porque o cartório pode não estender a ordem de umas às outras.",
+     "texto": "No leilão judicial, ver se a ordem veio do mesmo processo ou de outro e se o edital a menciona.",
+     "modalidades": [
+      "judicial"
+     ]
+    },
+    {
+     "texto": "Pedir ao juízo da execução, com a carta de arrematação, decisão expressa que cite uma a uma as indisponibilidades e as penhoras de outros processos: o cartório pode não estender a ordem de umas às outras.",
      "modalidades": [
       "judicial"
      ]
@@ -1115,7 +1136,7 @@
      "id": "cnj-cnn-320g-indisponibilidade",
      "ref": "Código Nacional de Normas do Foro Extrajudicial do CNJ (Provimento 149/2023), arts. 320-A a 320-N, em especial o art. 320-G, incluídos pelo Provimento CNJ 188, de 04/12/2024",
      "url": "https://atos.cnj.jus.br/atos/detalhar/5897",
-     "nota": "Resumo: segundo trecho exibido em busca, na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). Segundo resultados de busca, o Provimento CNJ 217/2026 alterou o § 2º do art. 320-I e o Provimento CNJ 224/2026 incluiu os arts. 320-X a 320-AJ: confira a redação compilada no site do CNJ.",
+     "nota": "Resumo: na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). Não conferido no texto oficial: confirme a numeração e a redação vigentes, inclusive as mudanças dos Provimentos CNJ 217/2026 (art. 320-I, § 2º) e 224/2026 (arts. 320-X a 320-AJ).",
      "verificado": false
     },
     {
@@ -1586,7 +1607,7 @@
      "confirmado": true,
      "fonte_oficial": true,
      "controvertido": true,
-     "controversia": "A pesquisa não confirmou se há tema repetitivo sobre o que o edital do leilão extrajudicial precisa informar (afetação noticiada em 2024).",
+     "controversia": "Falta confirmar, no site do STJ, se há tema repetitivo sobre o que o edital do leilão extrajudicial precisa informar (afetação noticiada em 2024).",
      "modalidades": [
       "extrajudicial"
      ]
@@ -1617,12 +1638,12 @@
    "sinal": "ocupado",
    "gravidade": "atencao",
    "titulo": "Há indicação de imóvel ocupado",
-   "resumo": "Há indicação de ocupante no imóvel. A desocupação fica por conta de quem compra e pode levar meses.",
-   "em_resumo": "Parece haver gente no imóvel: no leilão judicial, o juiz pode mandar entregar a posse a quem arrematou; nas outras vendas, a desocupação costuma ficar por conta de quem compra. Nos dois casos pode levar meses e ter custo: descubra quem ocupa e por quê.",
+   "resumo": "Há indicação de ocupante no imóvel. No leilão judicial, a ordem de entrega da posse sai com a carta de arrematação, e a desocupação pode levar meses. No leilão extrajudicial e na venda direta, a desocupação fica por conta de quem compra e pode levar meses.",
+   "em_resumo": "Parece haver gente no imóvel, e a saída pode levar meses e ter custo: descubra quem ocupa e por quê. No leilão judicial, o juiz pode mandar entregar a posse a quem arrematou. No leilão extrajudicial e na venda direta, a desocupação costuma ficar por conta de quem compra.",
    "por_que_importa": "No leilão judicial, a carta de arrematação é expedida com o mandado de imissão na posse; se o ocupante for terceiro com título próprio (arrendatário, parceiro, comodatário, posseiro antigo), pode haver embargos de terceiro ou necessidade de ação própria. No leilão extrajudicial, o adquirente tem direito à reintegração liminar, com desocupação em 60 dias, e à taxa de ocupação de 1% ao mês. Nas vendas da Caixa, a desocupação é responsabilidade e custo do comprador.",
    "o_que_fazer": "Descobrir quem ocupa e a que título (executado, caseiro, arrendatário, invasor). Visitar a região e ouvir os vizinhos. Reservar tempo e verba para a desocupação (custas, diligências, advogado e reparos).",
    "confirmar": [
-    "Entendimento do STJ de que a imissão do arrematante na posse de bem em poder do executado se faz por mandado nos próprios autos da execução: não tenho o número do julgado, confirme no site do tribunal antes de usar (notícia: https://irib.org.br/noticias/detalhes/stj-juizo-da-execucao-e-competente-para-determinar-imissao-na-posse-de-bem-arrematado)."
+    "Entendimento do STJ de que a imissão do arrematante na posse de bem em poder do executado se faz por mandado nos próprios autos da execução. Número do julgado não localizado: confirme no site do tribunal antes de usar (notícia: https://irib.org.br/noticias/detalhes/stj-juizo-da-execucao-e-competente-para-determinar-imissao-na-posse-de-bem-arrematado)."
    ],
    "controvertido": false,
    "controversia": null,
@@ -1647,6 +1668,46 @@
     },
     {
      "texto": "Nas vendas da Caixa, a desocupação é responsabilidade e custo do comprador.",
+     "modalidades": [
+      "extrajudicial",
+      "venda_direta",
+      "licitacao"
+     ]
+    }
+   ],
+   "o_que_e_partes": [
+    {
+     "texto": "Há indicação de ocupante no imóvel.",
+     "modalidades": null
+    },
+    {
+     "texto": "No leilão judicial, a ordem de entrega da posse sai com a carta de arrematação, e a desocupação pode levar meses.",
+     "modalidades": [
+      "judicial"
+     ]
+    },
+    {
+     "texto": "No leilão extrajudicial e na venda direta, a desocupação fica por conta de quem compra e pode levar meses.",
+     "modalidades": [
+      "extrajudicial",
+      "venda_direta",
+      "licitacao"
+     ]
+    }
+   ],
+   "em_resumo_partes": [
+    {
+     "texto": "Parece haver gente no imóvel, e a saída pode levar meses e ter custo: descubra quem ocupa e por quê.",
+     "modalidades": null
+    },
+    {
+     "texto": "No leilão judicial, o juiz pode mandar entregar a posse a quem arrematou.",
+     "modalidades": [
+      "judicial"
+     ]
+    },
+    {
+     "texto": "No leilão extrajudicial e na venda direta, a desocupação costuma ficar por conta de quem compra.",
      "modalidades": [
       "extrajudicial",
       "venda_direta",
@@ -1730,11 +1791,11 @@
    "titulo": "Há indicação de arrendamento ou parceria rural em vigor",
    "resumo": "Há indicação de que o imóvel está arrendado ou em parceria. O contrato pode continuar valendo contra o novo dono, e o arrendatário pode ter preferência.",
    "em_resumo": "O imóvel pode estar alugado para produção rural, e o contrato pode continuar valendo depois da compra. Você talvez tenha de esperar o fim do contrato para usar a terra: peça o contrato e pesquise mais.",
-   "por_que_importa": "O Estatuto da Terra dispõe que a alienação do imóvel não interrompe o arrendamento ou a parceria e que o adquirente fica sub-rogado nos direitos e obrigações do alienante. Há precedente recente da 3ª Turma do STJ no sentido de que a perda da propriedade por decisão judicial extingue o arrendamento, e doutrina em sentido contrário para a arrematação: o ponto é controvertido. O arrendatário também tem direito de preferência na alienação, condicionado, segundo o STJ, aos requisitos do Estatuto (exploração direta e familiar).",
+   "por_que_importa": "O Estatuto da Terra dispõe que a alienação do imóvel não interrompe o arrendamento ou a parceria e que o adquirente fica sub-rogado nos direitos e obrigações do alienante. Há notícia de precedente recente da 3ª Turma do STJ no sentido de que a perda da propriedade por decisão judicial extingue o arrendamento, e doutrina em sentido contrário para a arrematação: o ponto é controvertido. O arrendatário também tem direito de preferência na alienação, condicionado, segundo o STJ, aos requisitos do Estatuto (exploração direta e familiar).",
    "o_que_fazer": "Pedir cópia do contrato (prazo, preço, registro, benfeitorias indenizáveis). Verificar se o arrendatário foi cientificado da venda. Considerar que a posse direta pode ficar com ele até o fim do prazo e que a retomada pode exigir notificação e ação de despejo.",
    "confirmar": [
-    "Precedente da 3ª Turma do STJ, noticiado em 2026, segundo o qual a perda da propriedade por decisão judicial extingue o arrendamento rural: a busca na internet indicou o REsp 2.187.412/MT, julgado em 10/02/2026, com divergência entre as notícias quanto ao relator. Número, relator e alcance vistos só em resultado de busca: confirme no site do tribunal antes de usar (notícia: https://www.conjur.com.br/?p=889244).",
-    "Aplicação do direito de preferência do arrendatário (Estatuto da Terra, art. 92, §§ 3º e 4º) à alienação judicial: uma das buscas na internet exibiu trecho atribuído ao REsp 1.280.218/MG (3ª Turma do STJ), segundo o qual seria inviável excluir do alcance da preferência a alienação coativa ou judicial; outra busca não localizou o julgado. Número e teor não conferidos: confirme no site do tribunal antes de usar (publicação indicada pela busca: https://www.stj.jus.br/docs_internet/revista/eletronica/stj-revista-eletronica-2016_243_1_capTerceiraTurma.pdf)."
+    "Se a perda da propriedade por decisão judicial extingue o arrendamento rural. Há notícia de precedente da 3ª Turma do STJ nesse sentido (REsp 2.187.412/MT, julgado em 10/02/2026). Número, relator e alcance não conferidos: confirme no site do tribunal antes de usar (notícia: https://www.conjur.com.br/?p=889244).",
+    "Preferência do arrendatário (Estatuto da Terra, art. 92, §§ 3º e 4º) na alienação judicial: seria inviável excluir dela a alienação coativa ou judicial, segundo trecho atribuído ao REsp 1.280.218/MG (3ª Turma do STJ). Número e teor não conferidos: confirme no site do tribunal antes de usar (publicação: https://www.stj.jus.br/docs_internet/revista/eletronica/stj-revista-eletronica-2016_243_1_capTerceiraTurma.pdf)."
    ],
    "controvertido": true,
    "controversia": "Discute-se se o arrendamento continua valendo contra quem arremata em juízo e se o arrendatário tem preferência na alienação judicial.",
@@ -1750,7 +1811,7 @@
      "modalidades": null
     },
     {
-     "texto": "Há precedente recente da 3ª Turma do STJ no sentido de que a perda da propriedade por decisão judicial extingue o arrendamento, e doutrina em sentido contrário para a arrematação: o ponto é controvertido.",
+     "texto": "Há notícia de precedente recente da 3ª Turma do STJ no sentido de que a perda da propriedade por decisão judicial extingue o arrendamento, e doutrina em sentido contrário para a arrematação: o ponto é controvertido.",
      "modalidades": [
       "judicial"
      ]
@@ -1953,7 +2014,7 @@
      "confirmado": true,
      "fonte_oficial": true,
      "controvertido": true,
-     "controversia": "A pesquisa não confirmou se há tema repetitivo sobre o que o edital do leilão extrajudicial precisa informar (afetação noticiada em 2024)."
+     "controversia": "Falta confirmar, no site do STJ, se há tema repetitivo sobre o que o edital do leilão extrajudicial precisa informar (afetação noticiada em 2024)."
     }
    ]
   },
@@ -1999,12 +2060,12 @@
      "id": "caixa-debitos-venda-online-licitacao",
      "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185) e \"Regras da Venda Online\" (seção de débitos e pendências do imóvel)",
      "url": "https://www.caixa.gov.br/Downloads/habitacao-documentos-gerais/regras-da-venda-online-imoveis-caixa.pdf",
-     "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026 exibidos em busca, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador.",
+     "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador.",
      "verificado": false
     },
     {
      "id": "caixa-responsabilidade-ambiental",
-     "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 exibidas em busca (a numeração muda entre versões)",
+     "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 (a numeração muda entre versões)",
      "url": "https://venda-imoveis.caixa.gov.br/editais/EA00420326CPVERE.PDF",
      "nota": "Resumo: editais de Licitação Aberta da Caixa trazem cláusula pela qual a Caixa não responde por dano ambiental, desmatamento não autorizado ou contaminação de solo e subsolo, qualquer que seja a época do fato.",
      "verificado": true,
@@ -2095,10 +2156,10 @@
    "por_que_importa": "A CLT tem regras próprias para a arrematação: o edital é publicado com antecedência de 20 dias, os bens são vendidos pelo maior lance, o exequente tem preferência para a adjudicação, o arrematante garante o lance com sinal de 20% e, se não pagar o restante em 24 horas, perde o sinal em favor da execução (CLT, art. 888). No que a CLT não dispõe, aplicam-se a Lei de Execuções Fiscais e o CPC (CLT, arts. 769 e 889; CPC, art. 15). O TST, na Instrução Normativa 39/2016, incluiu o art. 895 do CPC (pagamento parcelado) entre os aplicáveis ao processo do trabalho. Já o piso de preço vil do art. 891, parágrafo único, do CPC (50% da avaliação) não tem regra equivalente na CLT, que manda vender pelo maior lance: se ele vale, e em que percentual, depende do juízo e do edital. O recurso próprio da execução é o agravo de petição, em 8 dias (CLT, art. 897, alínea \"a\").",
    "o_que_fazer": "Ler no edital o lance mínimo da segunda praça, o percentual do sinal, o prazo para pagar o restante e se há parcelamento. Consultar o processo no TRT indicado no edital (2ª ou 15ª Região, em São Paulo). Ter o valor disponível: o prazo de pagamento é curto. Verificar se o exequente pediu a adjudicação.",
    "confirmar": [
-    "Entendimento atual do TST e dos TRTs da 2ª e da 15ª Região sobre lance vil em leilão trabalhista (notícias exibidas em busca relatam decisões regionais nos dois sentidos): não tenho o número do julgado, confirme no site do tribunal antes de usar.",
-    "Normas internas dos tribunais de São Paulo sobre leilões (Provimento GP/CR 4/2026 do TRT da 2ª Região e Provimento GP-CR 4/2019 do TRT da 15ª Região, com alterações posteriores): segundo trechos exibidos em busca, preveem sinal mínimo de 20%, saldo no primeiro dia útil seguinte e parcelamento com entrada de 25%. As normas não foram abertas: confira a versão vigente no site de cada tribunal.",
-    "Vigência atual do art. 3º, XX, da Instrução Normativa 39/2016 do TST: a instrução foi alterada depois de 2016 e a versão compilada no site do TST não foi aberta na pesquisa.",
-    "Redação literal do art. 888 da CLT no texto oficial: prazos e parágrafos foram conferidos em reproduções e comentários."
+    "Entendimento atual do TST e dos TRTs da 2ª e da 15ª Região sobre lance vil em leilão trabalhista: há notícia de decisões regionais nos dois sentidos. Número do julgado não localizado: confirme no site do tribunal antes de usar.",
+    "Regras de pagamento dos TRTs da 2ª e da 15ª Região, não conferidas no texto oficial. São o Provimento GP/CR 4/2026 do TRT da 2ª Região e o Provimento GP-CR 4/2019 do TRT da 15ª Região, que preveriam sinal mínimo de 20%, saldo no primeiro dia útil seguinte e parcelamento com entrada de 25%. Confirme a versão vigente no site de cada tribunal.",
+    "Não conferida no texto oficial: versão atual da Instrução Normativa 39/2016 do TST, art. 3º, XX (a instrução foi alterada depois de 2016). Confirme no site do TST.",
+    "Prazos e parágrafos do art. 888 da CLT conferidos só em reproduções: confirme no texto oficial."
    ],
    "controvertido": true,
    "controversia": "Discute-se se o piso de preço vil do CPC (art. 891, parágrafo único) vale no leilão trabalhista, porque a CLT manda vender pelo maior lance e não fixa percentual mínimo. O parcelamento depende das normas do tribunal e do edital, com condições que podem ser diferentes das do art. 895 do CPC.",
@@ -2194,7 +2255,7 @@
    ],
    "notas_ramo": {
     "trabalho": "Na Justiça do Trabalho, a CLT manda anunciar a arrematação por edital com antecedência de 20 dias (art. 888). As intimações do art. 889 do CPC entram de forma subsidiária, no que a CLT não dispõe (CLT, art. 769; CPC, art. 15): confira nos autos quem foi intimado.",
-    "federal": "Se o processo for execução fiscal (cobrança de dívida ativa), entre a publicação do edital e o leilão deve haver no mínimo 10 e no máximo 30 dias (Lei 6.830/1980, art. 22, § 1º), e o STJ exige, em regra, a intimação pessoal do devedor sobre o dia e a hora do leilão (Súmula 121, de 1994, anterior ao CPC atual). Há julgados que dispensam a intimação pessoal quando o devedor não é localizado ou quando o advogado dele tem ciência do leilão: não tenho o número do julgado, confirme no site do tribunal antes de usar."
+    "federal": "Se o processo for execução fiscal (cobrança de dívida ativa), entre a publicação do edital e o leilão deve haver no mínimo 10 e no máximo 30 dias (Lei 6.830/1980, art. 22, § 1º), e o STJ exige, em regra, a intimação pessoal do devedor sobre o dia e a hora do leilão (Súmula 121, de 1994, anterior ao CPC atual). Há julgados que dispensam a intimação pessoal quando o devedor não é localizado ou quando o advogado dele tem ciência do leilão. Número do julgado não localizado: confirme no site do tribunal antes de usar."
    },
    "base_legal": [
     {
@@ -2377,8 +2438,8 @@
    "por_que_importa": "A proposta à vista sempre prevalece sobre a parcelada. O atraso gera multa de 10% sobre a parcela inadimplida somada às vincendas e pode levar à resolução da arrematação.",
    "o_que_fazer": "Ver se o edital admite parcelamento e qual é o indexador. Apresentar a proposta por escrito no prazo: até o início do primeiro leilão, por valor não inferior ao da avaliação; até o início do segundo, por valor que não seja vil.",
    "confirmar": [
-    "Condições atuais do parcelamento da arrematação em execução fiscal da União (Lei 8.212/1991, art. 98, e Portaria PGFN/MF 1.026/2024): segundo trecho de edital da Justiça Federal de São Paulo exibido em busca, entrada de 25% e até 60 prestações. As normas não foram abertas na pesquisa.",
-    "Normas dos TRTs da 2ª e da 15ª Região sobre parcelamento do lance (ver o ponto sobre leilão da Justiça do Trabalho): não foram abertas na pesquisa."
+    "Não conferidas no texto oficial: condições do parcelamento da arrematação em execução fiscal da União (Lei 8.212/1991, art. 98, e Portaria PGFN/MF 1.026/2024). Há edital da Justiça Federal de São Paulo com entrada de 25% e até 60 prestações: confirme as normas vigentes e o edital do leilão.",
+    "Não conferidas no texto oficial: normas dos TRTs da 2ª e da 15ª Região sobre parcelamento do lance. Confirme no site de cada tribunal."
    ],
    "controvertido": false,
    "controversia": null,
@@ -2545,7 +2606,8 @@
    "por_que_importa": "O ITBI é devido ao município onde fica o imóvel, com alíquota definida em lei municipal. Os emolumentos seguem tabela estadual. Em imóvel rural, o georreferenciamento pode ser o maior custo adicional.",
    "o_que_fazer": "Consultar a alíquota do ITBI na lei do município. Estimar emolumentos pela tabela do Registro de Imóveis. Orçar topografia se o imóvel não for georreferenciado.",
    "confirmar": [
-    "Precedentes do STJ segundo os quais a base de cálculo do ITBI na arrematação é o valor da arrematação (citados em fontes secundárias: AgInt no AREsp 2.050.401, AREsp 1.542.296 e AREsp 1.425.219) e a tese do Tema Repetitivo 1.113 (REsp 1.937.821/SP): confirme no site do tribunal antes de usar.",
+    "Se a base de cálculo do ITBI na arrematação é o valor da arrematação. Há notícia de precedentes do STJ nesse sentido (AgInt no AREsp 2.050.401, AREsp 1.542.296 e AREsp 1.425.219). Inteiro teor não conferido: confirme no site do tribunal antes de usar.",
+    "Tese do Tema Repetitivo 1.113 do STJ (REsp 1.937.821/SP), sobre a base do ITBI. Inteiro teor não conferido: confirme no site do tribunal antes de usar.",
     "Alíquota e base de cálculo do ITBI na lei do município do imóvel.",
     "Tabela de emolumentos vigente do Registro de Imóveis em São Paulo."
    ],
@@ -2563,7 +2625,32 @@
      "modalidades": null
     }
    ],
-   "base_legal": [],
+   "base_legal": [
+    {
+     "id": "cf-156-ii",
+     "ref": "Constituição Federal, art. 156, II, e § 2º, II",
+     "url": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm",
+     "nota": "Resumo: compete aos municípios instituir imposto sobre a transmissão entre vivos, a qualquer título, por ato oneroso, de bens imóveis e de direitos reais sobre imóveis, com as exceções do próprio inciso (é o ITBI); o imposto cabe ao município da situação do bem (§ 2º, II).",
+     "verificado": true,
+     "conferencia": "busca"
+    },
+    {
+     "id": "lei-10169-2000",
+     "ref": "Lei 10.169/2000, art. 1º",
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/l10169.htm",
+     "nota": "Resumo: normas gerais para a fixação de emolumentos: os Estados e o Distrito Federal fixam o valor dos emolumentos dos serviços notariais e de registro, que deve corresponder ao custo efetivo e à remuneração adequada e suficiente do serviço.",
+     "verificado": true,
+     "conferencia": "busca"
+    },
+    {
+     "id": "lei-sp-11331-2002",
+     "ref": "Lei estadual de São Paulo 11.331/2002, art. 1º",
+     "url": "https://www.al.sp.gov.br/repositorio/legislacao/lei/2002/compilacao-lei-11331-26.12.2002.html",
+     "nota": "Resumo: trata dos emolumentos dos serviços notariais e de registro no Estado de São Paulo, devidos pela prestação desses serviços.",
+     "verificado": true,
+     "conferencia": "busca"
+    }
+   ],
    "jurisprudencia": []
   },
   {
@@ -2921,7 +3008,7 @@
   {
    "id": "car",
    "titulo": "CAR: situação, reserva legal e sobreposições",
-   "por_que": "Pendências ambientais e sobreposição com vizinhos ou áreas protegidas acompanham o imóvel.",
+   "por_que": "O cadastro é obrigatório para todo imóvel rural e mostra a reserva legal declarada e as sobreposições com vizinhos ou áreas protegidas. A obrigação de recuperar a área acompanha o imóvel.",
    "onde": "Portal do Cadastro Ambiental Rural.",
    "modalidades": [
     "judicial",
@@ -2933,7 +3020,7 @@
    "url_confirmada": true,
    "precisa": "número do CAR ou localização",
    "regra": "passivo_ambiental",
-   "base": "Lei 12.651/2012, art. 2º, § 2º"
+   "base": "Lei 12.651/2012, art. 29 (criação do CAR) e art. 2º, § 2º (transmissão das obrigações)"
   },
   {
    "id": "sigef",
@@ -2988,8 +3075,8 @@
   {
    "id": "prefeitura",
    "titulo": "Zoneamento e débitos municipais",
-   "por_que": "Define se o imóvel é rural ou urbano, o que se pode construir e se há IPTU ou taxas em aberto.",
-   "onde": "Prefeitura do município do imóvel.",
+   "por_que": "Pergunte em que zona o imóvel está, o que a prefeitura permite construir ali e se há IPTU ou taxas em aberto.",
+   "onde": "Prefeitura do município do imóvel: peça a certidão de zoneamento (uso do solo) e a de débitos.",
    "modalidades": [
     "judicial",
     "extrajudicial",
@@ -3096,6 +3183,7 @@
     "tipo": "pct_lance",
     "padrao": 2.0,
     "regra": "itbi_registro",
+    "base": "Constituição Federal, art. 156, II, e lei do município do imóvel",
     "nota": "Imposto da prefeitura sobre a compra. O app parte de 2% apenas como ponto de partida.",
     "confirmar": "A alíquota e a base de cálculo na lei do município do imóvel.",
     "modalidades": [
@@ -3111,6 +3199,7 @@
     "tipo": "valor",
     "padrao": null,
     "regra": "itbi_registro",
+    "base": "Lei 10.169/2000 (normas gerais de emolumentos) e Lei estadual de São Paulo 11.331/2002",
     "nota": "Taxas do cartório para registrar a compra e emitir certidões. Informe o valor orçado.",
     "confirmar": "O valor pela tabela de emolumentos do Registro de Imóveis.",
     "modalidades": [

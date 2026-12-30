@@ -56,6 +56,22 @@ export function itensDaConta(custos, modalidade) {
   return { itens: itensDeCusto(custos), modalidade: undefined, geral: true };
 }
 
+/** Onde pedir cada valor. Só orientação prática, sem número e sem lei: o que é jurídico vem do catálogo. */
+const COMO_ESTIMAR = {
+  comissao: "o percentual está no edital e na página do lote.",
+  itbi: "pergunte a alíquota e a base de cálculo na prefeitura da cidade do imóvel.",
+  registro: "peça o valor ao cartório de registro de imóveis da cidade do imóvel, informando o lance.",
+  debitos: "veja no edital o que fica com o comprador e peça os valores a quem cobra: prefeitura, Receita Federal ou condomínio.",
+  desocupacao: "peça orçamento a um advogado, dizendo quem ocupa o imóvel. Se ele já estiver vazio, preencha com zero.",
+  georreferenciamento: "peça orçamento a um agrimensor da região, com a matrícula em mãos.",
+  outros: "depois da visita, peça orçamento da reforma, das cercas e do acesso a quem trabalha na região.",
+};
+
+/** Orientação para um item sem valor: a do catálogo (`como_estimar`, opcional) ou a da tela. "" quando não há. */
+export function comoEstimar(item) {
+  return (typeof item?.como_estimar === "string" && item.como_estimar.trim()) || COMO_ESTIMAR[item?.id] || "";
+}
+
 /** Título de um item no meio de uma frase: "Desocupação" vira "desocupação"; siglas ficam como estão. */
 function noMeio(titulo) {
   return /^\p{Lu}{2}/u.test(titulo) ? titulo : titulo.charAt(0).toLowerCase() + titulo.slice(1);

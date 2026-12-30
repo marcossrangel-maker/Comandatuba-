@@ -258,10 +258,9 @@
 }
 
 .segmentado-opcao[aria-pressed="true"] {
-  background: var(--superficie);
-  color: var(--tinta);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  background: var(--mata);
+  color: var(--sobre-mata);
+  font-weight: 700;
 }
 
 .segmentado-compacto {
@@ -617,11 +616,15 @@
 
 /* ------------------------------------------------------------------ aviso (toast) */
 
+/*
+ * Nas telas das abas o aviso fica no alto, sobre o cabeçalho: na base ele cobria a data e o preço do primeiro cartão.
+ * Nas telas internas (.topo-tela) o alto tem o botão de voltar, e ele fica na base.
+ */
 .avisos {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(68px + env(safe-area-inset-bottom));
+  top: calc(8px + env(safe-area-inset-top));
   z-index: 60;
   display: flex;
   flex-direction: column;
@@ -631,8 +634,22 @@
   pointer-events: none;
 }
 
+.casca:has(.topo-tela) ~ .avisos,
+.casca.sem-abas ~ .avisos {
+  top: auto;
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  --aviso-entrada: 24px;
+}
+
 .casca.sem-abas ~ .avisos {
   bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+@keyframes aviso-entra {
+  from {
+    transform: translateY(var(--aviso-entrada, -24px));
+    opacity: 0;
+  }
 }
 
 .aviso {
@@ -650,7 +667,7 @@
   box-shadow: var(--sombra-flutuante);
   font-size: var(--t-15);
   font-weight: 500;
-  animation: subir var(--medio) var(--curva) both;
+  animation: aviso-entra var(--medio) var(--curva) both;
 }
 
 .aviso-texto {
@@ -692,7 +709,7 @@
 }
 
 @media (min-width: 900px) {
-  .avisos,
+  .casca:has(.topo-tela) ~ .avisos,
   .casca.sem-abas ~ .avisos {
     bottom: 24px;
   }
@@ -701,7 +718,6 @@
 /* Celular estreito: texto menor, para caber em uma linha ou, no máximo, em duas. */
 @media (max-width: 420px) {
   .avisos {
-    bottom: calc(66px + env(safe-area-inset-bottom));
     padding: 0 10px;
   }
 
@@ -721,6 +737,7 @@
  * dar lugar. A posição vem de ui/Folha.js, que mede a folha de cima; a altura, de ui/Aviso.js.
  */
 #app .folha-camada ~ .avisos {
+  top: auto;
   bottom: calc(var(--aviso-base, 84px) + 10px);
 }
 
@@ -1163,26 +1180,12 @@
   color: var(--tinta-2);
 }
 
-.cartao-preco-desagio {
-  align-self: center;
-}
-
-/*
- * Desconto por extenso quando há lugar: ao lado do preço, em cartão largo, ou em uma linha só dele, em cartão
- * tão estreito que nem o texto curto caberia ao lado.
- */
-.cartao-se-nao-couber {
-  display: none;
-}
-
-@container (min-width: 290px) and (max-width: 349.98px) {
-  .cartao-se-couber {
-    display: none;
-  }
-
-  .cartao-se-nao-couber {
-    display: inline;
-  }
+/* A avaliação e a porcentagem sobre ela descem juntas quando não cabem ao lado do lance */
+.cartao-preco-comparacao {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
 }
 
 .cartao-sinais {

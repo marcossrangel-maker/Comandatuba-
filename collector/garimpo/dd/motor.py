@@ -605,6 +605,7 @@ def _ajustar_ao_leilao(achado: dict, catalogo: Catalogo, modalidade: str, ramo: 
     if not regra:
         return
     base, precedentes = referencias_para(regra, modalidade if modalidade in _MODALIDADES else None, ramo)
+    achado["em_resumo"] = _texto(texto_da_venda(regra, "em_resumo", modalidade))
     achado["por_que_importa"] = texto_da_venda(regra, "por_que_importa", modalidade)
     achado["o_que_fazer"] = texto_da_venda(regra, "o_que_fazer", modalidade)
     achado["base_legal"] = copy.deepcopy(base)

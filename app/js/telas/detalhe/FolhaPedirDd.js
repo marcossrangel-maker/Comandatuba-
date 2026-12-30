@@ -5,7 +5,7 @@
 import { html, useEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { usarDocumento } from "../../nucleo/colecoes.js";
-import { ALCANCE_DD, DICA_DE_ANEXO, NIVEIS_DD, TIPOS_ANEXO, estadoDoPedido, pedirDd, situacaoDd } from "../../nucleo/dd.js";
+import { ALCANCE_DD, DICA_DE_ANEXO, ENTREGA_DD, NIVEIS_DD, TIPOS_ANEXO, estadoDoPedido, pedirDd, situacaoDd } from "../../nucleo/dd.js";
 import { lerProcesso } from "../../dominio/imovel.js";
 import { usar } from "../../nucleo/plataforma.js";
 import { rotinaDisponivel } from "../../nucleo/rotina.js";
@@ -17,7 +17,7 @@ import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { documentosDe } from "./calculos.js";
-import { anexoAceito, documentosEmFrase, imovelDoPedido, tipoPeloNome } from "./dd-calculo.js";
+import { anexoAceito, documentosEmFrase, exemploDeProcesso, imovelDoPedido, tipoPeloNome } from "./dd-calculo.js";
 import { aoTeclarNoGrupo } from "./opcoes.js";
 import { usarEstadoDoPedido } from "./usarEstadoDoPedido.js";
 
@@ -26,9 +26,9 @@ const MAX_OBS = 4000;
 let contador = 0;
 
 const PROBLEMA_DO_PROCESSO = {
-  "": "",
-  formato: "O número do processo tem 20 algarismos, neste formato: 1234567-89.2024.8.26.0100. Corrija ou deixe em branco.",
-  digito: "Este número não confere: algum algarismo está trocado. Corrija ou deixe em branco.",
+  "": () => "",
+  formato: (exemplo) => `O número do processo tem 20 algarismos, neste formato: ${exemplo}. Corrija ou deixe em branco.`,
+  digito: () => "Este número não confere: algum algarismo está trocado. Corrija ou deixe em branco.",
 };
 
 const minuscula = (frase) => frase.charAt(0).toLowerCase() + frase.slice(1);
@@ -194,6 +194,7 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
   const estadoEm = (doc) => estadoDoPedido(doc, { agora, agenda: rotina?.agenda ?? "", local: banco.modo === "local" });
   // Só em leilão judicial cujo anúncio não traz o número: nos outros casos ele não serviria para nada.
   const perguntarProcesso = publicado?.modalidade === "judicial" && !String(publicado.processo ?? "").trim();
+  const exemplo = exemploDeProcesso(publicado);
   const lido = lerProcesso(processo);
   const pedir = async () => {
     if (perguntarProcesso && lido.problema) {
@@ -259,7 +260,13 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
             <${Icone} nome="info" tamanho=${20} /><span>Já existe um pedido ${naFila === "pendente" ? "na fila" : "em andamento"}. Este substitui o anterior e já começa com o que você preencheu nele.</span>
           </p>`
         : null}
-      <p data-teste="dd-alcance">${ALCANCE_DD} ${DICA_DE_ANEXO}</p>
+      <section class="pedir-dd-parte" data-teste="dd-entrega">
+        <h3 class="titulo-secao">O que você recebe</h3>
+        <ul class="pedir-dd-entrega">
+          ${ENTREGA_DD.map((linha) => html`<li key=${linha}>${linha}</li>`)}
+        </ul>
+        <p class="texto-apoio" data-teste="dd-alcance">${ALCANCE_DD} ${DICA_DE_ANEXO}</p>
+      </section>
       <section class="pedir-dd-parte">
         <h3 class="titulo-secao">Nível</h3>
         <${Nivel} nivel=${nivel} aoMudar=${definirNivel} />
@@ -275,12 +282,12 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
                 definirCobrarProcesso(true);
                 if (lido.valor) definirProcesso(lido.valor);
               }}
-              marcador="1234567-89.2024.8.26.0100"
+              marcador=${exemplo}
               inputmode="text"
               autocomplete="off"
               maxlength="40"
               ajuda="O anúncio não traz o número. Com ele, dá para saber em que Justiça o leilão corre e consultar os autos."
-              erro=${cobrarProcesso ? PROBLEMA_DO_PROCESSO[lido.problema] : ""}
+              erro=${cobrarProcesso ? PROBLEMA_DO_PROCESSO[lido.problema](exemplo) : ""}
               data-teste="dd-processo"
             />
           </section>`

@@ -1,6 +1,6 @@
 /**
- * Avisos curtos na base da tela (região viva para leitores de tela). Somem sozinhos; os que têm
- * ação ("Desfazer") ficam um pouco mais. Trocar de tela tira todos e abrir uma folha tira os que não têm ação
+ * Avisos curtos (região viva para leitores de tela): no alto, sobre o cabeçalho, nas telas das abas, para não cobrir
+ * data, preço nem coração dos cartões; na base, nas telas internas. Somem sozinhos; os que têm ação ("Desfazer") ficam um pouco mais. Trocar de tela tira todos e abrir uma folha tira os que não têm ação
  * (estado.js). Com uma folha aberta, ficam acima dela ou logo abaixo do cabeçalho, em um espaço que a folha abre
  * para eles (ui/Folha.js), sem cobrir nenhuma opção.
  */

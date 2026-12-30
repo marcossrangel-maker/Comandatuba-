@@ -8,7 +8,7 @@ import { usarEstado } from "../../nucleo/estado.js";
 import { documentoDoImovel } from "../../nucleo/reunidos.js";
 import { hrefDe } from "../../nucleo/rotas.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
-import { ETAPAS, moeda, rotuloEtapa, rotuloModalidade, rotuloPraca, rotuloSinal } from "../../dominio/formato.js";
+import { ETAPAS, juntarValores, moeda, rotuloEtapa, rotuloModalidade, rotuloPraca, rotuloSinal } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { Campo } from "../../ui/Campo.js";
 import { Chip } from "../../ui/Chip.js";
@@ -20,8 +20,10 @@ import { Icone } from "../../ui/icones.js";
 import { Marcacao } from "../../ui/Interruptor.js";
 import { AvisoCatalogo } from "../../ui/Referencias.js";
 import { Selo } from "../../ui/Selo.js";
-import { itensDoChecklist, progresso, textoDaData, textoDaLista, textoDaOrigem, textoDaOutraData, textoDoLanceMenor } from "./agenda.js";
+import { itensDoChecklist, pracaNumerada, progresso, textoDaData, textoDaLista, textoDaOrigem, textoDaOutraData, textoDoLanceMenor } from "./agenda.js";
 import { AvisoDeData, AvisoDeLance } from "./pecas.js";
+import { textoDaEtapa, textoDoQueFaltaConferir } from "./pendencias.js";
+import { classes } from "../../ui/util.js";
 import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
 import { usarItens } from "./usarItens.js";
 
@@ -32,16 +34,6 @@ const ESTADO_NA_ANALISE = {
   feito: { rotulo: "Conferido na análise", tom: "ok", icone: "check" },
   problema: { rotulo: "Problema apontado na análise", tom: "critico", icone: "alerta" },
   nao_aplicavel: { rotulo: "Não se aplica, segundo a análise", tom: "contorno", icone: "info" },
-};
-
-/** O que cada etapa quer dizer no app. */
-const SOBRE_A_ETAPA = {
-  interesse: "Chamou a atenção e ainda não foi estudado.",
-  analise: "Em estudo: documentos, visita e contas em andamento.",
-  aprovado: "Estudo feito: dá para dar lance até o seu máximo.",
-  lance_dado: "Você já deu lance e acompanha o resultado.",
-  arrematado: "Seu lance venceu: não aparece mais entre as decisões.",
-  descartado: "Fora da disputa: fica guardado no fim da lista.",
 };
 
 const TERMO_DA_MODALIDADE = {
@@ -143,6 +135,10 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
 
   const minimo = moeda(sit.lance);
   const rotuloMinimo = item.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo";
+  // Vale o máximo já gravado: a frase não muda a cada algarismo digitado no campo abaixo.
+  const sobreAEtapa = textoDaEtapa({ etapa: item.etapa, aberto: sit.status === "aberto", modalidade: item.modalidade, lanceMax: item.lanceMax, lance: sit.lance });
+  const naoAlcanca = item.etapa === "aprovado" && item.pendencias.some((p) => p.tipo === "abaixo");
+  const aConferir = textoDoQueFaltaConferir(item);
   const abaixo = sit.status === "aberto" && lance.valor !== null && sit.lance !== null && lance.valor < sit.lance;
   const ajudaLance = minimo
     ? `${rotuloMinimo}${item.origem === "resumo" ? " da última coleta" : ""}: ${minimo}.${abaixo ? " Seu limite está abaixo." : ""}`
@@ -186,7 +182,10 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
           >`,
         )}
       </div>
-      <p class="catalogo-folha-apoio" data-teste="catalogo-sobre-etapa">${SOBRE_A_ETAPA[item.etapa]}</p>
+      <div class="catalogo-folha-etapa" role="status">
+        <p class=${classes("catalogo-folha-apoio", naoAlcanca && "catalogo-folha-alerta")} data-teste="catalogo-sobre-etapa">${juntarValores(sobreAEtapa)}</p>
+        ${aConferir ? html`<p class="catalogo-folha-apoio" data-teste="catalogo-a-conferir">${aConferir}</p>` : null}
+      </div>
     </section>
 
     <section class="catalogo-folha-secao">
@@ -229,7 +228,7 @@ function Evento({ item }) {
   // Com a data de outro anúncio, a praça deste não descreve a data mostrada.
   // Venda direta não tem praça, mesmo quando a fonte numera a data.
   const temPraca = item.modalidade !== "venda_direta" && item.sit.status === "aberto" && !item.prazo.divergente;
-  const praca = temPraca ? rotuloPraca(item.sit.praca?.n) : "";
+  const praca = temPraca ? rotuloPraca(pracaNumerada(item)?.n) : "";
   return html`<p class="catalogo-folha-apoio">
     <${Termo} id=${termo}>${rotuloModalidade(item.modalidade)}<//>${praca ? html`, <${Termo} id="praca">${praca.toLowerCase()}<//>` : null}
   </p>`;

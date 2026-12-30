@@ -15,7 +15,7 @@ import { html } from "../lib/preact-htm.js";
 import { atributosLinkExterno } from "../nucleo/plataforma.js";
 import { usarEstado } from "../nucleo/estado.js";
 import { usarDocumento } from "../nucleo/colecoes.js";
-import { baseLegalPara, condicaoDoRamo, jurisprudenciaPara, notaDoRamo, textoParaVenda, usarRegras } from "../nucleo/regras.js";
+import { baseLegalPara, condicaoDoRamo, jurisprudenciaPara, frasesDe, notaDoRamo, textoParaVenda, topicosDe, usarRegras } from "../nucleo/regras.js";
 import { comProcessoInformado, ramoDe, trechoDoSinal } from "../dominio/imovel.js";
 import { dataNumerica, ORIGEM_INFORMADA, plural, rotuloModalidade, rotuloRamo, separarEnderecos, textoConfirmar } from "../dominio/formato.js";
 import { Folha } from "./Folha.js";
@@ -87,7 +87,7 @@ export function ListaBaseLegal({ itens }) {
           ${b.verificado === false
             ? html`<${Selo} tom="atencao">A conferir no texto oficial<//>`
             : b.conferencia === "busca"
-              ? html`<${Selo} tom="neutro">Visto em busca: releia na fonte<//>`
+              ? html`<${Selo} tom="neutro">Não conferido na fonte oficial<//>`
               : null}
           ${b.controvertido ? html`<${Controversia} texto=${b.controversia} />` : null}
           <${LinkFonte} url=${b.url} />
@@ -116,7 +116,7 @@ export function ListaJurisprudencia({ itens }) {
           ${j.confirmado === false
             ? html`<${Selo} tom="atencao">Não confirmado<//>`
             : j.conferencia === "busca"
-              ? html`<${Selo} tom="neutro">Visto em busca: releia na fonte<//>`
+              ? html`<${Selo} tom="neutro">Não conferido na fonte oficial<//>`
               : null}
           ${j.controvertido ? html`<${Controversia} texto=${j.controversia} />` : null}
           <${LinkFonte} url=${j.url} rotulo=${j.fonte_oficial === false ? "Abrir a notícia" : "Abrir a fonte"} />
@@ -129,13 +129,28 @@ export function ListaJurisprudencia({ itens }) {
   </ul>`;
 }
 
-/** Frase do catálogo com cada endereço trocado por um link curto. Endereço que não é https fica como está. */
-function ComLinks({ texto }) {
-  return separarEnderecos(texto).map((parte, i) => {
-    const atributos = parte.url ? atributosLinkExterno(parte.url) : null;
-    if (!atributos) return parte.texto;
-    return html`<a key=${i} class="ref-link-curto" ...${atributos}>abrir a fonte<span class="so-leitor"> (abre em outra janela)</span></a>`;
-  });
+/** O que sobra de "(notícia: https://...)" quando o endereço sai de dentro dos parênteses. */
+const RE_PARENTESE_VAZIO = /\s*\((?:[^()]*:)?\s*\)/g;
+
+function AbrirAFonte({ atributos }) {
+  return html`<a class="ref-link-curto" ...${atributos}>abrir a fonte<span class="so-leitor"> (abre em outra janela)</span></a>`;
+}
+
+/**
+ * Pendência em uma linha: a primeira frase, com o link da fonte ao lado, e o resto do texto em apoio, logo abaixo.
+ * Endereço entre parênteses sai do texto; o que faz parte da frase vira link no lugar; o que não é https fica como está.
+ */
+function Pendencia({ texto }) {
+  const partes = separarEnderecos(texto).map((p) => ({ ...p, atributos: p.url ? atributosLinkExterno(p.url) : null }));
+  const links = partes.filter((p) => p.atributos);
+  const semEndereco = partes.map((p) => (p.atributos ? "" : p.texto)).join("");
+  if (links.length && semEndereco.match(RE_PARENTESE_VAZIO)?.length !== links.length) {
+    return partes.map((p, i) => (p.atributos ? html`<${AbrirAFonte} key=${i} atributos=${p.atributos} />` : p.texto));
+  }
+  const [linha, ...resto] = frasesDe(links.length ? semEndereco.replace(RE_PARENTESE_VAZIO, "") : texto);
+  return html`${linha} ${links.map((p, i) => html`<${AbrirAFonte} key=${i} atributos=${p.atributos} /> `)}${resto.length
+    ? html`<span class="ref-pendencia-resto">${resto.join(" ")}</span>`
+    : null}`;
 }
 
 /**
@@ -146,7 +161,7 @@ export function ListaConfirmar({ itens }) {
   const frases = Array.isArray(itens) ? itens.map(textoConfirmar).filter(Boolean) : [];
   if (frases.length === 0) return null;
   return html`<ul class="ref-confirmar" data-teste="confirmar">
-    ${frases.map((frase, i) => html`<li key=${i}><${Icone} nome="busca" tamanho=${18} /><span><${ComLinks} texto=${frase} /></span></li>`)}
+    ${frases.map((frase, i) => html`<li key=${i}><${Icone} nome="busca" tamanho=${18} /><span><${Pendencia} texto=${frase} /></span></li>`)}
   </ul>`;
 }
 
@@ -161,6 +176,19 @@ export function EtiquetaConfirmar({ texto, classe, ...resto }) {
   return html`<span class=${classes("etiqueta-confirmar", classe)} data-teste="etiqueta-confirmar" ...${resto}>
     <span class="etiqueta-confirmar-rotulo">A confirmar</span><span class="so-leitor">: </span> ${frase}
   </span>`;
+}
+
+/**
+ * Texto do catálogo ou da análise: parágrafo quando é curto; com mais de duas frases, tópicos, uma ideia por linha.
+ * @param {{texto: string | string[]}} props o texto, ou os trechos de textoParaVenda(). Demais propriedades vão para o elemento.
+ */
+export function TextoEmTopicos({ texto, ...resto }) {
+  const topicos = topicosDe(texto);
+  if (topicos.length === 0) return null;
+  if (topicos.length === 1) return html`<p class="ref-texto" ...${resto}><${ComTermos} texto=${topicos[0]} /></p>`;
+  return html`<ul class="ref-texto ref-topicos" ...${resto}>
+    ${topicos.map((t, i) => html`<li key=${i}><${ComTermos} texto=${t} /></li>`)}
+  </ul>`;
 }
 
 /** Aviso de data de conferência do catálogo. */
@@ -220,6 +248,8 @@ export function BlocoRegra({ regra, catalogo, origem, imovel, semTitulo = false,
   const precedentes = jurisprudenciaPara(regra, imovel).filter((j) => j && j.tribunal && j.numero);
   const doRamo = notaDoRamo(regra, imovel);
   const condicao = condicaoDoRamo(regra, imovel);
+  const emResumo = textoParaVenda(regra, "em_resumo", imovel).aqui.join(" ");
+  const oQueE = textoParaVenda(regra, "resumo", imovel).aqui.join(" ");
   const porQue = textoParaVenda(regra, "por_que_importa", imovel);
   const oQueFazer = textoParaVenda(regra, "o_que_fazer", imovel);
   const procedencia = typeof origem === "string" ? origem.trim() : "";
@@ -232,13 +262,13 @@ export function BlocoRegra({ regra, catalogo, origem, imovel, semTitulo = false,
         ? html`<${Controversia} texto=${regra.controversia} semTexto="Entendimento controvertido ou em evolução" />`
         : null}
     </p>
-    ${regra.em_resumo
+    ${emResumo
       ? html`<div class="ref-em-resumo" data-teste="em-resumo">
           <h4 class="ref-subtitulo">Em resumo</h4>
-          <p><${ComTermos} texto=${regra.em_resumo} /></p>
+          <p><${ComTermos} texto=${emResumo} /></p>
         </div>`
-      : regra.resumo
-        ? html`<p class="ref-resumo"><${ComTermos} texto=${regra.resumo} /></p>`
+      : oQueE
+        ? html`<p class="ref-resumo"><${ComTermos} texto=${oQueE} /></p>`
         : null}
     ${procedencia
       ? html`<div class="ref-origem" data-teste="regra-origem">
@@ -246,16 +276,16 @@ export function BlocoRegra({ regra, catalogo, origem, imovel, semTitulo = false,
           <p>${procedencia}</p>
         </div>`
       : null}
-    ${regra.em_resumo && regra.resumo ? html`<h4 class="ref-subtitulo">O que é</h4><p class="ref-texto"><${ComTermos} texto=${regra.resumo} /></p>` : null}
+    ${emResumo && oQueE ? html`<h4 class="ref-subtitulo">O que é</h4><p class="ref-texto" data-teste="o-que-e"><${ComTermos} texto=${oQueE} /></p>` : null}
     ${porQue.aqui.length
       ? html`<h4 class="ref-subtitulo">Por que importa</h4>
-          <p class="ref-texto" data-teste="por-que-importa"><${ComTermos} texto=${porQue.aqui.join(" ")} /></p>`
+          <${TextoEmTopicos} texto=${porQue.aqui} data-teste="por-que-importa" />`
       : null}
     ${oQueFazer.aqui.length
-      ? html`<h4 class="ref-subtitulo">O que fazer</h4><p class="ref-texto" data-teste="o-que-fazer"><${ComTermos} texto=${oQueFazer.aqui.join(" ")} /></p>`
+      ? html`<h4 class="ref-subtitulo">O que fazer</h4><${TextoEmTopicos} texto=${oQueFazer.aqui} data-teste="o-que-fazer" />`
       : null}
     ${doRamo
-      ? html`<h4 class="ref-subtitulo">Na ${rotuloRamo(ramoDe(imovel))}</h4><p class="ref-texto" data-teste="nota-ramo">${doRamo}</p>
+      ? html`<h4 class="ref-subtitulo">Na ${rotuloRamo(ramoDe(imovel))}</h4><${TextoEmTopicos} texto=${doRamo} data-teste="nota-ramo" />
           ${imovel.ramo_informado ? html`<p class="ref-nota-origem">${ORIGEM_INFORMADA}</p>` : null}`
       : null}
     <${OutrosTipos} partes=${[...porQue.outras, ...oQueFazer.outras.map((p) => ({ ...p, fazer: true }))]} />

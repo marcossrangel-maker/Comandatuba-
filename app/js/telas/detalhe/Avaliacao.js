@@ -1,7 +1,7 @@
 /** Nota da triagem, pontos de atenção e regras que valem para o tipo de venda. Os textos vêm do catálogo de regras. */
 import { html, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { condicaoDoRamo, regrasDosSinais, regrasInformativasPara, usarRegras } from "../../nucleo/regras.js";
+import { condicaoDoRamo, regrasDosSinais, regrasInformativasPara, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
 import { maiuscula, plural, rotuloModalidade, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
 import { gravidadeInfo } from "../../ui/Referencias.js";
 import { Botao } from "../../ui/Botao.js";
@@ -47,7 +47,7 @@ function Ponto({ regra, imovel }) {
   const { acoes } = usarEstado();
   const g = gravidadeInfo(regra.gravidade);
   const origem = procedenciaDoSinal(imovel, regra.sinal);
-  const resumo = regra.em_resumo || regra.resumo;
+  const resumo = [textoParaVenda(regra, "em_resumo", imovel), textoParaVenda(regra, "resumo", imovel)].map((t) => t.aqui.join(" ")).find(Boolean);
   return html`<li>
     <button
       type="button"

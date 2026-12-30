@@ -11,6 +11,7 @@ import {
   nomeDaCopia,
   nomeNovoDaBusca,
   sugestoesPendentes,
+  textoDaConfirmacao,
 } from "../../js/telas/buscas/calculo.js";
 import { filtroPadrao, normalizarFiltro } from "../../js/dominio/filtros.js";
 import { deIso } from "../../js/dominio/imovel.js";
@@ -59,20 +60,25 @@ test("nomes: vazio, repetido e cópia", () => {
   assert.ok(nomeDaCopia("x".repeat(60), []).length <= LIMITE_NOME);
 });
 
-test("desfechoDaEdicao", () => {
+test("desfechoDaEdicao: só quem pede para ver os imóveis sai da tela ou responde pergunta", () => {
   const original = normalizarFiltro({ tipos: ["sitio"] });
   const novo = normalizarFiltro({ tipos: ["sitio", "chacara"] });
   const buscas = [{ id: "b1", nome: "Sítios", ...original }];
-  const base = { edicao: { id: "b1", original }, filtro: original, buscaAtivaId: "b1", buscas, trocouAberta: false, trocouAoFechar: false };
+  const base = { edicao: { id: "b1", original }, filtro: original, buscas, aplicou: false };
   const d = (extra) => desfechoDaEdicao({ ...base, ...extra });
   assert.equal(d({}), "cancelada");
-  assert.equal(d({ trocouAoFechar: true }), "ver", "aplicou sem mudar nada");
-  assert.equal(d({ trocouAoFechar: true, filtro: novo, buscaAtivaId: null }), "confirmar");
-  assert.equal(d({ trocouAoFechar: true, nomeNovo: "Perto" }), "confirmar", "só o nome mudou");
+  assert.equal(d({ filtro: novo }), "cancelada", "o filtro do Explorar é outro, mas ninguém aplicou nada");
+  assert.equal(d({ aplicou: true }), "ver", "aplicou sem mudar nada");
+  assert.equal(d({ aplicou: true, filtro: novo }), "confirmar");
+  assert.equal(d({ aplicou: true, nomeNovo: "Perto" }), "confirmar", "só o nome mudou");
   assert.equal(d({ nomeNovo: "Perto" }), "cancelada");
-  assert.equal(d({ trocouAoFechar: true, filtro: novo, buscaAtivaId: null, buscas: [] }), "ver", "a busca sumiu");
-  assert.equal(d({ trocouAberta: true, filtro: novo }), "salva");
-  assert.equal(d({ trocouAoFechar: true, filtro: novo, buscas: [{ id: "b1", ...novo }] }), "salva", "salvou e fechou de uma vez");
+  assert.equal(d({ aplicou: true, filtro: novo, buscas: [] }), "ver", "a busca sumiu");
   const nova = { id: null, original: filtroPadrao() };
-  assert.equal(d({ edicao: nova, trocouAoFechar: true, filtro: novo, buscaAtivaId: null }), "ver");
+  assert.equal(d({ edicao: nova, aplicou: true, filtro: novo }), "ver");
+});
+
+test("confirmação de salvar diz o estado do aviso", () => {
+  assert.equal(textoDaConfirmacao({ avisa: true }), "Busca salva, com aviso de novidades");
+  assert.equal(textoDaConfirmacao({ avisa: false }), "Busca salva, sem aviso");
+  assert.equal(textoDaConfirmacao({ atualizou: true, avisa: true }), "Busca atualizada, com aviso de novidades");
 });

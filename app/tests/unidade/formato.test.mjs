@@ -313,8 +313,18 @@ test("rótulos de ramo e tribunal", () => {
   assert.equal(rotuloTribunal(undefined), "");
 });
 
+test("rótulos que um leigo não lê errado: bloqueio de bens e ação pendente", () => {
+  const { rotulo, curto, explicacao } = rotuloSinal("indisponibilidade");
+  assert.deepEqual([rotulo, curto], ["Indisponibilidade de bens (bloqueio)", "Bem bloqueado"]);
+  assert.match(explicacao, /impede o dono de vender/);
+  assert.deepEqual(rotuloSinal("recurso_pendente"), {
+    rotulo: "Recurso ou ação pendente",
+    curto: "Ação pendente",
+    explicacao: "Há menção a recurso, embargos ou ação judicial ainda sem decisão.",
+  });
+});
+
 test("sinais novos: indisponibilidade e parte de área maior", () => {
-  assert.equal(rotuloSinal("indisponibilidade").rotulo, "Indisponibilidade de bens");
   assert.equal(rotuloSinal("maior_area").rotulo, "Parte de área maior");
   assert.deepEqual(sinaisOrdenados(["penhoras_multiplas", "indisponibilidade", "ocupado", "maior_area"]), [
     "maior_area",

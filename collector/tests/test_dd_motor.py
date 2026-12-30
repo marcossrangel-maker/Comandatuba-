@@ -148,7 +148,7 @@ def conferir_contrato(r):
             assert set(ev) <= {"trecho", "fonte", "url"} and 0 < len(ev["trecho"]) <= 240 and ev["fonte"]
         regra = CATALOGO.por_id.get(a["id"])
         if regra:
-            for campo in ("gravidade", "confirmar", "controvertido", "em_resumo"):
+            for campo in ("gravidade", "confirmar", "controvertido"):
                 assert a[campo] == regra[campo], (a["id"], campo)
             assert a["controversia"] == (regra["controversia"] or None)
             assert bool(a["controversia"]) == a["controvertido"]
@@ -159,6 +159,7 @@ def conferir_contrato(r):
             # o texto é o da regra para alguma das vendas; depois dele só pode vir o parágrafo do ramo da Justiça
             vendas = ("judicial", "extrajudicial", "venda_direta", "licitacao", None)
             assert a["o_que_fazer"] in {texto_da_venda(regra, "o_que_fazer", m) for m in vendas}, a["id"]
+            assert a["em_resumo"] in {texto_da_venda(regra, "em_resumo", m) for m in vendas}, a["id"]
             textos_da_regra = sorted({texto_da_venda(regra, "por_que_importa", m) for m in vendas}, key=len)
             assert a["por_que_importa"].startswith(tuple(textos_da_regra)), a["id"]
             inicio = [t for t in textos_da_regra if a["por_que_importa"].startswith(t)][-1]
@@ -678,7 +679,10 @@ def test_lista_de_verificacao_segue_o_ramo_da_justica():
 
     da_15 = rodar(imovel(processo=cnj(jtr="515")), docs=[], consulta=None)  # pelo número CNJ
     assert {"autos_trt15", "recursos_trt"} <= ids_da_lista(da_15) and "autos_trt2" not in ids_da_lista(da_15)
+    onde = {i["id"]: i["onde"] for i in da_15["checklist"]}["recursos_trt"]
+    assert "(15ª Região)" in onde and "2ª ou" not in onde and "(2ª ou 15ª Região)" in recurso["onde"]
     da_2 = rodar(imovel(ramo="trabalho", tribunal="TRT2"), docs=[], consulta=None)
+    assert "(2ª Região)" in {i["id"]: i["onde"] for i in da_2["checklist"]}["recursos_trt"]
     assert "autos_trt2" in ids_da_lista(da_2) and "autos_trt15" not in ids_da_lista(da_2)
 
     federal = rodar(imovel(processo=cnj(jtr="403")), docs=[], consulta=None)
@@ -771,6 +775,15 @@ def test_texto_do_achado_traz_so_o_que_vale_para_a_modalidade_da_venda():
     assert outro["ocupado"]["por_que_importa"] == CATALOGO.por_sinal["ocupado"]["por_que_importa"]
 
 
+def test_resumo_do_achado_ocupado_segue_a_modalidade():
+    resumos = {m: por_id(rodar(imovel(modalidade=m, sinais=["ocupado"]), docs=[]))["ocupado"]["em_resumo"]
+               for m in ("judicial", "extrajudicial", "venda_direta", "outro")}
+    assert "o juiz pode mandar" in resumos["judicial"] and "por conta de quem compra" not in resumos["judicial"]
+    assert "por conta de quem compra" in resumos["venda_direta"] and "juiz" not in resumos["venda_direta"]
+    assert resumos["extrajudicial"] == resumos["venda_direta"]
+    assert resumos["outro"] == CATALOGO.por_sinal["ocupado"]["em_resumo"]
+
+
 def test_nota_do_ramo_continua_depois_do_texto_da_modalidade():
     pracas = [{"n": 2, "data": "2027-01-25T14:00:00-03:00", "lance_min": 600000.0}]
     vil = por_id(rodar(imovel(ramo="trabalho", pracas=pracas), docs=[]))["preco_vil_risco"]["por_que_importa"]
@@ -781,10 +794,11 @@ def test_nota_do_ramo_continua_depois_do_texto_da_modalidade():
 def test_catalogo_sem_partes_continua_funcionando():
     antigo = copy.deepcopy(CATALOGO)
     for regra in antigo.regras:
-        regra.pop("por_que_partes", None)
-        regra.pop("o_que_fazer_partes", None)
+        for campo in ("por_que_partes", "o_que_fazer_partes", "em_resumo_partes", "o_que_e_partes"):
+            regra.pop(campo, None)
     ocupado = por_id(rodar(imovel(sinais=["ocupado"]), docs=[], catalogo=antigo))["ocupado"]
     assert ocupado["por_que_importa"] == CATALOGO.por_sinal["ocupado"]["por_que_importa"]
+    assert ocupado["em_resumo"] == CATALOGO.por_sinal["ocupado"]["em_resumo"]
 
 
 def test_indisponibilidade_e_lote_em_area_maior_viram_achados_proprios():

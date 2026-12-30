@@ -16,7 +16,10 @@ Detalhes que o contrato não fixa e que seguem o app:
 - em ``dias_ate_leilao_max``, imóvel sem próxima praça com data segue
   ``incluir_incompletos``, inclusive o encerrado (que só chega a essa regra com
   ``incluir_encerrados``);
-- critério de ordenação desconhecido vale como ``relevancia``.
+- critério de ordenação desconhecido vale como ``relevancia``;
+- o prazo (``dias_ate_leilao_max``) e a ordenação por data contam pela data mais próxima entre
+  a próxima praça e a de outro anúncio do mesmo imóvel, quando o registro traz
+  ``data_divergente`` ainda válida: é a mesma data que as telas do app mostram.
 
 :func:`data_divergente` não é filtro: compara as datas dos outros anúncios do mesmo imóvel com a
 próxima praça (usada pelo coletor, pelo relatório e pelo widget).
@@ -237,6 +240,30 @@ def _quando_proxima(imovel: Mapping[str, Any], agora: datetime) -> Optional[date
     return _data(proxima.get("data")) if proxima is not None else None
 
 
+def _quando_efetiva(imovel: Mapping[str, Any], agora: datetime) -> Optional[datetime]:
+    """Data que vale para ordenar e para o filtro de prazo (mesma regra do ``proximaDataEfetiva`` do app).
+
+    É a mais próxima entre a próxima praça e a de outro anúncio do mesmo imóvel, já gravada em
+    ``data_divergente``. A outra data só vale se ainda não passou (sem horário, vale até o fim do
+    dia) e se cai em dia de calendário anterior ao da próxima praça.
+    """
+    principal = _quando_proxima(imovel, agora)
+    outra = imovel.get("data_divergente")
+    if principal is None or not isinstance(outra, Mapping):
+        return principal
+    texto = outra.get("data")
+    quando = _data(texto)
+    if quando is None:
+        return principal
+    if len(texto.strip()) > 10:
+        passou = quando < agora
+    else:
+        passou = quando.astimezone(BRT).date() < agora.astimezone(BRT).date()
+    if passou or quando.astimezone(BRT).date() >= principal.astimezone(BRT).date():
+        return principal
+    return quando
+
+
 def proxima_praca(imovel: ImovelOuDict, agora: datetime) -> Optional[dict]:
     """Próxima praça (regras 1 a 3), ou ``None``.
 
@@ -358,7 +385,7 @@ def _passa_situacao(dados: Mapping[str, Any], agora: datetime) -> bool:
 
 
 def _passa_prazo(dados: Mapping[str, Any], maximo: float, incompletos: bool, agora: datetime) -> bool:
-    quando = _quando_proxima(dados, agora)
+    quando = _quando_efetiva(dados, agora)
     if quando is None:
         return incompletos
     return (quando - agora).total_seconds() / _SEGUNDOS_DIA <= maximo
@@ -456,7 +483,7 @@ def _chave(valor: Optional[float], decrescente: bool = False) -> tuple[bool, flo
 
 def _chaves(dados: Mapping[str, Any], criterio: str, agora: datetime) -> tuple:
     if criterio == "data":
-        return (_chave(_instante(_quando_proxima(dados, agora))),)
+        return (_chave(_instante(_quando_efetiva(dados, agora))),)
     if criterio in ("preco_asc", "preco_desc"):
         return (_chave(lance_vigente(dados, agora), criterio == "preco_desc"),)
     if criterio == "preco_ha":
@@ -469,7 +496,7 @@ def _chaves(dados: Mapping[str, Any], criterio: str, agora: datetime) -> tuple:
         return (_chave(_numero(dados.get("dist_capital_km"))),)
     return (
         _chave(_numero(dados.get("nota")), True),
-        _chave(_instante(_quando_proxima(dados, agora))),
+        _chave(_instante(_quando_efetiva(dados, agora))),
     )
 
 

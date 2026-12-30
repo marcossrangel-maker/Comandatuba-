@@ -7,7 +7,7 @@ import { html, useMemo } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
 import { hrefDe } from "../nucleo/rotas.js";
 import { semaforoInfo } from "../nucleo/dd.js";
-import { plural } from "../dominio/formato.js";
+import { juntarValores, moeda, plural } from "../dominio/formato.js";
 import { Botao, BotaoIcone } from "../ui/Botao.js";
 import { Contagem } from "../ui/Contagem.js";
 import { EstadoVazio } from "../ui/EstadoVazio.js";
@@ -15,7 +15,7 @@ import { Esqueleto } from "../ui/Esqueleto.js";
 import { Icone } from "../ui/icones.js";
 import { Segmentado } from "../ui/Segmentado.js";
 import { classes } from "../ui/util.js";
-import { agruparPorData, agruparPorEtapa, alertasDe, textoDaData } from "./catalogo/agenda.js";
+import { agruparPorData, agruparPorEtapa, alertasDe, semOsDoBloco, textoDaData, textoDaDd, textoDaOutraData, textoDoLanceMenor } from "./catalogo/agenda.js";
 import { FolhaExportar } from "./catalogo/FolhaExportar.js";
 import { FolhaItem, FolhaRemover } from "./catalogo/FolhaItem.js";
 import { ItemCatalogo } from "./catalogo/ItemCatalogo.js";
@@ -40,16 +40,27 @@ const CHAVE_TELA = "catalogo-tela";
 
 /* ------------------------------------------------------------------ precisa de decisão */
 
+/** "Lance mínimo R$ 7,41 mi · Meu máximo R$ 5 mi": o cartão deste imóvel não aparece mais abaixo, na agenda. */
+function valoresDaDecisao(item) {
+  const lance = moeda(item.sit.lance, { compacto: true });
+  const rotulo = item.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo";
+  const maximo = moeda(item.lanceMax, { compacto: true });
+  return juntarValores([lance ? `${rotulo} ${lance}` : `${rotulo} não informado`, maximo && `Meu máximo ${maximo}`].filter(Boolean).join(" · "));
+}
+
 /** Cada linha diz o que falta e abre a folha do item na primeira pendência. Só com alerta, leva ao imóvel. */
 function Decisao({ item }) {
   const { acoes } = usarEstado();
   const tipos = item.pendencias.map((p) => p.tipo);
   const foco = tipos.includes("sem_lance") || tipos.includes("abaixo") ? "lance" : tipos.includes("checklist") ? "checklist" : null;
+  const analise = textoDaDd(item.dd);
+  const avisos = [textoDaOutraData(item), juntarValores(textoDoLanceMenor(item)), analise && `Análise do imóvel: ${analise.toLowerCase()}.`].filter(Boolean);
   const conteudo = html`<span class="catalogo-decisao-texto">
       <span class="catalogo-decisao-titulo">${item.titulo}</span>
       <span class="catalogo-decisao-data"><span>${textoDaData(item)}</span><${Contagem} urgencia=${item.prazo.urgencia} /></span>
+      <span class="catalogo-decisao-valores" data-teste="decisao-valores">${valoresDaDecisao(item)}</span>
       <span class="catalogo-decisao-falta" data-teste="decisao-falta">${textoDasPendencias(item.pendencias, item.sinais)}</span>
-      ${item.prazo.divergente ? html`<span class="catalogo-decisao-data-outra">Data de outro anúncio do mesmo imóvel: confirme.</span>` : null}
+      ${avisos.map((texto) => html`<span key=${texto} class="catalogo-decisao-aviso" data-teste="decisao-aviso">${texto}</span>`)}
     </span>
     <${Icone} nome="seta-direita" tamanho=${20} />`;
   return html`<li data-teste="decisao" data-id=${item.id}>
@@ -59,7 +70,7 @@ function Decisao({ item }) {
   </li>`;
 }
 
-/** O que o bloco mostra agora: o cartão desses imóveis não repete a linha. */
+/** O que o bloco mostra agora: esses imóveis não reaparecem na agenda e, por etapa, o cartão não repete a linha. */
 const decisoesVisiveis = (itens, tudo) => (tudo ? itens : itens.slice(0, MAXIMO_DE_DECISOES));
 
 function PrecisaDeDecisao({ itens, tudo, aoAlternar }) {
@@ -124,10 +135,16 @@ function Alertas({ alertas }) {
 
 /* ------------------------------------------------------------------ grupos */
 
+/** Os do grupo que estão no bloco do alto: a lista não os repete, mas o número do grupo conta todos. */
+function textoDosDeCima({ acima, total }) {
+  if (acima < total) return `${plural(acima, "está", "estão")} acima, em "Precisa de decisão".`;
+  return `${total === 1 ? "Está" : "Estão"} acima, em "Precisa de decisão".`;
+}
+
 function Grupo({ grupo, aberto, aoAlternar, noBloco }) {
   const { acoes } = usarEstado();
   const idLista = `catalogo-grupo-${grupo.id}`;
-  const cabeca = html`<span>${grupo.titulo}</span><span class="catalogo-grupo-total">${grupo.itens.length}</span>`;
+  const cabeca = html`<span>${grupo.titulo}</span><span class="catalogo-grupo-total">${grupo.total ?? grupo.itens.length}</span>`;
   const visivel = !grupo.recolhivel || aberto;
   return html`<section class="catalogo-grupo" data-teste="catalogo-grupo" data-grupo=${grupo.id}>
     <h2 class="catalogo-grupo-titulo">
@@ -137,9 +154,12 @@ function Grupo({ grupo, aberto, aoAlternar, noBloco }) {
           </button>`
         : cabeca}
     </h2>
-    <ul class="catalogo-lista" id=${idLista} hidden=${!visivel}>
-      ${visivel ? grupo.itens.map((item) => html`<${ItemCatalogo} key=${item.id} item=${item} acoes=${acoes} noBloco=${noBloco.has(item.id)} />`) : null}
-    </ul>
+    ${grupo.acima ? html`<p class="catalogo-grupo-acima" data-teste="grupo-acima">${textoDosDeCima(grupo)}</p>` : null}
+    ${grupo.itens.length
+      ? html`<ul class="catalogo-lista" id=${idLista} hidden=${!visivel}>
+          ${visivel ? grupo.itens.map((item) => html`<${ItemCatalogo} key=${item.id} item=${item} acoes=${acoes} noBloco=${noBloco.has(item.id)} />`) : null}
+        </ul>`
+      : null}
   </section>`;
 }
 
@@ -162,7 +182,7 @@ function Conteudo({ itens, visao, abertos, decisoes, mudarTela }) {
   const aDecidir = useMemo(() => precisamDeDecisao(itens), [itens]);
   const noBloco = useMemo(() => new Set(decisoesVisiveis(aDecidir, decisoes).map((i) => i.id)), [aDecidir, decisoes]);
   const alertas = useMemo(() => alertasDe(itens), [itens]);
-  const grupos = useMemo(() => (visao === "etapas" ? agruparPorEtapa(itens) : agruparPorData(itens)), [itens, visao]);
+  const grupos = useMemo(() => (visao === "etapas" ? agruparPorEtapa(itens) : semOsDoBloco(agruparPorData(itens), noBloco)), [itens, visao, noBloco]);
 
   if (!itens.length && !banco.pronto) {
     if (!banco.desatualizado) return html`<${EsqueletoLista} />`;

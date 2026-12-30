@@ -297,6 +297,7 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   assert.deepEqual(await naoLidos.allInnerTexts(), ["Não lido"], "só o de depois da última visita");
   await pagina.locator(t("relatorio")).nth(0).click();
   await pagina.waitForSelector(`${t("texto-relatorio")} .md`);
+  assert.match(await pagina.locator(t("relatorio-retrato")).innerText(), /^Retrato de \d\d\/\d\d às \d+h\d*: os números são daquele momento e podem ter mudado\.$/);
   assert.equal(await pagina.locator(`${t("texto-relatorio")} a[href^="https://"][rel*="noopener"]`).count() > 5, true);
   // O resumo fica aberto; as outras seções abrem ao toque.
   const secoes = pagina.locator(t("secao-relatorio"));
@@ -334,6 +335,7 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   // Marcar tudo como visto zera novidades e a aba; desfazer devolve.
   await pagina.locator(t("marcar-visto")).click();
   await pagina.waitForSelector(t("em-dia"));
+  assert.match(await pagina.locator(t("desde")).innerText(), /^Nada mais a ver desde \d\d\/\d\d às /);
   assert.equal(await contador("novos"), 0);
   assert.equal(await contador("mudancas"), 0);
   assert.equal(await contador("proximos"), 3, "leilão próximo não depende da visita");

@@ -25,7 +25,7 @@
    "fonte_oficial": true,
    "obs": "Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): o limite de 10% da avaliação para o condomínio apareceu literalmente em edital de Licitação Aberta de 2026 (item 17.2.3 nas versões exibidas; endereço provável: https://venda-imoveis.caixa.gov.br/editais/EA00170326CPVERE.PDF). O pagamento integral pela Caixa só apareceu para o condomínio; para tributos, uma versão exibida põe a dívida tributária inteira com o comprador. A regra do comprador que é ocupante, ex-mutuário ou parente apareceu em parte (\"parente direto, até o terceiro grau civil\"). A variação por imóvel, conforme a estratégia de negócio indicada no anúncio, veio em resumo das Regras da Venda Online (https://www.caixa.gov.br/Downloads/habitacao-documentos-gerais/regras-da-venda-online-imoveis-caixa.pdf). A FAQ oficial (https://www.caixa.gov.br/voce/habitacao/imoveis-venda/perguntas-frequentes/Paginas/default.aspx) manda consultar os editais, as regras da venda online e o anúncio. Os editais também excluem encargos pessoais (água, luz, gás), custas e honorários. TUDO DEPENDE DO EDITAL E DO ANÚNCIO de cada imóvel, e a numeração e a redação mudam de versão com frequência.",
    "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185) e \"Regras da Venda Online\" (seção de débitos e pendências do imóvel)",
-   "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026 exibidos em busca, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador."
+   "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador."
   },
   {
    "id": "caixa-desocupacao",
@@ -61,7 +61,7 @@
    "fonte_oficial": true,
    "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: cláusula exibida literalmente em edital de 2026 (item 23.6); em editais anteriores a regra aparece em outros itens, com redação semelhante. Os editais também listam, entre as obrigações do comprador, averbar a reserva legal e providenciar ou regularizar o Cadastro Ambiental Rural. Ponto central para imóvel rural (reserva legal, APP, embargo, CAR): a obrigação de reparar dano ambiental acompanha o imóvel (\"propter rem\"), tema de outro bloco do checklist. Conferir a cláusula e a numeração no edital de cada imóvel.",
    "conferencia": "busca",
-   "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 exibidas em busca (a numeração muda entre versões)",
+   "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 (a numeração muda entre versões)",
    "nota": "Resumo: editais de Licitação Aberta da Caixa trazem cláusula pela qual a Caixa não responde por dano ambiental, desmatamento não autorizado ou contaminação de solo e subsolo, qualquer que seja a época do fato."
   },
   {
@@ -165,6 +165,19 @@
    "conferencia": "busca"
   },
   {
+   "id": "cf-156-ii",
+   "tipo": "lei",
+   "tema": "",
+   "ref": "Constituição Federal, art. 156, II, e § 2º, II",
+   "url": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm",
+   "nota": "Resumo: compete aos municípios instituir imposto sobre a transmissão entre vivos, a qualquer título, por ato oneroso, de bens imóveis e de direitos reais sobre imóveis, com as exceções do próprio inciso (é o ITBI); o imposto cabe ao município da situação do bem (§ 2º, II).",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o § 2º, II (\"compete ao Município da situação do bem\") e o início do inciso II apareceram no texto consolidado do site do Senado; a redação do inciso II até a palavra \"exceto\" apareceu em fontes secundárias, e o trecho final (direitos de garantia e cessão de direitos) não foi exibido: releia no texto oficial.",
+   "conferencia": "busca"
+  },
+  {
    "id": "cflorestal-12",
    "tipo": "lei",
    "tema": "",
@@ -184,18 +197,6 @@
    "ref": "Lei 12.651/2012 (Código Florestal), art. 2º, § 2º",
    "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
    "nota": "Resumo: as obrigações previstas na lei têm natureza real e são transmitidas ao sucessor, de qualquer natureza, no caso de transferência de domínio ou posse do imóvel rural.",
-   "verificado": true,
-   "controvertido": false,
-   "fonte_oficial": true,
-   "obs": ""
-  },
-  {
-   "id": "cflorestal-29",
-   "tipo": "lei",
-   "tema": "",
-   "ref": "Lei 12.651/2012, art. 29, caput e § 2º",
-   "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
-   "nota": "Resumo: a inscrição no Cadastro Ambiental Rural (CAR) é obrigatória para todos os imóveis rurais; o cadastro não é título de reconhecimento de propriedade ou posse (§ 2º).",
    "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
@@ -276,7 +277,7 @@
    "fonte_oficial": true,
    "obs": "Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): trecho do art. 320-G exibido em coluna do Migalhas (fonte secundária); a parte final (constrições de outros processos e emolumentos a cargo do interessado) veio em resumo da busca sobre a versão compilada do CNJ. Uma reprodução do Provimento 188 em portal registral traz a mesma regra sob o art. 320-E: conferir a numeração no texto compilado. Aplicações noticiadas e não conferidas: decisão do TJSP de 13/05/2026 que cancelou penhora e indisponibilidades e atribuiu os emolumentos aos arrematantes, e ementa não oficial da 1ª Vara de Registros Públicos de São Paulo que exige ordem judicial expressa de cancelamento. Anotação anterior: NÃO conferido no texto oficial: a página do CNJ não pôde ser aberta neste ambiente e a busca (30/12/2026) só exibiu comentários (escritórios de advocacia, CNB/SP e Migalhas) sobre o art. 320-G, sem a redação literal. Segundo o Migalhas, o Provimento 188/2024 revogou o Provimento CNJ 39/2014. O art. 16 do provimento revogado, reproduzido no item 413 das Normas de Serviço da Corregedoria de São Paulo em parecer do TJSP exibido na busca, dizia que as indisponibilidades averbadas não impedem o registro da alienação judicial quando ela vem do juízo que decretou a indisponibilidade ou quando o título judicial consigna a prevalência da alienação sobre a restrição de outro juízo. Há ainda crítica doutrinária a dispositivo do Provimento 188/2024 sobre títulos já prenotados (art. 320-I, § 3º), depois ajustado pelo CNJ segundo as mesmas fontes: não conferido. Pista não conferida de jurisprudência: fonte secundária (https://portaldori.com.br/2017/05/29/stj-recurso-especial-civil-e-processual-civil-acao-civil-publica-indisponibilidade-de-bens-integralidade-do-patrimonio-execucao-expropriaca/) indexa acórdão da 3ª Turma do STJ de 2017 segundo o qual a indisponibilidade não impede a adjudicação do bem em outra execução; o acórdão não foi aberto no site do STJ e por isso não entra como jurisprudência. Verificação independente de 30/12/2026: a busca exibiu trecho do art. 320-G a partir de registrodeimoveis.org.br e atos.cnj.jus.br (páginas não abertas), com o verbo \"deverá\" e os emolumentos por conta do interessado; segundo a mesma busca, o Provimento CNJ 217, de 09/03/2026, alterou o art. 320-I, § 2º. Pista de jurisprudência vista em Migalhas e no Portal do RI: STJ, 3ª Turma, REsp 1.493.067/RJ, Rel. Min. Nancy Andrighi, j. 21/03/2017, DJe 24/03/2017 (adjudicação em outra execução); inteiro teor não aberto.",
    "ref": "Código Nacional de Normas do Foro Extrajudicial do CNJ (Provimento 149/2023), arts. 320-A a 320-N, em especial o art. 320-G, incluídos pelo Provimento CNJ 188, de 04/12/2024",
-   "nota": "Resumo: segundo trecho exibido em busca, na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). Segundo resultados de busca, o Provimento CNJ 217/2026 alterou o § 2º do art. 320-I e o Provimento CNJ 224/2026 incluiu os arts. 320-X a 320-AJ: confira a redação compilada no site do CNJ."
+   "nota": "Resumo: na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). Não conferido no texto oficial: confirme a numeração e a redação vigentes, inclusive as mudanças dos Provimentos CNJ 217/2026 (art. 320-I, § 2º) e 224/2026 (arts. 320-X a 320-AJ)."
   },
   {
    "id": "cnj-prov-195-2025",
@@ -707,7 +708,7 @@
    "numero": "Apelação Cível 1036685-67.2024.8.26.0577, Rel. Desa. Silvia Rocha",
    "data": "2026",
    "tese": "Resumo: o Conselho Superior da Magistratura de SP manteve a exigência de georreferenciamento para títulos de imóvel rural (formal de partilha, sobrepartilha) apresentados a registro antes da publicação do Decreto 12.689/2025, aplicando o princípio tempus regit actum: a qualificação registral segue a norma vigente na data da prenotação.",
-   "controversia": "A decisão trata de títulos apresentados antes do decreto; não foi localizado acórdão do CSM-SP sobre título apresentado depois de 21/10/2025."
+   "controversia": "A decisão trata de títulos apresentados antes do decreto. Falta confirmar, no site do TJSP, se há acórdão sobre título apresentado depois de 21/10/2025."
   },
   {
    "id": "ctn-130",
@@ -937,6 +938,45 @@
    "conferencia": "busca",
    "ref": "Lei 6.830/1980, art. 24, II, alíneas \"a\" e \"b\"",
    "nota": "Resumo: findo o leilão, a Fazenda Pública pode adjudicar os bens penhorados: se não houver licitante, pelo preço da avaliação (alínea \"a\"); havendo licitantes, com preferência, em igualdade de condições com a melhor oferta, no prazo de 30 dias (alínea \"b\")."
+  },
+  {
+   "id": "lei-10169-2000",
+   "tipo": "lei",
+   "tema": "",
+   "ref": "Lei 10.169/2000, art. 1º",
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l10169.htm",
+   "nota": "Resumo: normas gerais para a fixação de emolumentos: os Estados e o Distrito Federal fixam o valor dos emolumentos dos serviços notariais e de registro, que deve corresponder ao custo efetivo e à remuneração adequada e suficiente do serviço.",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o art. 1º e o parágrafo único apareceram literalmente no texto da lei no site da Câmara dos Deputados.",
+   "conferencia": "busca"
+  },
+  {
+   "id": "lei-sp-11331-2002",
+   "tipo": "lei",
+   "tema": "",
+   "ref": "Lei estadual de São Paulo 11.331/2002, art. 1º",
+   "url": "https://www.al.sp.gov.br/repositorio/legislacao/lei/2002/compilacao-lei-11331-26.12.2002.html",
+   "nota": "Resumo: trata dos emolumentos dos serviços notariais e de registro no Estado de São Paulo, devidos pela prestação desses serviços.",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o art. 1º (\"Os emolumentos relativos aos serviços notariais e de registro têm por fato gerador a prestação de serviços públicos notariais e de registro\") apareceu no site da Assembleia Legislativa de São Paulo. A lei foi alterada depois de 2002, e a tabela de valores vigente não foi conferida.",
+   "conferencia": "busca"
+  },
+  {
+   "id": "lei12651-29",
+   "tipo": "lei",
+   "tema": "",
+   "ref": "Lei 12.651/2012, art. 29, caput e § 2º",
+   "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "nota": "Resumo: cria o Cadastro Ambiental Rural (CAR), registro público eletrônico de âmbito nacional, obrigatório para todos os imóveis rurais; o cadastro não é título de reconhecimento de propriedade ou posse (§ 2º).",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: a criação do CAR e a obrigatoriedade (caput) e o § 2º (\"O cadastramento não será considerado título para fins de reconhecimento do direito de propriedade ou posse\") apareceram em reproduções da lei em sites jurídicos (fontes secundárias).",
+   "conferencia": "busca"
   },
   {
    "id": "lei14711-9-hipoteca",
@@ -1378,7 +1418,7 @@
    "obs": "O trecho literal é do Decreto 5.570/2005 (compilação LegJur, https://www.legjur.com/legislacao/htm/dec_00055702005; Planalto: https://planalto.gov.br/ccivil_03/_ato2004-2006/2005/decreto/d5570.htm). A inclusão do § 3º pela Lei 10.267/2001 foi confirmada pela Câmara e pela LegJur. Uma das buscas indicou que o Decreto 12.689/2025 revogou em parte dispositivo do Decreto 5.570/2005: não foi possível confirmar se a regra para ações ajuizadas após 2005 (exigência imediata, de memória: art. 2º, I) foi mantida. Para leilão judicial: a regra é dirigida ao processo, mas na prática muitas execuções penhoram e alienam o imóvel com a descrição da matrícula, sem memorial georreferenciado; o risco aparece no registro da carta.",
    "ref": "Lei 6.015/1973, art. 225, § 3º (incluído pela Lei 10.267/2001); regulamentado pelo Decreto 5.570/2005, art. 2º",
    "nota": "Resumo: nos autos judiciais que versem sobre imóveis rurais, a localização, os limites e as confrontações devem ser obtidos a partir de memorial descritivo assinado por profissional habilitado, com ART, com coordenadas georreferenciadas ao Sistema Geodésico Brasileiro; isenção de custos até quatro módulos fiscais.",
-   "controversia": "Na prática, muitas execuções penhoram e vendem o imóvel com a descrição da matrícula, sem memorial georreferenciado; não foi confirmado se o Decreto 12.689/2025 alterou a regra para ações posteriores a 2005."
+   "controversia": "Na prática, muitas execuções penhoram e vendem o imóvel com a descrição da matrícula, sem memorial georreferenciado. Falta confirmar, no texto oficial, se o Decreto 12.689/2025 alterou a regra para ações posteriores a 2005."
   },
   {
    "id": "lrp-247",
@@ -1559,7 +1599,7 @@
    "numero": "REsp 2.167.979/PB, Rel. Min. Nancy Andrighi",
    "data": "2025-09-09",
    "tese": "Resumo: a descrição do imóvel no edital do leilão extrajudicial não está atrelada à descrição do contrato de alienação fiduciária e deve refletir a situação atual do bem; edital que descreve só o terreno quando já há construção, levando a preço vil, autoriza a anulação do leilão.",
-   "controversia": "A pesquisa não confirmou se há tema repetitivo sobre o que o edital do leilão extrajudicial precisa informar (afetação noticiada em 2024)."
+   "controversia": "Falta confirmar, no site do STJ, se há tema repetitivo sobre o que o edital do leilão extrajudicial precisa informar (afetação noticiada em 2024)."
   },
   {
    "id": "stj-sumula-121",

@@ -17,7 +17,12 @@ import {
   regrasDosSinais,
   textoParaVenda,
   condicaoDoRamo,
+  caminhosDoProcesso,
   consultasDosAutos,
+  baseCurta,
+  frasesDe,
+  referenciaPorId,
+  topicosDe,
 } from "../../js/nucleo/regras.js";
 import { SINAIS } from "../../js/dominio/formato.js";
 
@@ -185,6 +190,47 @@ test("consultasDosAutos: as do tribunal, ou as do ramo quando só ele é conheci
   assert.deepEqual(consultasDosAutos(catalogo, semRamo), []);
   assert.deepEqual(consultasDosAutos(catalogo, extrajudicial), []);
   assert.deepEqual(consultasDosAutos(null, estadual), []);
+});
+
+test("caminhosDoProcesso: só o tribunal conhecido, os do ramo ou os de todas as Justiças, com o que falta saber", () => {
+  const trt15 = caminhosDoProcesso(catalogo, { modalidade: "judicial", tribunal: "TRT15" });
+  assert.deepEqual([ids(trt15.consultas), trt15.aviso], [["autos_trt15"], ""]);
+  const ramo = caminhosDoProcesso(catalogo, doTrabalho);
+  assert.deepEqual(ids(ramo.consultas).sort(), ["autos_trt15", "autos_trt2"]);
+  assert.match(ramo.aviso, /corre na Justiça do Trabalho, mas o anúncio não informa o tribunal/);
+  const nada = caminhosDoProcesso(catalogo, semRamo);
+  for (const id of ["autos_processo", "autos_trt2", "autos_trt15", "autos_trf3"]) assert.ok(ids(nada.consultas).includes(id), id);
+  assert.match(nada.aviso, /não informa em qual Justiça o processo corre/);
+  assert.equal(caminhosDoProcesso(catalogo, estadual).aviso, "");
+});
+
+test("tópicos: até duas frases é parágrafo; acima disso, uma ideia por linha, sem quebrar abreviação", () => {
+  assert.deepEqual(frasesDe("Ver o art. 5 da lei. Pedir ao Rel. Min. Fulano o acórdão. Fim."), ["Ver o art. 5 da lei.", "Pedir ao Rel. Min. Fulano o acórdão.", "Fim."]);
+  assert.deepEqual(topicosDe("Primeira. Segunda."), ["Primeira. Segunda."]);
+  assert.deepEqual(topicosDe(["Primeira.", "Segunda."]), ["Primeira. Segunda."]);
+  assert.deepEqual(topicosDe("Primeira. Segunda. Terceira."), ["Primeira.", "Segunda.", "Terceira."]);
+  assert.deepEqual(topicosDe(["Um. Dois.", "Três."]), ["Um. Dois.", "Três."], "a divisão do catálogo vale quando já é curta");
+  assert.deepEqual(topicosDe(""), []);
+  // Nenhum texto do catálogo se perde nem se repete ao virar tópicos.
+  for (const r of catalogo.regras) for (const campo of ["por_que_importa", "o_que_fazer"]) assert.equal(topicosDe(r[campo]).join(" "), r[campo].trim(), `${r.id}, ${campo}`);
+});
+
+test("em resumo e o que é também se dividem por tipo de venda, quando o catálogo traz as partes", () => {
+  const partes = [{ texto: "Vale sempre." }, { texto: "Só no judicial.", modalidades: ["judicial"] }];
+  const regra = { em_resumo: "Inteiro.", em_resumo_partes: partes, resumo: "O que é inteiro.", o_que_e_partes: partes };
+  for (const campo of ["em_resumo", "resumo"]) {
+    assert.deepEqual(textoParaVenda(regra, campo, extrajudicial).aqui, ["Vale sempre."]);
+    assert.deepEqual(textoParaVenda(regra, campo, estadual).aqui, ["Vale sempre.", "Só no judicial."]);
+  }
+  assert.deepEqual(textoParaVenda({ em_resumo: "Inteiro." }, "em_resumo", estadual).aqui, ["Inteiro."]);
+});
+
+test("referência pelo id e em uma linha curta", () => {
+  assert.match(referenciaPorId(catalogo, "cpc-886").url, /^https:/);
+  assert.equal(referenciaPorId(catalogo, "nao-existe"), null);
+  assert.equal(referenciaPorId(null, "cpc-886"), null);
+  assert.equal(baseCurta("CLT (Decreto-Lei 5.452/1943), art. 888, caput (redação da Lei 5.584/1970)"), "CLT, art. 888, caput");
+  assert.equal(baseCurta(undefined), "");
 });
 
 test("notaDoCusto lê o catálogo novo e o antigo", () => {

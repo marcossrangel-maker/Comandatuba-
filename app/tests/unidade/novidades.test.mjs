@@ -15,6 +15,8 @@ import {
   resumoDoRelatorio,
   secoesDoRelatorio,
   textoSemTitulo,
+  retratoDoRelatorio,
+  textoDoPeriodo,
 } from "../../js/telas/novidades/calculo.js";
 import { deIso } from "../../js/dominio/imovel.js";
 
@@ -141,6 +143,22 @@ test("relatórios: ordem, data, resumo e texto", () => {
   assert.equal(textoSemTitulo("# Relatório\n\nPeríodo\n\n## Resumo"), "Período\n\n## Resumo");
   assert.equal(textoSemTitulo("## Resumo\n# x"), "## Resumo\n# x");
   assert.equal(textoSemTitulo(undefined), "");
+});
+
+test("relatório aberto diz de quando são os números", () => {
+  assert.equal(
+    retratoDoRelatorio({ id: "2026-12-29", gerado_em: "2026-12-29T18:57:00-03:00" }),
+    "Retrato de 29/12 às 18h57: os números são daquele momento e podem ter mudado.",
+  );
+  assert.match(retratoDoRelatorio({ id: "2026-12-28" }), /^Retrato de 28\/12: /);
+  assert.match(retratoDoRelatorio({ id: "sem-data" }), /^Retrato do dia em que foi escrito: /);
+});
+
+test("período do alto da tela combina com o Tudo visto", () => {
+  assert.equal(textoDoPeriodo("27/12 às 8h", true), "Desde 27/12 às 8h");
+  assert.equal(textoDoPeriodo("27/12 às 8h", false), "Nada mais a ver desde 27/12 às 8h");
+  assert.equal(textoDoPeriodo("", true), "Últimos 7 dias");
+  assert.equal(textoDoPeriodo("", false), "Nada mais a ver nos últimos 7 dias");
 });
 
 test("número geral do relatório mais recente, para quem não acompanha nada", () => {

@@ -7,7 +7,7 @@
  * pequeno. Se a foto não carregar, tenta a próxima; sem nenhuma, volta a vinheta grande.
  */
 import { html, useEffect, useState } from "../lib/preact-htm.js";
-import { situacao } from "../dominio/imovel.js";
+import { prazoDe, situacao } from "../dominio/imovel.js";
 import { dataCurta, moeda, precoPorArea, tituloCurto } from "../dominio/formato.js";
 import { hrefDe } from "../nucleo/rotas.js";
 import { imagensExibiveis } from "../nucleo/imagens.js";
@@ -16,17 +16,11 @@ import { Selo } from "./Selo.js";
 import { Contagem } from "./Contagem.js";
 import { Imagem } from "./Imagem.js";
 import { MapaVinheta } from "./MapaVinheta.js";
-import { avisoDeOutraData, etiquetasDoCartao, eventoDoCartao, linhaDeDados, textoDoDesconto } from "./cartao-etiquetas.js";
+import { etiquetasDoCartao, eventoDoCartao, linhaDeDados, origemDaData, textoDoDesconto } from "./cartao-etiquetas.js";
 import { classes, memo } from "./util.js";
 
 /** Cartões que já fizeram a animação de entrada nesta visita (ela acontece uma vez só). */
 const jaEntraram = new Set();
-
-function tomDaNota(nota) {
-  if (nota >= 70) return "mata";
-  if (nota >= 50) return "neutro";
-  return "contorno";
-}
 
 /** Data mais recente entre as praças, para dizer quando um leilão encerrado aconteceu. */
 function ultimaData(imovel) {
@@ -61,12 +55,14 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
   const titulo = tituloCurto(imovel);
   const idTitulo = `cartao-${imovel.id}`;
 
-  const evento = eventoDoCartao(imovel, { aberto, praca: s.praca });
+  // A data e a contagem são as mesmas da página do imóvel, do Catálogo e das Novidades.
+  const prazo = prazoDe(imovel, s, agora);
+  const evento = eventoDoCartao(imovel, { aberto, praca: s.praca, divergente: prazo.divergente });
   const meta = linhaDeDados(imovel, evento);
 
   let quando = "";
   if (aberto) {
-    if (s.quando !== null) quando = `${imovel.modalidade === "venda_direta" ? "Prazo: " : ""}${dataCurta(s.praca.data)}`;
+    if (prazo.iso) quando = `${imovel.modalidade === "venda_direta" ? "Prazo: " : ""}${dataCurta(prazo.iso)}`;
     else quando = s.praca ? "Data a confirmar" : "Sem data marcada";
   } else {
     quando = dataCurta(ultimaData(imovel), { comAno: true });
@@ -79,7 +75,7 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
   const porArea = precoPorArea(s.lance, imovel.area_ha);
   const desconto = textoDoDesconto(s.desagio);
   const rotuloDaNota = `Nota de triagem ${Math.round(imovel.nota)} de 100: não é recomendação de compra`;
-  const outraData = avisoDeOutraData(imovel, { agora, aberto });
+  const origem = origemDaData(prazo, s.praca?.data);
 
   const aoTocarCoracao = (evento) => {
     evento.preventDefault();
@@ -131,7 +127,7 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
           <a class="cartao-link" href=${hrefDe("imovel", imovel.id)} data-teste="cartao-link">${titulo}</a>
         </h3>
         ${typeof imovel.nota === "number"
-          ? html`<${Selo} tom=${tomDaNota(imovel.nota)} classe="cartao-nota" title=${rotuloDaNota} data-teste="cartao-nota"
+          ? html`<${Selo} classe="cartao-nota" title=${rotuloDaNota} data-teste="cartao-nota"
               ><span aria-hidden="true">Nota ${Math.round(imovel.nota)}</span
               ><span class="so-leitor">${rotuloDaNota}</span><//
             >`
@@ -147,8 +143,12 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
       <p class="cartao-data">
         <${Icone} nome=${aberto ? "calendario" : "martelo"} tamanho=${16} />
         ${quando ? html`<span>${quando}</span>` : null}
-        <${Contagem} urgencia=${s.urgencia} />
-        ${outraData ? html`<${Selo} tom="atencao" data-teste="cartao-outra-data">${outraData}<//>` : null}
+        <${Contagem} urgencia=${prazo.urgencia} />
+        ${origem
+          ? html`<${Selo} tom="atencao" title=${origem.longo} data-teste="cartao-outra-data"
+              ><span aria-hidden="true">${origem.curto}</span><span class="so-leitor">${origem.longo}</span><//
+            >`
+          : null}
       </p>
 
       <div class="cartao-preco">
@@ -162,13 +162,17 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
             : filtroDePreco
               ? html`<${Selo} tom="contorno" data-teste="cartao-sem-preco">Sem preço informado<//>`
               : html`<span class="cartao-preco-avaliacao">Não informado</span>`}
-          ${temAvaliacao
-            ? html`<s class="cartao-preco-avaliacao"><span class="so-leitor">Avaliação: </span>${moeda(imovel.avaliacao, { compacto: true })}</s>`
-            : null}
-          ${desconto
-            ? html`<${Selo} tom=${s.desagio > 0 ? "ok" : "neutro"} classe="cartao-preco-desagio" data-teste="cartao-desconto"
-                ><span class="cartao-se-couber">${desconto.longo}</span><span class="cartao-se-nao-couber">${desconto.curto}<span class="so-leitor"> da avaliação</span></span><//
-              >`
+          ${temAvaliacao || desconto
+            ? html`<span class="cartao-preco-comparacao">
+                ${temAvaliacao
+                  ? html`<span class="cartao-preco-avaliacao" data-teste="cartao-avaliacao">Avaliação ${moeda(imovel.avaliacao, { compacto: true })}</span>`
+                  : null}
+                ${desconto
+                  ? html`<${Selo} tom=${s.desagio > 0 ? "ok" : "neutro"} data-teste="cartao-desconto"
+                      >${temAvaliacao ? html`${desconto.curto}<span class="so-leitor"> da avaliação</span>` : desconto.longo}<//
+                    >`
+                  : null}
+              </span>`
             : null}
         </div>
       </div>

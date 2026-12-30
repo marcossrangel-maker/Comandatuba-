@@ -1,15 +1,15 @@
 /**
  * Edição de uma busca salva pela folha "filtros", que é a mesma do Explorar.
  *
- * A folha edita o filtro em uso. Por isso, ao abrir, esta tela põe os critérios da busca em uso e guarda os
- * anteriores; ao fechar, decide o que fazer (ver desfechoDaEdicao): devolver os anteriores, seguir para
- * Explorar ou perguntar se a busca salva deve ser atualizada.
+ * A folha edita só o rascunho: o filtro do Explorar continua como estava até a pessoa pedir para ver os imóveis.
+ * Quem salva (ui/FolhaSalvarBusca.js e ui/FolhaFiltros.js) apaga a edição guardada. Se a folha fecha sem salvar, esta
+ * tela decide o que fazer (ver desfechoDaEdicao): nada, seguir para Explorar ou perguntar se atualiza a busca salva.
  */
 import { useEffect, useRef } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { ambiente } from "../../nucleo/plataforma.js";
 import { navegar } from "../../nucleo/rotas.js";
-import { filtroPadrao, normalizarFiltro } from "../../dominio/filtros.js";
+import { filtroPadrao, filtrosIguais, normalizarFiltro } from "../../dominio/filtros.js";
 import { desfechoDaEdicao, nomeNovoDaBusca } from "./calculo.js";
 
 const CAMPO_EDICAO = "buscas-edicao";
@@ -50,21 +50,22 @@ export function usarEdicao() {
       return;
     }
     if (aberta) {
-      const antes = visto.current;
-      visto.current = { filtro, trocouAberta: Boolean(antes && (antes.trocouAberta || antes.filtro !== filtro)) };
+      visto.current = { filtro };
       return;
     }
     if (!visto.current) return;
-    const { trocouAberta } = visto.current;
-    const trocouAoFechar = visto.current.filtro !== filtro;
+    const aplicou = visto.current.filtro !== filtro;
     visto.current = null;
     const nomeNovo = nomeNovoDaBusca(campos[CAMPO_NOME], buscas.find((b) => b.id === edicao.id), buscas);
-    const desfecho = desfechoDaEdicao({ edicao, filtro, buscaAtivaId, buscas, trocouAberta, trocouAoFechar, nomeNovo });
+    const desfecho = desfechoDaEdicao({ edicao, filtro, buscas, aplicou, nomeNovo });
     acoes.guardarCampo(CAMPO_EDICAO, undefined);
     acoes.guardarCampo(CAMPO_NOME, undefined);
-    if (desfecho === "cancelada") acoes.definirFiltro(edicao.anterior.filtro, edicao.anterior.buscaAtivaId);
-    else if (desfecho === "ver") depoisDeFechar(() => navegar("explorar"));
-    else if (desfecho === "confirmar") {
+    if (desfecho === "ver") {
+      // Vista sem mudar nada, a busca salva fica marcada no Explorar.
+      const mesma = edicao.id !== null && filtrosIguais(filtro, edicao.original);
+      acoes.definirFiltro(filtro, mesma ? edicao.id : buscaAtivaId);
+      depoisDeFechar(() => navegar("explorar"));
+    } else if (desfecho === "confirmar") {
       const dados = { id: edicao.id, filtro: normalizarFiltro(filtro), anterior: edicao.anterior, nome: nomeNovo };
       depoisDeFechar(() => acoes.abrirFolha("buscas-confirmar", dados));
     }
@@ -78,7 +79,7 @@ export function usarEdicao() {
       anterior: { filtro: normalizarFiltro(filtro), buscaAtivaId },
     });
     acoes.guardarCampo(CAMPO_NOME, busca ? busca.nome : undefined);
-    acoes.definirFiltro(original, busca ? busca.id : null);
     acoes.abrirFolha("filtros");
+    acoes.editarRascunho(original);
   };
 }

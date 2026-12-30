@@ -120,6 +120,28 @@ export function faltam(iso, agora) {
 }
 
 /**
+ * O anúncio traz uma data só e ela veio com o número 1? Esse número é da coleta, não do anúncio: a tela mostra a
+ * data sem afirmar que é a 1ª praça.
+ */
+export function pracaSemNumero(imovel, praca) {
+  return imovel?.modalidade !== "venda_direta" && praca?.n === 1 && pracasDe(imovel).length === 1;
+}
+
+/** "2ª praça", "Venda direta"... ou, na data única de número desconhecido, "Data do leilão". */
+export function rotuloDaPraca(imovel, praca) {
+  return pracaSemNumero(imovel, praca) ? rotuloDaData(imovel) : rotuloDoEvento(imovel, praca);
+}
+
+/**
+ * Leilão judicial aberto com uma data só e lance mínimo abaixo da avaliação: não dá para saber qual praça é.
+ * @returns {string} "50% da avaliação", ou "" quando não é o caso
+ */
+export function lanceDaPracaUnica(imovel, s) {
+  if (imovel.modalidade !== "judicial" || s.status !== "aberto" || !pracaSemNumero(imovel, s.praca)) return "";
+  return finito(s.lance) && finito(imovel.avaliacao) && s.lance < imovel.avaliacao ? pctDaAvaliacao(s.lance, imovel.avaliacao) : "";
+}
+
+/**
  * Praças em ordem de data (as sem data vão para o fim, por número), com a situação de cada uma.
  * Só há uma "proxima" quando o imóvel está aberto.
  * @returns {{chave: string, praca: object, rotulo: string, iso: string | null, lance: number | null, pct: string,
@@ -141,7 +163,7 @@ export function linhaDoTempo(imovel, agora) {
       return {
         chave: `${i}-${praca.n ?? ""}`,
         praca,
-        rotulo: rotuloDoEvento(imovel, praca),
+        rotulo: rotuloDaPraca(imovel, praca),
         iso: quando === null ? null : praca.data,
         lance,
         pct: pctDaAvaliacao(lance, imovel.avaliacao),
@@ -170,6 +192,7 @@ export function termoDaModalidade(modalidade) {
 /** Termo do glossário para o nome de um evento: a praça, ou a modalidade quando não há praça. */
 export function termoDoEvento(imovel, praca) {
   if (imovel?.modalidade === "venda_direta") return "venda_direta";
+  if (pracaSemNumero(imovel, praca)) return "";
   return rotuloPraca(praca?.n) ? "praca" : termoDaModalidade(imovel?.modalidade);
 }
 
@@ -181,7 +204,7 @@ export function termoDoEvento(imovel, praca) {
 export function partesDoSelo(imovel, s) {
   const conhecida = Boolean(imovel.modalidade && imovel.modalidade !== "outro");
   const curto = conhecida ? maiuscula(rotuloModalidade(imovel.modalidade, { curto: true })) : "";
-  const praca = imovel.modalidade === "venda_direta" ? "" : rotuloPraca(s.praca?.n);
+  const praca = imovel.modalidade === "venda_direta" || pracaSemNumero(imovel, s.praca) ? "" : rotuloPraca(s.praca?.n);
   return [
     { texto: curto, termo: termoDaModalidade(imovel.modalidade) },
     s.status === "aberto" ? { texto: praca, termo: "praca" } : { texto: rotuloStatus(s.status), termo: "" },
@@ -221,15 +244,28 @@ export function rotuloDaMatricula(matricula) {
 }
 
 /**
- * Data anterior em outro anúncio do mesmo imóvel, só enquanto ele está aberto.
- * @returns {{quando: string, site: string, url: string} | null}
+ * Data anterior em outro anúncio do mesmo imóvel, só enquanto ele está aberto. É a data que a tela mostra e conta.
+ * @returns {{iso: string, quando: string, aqui: string, site: string, url: string} | null} aqui: a data deste anúncio
  */
 export function outraDataDe(imovel, agora) {
-  if (situacao(imovel, agora).status !== "aberto") return null;
+  const s = situacao(imovel, agora);
+  if (s.status !== "aberto") return null;
   const outra = dataDivergente(imovel, agora);
   if (!outra) return null;
   const url = texto(outra.url);
-  return { quando: dataEHora(outra.data), site: texto(outra.fonte) || dominioDe(url) || "outro site", url };
+  return { iso: outra.data, quando: dataEHora(outra.data), aqui: dataEHora(s.praca?.data), site: texto(outra.fonte) || dominioDe(url) || "outro site", url };
+}
+
+/**
+ * O que vai para a agenda: a praça do anúncio ou, quando a data mais próxima é de outro anúncio, essa data.
+ * @param {object} s situacao(imovel, agora)
+ * @param {object} prazo prazoDe(imovel, s, agora)
+ * @returns {{praca: object | null, lance: number | null}}
+ */
+export function eventoDoPrazo(s, prazo) {
+  if (!prazo.divergente) return { praca: s.praca, lance: s.lance };
+  const { lance_min } = prazo.divergente;
+  return { praca: { data: prazo.iso }, lance: finito(lance_min) ? lance_min : s.lance };
 }
 
 /**
@@ -311,13 +347,13 @@ function tituloDoEvento(imovel, praca) {
   const nome = tituloCurto(imovel);
   if (imovel.modalidade === "venda_direta") return `Venda direta, ${rotuloDaData(imovel).toLowerCase()}: ${nome}`;
   const evento = imovel.modalidade === "licitacao" ? "Licitação" : "Leilão";
-  const rotulo = rotuloPraca(praca?.n);
+  const rotulo = pracaSemNumero(imovel, praca) ? "" : rotuloPraca(praca?.n);
   return `${evento}${rotulo ? `, ${rotulo.toLowerCase()}` : ""}: ${nome}`;
 }
 
 /**
  * Texto para colar na agenda ou em uma mensagem.
- * @param {{quando: string, site: string} | null} [outra] resultado de outraDataDe: vai junto como aviso
+ * @param {{iso?: string, quando: string, aqui?: string, site: string} | null} [outra] resultado de outraDataDe: vai junto como aviso
  */
 export function textoDoLeilao(imovel, praca, lance, outra = null) {
   const partes = partesIso(praca?.data);
@@ -325,7 +361,9 @@ export function textoDoLeilao(imovel, praca, lance, outra = null) {
   if (partes) {
     linhas.push(`${dataLonga(praca.data)}${partes.temHora ? " (horário de Brasília)" : " (horário não informado no anúncio)"}`);
   }
-  if (outra) linhas.push(`Atenção: outro anúncio deste imóvel indica ${outra.quando} (${outra.site}). Confira a data.`);
+  if (outra && praca?.data === outra.iso) {
+    linhas.push(`Atenção: esta data vem de outro anúncio deste imóvel (${outra.site}). ${outra.aqui ? `Este anúncio marca ${outra.aqui}. ` : ""}Confira qual vale.`);
+  } else if (outra) linhas.push(`Atenção: outro anúncio deste imóvel indica ${outra.quando} (${outra.site}). Confira a data.`);
   if (finito(lance)) linhas.push(`${rotuloDoLance(imovel)}: ${moeda(lance)}`);
   if (finito(imovel.avaliacao)) linhas.push(`Avaliação: ${moeda(imovel.avaliacao)}`);
   if (imovel.processo) linhas.push(`Processo: ${imovel.processo}`);

@@ -2,10 +2,11 @@
  * Contas do cartão de imóvel: linha de dados, evento, desconto e etiquetas. Funções puras, testadas em
  * app/tests/unidade/cartao.test.mjs.
  */
-import { dataDivergente, temConstrucao } from "../dominio/imovel.js";
+import { temConstrucao } from "../dominio/imovel.js";
 import {
   area,
-  dataNumerica,
+  areaConstruida,
+  dataCurta,
   distancia,
   rotuloDoEvento,
   rotuloModalidade,
@@ -29,17 +30,25 @@ export function linhaDeDados(imovel, evento) {
 }
 
 /**
- * Nome do evento sobre a imagem: "1ª praça", "Venda direta", "Licitação".
- * @returns {string} "" em leilão encerrado, ou sem praça registrada (só a venda direta dispensa a praça)
+ * Nome do evento sobre a imagem: "2ª praça", "Venda direta", "Licitação".
+ * @param {object} imovel
+ * @param {{aberto: boolean, praca: object | null, divergente?: object | null}} situacao divergente: a data mostrada
+ *   é de outro anúncio (prazoDe), e o número da praça deste não se refere a ela
+ * @returns {string} "" em leilão encerrado, sem praça registrada (só a venda direta dispensa a praça) e quando a
+ *   única data tem n = 1: o número é da coleta, não do anúncio
  */
-export function eventoDoCartao(imovel, { aberto, praca }) {
-  if (!aberto || (!praca && imovel.modalidade !== "venda_direta")) return "";
+export function eventoDoCartao(imovel, { aberto, praca, divergente = null }) {
+  if (!aberto) return "";
+  if (imovel.modalidade !== "venda_direta") {
+    if (!praca || divergente) return "";
+    if (praca.n === 1 && (imovel.pracas ?? []).length < 2) return "";
+  }
   return rotuloDoEvento(imovel, praca);
 }
 
 /**
- * Desconto sobre a avaliação em duas versões: a comprida, quando o cartão tem largura, e a curta, que o cartão
- * completa para leitores de tela. Sem sinal de mais ou menos: "-70% da avaliação" se lia como o preço.
+ * Desconto sobre a avaliação em duas versões: a curta, ao lado do valor da avaliação, e a comprida, quando esse
+ * valor não está na linha. Sem sinal de mais ou menos: "-70% da avaliação" se lia como o preço.
  * @returns {{longo: string, curto: string} | null}
  */
 export function textoDoDesconto(desagio) {
@@ -50,11 +59,22 @@ export function textoDoDesconto(desagio) {
   return { longo: `${curto} da avaliação`, curto };
 }
 
-/** Data mais próxima vista em outro anúncio do mesmo imóvel: "Outro anúncio: 31/12". "" quando não há. */
-export function avisoDeOutraData(imovel, { agora, aberto }) {
-  const outra = aberto ? dataDivergente(imovel, agora) : null;
-  const dia = outra ? dataNumerica(outra.data).slice(0, 5) : "";
-  return dia ? `Outro anúncio: ${dia}` : "";
+/** "1 fev": o dia e o mês de dataCurta(), sem o dia da semana nem a hora. */
+const diaEMes = (iso) => dataCurta(iso).replace(/^[^,]*, /, "").replace(/ · .*$/, "");
+
+/**
+ * De onde vem a data do cartão, quando ela não é a deste anúncio.
+ * @param {{divergente: object | null}} prazo prazoDe(imovel, situacao, agora)
+ * @param {string | null | undefined} isoDoAnuncio data da próxima praça deste anúncio
+ * @returns {{curto: string, longo: string} | null}
+ */
+export function origemDaData(prazo, isoDoAnuncio) {
+  if (!prazo.divergente) return null;
+  const dia = diaEMes(isoDoAnuncio);
+  return {
+    curto: "Data de outro anúncio",
+    longo: `Data de outro anúncio do mesmo imóvel.${dia ? ` Neste anúncio: ${dia}.` : ""}`,
+  };
 }
 
 /** Cômodos também dizem que há casa. "Quartos" só no plural: "um quarto do imóvel" é fração. */
@@ -64,14 +84,16 @@ const RE_CASA =
 const RE_LUGAR = /\bcasa (branca|verde)\b|\bsede d[oae]s? (municipio|comarca|distrito|juizo|cidade)\b|\bquartos? d[oae]s? (imove[li]s?|area|gleba|terreno|lote|propriedade|sitio|chacara|fazenda)\b/g;
 
 /**
- * "Com casa" só quando o anúncio fala em casa, sede, residência ou nos cômodos dela; galpão, estábulo e área construída sem
- * descrição são "Com construção".
+ * "Com casa" só quando o anúncio fala em casa, sede, residência ou nos cômodos dela. Sem isso vale a área construída
+ * ("Construção de 125 m²") e, sem a área, "Com construção" (galpão, estábulo).
  * @returns {string} "" quando o anúncio não diz que há construção
  */
 export function etiquetaDeConstrucao(imovel) {
   if (temConstrucao(imovel) !== true) return "";
   const texto = semAcento(`${imovel.titulo ?? ""} ${imovel.descricao ?? ""}`).replace(RE_LUGAR, " ");
-  return RE_CASA.test(texto) ? "Com casa" : "Com construção";
+  if (RE_CASA.test(texto)) return "Com casa";
+  const metros = areaConstruida(imovel.area_construida_m2);
+  return metros ? `Construção de ${metros}` : "Com construção";
 }
 
 /**

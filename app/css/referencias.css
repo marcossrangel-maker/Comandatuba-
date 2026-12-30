@@ -84,6 +84,39 @@
   line-height: 1.55;
 }
 
+/* Pendência: a primeira frase é a linha; o resto vem menor, embaixo. */
+.ref-pendencia-resto {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+/* Texto longo do catálogo: uma ideia por linha. */
+.ref-topicos,
+.pedir-dd-entrega {
+  display: grid;
+  gap: 8px;
+}
+
+.ref-topicos > li,
+.pedir-dd-entrega > li {
+  position: relative;
+  padding-left: 18px;
+}
+
+.ref-topicos > li::before,
+.pedir-dd-entrega > li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mata);
+}
+
 /* ------------------------------------------------------------------ partes recolhidas */
 
 .ref-recolhido {

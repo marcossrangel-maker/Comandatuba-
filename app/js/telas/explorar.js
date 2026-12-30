@@ -22,6 +22,7 @@ import { FolhaSalvarBusca } from "../ui/FolhaSalvarBusca.js";
 import { GradeImoveis, EsqueletoGrade, ErroDosDados } from "../ui/GradeImoveis.js";
 import { Icone } from "../ui/icones.js";
 import { Segmentado } from "../ui/Segmentado.js";
+import { leiloesProximos, textoDosProximos } from "./explorar/proximos.js";
 import { poucoAlemDaDistancia, separarIncompletos } from "./explorar/avisos-calculo.js";
 import { FolhaMapaMunicipio } from "./explorar/mapa-folha.js";
 import { partesDoResumo } from "./explorar/resumo.js";
@@ -119,6 +120,33 @@ function BarraDeCategorias() {
       <${Icone} nome="seta-direita" tamanho=${20} />
     </button>
   </div>`;
+}
+
+/* ------------------------------------------------------------------ leilões próximos */
+
+/** Acompanhados com leilão em até 7 dias, com o caminho para o Catálogo. Sem nenhum, não aparece. */
+function LeiloesProximos() {
+  const { dados, catalogo, agora } = usarEstado();
+  const texto = useMemo(
+    () => (dados.fase === "ok" ? textoDosProximos(leiloesProximos(catalogo.values(), dados.porId, agora)) : ""),
+    [dados, catalogo, agora],
+  );
+  // Se foi o toque em um coração que fez a faixa aparecer, a lista desce junto com a rolagem: o cartão tocado fica
+  // onde estava. Fora do começo da página o navegador já faz isso.
+  const faixa = useRef(null);
+  const havia = useRef(false);
+  useLayoutEffect(() => {
+    const apareceu = Boolean(texto) && !havia.current;
+    havia.current = Boolean(texto);
+    if (!apareceu || !document.activeElement?.closest(".cartao-coracao")) return;
+    const area = faixa.current.closest("[data-rolagem]");
+    if (area.scrollTop === 0) area.scrollTop = faixa.current.offsetHeight + parseFloat(getComputedStyle(faixa.current).marginBottom);
+  }, [texto]);
+  if (!texto) return null;
+  return html`<a class="explorar-proximos" href=${hrefDe("catalogo")} ref=${faixa} data-teste="leiloes-proximos">
+    <${Icone} nome="calendario" tamanho=${20} />
+    <span>${texto} <span class="explorar-proximos-verbo">Ver no Catálogo</span></span>
+  </a>`;
 }
 
 /* ------------------------------------------------------------------ buscas salvas */
@@ -387,6 +415,7 @@ export default function TelaExplorar() {
           <span>Dados de demonstração: os imóveis abaixo são fictícios.</span>
         </p>`
       : null}
+    <${LeiloesProximos} />
     <${BuscasSalvas} />
     <${BarraDeResultados} />
     <${LinhaDeApoio} />

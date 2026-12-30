@@ -9,7 +9,7 @@ import { usarEstado } from "../nucleo/estado.js";
 import { usarDocumento } from "../nucleo/colecoes.js";
 import { usarRegras } from "../nucleo/regras.js";
 import { urlSegura } from "../nucleo/plataforma.js";
-import { comProcessoInformado, situacao } from "../dominio/imovel.js";
+import { comProcessoInformado, prazoDe, situacao } from "../dominio/imovel.js";
 import { distancia, tituloCurto } from "../dominio/formato.js";
 import { TopoTela } from "../ui/TopoTela.js";
 import { BotaoIcone } from "../ui/Botao.js";
@@ -23,6 +23,7 @@ import { lugarDe, ruralAConfirmar } from "./detalhe/calculos.js";
 import { Heroi } from "./detalhe/Heroi.js";
 import { Fatos } from "./detalhe/Fatos.js";
 import { Leilao } from "./detalhe/Leilao.js";
+import { OutraData } from "./detalhe/OutraData.js";
 import { Nota, PontosDeAtencao, ResumoDosPontos } from "./detalhe/Avaliacao.js";
 import { SecaoCustos } from "./detalhe/custos.js";
 import { alternarAcompanhamento } from "./detalhe/custos-guardados.js";
@@ -70,6 +71,8 @@ export default function TelaDetalhe({ id }) {
   }
 
   const s = situacao(imovel, agora);
+  // A data e a contagem da tela inteira: a mais próxima entre este anúncio e os outros do mesmo imóvel.
+  const prazo = prazoDe(imovel, s, agora);
   const curto = tituloCurto(imovel);
   const titulo = imovel.titulo.trim() || curto;
   const lugar = lugarDe(imovel, distancia(imovel.dist_capital_km));
@@ -108,6 +111,7 @@ export default function TelaDetalhe({ id }) {
         <header class="detalhe-cabeca">
           <h2 class=${classes("detalhe-titulo", titulo.length > 80 && "detalhe-titulo-longo")} data-teste="titulo">${titulo}</h2>
           ${lugar ? html`<p class="detalhe-lugar" data-teste="lugar">${lugar}</p>` : null}
+          <${OutraData} imovel=${imovel} prazo=${prazo} agora=${agora} nome="outra-data" />
           ${ruralAConfirmar(imovel)
             ? html`<p class="detalhe-rural" data-teste="rural-a-confirmar">
                 <${Selo} tom="atencao">Rural a confirmar<//>
@@ -120,10 +124,10 @@ export default function TelaDetalhe({ id }) {
               </p>`
             : null}
           <${ResumoDosPontos} imovel=${imovel} aoTocar=${irAosPontos} key=${`resumo-${tentativa}`} />
-          ${aoLado ? null : html`<${Painel} imovel=${imovel} situacao=${s} agora=${agora} />`}
+          ${aoLado ? null : html`<${Painel} imovel=${imovel} situacao=${s} prazo=${prazo} agora=${agora} />`}
         </header>
         <${Fatos} imovel=${imovel} situacao=${s} />
-        <${Leilao} imovel=${imovel} situacao=${s} agora=${agora} />
+        <${Leilao} imovel=${imovel} situacao=${s} prazo=${prazo} agora=${agora} />
         <${Nota} imovel=${imovel} />
         <div class="detalhe-ancora" ref=${pontos} tabindex="-1">
           <${PontosDeAtencao} imovel=${imovel} key=${`pontos-${tentativa}`} aoTentar=${tentarRegras} />
@@ -137,8 +141,8 @@ export default function TelaDetalhe({ id }) {
         <${AvisoCatalogo} catalogo=${regras} />
       </div>
       <div class="detalhe-lateral">
-        <${Barra} imovel=${imovel} situacao=${s} />
-        ${aoLado ? html`<${Painel} imovel=${imovel} situacao=${s} agora=${agora} />` : null}
+        <${Barra} imovel=${imovel} situacao=${s} prazo=${prazo} />
+        ${aoLado ? html`<${Painel} imovel=${imovel} situacao=${s} prazo=${prazo} agora=${agora} />` : null}
       </div>
     </div>`;
 }

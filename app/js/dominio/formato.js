@@ -542,8 +542,8 @@ export const SINAIS_INFO = {
     explicacao: "O anúncio não indica georreferenciamento do imóvel.",
   },
   indisponibilidade: {
-    rotulo: "Indisponibilidade de bens",
-    curto: "Indisponibilidade",
+    rotulo: "Indisponibilidade de bens (bloqueio)",
+    curto: "Bem bloqueado",
     explicacao: "O anúncio menciona ordem que impede o dono de vender ou transferir o imóvel.",
   },
   penhoras_multiplas: {
@@ -552,9 +552,9 @@ export const SINAIS_INFO = {
     explicacao: "Há menção a mais de uma penhora, a hipoteca ou a outros credores do imóvel.",
   },
   recurso_pendente: {
-    rotulo: "Recurso pendente",
-    curto: "Recurso pendente",
-    explicacao: "Há menção a recurso, embargos ou agravo ainda sem decisão.",
+    rotulo: "Recurso ou ação pendente",
+    curto: "Ação pendente",
+    explicacao: "Há menção a recurso, embargos ou ação judicial ainda sem decisão.",
   },
   preco_vil_risco: {
     rotulo: "Lance muito abaixo da avaliação",

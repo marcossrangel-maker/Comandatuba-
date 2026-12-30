@@ -2,18 +2,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  avisoDeOutraData,
   etiquetaDeConstrucao,
   etiquetasDoCartao,
   eventoDoCartao,
   linhaDeDados,
+  origemDaData,
   textoDoDesconto,
 } from "../../js/ui/cartao-etiquetas.js";
+import { prazoDe, situacao } from "../../js/dominio/imovel.js";
+import { textoDaContagem } from "../../js/ui/Contagem.js";
 
 const AGORA = Date.parse("2026-12-29T09:00:00-03:00");
 
 test("evento: praça numerada, venda direta sem praça e nada em leilão encerrado", () => {
-  assert.equal(eventoDoCartao({ modalidade: "judicial" }, { aberto: true, praca: { n: 1 } }), "1ª praça");
+  const duas = { modalidade: "judicial", pracas: [{ n: 1 }, { n: 2 }] };
+  assert.equal(eventoDoCartao(duas, { aberto: true, praca: { n: 1 } }), "1ª praça");
+  assert.equal(eventoDoCartao(duas, { aberto: true, praca: { n: 1 }, divergente: { data: "x" } }), "", "a data é de outro anúncio");
+  const uma = (n) => eventoDoCartao({ modalidade: "judicial", pracas: [{ n }] }, { aberto: true, praca: { n } });
+  assert.deepEqual([uma(1), uma(2), uma(0)], ["", "2ª praça", "Praça única"]);
   assert.equal(eventoDoCartao({ modalidade: "venda_direta" }, { aberto: true, praca: { n: 1 } }), "Venda direta");
   assert.equal(eventoDoCartao({ modalidade: "venda_direta" }, { aberto: true, praca: null }), "Venda direta");
   assert.equal(eventoDoCartao({ modalidade: "judicial" }, { aberto: true, praca: null }), "");
@@ -38,6 +44,9 @@ test("construção: só vira casa quando o anúncio fala em casa; sem informaç�
   assert.equal(com("Terreno c/ casa e um rancho"), "Com casa");
   assert.equal(com("Contém residência e galpões"), "Com casa");
   assert.equal(com("Área com galpões"), "Com construção");
+  assert.equal(com("Área com galpões", { area_construida_m2: 125 }), "Construção de 125 m²");
+  assert.equal(com("Casa e galpões", { area_construida_m2: 125 }), "Com casa");
+  assert.equal(com("Gleba", { area_construida_m2: 80.4, tem_construcao: null }), "Construção de 80 m²");
   assert.equal(com("Galpão em Casa Branca, perto da sede do município"), "Com construção");
   for (const comodo of ["1 dormitório", "2 DORMITORIOS", "uma suíte", "3 quartos e varanda", "cozinha ampla", "banheiros"]) {
     assert.equal(com(`Chácara com ${comodo}`), "Com casa", comodo);
@@ -57,12 +66,23 @@ test("alertas: no máximo dois à mostra, com o rural a confirmar antes dos sina
   assert.deepEqual(etiquetasDoCartao({}), { construcao: "", alertas: [], outros: 0 });
 });
 
-test("outro anúncio: dia e mês da data mais próxima, só com o leilão aberto", () => {
+test("outro anúncio: a data e a contagem são as dele, e o selo diz de onde vêm e qual é a deste", () => {
+  const origem = (imovel) => {
+    const s = situacao(imovel, AGORA);
+    const prazo = prazoDe(imovel, s, AGORA);
+    return { iso: prazo.iso, contagem: textoDaContagem(prazo.urgencia), selo: origemDaData(prazo, s.praca?.data) };
+  };
   const imovel = {
+    status: "aberto",
     pracas: [{ n: 1, data: "2027-02-01T16:00:00-03:00" }],
     data_divergente: { data: "2026-12-31T10:00:00-03:00", fonte: "Outro site", url: "https://example.com" },
   };
-  assert.equal(avisoDeOutraData(imovel, { agora: AGORA, aberto: true }), "Outro anúncio: 31/12");
-  assert.equal(avisoDeOutraData(imovel, { agora: AGORA, aberto: false }), "");
-  assert.equal(avisoDeOutraData({ ...imovel, data_divergente: null }, { agora: AGORA, aberto: true }), "");
+  assert.deepEqual(origem(imovel), {
+    iso: "2026-12-31T10:00:00-03:00",
+    contagem: "em 2 dias",
+    selo: { curto: "Data de outro anúncio", longo: "Data de outro anúncio do mesmo imóvel. Neste anúncio: 1 fev." },
+  });
+  const proprio = origem({ ...imovel, data_divergente: null });
+  assert.deepEqual([proprio.iso, proprio.contagem, proprio.selo], ["2027-02-01T16:00:00-03:00", "em 34 dias", null]);
+  assert.equal(origem({ ...imovel, status: "encerrado" }).selo, null);
 });

@@ -6,8 +6,8 @@ filtra por modalidade de venda e por ramo da Justiça: nada é reescrito. Cada c
 contaminar outra análise.
 
 Campos opcionais do catálogo (seção 5 de ``docs/due-diligence.md``): ``em_resumo``,
-``controversia``, ``ramos``, ``notas_ramo``, ``base``, ``por_que_partes`` e ``o_que_fazer_partes``
-nas regras; ``modalidades`` e ``ramos`` em cada referência; ``ramos``, ``tribunal``, ``regra`` e
+``controversia``, ``ramos``, ``notas_ramo``, ``base``, ``por_que_partes``, ``o_que_fazer_partes``,
+``em_resumo_partes`` e ``o_que_e_partes`` nas regras; ``base`` nos itens de custo; ``modalidades`` e ``ramos`` em cada referência; ``ramos``, ``tribunal``, ``regra`` e
 ``base`` nos itens da lista; ``glossario``.
 Catálogo antigo, sem eles, continua válido.
 """
@@ -39,7 +39,8 @@ ARQUIVO_REGRAS = Path(__file__).with_name("regras.json")
 _MODALIDADES_CONHECIDAS = ("judicial", "extrajudicial", "venda_direta", "licitacao")
 RAMOS = ("estadual", "trabalho", "federal")  # ramo da Justiça do leilão judicial
 # texto inteiro da regra e o campo opcional com o mesmo texto em partes, por modalidade de venda
-_PARTES = {"por_que_importa": "por_que_partes", "o_que_fazer": "o_que_fazer_partes"}
+_PARTES = {"por_que_importa": "por_que_partes", "o_que_fazer": "o_que_fazer_partes",
+           "em_resumo": "em_resumo_partes", "resumo": "o_que_e_partes"}
 
 
 @dataclass
@@ -171,15 +172,24 @@ def regras_do_imovel(catalogo: Catalogo, modalidade: Optional[str], ramo: Option
     return [r for r in catalogo.regras if vale_para(r, modalidade, ramo)]
 
 
+_DUAS_REGIOES = "2ª ou 15ª Região"
+
+
 def checklist_do_imovel(catalogo: Catalogo, modalidade: Optional[str], ramo: Optional[str] = None,
                         tribunal: Optional[str] = None) -> list[dict]:
     """Itens de conferência da modalidade e do ramo. Sem ramo conhecido, aparecem todos.
 
     Com o tribunal conhecido (``"TJSP"``, ``"TRT2"``, ``"TRT15"``, ``"TRF3"``...), sai o item
-    que aponta a consulta de OUTRO tribunal (campo ``tribunal`` do item).
+    que aponta a consulta de OUTRO tribunal (campo ``tribunal`` do item), e o texto "2ª ou 15ª Região"
+    do item de recursos cita só a região do leilão (como ``doTribunal`` faz no aplicativo).
     """
-    return [i for i in catalogo.checklist
-            if vale_para(i, modalidade, ramo) and (not tribunal or i.get("tribunal") in (None, "", tribunal))]
+    itens = [i for i in catalogo.checklist
+             if vale_para(i, modalidade, ramo) and (not tribunal or i.get("tribunal") in (None, "", tribunal))]
+    if tribunal not in ("TRT2", "TRT15"):
+        return itens
+    regiao = f"{tribunal[3:]}ª Região"
+    return [{**i, "onde": i["onde"].replace(_DUAS_REGIOES, regiao)} if _DUAS_REGIOES in i.get("onde", "") else i
+            for i in itens]
 
 
 def referencias_para(regra: dict, modalidade: Optional[str], ramo: Optional[str] = None) -> tuple[list[dict], list[dict]]:
@@ -201,7 +211,8 @@ def nota_do_ramo(regra: dict, modalidade: Optional[str], ramo: Optional[str]) ->
 
 
 def texto_da_venda(regra: dict, campo: str, modalidade: Optional[str]) -> str:
-    """``por_que_importa`` ou ``o_que_fazer`` só com as partes que valem para a modalidade da venda.
+    """``por_que_importa``, ``o_que_fazer``, ``em_resumo`` ou ``resumo`` (o "O que é" da tela) só com as
+    partes que valem para a modalidade da venda.
 
     Entram as partes gerais (``modalidades`` nulo) e as da modalidade, na ordem do catálogo. Fica o
     texto inteiro quando a regra não vem dividida, quando a modalidade não é conhecida e quando
@@ -209,8 +220,8 @@ def texto_da_venda(regra: dict, campo: str, modalidade: Optional[str]) -> str:
     """
     partes = regra.get(_PARTES[campo])
     if not partes or modalidade not in _MODALIDADES_CONHECIDAS:
-        return regra[campo]
-    return " ".join(p["texto"] for p in partes if _aplica(p, modalidade)) or regra[campo]
+        return regra.get(campo) or ""  # catálogo antigo pode não ter ``em_resumo`` nem ``resumo``
+    return " ".join(p["texto"] for p in partes if _aplica(p, modalidade)) or regra.get(campo) or ""
 
 
 def pendencia_em_markdown(frase: str) -> str:

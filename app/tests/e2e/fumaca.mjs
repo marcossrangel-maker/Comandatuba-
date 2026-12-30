@@ -106,7 +106,7 @@ async function percorrer({ abrir }, modo, tema) {
   await coracao.click();
   assert.equal(await coracao.getAttribute("aria-pressed"), "true");
   const aviso = pagina.locator(t("aviso"), { hasText: "catálogo" });
-  assert.match(await aviso.innerText(), /^Acompanhando: está no seu catálogo/);
+  assert.match(await aviso.innerText(), /^Acompanhando no Catálogo/);
   // Tirar mostra um aviso só, e Desfazer devolve.
   await coracao.click();
   assert.equal(await coracao.getAttribute("aria-pressed"), "false");
@@ -311,6 +311,13 @@ async function cartoesExplicados({ abrir }) {
     imovel("com-casa", { descricao: "Sítio com casa sede e pomar.", tem_construcao: true, desagio: true }),
     imovel("so-galpao", { descricao: "Área com galpão.", tem_construcao: true, area_ha: 0.5 }),
     imovel("sem-nada", { descricao: "Gleba de pasto.", confianca_rural: 0.4, sinais: ["ocupado", "fracao_ideal", "arrendamento"] }),
+    imovel("duas-pracas", {
+      pracas: [
+        { n: 1, data: "2027-02-01T16:00:00-03:00", lance_min: 300000 },
+        { n: 2, data: "2027-02-10T16:00:00-03:00", lance_min: 200000 },
+      ],
+    }),
+    imovel("com-area", { descricao: "Área com galpão.", area_construida_m2: 125 }),
     imovel("venda", { modalidade: "venda_direta", lance_min: null, pracas: [] }),
     imovel("outra-data", {
       data_divergente: { data: "2026-12-31T10:00:00-03:00", fonte: "Outro site de exemplo", url: "https://www.example.com/x", lance_min: null },
@@ -325,14 +332,22 @@ async function cartoesExplicados({ abrir }) {
   assert.equal(await no("so-galpao", "cartao-construcao").innerText(), "Com construção");
   assert.equal(await no("sem-nada", "cartao-construcao").count(), 0);
   assert.match(await no("com-casa", "cartao-nota").textContent(), /Nota de triagem 88 de 100: não é recomendação de compra/);
-  assert.match(await no("com-casa", "cartao-desconto").innerText(), /^70% abaixo\s+da avaliação$/);
-  assert.equal(await no("com-casa", "cartao-evento").innerText(), "1ª praça");
+  assert.match(await no("com-casa", "cartao-nota").getAttribute("class"), /^selo cartao-nota$/, "a nota tem tom neutro");
+  assert.match(await no("com-casa", "cartao-desconto").textContent(), /^\s*70% abaixo da avaliação\s*$/);
+  assert.match(await no("com-casa", "cartao-avaliacao").innerText(), /^Avaliação R\$\s1 mi$/);
+  assert.ok((await no("com-casa", "cartao-avaliacao").boundingBox()).width > 80, "a palavra Avaliação está à vista");
+  assert.equal(await pagina.locator(`${t("cartao")} s`).count(), 0, "nada riscado");
+  assert.equal(await no("com-casa", "cartao-evento").count(), 0, "data única: o anúncio não diz que é 1ª praça");
+  assert.equal(await no("duas-pracas", "cartao-evento").innerText(), "1ª praça");
+  assert.equal(await no("com-area", "cartao-construcao").innerText(), "Construção de 125 m²");
   assert.equal(await no("venda", "cartao-evento").innerText(), "Venda direta");
   assert.match(await no("so-galpao", "cartao-por-area").innerText(), /\/m²$/);
   assert.match(await no("com-casa", "cartao-por-area").innerText(), /\/ha$/);
   assert.deepEqual(await no("sem-nada", "cartao-alerta").allInnerTexts(), ["Rural a confirmar", "Fração ideal"]);
   assert.match(await no("sem-nada", "cartao-etiquetas").innerText(), /\+2/);
-  assert.equal(await no("outra-data", "cartao-outra-data").innerText(), "Outro anúncio: 31/12");
+  const cartaoDeOutraData = pagina.locator(`${t("cartao")}[data-id="outra-data"]`);
+  assert.match(await cartaoDeOutraData.locator(".cartao-data").innerText(), /^qui, 31 dez · 10h\s+em 2 dias\s+Data de outro anúncio/);
+  assert.match(await no("outra-data", "cartao-outra-data").textContent(), /Data de outro anúncio do mesmo imóvel\. Neste anúncio: 1 fev\./);
   assert.equal(await pagina.locator(t("cartao-outra-data")).count(), 1);
   assert.equal(await pagina.locator(t("cartao-sem-preco")).count(), 0, "sem filtro de preço, basta o Não informado");
   await conferirTela(pagina, "360, cartões");
@@ -359,7 +374,7 @@ async function cartoesExplicados({ abrir }) {
   await pagina.locator(`${t("distancia")} [data-valor="150"]`).click();
   await pagina.locator(t("preco-ate-1000000")).click();
   await pagina.locator(t("aplicar-filtros")).click();
-  await conferirContagem(pagina, 2, "com casa ou construção");
+  await conferirContagem(pagina, 3, "com casa ou construção");
   const resumo = pagina.locator(".explorar-pilula-apoio");
   assert.match(await resumo.innerText(), /com casa$/);
   assert.ok(await resumo.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth), "resumo cortado");
@@ -556,9 +571,108 @@ async function editarBusca({ abrir }) {
   await pagina.locator(t("nova-busca")).click();
   assert.equal(await pagina.locator(".folha-titulo").innerText(), "Nova busca");
   assert.match(await pagina.locator(t("salvar-busca-filtros")).getAttribute("class"), /botao-primario/);
+
+  // Salvar uma busca nova não filtra o Explorar; "Ver os imóveis", no aviso, é que aplica.
+  const salvarHaras = async (nomeDaBusca) => {
+    await pagina.locator(t("tipo-haras")).click();
+    await pagina.locator(t("salvar-busca-filtros")).click();
+    await pagina.locator(t("nome-busca")).fill(nomeDaBusca);
+    const chave = pagina.locator(t("notificar-busca"));
+    assert.match(await chave.innerText(), /Avisar sobre novidades\s+Ligado/);
+    await chave.click();
+    assert.match(await chave.innerText(), /Avisar sobre novidades\s+Desligado/);
+    await conferirTela(pagina, "360, salvar busca");
+    await foto("fumaca-360-salvar-busca");
+    await pagina.locator(t("confirmar-salvar-busca")).click();
+    await pagina.waitForSelector(t("folha-filtros"), { state: "detached" });
+    await pagina.waitForTimeout(400);
+    assert.equal(await pagina.evaluate(() => location.hash), "#buscas", "salvar não troca de tela");
+  };
+  await salvarHaras("Haras");
+  const aviso = pagina.locator(t("aviso"));
+  assert.match(await aviso.innerText(), /^Busca salva, sem aviso\s+Ver os imóveis/);
+  await foto("fumaca-360-busca-salva");
+  await pagina.evaluate(() => (location.hash = "#explorar"));
+  await conferirContagem(pagina, total, "salvar uma busca nova não filtra o Explorar");
+  assert.equal(await pagina.locator(`${t("busca-salva")}[aria-pressed="true"]`).count(), 0);
+
+  await pagina.evaluate(() => (location.hash = "#buscas"));
+  await pagina.locator(t("nova-busca")).click();
+  await salvarHaras("Haras de novo");
+  await aviso.locator(t("aviso-acao")).click();
+  await pagina.waitForSelector(`${t("busca-salva")}[aria-pressed="true"]`);
+  assert.equal(await pagina.locator(`${t("busca-salva")}[aria-pressed="true"]`).innerText(), "Haras de novo");
+  assert.ok((await cartoes(pagina)) < total, "Ver os imóveis aplica a busca");
+
+  // Com uma busca aplicada: cancelar outra nova não mexe nela, e mudar os critérios dela chega ao Explorar.
+  const filtrados = await cartoes(pagina);
+  await pagina.evaluate(() => (location.hash = "#buscas"));
+  await pagina.locator(t("nova-busca")).click();
+  await pagina.locator(t("tipo-fazenda")).click();
+  await pagina.locator(t("folha-fechar")).click();
+  await pagina.waitForSelector(t("folha-filtros"), { state: "detached" });
+  await pagina.evaluate(() => (location.hash = "#explorar"));
+  await conferirContagem(pagina, filtrados, "cancelar uma busca nova");
+  assert.equal(await pagina.locator(`${t("busca-salva")}[aria-pressed="true"]`).innerText(), "Haras de novo");
+  await pagina.evaluate(() => (location.hash = "#buscas"));
+  await pagina.locator(t("busca"), { hasText: "Haras de novo" }).locator(t("editar-busca")).click();
+  await pagina.locator(t("tipo-sitio")).click();
+  await pagina.locator(t("salvar-alteracoes")).click();
+  await pagina.waitForSelector(t("folha-filtros"), { state: "detached" });
+  await pagina.waitForTimeout(400);
+  assert.equal(await pagina.evaluate(() => location.hash), "#buscas");
+  await pagina.evaluate(() => (location.hash = "#explorar"));
+  await pagina.waitForSelector(`${t("busca-salva")}[aria-pressed="true"]`);
+  assert.ok((await cartoes(pagina)) > filtrados, "a busca aplicada passa a usar os critérios novos");
   assert.deepEqual(problemas, [], "editar busca: erros de console");
   await fechar();
   console.log("ok: edição de busca salva");
+}
+
+/** Aviso do coração sem cobrir os cartões, e a faixa dos leilões próximos com o mesmo número da aba Catálogo. */
+async function avisoEProximos({ abrir }) {
+  for (const [largura, altura, tema] of [[360, 740, "dark"], [390, 844, "light"], [1280, 800, "light"]]) {
+    const { pagina, problemas, foto, fechar } = await abrir({ tela: { width: largura, height: altura }, tema, reduzido: true });
+    const lista = [
+      imovel("perto", { desagio: true, pracas: [{ n: 1, data: "2027-01-04T10:00:00-03:00", lance_min: 300000 }] }),
+      imovel("outra-data", { data_divergente: { data: "2027-01-05T10:00:00-03:00", fonte: "Outro site de exemplo", url: "https://www.example.com/x", lance_min: null } }),
+      imovel("longe"),
+      ...[1, 2, 3, 4, 5].map((n) => imovel(`outro-${n}`)),
+    ];
+    await pagina.route(/\/data\/imoveis\.json/, (rota) => rota.fulfill({ json: lista }));
+    await pagina.reload();
+    const no = (id, peca) => pagina.locator(`${t("cartao")}[data-id="${id}"] ${t(peca)}`);
+    const topoDe = async (id) => (await pagina.locator(`${t("cartao")}[data-id="${id}"]`).boundingBox()).y;
+    await no("perto", "coracao").waitFor();
+    assert.equal(await pagina.locator(t("leiloes-proximos")).count(), 0, "sem acompanhados não há faixa");
+
+    await pagina.waitForTimeout(600); // a entrada dos cartões move a caixa medida
+    const antes = await topoDe("perto");
+    await no("perto", "coracao").click();
+    const faixa = pagina.locator(t("leiloes-proximos"));
+    await faixa.waitFor();
+    assert.ok(Math.abs((await topoDe("perto")) - antes) <= 3, `${largura}: o cartão tocado sai do lugar`); // com o mouse em cima ele sobe 2 px
+    assert.match(await faixa.innerText(), /^1\sleilão que você acompanha em até 7 dias: seg, 4\/01\. Ver no Catálogo$/);
+    const aviso = await pagina.locator(t("aviso")).boundingBox();
+    assert.ok(aviso.height <= 48, `${largura}: aviso em mais de uma linha`);
+    const topoFixo = await pagina.locator(".explorar-topo").boundingBox();
+    assert.ok(aviso.y >= 0 && aviso.y + aviso.height <= topoFixo.y + topoFixo.height, `${largura}: o aviso passa do cabeçalho e cobre a lista`);
+    assert.ok((await pagina.locator(t("aviso-acao")).boundingBox()).height >= 44, "Desfazer com altura de toque");
+    await foto(`fumaca-${largura}-aviso-no-alto`);
+
+    await no("outra-data", "coracao").click();
+    await no("longe", "coracao").click();
+    await pagina.locator("#principal").evaluate((el) => (el.scrollTop = 0));
+    assert.match(await faixa.innerText(), /^2\sleilões que você acompanha em até 7 dias\. O próximo: seg, 4\/01\./);
+    await pagina.waitForFunction((s) => document.querySelector(`${s} .aba-ponto`)?.textContent === "2", t("aba-catalogo"));
+    await conferirTela(pagina, `${largura}, leilões próximos`);
+    await foto(`fumaca-${largura}-proximos`);
+    await faixa.click();
+    await pagina.waitForSelector(t("tela-catalogo"));
+    assert.deepEqual(problemas, [], `${largura}: aviso e próximos`);
+    await fechar();
+  }
+  console.log("ok: aviso no alto e leilões próximos");
 }
 
 async function telaLarga({ abrir }) {
@@ -595,6 +709,7 @@ await comNavegador(async (ferramentas) => {
   await cartoesExplicados(ferramentas);
   await ajudasDaBusca(ferramentas);
   await editarBusca(ferramentas);
+  await avisoEProximos(ferramentas);
   await telaLarga(ferramentas);
 });
 console.log("Explorar: tudo certo.");

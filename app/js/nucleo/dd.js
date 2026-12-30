@@ -18,12 +18,18 @@ export const TIPOS_ANEXO = [
 
 export const NIVEIS_DD = [
   { id: "automatica", rotulo: "Automática", ajuda: "Leitura do anúncio e dos documentos disponíveis, com as regras do catálogo." },
-  { id: "aprofundada", rotulo: "Aprofundada", ajuda: "Precisa do número do processo ou dos documentos anexados. Demora mais: é feita depois, em sessão própria." },
+  { id: "aprofundada", rotulo: "Aprofundada", ajuda: "Precisa do número do processo ou dos documentos anexados. Fica pronta na atualização automática seguinte (por volta das 6h20), uma análise aprofundada por dia." },
 ];
 
 /** O que a análise automática faz e o que ela não faz: aparece antes e depois do pedido, sempre igual. */
 export const ALCANCE_DD =
   "A análise automática lê o anúncio e os documentos que você anexar ou que ela conseguir baixar, e aplica o catálogo de regras. Não substitui a leitura da matrícula e do edital.";
+/** O que a pessoa recebe, em qualquer nível. */
+export const ENTREGA_DD = [
+  "O que o anúncio e os documentos dizem sobre ônus, ocupação e dívidas.",
+  "A lista de pontos de atenção, com a base legal de cada um.",
+  "O que ficou sem conferir.",
+];
 export const DICA_DE_ANEXO = "Anexar o edital e a matrícula melhora o resultado.";
 
 /** Uma análise que começou na hora costuma terminar em minutos; depois deste prazo, o pedido volta a esperar a atualização diária. */
@@ -67,7 +73,7 @@ export function estadoDoPedido(pedido, { agora, agenda = "", local = false }) {
       situacao: "andamento",
       titulo: "Análise em andamento",
       texto: aprofundada
-        ? "A parte automática deste pedido já foi feita. Falta a aprofundada, que é feita em sessão própria e leva mais tempo. O resultado aparece aqui."
+        ? "A parte automática deste pedido já foi feita. Falta a aprofundada, que sai na atualização automática da manhã, uma por dia. O resultado aparece aqui."
         : "A leitura dos documentos já começou. O resultado aparece aqui.",
     };
   }
@@ -81,7 +87,7 @@ export function estadoDoPedido(pedido, { agora, agenda = "", local = false }) {
   }
   const chamada = deIso(pedido.disparado_em);
   const feito = dataHoraBreve(deIso(pedido.pedido_em) === null ? pedido.disparado_em : pedido.pedido_em);
-  const depois = aprofundada ? " A parte aprofundada vem depois, em sessão própria." : "";
+  const depois = aprofundada ? " A parte aprofundada vem depois, na atualização automática da manhã, uma por dia." : "";
   if (chamada !== null && agora - chamada < PRAZO_DA_CHAMADA_MS) {
     return {
       situacao: "chamada",

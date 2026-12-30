@@ -81,4 +81,48 @@ export function linhasDeOutrasFontes(imovel) {
     .map(({ ordem: _, ...linha }) => linha);
 }
 
+/** Com mais anúncios do que isto, a tela mostra só os que não batem com o principal e recolhe os iguais. */
+const MAXIMO_A_VISTA = 5;
+
+/**
+ * Separa as linhas que ficam à vista das que ficam recolhidas.
+ * @param {ReturnType<typeof linhasDeOutrasFontes>} linhas
+ * @returns {{aVista: object[], iguais: object[], quantosIguais: number}} quantosIguais: anúncios (não linhas) recolhidos
+ */
+export function separarIguais(linhas) {
+  const contar = (lista) => lista.reduce((n, l) => n + l.itens.length, 0);
+  if (contar(linhas) <= MAXIMO_A_VISTA) return { aVista: linhas, iguais: [], quantosIguais: 0 };
+  const iguais = linhas.filter((l) => !l.difere);
+  return { aVista: linhas.filter((l) => l.difere), iguais, quantosIguais: contar(iguais) };
+}
+
+/** Domínio sem os subdomínios: "documentacaoleilao.portalzuk.com.br" vira "portalzuk.com.br". */
+export function siteDe(url) {
+  const partes = dominioDe(url).split(".");
+  return partes.slice(/^(com|gov|jus|net|org|leg|adv|eco)$/.test(partes[partes.length - 2]) ? -3 : -2).join(".");
+}
+
+/**
+ * Documentos do anúncio principal e os que a coleta trouxe de outros anúncios do mesmo imóvel. O documento não diz de
+ * qual anúncio veio: vale o site dele. É do principal o que está no site do anúncio ou no do leiloeiro; sem anúncio em
+ * outro site, não há de onde mais ter vindo.
+ * @param {object} imovel
+ * @param {{url: string}[]} docs
+ * @returns {{deste: object[], deOutros: object[]}}
+ */
+export function separarDocumentos(imovel, docs) {
+  const principal = siteDe(imovel.url);
+  const emOutroSite = (Array.isArray(imovel.outras_fontes) ? imovel.outras_fontes : []).some((o) => {
+    const site = siteDe(o?.url);
+    return site && site !== principal;
+  });
+  if (!emOutroSite) return { deste: docs, deOutros: [] };
+  const leiloeiro = String(imovel.leiloeiro ?? "").toLowerCase();
+  const daqui = (d) => {
+    const site = siteDe(d.url);
+    return site === principal || leiloeiro.includes(site);
+  };
+  return { deste: docs.filter(daqui), deOutros: docs.filter((d) => !daqui(d)) };
+}
+
 const comparar = (a, b) => (a === b ? 0 : a < b ? -1 : 1);

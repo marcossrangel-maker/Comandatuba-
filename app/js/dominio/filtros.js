@@ -5,6 +5,7 @@
  * ficam em collector/tests/vetores_filtros.json e rodam em app/tests/unidade/filtros.test.mjs.
  */
 import {
+  proximaDataEfetiva,
   proximaPraca,
   lanceVigente,
   desagioPct,
@@ -221,8 +222,8 @@ export function criarPredicado(filtro, agora) {
     if (!cabe(numeroOuNulo(imovel.nota), f.nota_min, null)) return false;
 
     if (f.dias_ate_leilao_max !== null) {
-      const proxima = proximaPraca(imovel, t);
-      const quando = proxima ? deIso(proxima.data) : null;
+      // O prazo conta pela data mais próxima entre os anúncios do mesmo imóvel, a mesma que as telas mostram.
+      const quando = dataDaProxima(imovel, t);
       if (quando === null) {
         if (!incompletos) return false;
       } else if ((quando - t) / MS_DIA > f.dias_ate_leilao_max) {
@@ -289,9 +290,10 @@ export function contar(lista, filtro, agora) {
   return n;
 }
 
+/** Data que vale para ordenar e para o filtro de prazo: a de `proximaDataEfetiva` (praça ou outro anúncio). */
 function dataDaProxima(imovel, t) {
-  const proxima = proximaPraca(imovel, t);
-  return proxima ? deIso(proxima.data) : null;
+  const efetiva = proximaDataEfetiva(imovel, t);
+  return efetiva ? efetiva.quando : null;
 }
 
 /** Chaves de comparação de cada critério: pares [valor ou null, direção (1 crescente, -1 decrescente)]. */

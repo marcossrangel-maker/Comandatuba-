@@ -82,10 +82,11 @@ de ponta a ponta em celular e em tela larga, no tema claro e no escuro.
   leitura do edital, da matrícula e do processo. Quando um documento não pôde ser baixado, o resultado diz
   qual e pede o anexo.
 - O ramo da Justiça (estadual, do trabalho ou federal) é deduzido do número do processo ou do texto do
-  anúncio. Quando o anúncio não traz o número, dá para informá-lo no pedido de análise. Execução fiscal que corre na Justiça Estadual não é reconhecida como tal: as notas próprias da
+  anúncio. Sem o número, o tribunal do trabalho (2ª ou 15ª Região) sai da sede da vara, quando ela não deixa
+  dúvida; nos demais casos fica em branco. Quando o anúncio não traz o número, dá para informá-lo no pedido de análise. Execução fiscal que corre na Justiça Estadual não é reconhecida como tal: as notas próprias da
   Lei 6.830/1980 só aparecem para a Justiça Federal.
 - As referências legais do catálogo de regras precisam de conferência na fonte oficial antes de qualquer uso
-  profissional. As marcadas com "Visto em busca: releia na fonte" foram conferidas apenas em resultado de
+  profissional. As marcadas com "Não conferido na fonte oficial" foram conferidas apenas em resultado de
   busca na internet, sem abrir a página oficial; as marcadas como não verificadas trazem o que falta
   confirmar. Detalhes em `docs/due-diligence.md`.
 - O widget é atualizado uma vez por dia. Ele não recebe avisos em tempo real.

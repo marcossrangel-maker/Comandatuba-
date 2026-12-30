@@ -17,7 +17,6 @@ import { Selo } from "../ui/Selo.js";
 import { classes } from "../ui/util.js";
 import {
   DIAS_PROXIMOS,
-  JANELA_SEM_VISITA,
   dataDoRelatorio,
   geralDoRelatorio,
   leiloesProximos,
@@ -26,6 +25,7 @@ import {
   ordenarRelatorios,
   relatorioNaoLido,
   resumoDoRelatorio,
+  textoDoPeriodo,
 } from "./novidades/calculo.js";
 import { FolhaNovos, FolhaRelatorio } from "./novidades/folhas.js";
 import { LinhaImovel } from "./novidades/linha.js";
@@ -370,7 +370,7 @@ export default function TelaNovidades() {
       ${ok
         ? html`<div class="novidades-visita">
             <p data-teste="desde">
-              ${temVisita ? `Desde ${dataHoraBreve(visto)}` : `Últimos ${JANELA_SEM_VISITA} dias`}
+              ${textoDoPeriodo(temVisita ? dataHoraBreve(visto) : "", haNovidade)}
             </p>
             ${haNovidade
               ? html`<${Botao} variante="fantasma" tamanho="pequeno" icone="check" onClick=${marcar} data-teste="marcar-visto">Marcar tudo como visto<//>`

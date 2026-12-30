@@ -51,7 +51,7 @@ export function alertasNaLinha(pendencias) {
   return Boolean(pendencias?.some((p) => p.tipo === "alerta"));
 }
 
-/** Linha "Sem lance máximo, checklist 0 de 23, recurso pendente". */
+/** Linha "Sem lance máximo, checklist 0 de 23, ação pendente". */
 export function LinhaDePendencias({ pendencias, sinais }) {
   if (!pendencias?.length) return null;
   return html`<p class="acomp-pendencias" data-teste="pendencias">

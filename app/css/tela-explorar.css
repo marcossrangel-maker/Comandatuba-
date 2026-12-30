@@ -264,6 +264,33 @@
   margin-bottom: 12px;
 }
 
+/* Lembrete dos leilões perto, entre os acompanhados: a faixa inteira leva ao Catálogo */
+.tela-explorar .explorar-proximos {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-bottom: 10px;
+  padding: 8px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--atencao-suave);
+  color: var(--atencao-texto);
+  font-size: var(--t-13);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.tela-explorar .explorar-proximos > .icone {
+  flex: none;
+}
+
+.tela-explorar .explorar-proximos-verbo {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
 .tela-explorar .explorar-buscas {
   display: flex;
   align-items: center;
@@ -384,12 +411,6 @@
 
 .tela-explorar .explorar-ordem svg {
   color: var(--tinta-2);
-}
-
-/* A escolha do modo e as dos filtros ganham a cor de seleção: no escuro só o fundo não bastava */
-.tela-explorar .segmentado-opcao[aria-pressed="true"],
-.filtros .segmentado-opcao[aria-pressed="true"] {
-  color: var(--mata-forte);
 }
 
 .tela-explorar .estado-vazio {
@@ -672,6 +693,24 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+}
+
+/* "Ligado" ou "Desligado" junto da chave */
+.salvar-busca .interruptor-texto {
+  flex: 1 1 auto;
+}
+
+.salvar-busca .interruptor-rotulo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.salvar-busca-estado {
+  font-size: var(--t-13);
+  font-weight: 600;
+  color: var(--tinta-2);
 }
 
 .salvar-busca-criterios {

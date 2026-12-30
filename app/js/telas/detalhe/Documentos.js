@@ -1,19 +1,18 @@
 /** Documentos e links, descrição do anúncio, histórico e outras fontes. */
 import { html, useLayoutEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { consultasDosAutos, usarRegras } from "../../nucleo/regras.js";
+import { caminhosDoProcesso, consultasDosAutos, usarRegras } from "../../nucleo/regras.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { hrefDe } from "../../nucleo/rotas.js";
 import { dataCurta, dataHoraBreve, juntarValores, moeda, plural, rotuloStatus, tituloCurto } from "../../dominio/formato.js";
 import { nomeDaFonte } from "../../dominio/fontes.js";
-import { situacao } from "../../dominio/imovel.js";
+import { prazoDe, situacao } from "../../dominio/imovel.js";
 import { Botao } from "../../ui/Botao.js";
 import { copiarComAviso } from "../../ui/Copiar.js";
 import { Icone } from "../../ui/icones.js";
 import { classes, usarId } from "../../ui/util.js";
-import { buscaNoMapa, documentosAusentes, documentosDe, dominioDe, historicoDe, reais } from "./calculos.js";
-import { dataDaLinha, linhasDeOutrasFontes } from "./fontes-calculo.js";
-import { OutraData } from "./OutraData.js";
+import { buscaNoMapa, documentosAusentes, documentosDe, dominioDe, historicoDe, nomeDoCartorio, reais } from "./calculos.js";
+import { dataDaLinha, linhasDeOutrasFontes, separarDocumentos, separarIguais, siteDe } from "./fontes-calculo.js";
 import { NomesExplicados } from "./Termos.js";
 import { Secao } from "./Secao.js";
 
@@ -33,14 +32,22 @@ function LinhaLink({ icone, titulo, apoio, url, teste }) {
   </li>`;
 }
 
+const enderecoDe = (item) => [dominioDe(item.url), item.url_confirmada === false ? "endereço a conferir" : ""].filter(Boolean).join(", ");
+
+/** O item geral dos autos tem título de tarefa: como link, diz o portal que abre. */
+const tituloDaConsulta = (item, primeiroComNumero) => {
+  if (item.id !== "autos_processo") return item.titulo;
+  return primeiroComNumero ? "Consultar processo" : "Processo no TJSP (e-SAJ)";
+};
+
 /** Links para consultar os autos, com o número do processo à mão ou não. */
 const linksDosAutos = (consultas, comNumero) =>
   consultas.map(
     (item, i) => html`<${LinhaLink}
       key=${item.id}
       icone="martelo"
-      titulo=${comNumero && i === 0 && item.id === "autos_processo" ? "Consultar processo" : item.titulo}
-      apoio=${[dominioDe(item.url), item.url_confirmada === false ? "endereço a conferir" : ""].filter(Boolean).join(", ")}
+      titulo=${tituloDaConsulta(item, comNumero && i === 0)}
+      apoio=${enderecoDe(item)}
       url=${item.url}
       teste=${`consulta-${item.id}`}
     />`,
@@ -67,22 +74,42 @@ function Processo({ imovel }) {
     ${linksDosAutos(consultas, true)}`;
 }
 
+/** Portal dos registradores, com o que a pessoa vai precisar digitar lá: o número da matrícula e o cartório. */
+function OndeMatricula({ imovel, catalogo }) {
+  const item = catalogo?.checklist.find((i) => i.id === "matricula_atualizada" && i.url);
+  if (!item) return null;
+  const cartorio = nomeDoCartorio(imovel.cartorio);
+  const numero = imovel.matricula ? `Matrícula ${imovel.matricula}` : "";
+  const sabido = [numero, cartorio].filter(Boolean).join(", ");
+  const falta = [numero ? "" : "o número", cartorio ? "" : "o cartório"].filter(Boolean).join(" nem ");
+  const dados = [sabido, falta ? `O anúncio não traz ${falta}` : ""].filter(Boolean).join(". ");
+  return html`<${LinhaLink} icone="documento" titulo="Matrícula no portal dos registradores"
+    apoio=${`${dados}. ${enderecoDe(item)}`} url=${item.url} teste="onde-matricula" />`;
+}
+
 /**
- * O que fazer quando faltam o edital, a matrícula ou o processo: abrir o anúncio de origem, consultar os autos
- * no tribunal (com o endereço que o checklist do catálogo traz) e anotar o que achar.
+ * O que fazer quando faltam o edital, a matrícula ou o processo: a página do lote, o portal dos registradores e a consulta
+ * do tribunal (os endereços são os do checklist do catálogo), e anotar o que achar.
  */
 function OndeProcurar({ imovel }) {
   const { catalogo: acompanhados, acoes } = usarEstado();
   const { catalogo } = usarRegras();
   const semProcesso = imovel.modalidade === "judicial" && !imovel.processo && !imovel.processo_informado;
-  const falta = semProcesso || documentosAusentes(imovel).some((d) => d.termo === "edital" || d.termo === "matricula");
-  if (!falta) return null;
-  const consultas = semProcesso ? consultasDosAutos(catalogo, imovel) : [];
+  const ausentes = documentosAusentes(imovel).map((d) => d.termo);
+  const semEdital = ausentes.includes("edital");
+  const semMatricula = ausentes.includes("matricula");
+  if (!semProcesso && !semEdital && !semMatricula) return null;
+  const { consultas, aviso } = semProcesso ? caminhosDoProcesso(catalogo, imovel) : { consultas: [], aviso: "" };
+  const pagina = imovel.modalidade === "venda_direta" ? "página do imóvel no site de quem vende" : "página do lote no site do leiloeiro";
   const acompanha = acompanhados.has(imovel.id);
   return html`<div class="detalhe-onde" data-teste="onde-procurar">
     <h3 class="detalhe-subtitulo">Onde procurar</h3>
     <ul class="detalhe-links">
-      <${LinhaLink} icone="link-externo" titulo="Anúncio de origem" apoio=${dominioDe(imovel.url)} url=${imovel.url} teste="onde-anuncio" />
+      ${semEdital
+        ? html`<${LinhaLink} icone="link-externo" titulo=${`Edital, na ${pagina}`} apoio=${dominioDe(imovel.url)} url=${imovel.url} teste="onde-anuncio" />`
+        : null}
+      ${semMatricula ? html`<${OndeMatricula} imovel=${imovel} catalogo=${catalogo} />` : null}
+      ${aviso ? html`<li class="detalhe-onde-aviso" data-teste="onde-aviso">${aviso}</li>` : null}
       ${linksDosAutos(consultas, false)}
     </ul>
     <p class="texto-apoio">
@@ -96,10 +123,17 @@ function OndeProcurar({ imovel }) {
   </div>`;
 }
 
+/** Documento com o site de onde vem, para não haver dois links com o mesmo nome. */
+const linhasDeDocs = (docs) =>
+  docs.map(
+    (d) => html`<${LinhaLink} key=${d.url} icone="documento" titulo=${html`${d.rotulo}<span class="detalhe-doc-site">, ${siteDe(d.url)}</span>`}
+      apoio=${d.titulo} url=${d.url} teste=${`doc-${d.tipo}`} />`,
+  );
+
 /** @param {{imovel: object}} props */
 export function Documentos({ imovel }) {
   const site = atributosLinkExterno(imovel.url);
-  const docs = documentosDe(imovel);
+  const { deste, deOutros } = separarDocumentos(imovel, documentosDe(imovel));
   const ausentes = documentosAusentes(imovel);
   const mapa = buscaNoMapa(imovel);
   const doLeiloeiro = imovel.leiloeiro || imovel.modalidade === "judicial" || imovel.modalidade === "extrajudicial";
@@ -112,9 +146,7 @@ export function Documentos({ imovel }) {
           <p class="detalhe-destino texto-apoio">${dominioDe(imovel.url)}</p>`
       : html`<p class="detalhe-ausente">O link do anúncio não foi informado.</p>`}
     <ul class="detalhe-links">
-      ${docs.map(
-        (d) => html`<${LinhaLink} key=${d.url} icone="documento" titulo=${d.rotulo} apoio=${d.titulo || dominioDe(d.url)} url=${d.url} teste=${`doc-${d.tipo}`} />`,
-      )}
+      ${linhasDeDocs(deste)}
       ${ausentes.length
         ? html`<li class="detalhe-sem-doc" data-teste="docs-ausentes">
             <${Icone} nome="info" tamanho=${22} /><span>Sem link no anúncio: <${NomesExplicados} itens=${ausentes} />.</span>
@@ -123,6 +155,14 @@ export function Documentos({ imovel }) {
       ${imovel.processo || imovel.processo_informado ? html`<${Processo} imovel=${imovel} />` : null}
       ${mapa ? html`<${LinhaLink} icone="mapa" titulo="Ver no mapa" apoio=${mapa.apoio} url=${mapa.url} teste="ver-mapa" />` : null}
     </ul>
+    ${deOutros.length
+      ? html`<div class="detalhe-onde" data-teste="docs-de-outros">
+          <h3 class="detalhe-subtitulo">De outros anúncios do mesmo imóvel</h3>
+          <ul class="detalhe-links">
+            ${linhasDeDocs(deOutros)}
+          </ul>
+        </div>`
+      : null}
     <${OndeProcurar} imovel=${imovel} />
   <//>`;
 }
@@ -246,20 +286,35 @@ export function OutrasFontes({ imovel }) {
   const nome = (id) => nomeDaFonte((dados.meta?.fontes ?? []).find((f) => f?.id === id) ?? { id }).nome;
   const linhas = linhasDeOutrasFontes(imovel);
   const total = linhas.reduce((n, l) => n + l.itens.length, 0);
+  const { aVista, iguais, quantosIguais } = separarIguais(linhas);
   const s = situacao(imovel, agora);
+  const prazo = prazoDe(imovel, s, agora);
   const mostrado = [s.quando !== null ? dataDaLinha(s.praca.data) : "", s.lance !== null ? reais(s.lance) : ""].filter(Boolean).join(" · ");
   const relacionados = (imovel.relacionados ?? []).map((id) => dados.porId.get(id)).filter(Boolean);
   const visto = dataHoraBreve(imovel.visto_em);
   return html`${linhas.length
       ? html`<${Secao} titulo="Também anunciado em" nome="outras-fontes">
           <p class="texto-apoio" data-teste="outras-fontes-nota">
-            É o mesmo imóvel em ${plural(total, "outro anúncio", "outros anúncios")}. ${mostrado ? `Esta tela usa ${mostrado}. ` : ""}Confira
-            no site antes de decidir.
+            É o mesmo imóvel em ${plural(total, "outro anúncio", "outros anúncios")}. ${mostrado ? `Este anúncio marca ${mostrado}. ` : ""}${prazo.divergente
+              ? `A contagem desta tela usa a data mais próxima, ${dataDaLinha(prazo.iso)}. `
+              : ""}Confira no site antes de decidir.
           </p>
-          <${OutraData} imovel=${imovel} agora=${agora} nome="outra-data-fontes" />
-          <ul class="detalhe-links">
-            ${linhas.map((l) => html`<${LinhaDeFonte} key=${l.chave} linha=${l} />`)}
-          </ul>
+          ${aVista.length
+            ? html`<ul class="detalhe-links">
+                ${aVista.map((l) => html`<${LinhaDeFonte} key=${l.chave} linha=${l} />`)}
+              </ul>`
+            : null}
+          ${iguais.length
+            ? html`<details class="detalhe-gerais" data-teste="anuncios-iguais">
+                <summary>
+                  <span>Ver ${quantosIguais === 1 ? "o anúncio igual" : `os ${quantosIguais} anúncios iguais`}</span>
+                  <${Icone} nome="seta-baixo" tamanho=${20} classe="detalhe-seta" />
+                </summary>
+                <ul class="detalhe-links">
+                  ${iguais.map((l) => html`<${LinhaDeFonte} key=${l.chave} linha=${l} />`)}
+                </ul>
+              </details>`
+            : null}
         <//>`
       : null}
     ${relacionados.length

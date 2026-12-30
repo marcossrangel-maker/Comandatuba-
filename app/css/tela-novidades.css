@@ -397,6 +397,13 @@
   line-height: 1.25;
 }
 
+.novidades-relatorio-retrato {
+  margin-bottom: 16px;
+  font-size: var(--t-13);
+  line-height: 1.4;
+  color: var(--tinta-2);
+}
+
 .novidades-relatorio-topo {
   margin-bottom: 14px;
 }

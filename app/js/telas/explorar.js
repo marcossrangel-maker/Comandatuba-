@@ -25,7 +25,7 @@ import { Segmentado } from "../ui/Segmentado.js";
 import { leiloesProximos, textoDosProximos } from "./explorar/proximos.js";
 import { poucoAlemDaDistancia, separarIncompletos } from "./explorar/avisos-calculo.js";
 import { FolhaMapaMunicipio } from "./explorar/mapa-folha.js";
-import { cancelarMapaNoAlto, pedirMapaNoAlto } from "./explorar/rolar.js";
+import { cancelarMapaNoAlto, focarContagem, pedirMapaNoAlto } from "./explorar/rolar.js";
 import { partesDoResumo } from "./explorar/resumo.js";
 import { saidasDoFiltro } from "./explorar/saidas.js";
 import { FolhaTermosDoCartao } from "./explorar/termos-folha.js";
@@ -225,13 +225,6 @@ function LinhaDeApoio() {
   </p>`;
 }
 
-/** O botão tocado some com a troca da lista: quem usa o teclado continua dali, na contagem. */
-const focarContagem = () =>
-  requestAnimationFrame(() => {
-    if (document.activeElement && document.activeElement !== document.body) return;
-    document.querySelector(".explorar-contagem")?.focus({ preventScroll: true });
-  });
-
 function AvisoDaLista({ texto, botao, aoAcionar, teste }) {
   const acionar = () => {
     aoAcionar();
@@ -394,9 +387,36 @@ function usarVoltaAoComeco(marca, filtro, ordenacao, noMapa) {
   }, [filtro, ordenacao]);
 }
 
+/**
+ * A altura do topo fixo vai para o CSS (--explorar-topo): o que recebe o foco pelo teclado rola para baixo
+ * dele, e não para trás (scroll-margin-top, em css/tela-explorar.css).
+ */
+function usarAlturaDoTopo(marca) {
+  useLayoutEffect(() => {
+    const tela = marca.current?.closest(".tela-explorar");
+    const topo = tela?.querySelector(".explorar-topo");
+    if (!tela || !topo) return undefined;
+    let anotada = "";
+    const medir = () => {
+      const altura = `${Math.ceil(topo.getBoundingClientRect().height)}px`;
+      if (altura === anotada) return;
+      anotada = altura;
+      tela.style.setProperty("--explorar-topo", altura);
+    };
+    medir();
+    const vigia = typeof ResizeObserver === "function" ? new ResizeObserver(medir) : null;
+    vigia?.observe(topo);
+    return () => {
+      vigia?.disconnect();
+      tela.style.removeProperty("--explorar-topo");
+    };
+  }, []);
+}
+
 export default function TelaExplorar() {
   const { dados, resultados, filtro, ordenacao, visao, agora, acoes } = usarEstado();
   const marca = useRef(null);
+  usarAlturaDoTopo(marca);
   usarVoltaAoComeco(marca, filtro, ordenacao, visao === "mapa");
   // Ao abrir o mapa, a barra de resultados sobe para junto do topo fixo: sobra a tela toda para ele.
   const visaoAnterior = useRef(visao);
@@ -443,7 +463,16 @@ export default function TelaExplorar() {
     <div key=${dados.fase} onClickCapture=${guardarToque}><${Resultados} imoveis=${imoveis} /></div>
     ${dados.fase === "ok" && visao === "lista" && resultados.length > 0
       ? html`<div class="explorar-flutuante">
-          <button type="button" class="explorar-ver-mapa" data-teste="buscar-no-mapa" onClick=${() => acoes.definirVisao("mapa")}>
+          <button
+            type="button"
+            class="explorar-ver-mapa"
+            data-teste="buscar-no-mapa"
+            onClick=${(evento) => {
+              // O botão some ao abrir o mapa: o foco do teclado segue na contagem, logo acima dele.
+              focarContagem(evento.currentTarget);
+              acoes.definirVisao("mapa");
+            }}
+          >
             <${Icone} nome="mapa" tamanho=${20} /><span>Buscar no mapa</span>
           </button>
         </div>`

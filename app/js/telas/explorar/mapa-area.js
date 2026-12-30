@@ -210,9 +210,38 @@ const seCruzam = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b
  *   x e y (centro do rótulo) em unidades da malha; `curto` quando só o número aparece
  */
 export function rotulosDasRegioes(regioes, escala, opcoes = {}) {
+  const marcadas = regioes.filter((regiao) => regiao.ativa).map((regiao) => regiao.nome);
+  const semRotulo = (rotulos) => marcadas.filter((nome) => !rotulos.some((r) => r.nome === nome));
+  let melhor = arranjarRotulos(regioes, escala, opcoes, []);
+  let faltamNoMelhor = semRotulo(melhor);
+  // Com várias regiões marcadas em um canto apertado, o nome de uma pode tomar todos os lugares de outra, que
+  // ficaria sem rótulo nenhum. A que faltou passa então à frente das outras marcadas e o arranjo é refeito;
+  // vale o primeiro em que nenhuma marcada falta (ou, se não houver, o que deixa menos de fora).
+  const frente = [];
+  let faltam = faltamNoMelhor;
+  for (let volta = 0; volta < 3 && faltam.length; volta += 1) {
+    const novas = faltam.filter((nome) => !frente.includes(nome));
+    if (!novas.length) break;
+    frente.unshift(...novas);
+    const outro = arranjarRotulos(regioes, escala, opcoes, frente);
+    faltam = semRotulo(outro);
+    if (faltam.length < faltamNoMelhor.length) {
+      melhor = outro;
+      faltamNoMelhor = faltam;
+    }
+  }
+  return melhor;
+}
+
+/** Um arranjo dos rótulos; `frente` são nomes de regiões marcadas que passam à frente das outras marcadas. */
+function arranjarRotulos(regioes, escala, opcoes, frente) {
   const { janela = null, evitar = [] } = opcoes;
+  const vez = (regiao) => {
+    const i = frente.indexOf(regiao.nome);
+    return i < 0 ? frente.length : i;
+  };
   const ordem = [...regioes].sort(
-    (a, b) => Number(b.ativa) - Number(a.ativa) || b.quantidade - a.quantidade || a.nome.localeCompare(b.nome, "pt-BR"),
+    (a, b) => Number(b.ativa) - Number(a.ativa) || vez(a) - vez(b) || b.quantidade - a.quantidade || a.nome.localeCompare(b.nome, "pt-BR"),
   );
   /** Lugar de cada região: caixa do rótulo, a mesma caixa com folga e se é só o número. */
   let postos = new Map();

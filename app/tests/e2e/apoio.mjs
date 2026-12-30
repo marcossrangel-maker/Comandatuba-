@@ -26,6 +26,22 @@ export const AGORA = new Date("2026-12-29T09:00:00-03:00");
 
 export const CELULAR = { width: 390, height: 844 };
 
+/** Dentro da página: a data começa na dos testes e segue correndo; nada mais é trocado. */
+function dataDosTestes(agora) {
+  const Real = Date;
+  const desvio = agora - Real.now();
+  globalThis.Date = class extends Real {
+    constructor(...partes) {
+      if (partes.length === 0) super(Real.now() + desvio);
+      else super(...partes);
+    }
+
+    static now() {
+      return Real.now() + desvio;
+    }
+  };
+}
+
 /**
  * Para `abrir({antes})` no modo artefato: põe documentos no banco falso antes de o app abrir.
  * @param {Record<string, object>} documentos {"colecao/id": dados}
@@ -65,9 +81,13 @@ export async function comNavegador(fn) {
       /**
        * Abre uma página nova (contexto limpo). `problemas` junta erros de console e pedidos que falharam.
        * @param {{modo?: "web"|"artefato", tema?: "light"|"dark", tela?: object, hash?: string, parametros?: string,
-       *          reduzido?: boolean, antes?: (pagina: object) => Promise<void>}} opcoes antes: roda antes de abrir o app
+       *          reduzido?: boolean, relogio?: "falso"|"navegador", antes?: (pagina: object) => Promise<void>}} opcoes
+       *   antes: roda antes de abrir o app. relogio "navegador": só a data é a dos testes; temporizadores e
+       *   quadros de animação são os do navegador. O relógio do Playwright, em qualquer modo, troca o
+       *   requestAnimationFrame por um temporizador, e a ordem entre ele, o desenho e o ResizeObserver deixa de
+       *   ser a de um aparelho de verdade.
        */
-      async abrir({ modo = "web", tema = "light", tela = CELULAR, hash = "", parametros = "", reduzido = false, antes } = {}) {
+      async abrir({ modo = "web", tema = "light", tela = CELULAR, hash = "", parametros = "", reduzido = false, relogio = "falso", antes } = {}) {
         const contexto = await navegador.newContext({
           viewport: tela,
           deviceScaleFactor: 2,
@@ -96,7 +116,8 @@ export async function comNavegador(fn) {
         pagina.on("response", (r) => {
           if (r.status() >= 400) problemas.push(`resposta ${r.status()}: ${r.url()}`);
         });
-        await pagina.clock.install({ time: AGORA });
+        if (relogio === "navegador") await pagina.addInitScript(dataDosTestes, AGORA.getTime());
+        else await pagina.clock.install({ time: AGORA });
         if (antes) await antes(pagina);
         await pagina.goto(endereco(servidor.url, modo, { hash, parametros }));
         return {

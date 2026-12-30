@@ -16,11 +16,11 @@ import { EstadoVazio } from "../ui/EstadoVazio.js";
 import { Icone } from "../ui/icones.js";
 import { contornoDe, divisasEntre, formasDe, lugarDoGrupo, municipioEm } from "./explorar/mapa-area.js";
 import { BuscaNoMapa } from "./explorar/mapa-busca.js";
-import { alternar, chaveDoLocal, contagensDoMapa, regioesDoEstado, temLocal, testeDeArea } from "./explorar/mapa-busca-calculo.js";
+import { alternar, chaveDoLocal, contagensDoMapa, notaDaRegiao, regioesDoEstado, temLocal, testeDeArea } from "./explorar/mapa-busca-calculo.js";
 import { agruparPorMunicipio } from "./explorar/mapa-calculo.js";
 import { existeNaMalha } from "./explorar/mapa-folha.js";
 import { Quadro } from "./explorar/mapa-quadro.js";
-import { atenderMapaNoAlto } from "./explorar/rolar.js";
+import { acompanharRolagemPedida, atenderMapaNoAlto } from "./explorar/rolar.js";
 
 const PRIMEIROS = 8;
 /** Uma lista só, para o quadro não se redesenhar à toa no modo de regiões. */
@@ -114,6 +114,8 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
   // rolada até perto do fim, o navegador puxaria a rolagem para trás e o mapa desceria. A tela ganha então, no
   // pé, o espaço que a rolagem em uso pede, e o devolve conforme a pessoa rola de volta. É espaço a mais, e não
   // altura mínima: assim uma mudança de altura acima do mapa continua mudando a altura da tela e sendo vista aqui.
+  // Tudo isso só vale com o mapa à vista. Com a pessoa lá embaixo, na lista de municípios, segurar o quadro
+  // deixaria a tela em branco quando a página encolhe: aí a rolagem fica por conta do navegador.
   const raiz = useRef(null);
   useLayoutEffect(() => {
     const area = raiz.current?.closest("[data-rolagem]");
@@ -125,6 +127,7 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
     const quadroNaTela = () => raiz.current?.querySelector(".mapa-quadro") ?? null;
     const peDaTela = parseFloat(getComputedStyle(tela).paddingBottom) || 0;
     let topo = null;
+    let aVista = false;
     let alturaDaTela = null;
     let calco = 0;
     /** Dá à tela o espaço no pé que falta para a rolagem pedida caber, ou tira o que sobra. */
@@ -136,8 +139,19 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
       calco = novo;
       tela.style.paddingBottom = calco ? `${peDaTela + calco}px` : "";
     };
+    /** Ao menos metade do quadro aparece entre o topo fixo e o pé da área de rolagem? */
+    const quadroAVista = (quadro) => {
+      const q = quadro?.getBoundingClientRect();
+      if (!q || q.height <= 0) return false;
+      const a = area.getBoundingClientRect();
+      const fixo = area.querySelector(".explorar-topo")?.getBoundingClientRect().bottom ?? a.top;
+      return Math.min(q.bottom, a.bottom) - Math.max(q.top, fixo, a.top) >= q.height / 2;
+    };
+    // Chamada depois de toda mudança no espaço do pé: uma altura diferente da anotada é, então, conteúdo que mudou.
     const anotar = () => {
-      topo = quadroNaTela()?.getBoundingClientRect().top ?? null;
+      const quadro = quadroNaTela();
+      topo = quadro?.getBoundingClientRect().top ?? null;
+      aVista = quadroAVista(quadro);
       alturaDaTela = tela.getBoundingClientRect().height;
     };
     const aoRolar = () => {
@@ -149,7 +163,13 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
     };
     const firmar = () => {
       const quadro = quadroNaTela();
-      if (quadro && topo !== null) {
+      if (quadro && topo !== null && !aVista) {
+        // Mapa fora da vista: nada a segurar. Se foi o conteúdo que mudou de altura, o espaço do pé sai inteiro
+        // e o navegador acomoda a rolagem no fim da página; se foi só o próprio espaço diminuindo enquanto a
+        // pessoa rola de volta, ele continua acompanhando a rolagem.
+        const mudouOConteudo = alturaDaTela === null || Math.abs(tela.getBoundingClientRect().height - alturaDaTela) >= 0.5;
+        if (calco) segurar(mudouOConteudo ? 0 : area.scrollTop);
+      } else if (quadro && topo !== null) {
         const desvio = quadro.getBoundingClientRect().top - topo;
         if (Math.abs(desvio) >= 0.5) {
           // A rolagem de destino é lida antes: tirar o espaço do pé pode fazer o navegador recuar a rolagem atual.
@@ -163,10 +183,14 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
       anotar();
     };
     anotar();
+    // Rolagem pedida pelo app (abrir "Regiões" ou "Distância" sobe os botões para junto do topo fixo): ela vale
+    // como o novo lugar do quadro. Sem isso, firmar() a desfaria ao ver o quadro fora do lugar anotado.
+    const deixarDeAcompanhar = acompanharRolagemPedida({ antes: segurar, depois: anotar });
     area.addEventListener("scroll", aoRolar, { passive: true });
     const vigia = typeof ResizeObserver === "function" ? new ResizeObserver(firmar) : null;
     vigia?.observe(tela);
     return () => {
+      deixarDeAcompanhar();
       area.style.overflowAnchor = ancoragem;
       tela.style.paddingBottom = "";
       area.removeEventListener("scroll", aoRolar);
@@ -183,10 +207,16 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
       }),
     [imoveis, municipios, nomeMunicipio, mapa],
   );
-  const pontos = useMemo(
-    () => (mapa ? grupos.map((g) => ({ ...g, x: mapa.porIbge.get(g.ibge).x, y: mapa.porIbge.get(g.ibge).y })) : []),
-    [grupos, mapa],
-  );
+  const pontos = useMemo(() => {
+    if (!mapa) return [];
+    const noMapa = (grupo) => ({ ...grupo, x: mapa.porIbge.get(grupo.ibge).x, y: mapa.porIbge.get(grupo.ibge).y });
+    // A cidade escolhida que não tem imóvel nesta busca entra com zero: só o contorno não diria qual cidade é.
+    const comImoveis = new Set(grupos.map((g) => g.ibge));
+    const vazias = filtro.municipios
+      .filter((ibge) => !comImoveis.has(ibge) && mapa.porIbge.has(ibge))
+      .map((ibge) => ({ ibge, nome: nomeMunicipio(ibge) ?? `Município ${ibge}`, km: municipios?.porIbge.get(ibge)?.dist_capital_km ?? null, quantidade: 0 }));
+    return [...grupos, ...vazias].map(noMapa);
+  }, [grupos, mapa, filtro.municipios, municipios, nomeMunicipio]);
   const abrir = (ibges, titulo) => acoes.abrirFolha("mapa-municipio", { ibges, titulo });
 
   /* ---- busca no mapa */
@@ -206,6 +236,8 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
       fora: formasDe(mapa, (ibge) => !dentro(ibge)),
       contorno: comLugares ? contornoDe(mapa, dentro) : "",
       lugar: lugarDoGrupo(mapa, dentroDaMalha),
+      // As sedes dos municípios da área: o enquadramento desvia dos botões de zoom também por elas.
+      sedes: dentroDaMalha.map((ibge) => ({ x: mapa.porIbge.get(ibge).x, y: mapa.porIbge.get(ibge).y })),
     };
   }, [mapa, municipios, chaveLocal]);
   const divisas = useMemo(
@@ -230,7 +262,7 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
   const enquadre = useMemo(() => {
     if (!mapa) return null;
     if (modo === "regioes") return { chave: "estado", pontos: cantos([0, 0, mapa.largura, mapa.altura]) };
-    if (area?.lugar) return { chave: chaveLocal, pontos: cantos(area.lugar.caixa) };
+    if (area?.lugar) return { chave: chaveLocal, pontos: cantos(area.lugar.caixa), descobertos: area.sedes };
     return null;
   }, [mapa, modo, area, chaveLocal]);
 
@@ -242,10 +274,9 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
   const regiaoTocada = modo === "regioes" && tocada ? regioes.find((r) => r.nome === tocada) : null;
   // Pé do quadro: a região que acabou de entrar ou sair; fora do modo de regiões, a busca que não trouxe nada
   // (a contagem fica na barra de resultados, que pode estar rolada para fora da tela).
+  // Com o painel aberto, a barra de resultados fica atrás do topo fixo: a nota diz também o total da busca.
   const nota = regiaoTocada
-    ? filtro.mesorregioes.includes(regiaoTocada.nome)
-      ? `${regiaoTocada.curto} na busca: ${plural(contagens.porRegiao.get(regiaoTocada.nome) ?? 0, "imóvel", "imóveis")}`
-      : `${regiaoTocada.curto} saiu da busca`
+    ? notaDaRegiao(regiaoTocada, filtro, contagens.porRegiao.get(regiaoTocada.nome) ?? 0, imoveis.length)
     : modo !== "regioes" && imoveis.length === 0
       ? "Nenhum imóvel nesta busca"
       : "";

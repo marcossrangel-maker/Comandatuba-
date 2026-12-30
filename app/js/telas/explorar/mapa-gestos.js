@@ -30,6 +30,8 @@ export function ligarGestos(quadro, acoes) {
   let ignorarClique = false;
   let toqueSimples = 0;
   let ultimoToque = -Infinity;
+  /** O contato em curso começou nos botões de zoom: soltar sobre a terra não é um toque nela. */
+  let noControle = false;
 
   const posicao = (evento) => {
     const r = quadro.getBoundingClientRect();
@@ -37,6 +39,8 @@ export function ligarGestos(quadro, acoes) {
   };
 
   const capturar = () => {
+    // O toque simples que ainda esperava pelo segundo não abre nada no meio de um arrasto.
+    clearTimeout(toqueSimples);
     arrastando = true;
     ignorarClique = true;
     quadro.classList.add("mapa-arrastando");
@@ -51,7 +55,10 @@ export function ligarGestos(quadro, acoes) {
 
   const aoPressionar = (evento) => {
     if (evento.pointerType === "mouse" && evento.button !== 0) return;
-    if (evento.target.closest(".mapa-controles")) return;
+    // Um novo contato decide de novo: o toque que esperava não vale enquanto o dedo está no quadro.
+    clearTimeout(toqueSimples);
+    noControle = Boolean(evento.target.closest(".mapa-controles"));
+    if (noControle) return;
     if (dedos.size === 0) {
       arrastando = false;
       ignorarClique = false;
@@ -103,9 +110,20 @@ export function ligarGestos(quadro, acoes) {
   // Toque na terra (fora das bolhas e dos botões). Espera um instante: se vier o segundo, é toque duplo.
   const aoTocarNaTerra = (evento) => {
     if (evento.defaultPrevented || !acoes.tocar) return;
-    if (evento.target.closest("button, a, input, .mapa-controles")) return;
-    const p = posicao(evento);
+    // Mouse pressionado em um botão de zoom e solto sobre o estado: o navegador manda o clique para o quadro.
+    if (noControle) {
+      noControle = false;
+      return;
+    }
+    if (evento.target.closest(".mapa-controles")) return;
     clearTimeout(toqueSimples);
+    if (evento.target.closest("button, a, input")) {
+      // Toque em uma bolha: se vier outro logo depois (a bolha de vários municípios se desfaz e o segundo toque
+      // cai na terra), ele é a continuação de um toque duplo, e não um pedido para abrir a cidade.
+      ultimoToque = performance.now();
+      return;
+    }
+    const p = posicao(evento);
     if (acoes.tocarJa?.(p.x, p.y, evento.target)) return;
     const agora = performance.now();
     const duplo = agora - ultimoToque < ESPERA_DO_TOQUE_DUPLO + 40;
@@ -123,6 +141,7 @@ export function ligarGestos(quadro, acoes) {
   const aoRodar = (evento) => {
     if (!evento.ctrlKey) return;
     evento.preventDefault();
+    clearTimeout(toqueSimples);
     const p = posicao(evento);
     acoes.aproximar(Math.exp(-evento.deltaY * 0.01), p.x, p.y);
   };

@@ -307,12 +307,19 @@ export function ProvedorEstado({ inicial, children }) {
 
     /** Aviso com "Desfazer" da última mudança de busca feita por um atalho (limpar o local, buscar só em uma cidade). */
     let ultimoDaBusca = null;
+    /**
+     * O "Desfazer" de uma mudança anterior voltaria a uma busca mais velha que a de agora e apagaria o que a
+     * pessoa acabou de escolher: sai da tela em toda troca do filtro, venha ela de onde vier (atalhos do mapa,
+     * barra de categorias, folha de filtros, busca salva).
+     */
+    const dispensarDesfazer = () => {
+      if (ultimoDaBusca !== null) despachar({ tipo: "dispensarAviso", id: ultimoDaBusca });
+      ultimoDaBusca = null;
+    };
     const definirFiltro = (filtro, buscaAtivaId = null) => {
       // Filtro trocado em outra tela: a lista é outra, então Explorar abre do começo.
       if (rotaAtual().nome !== "explorar") rolagem.guardar("explorar", 0);
-      // O "Desfazer" de uma mudança anterior voltaria a uma busca mais velha que esta: sai junto.
-      if (ultimoDaBusca !== null) despachar({ tipo: "dispensarAviso", id: ultimoDaBusca });
-      ultimoDaBusca = null;
+      dispensarDesfazer();
       despachar({ tipo: "filtro", filtro, buscaAtivaId });
     };
     const trocarFiltroComDesfazer = (filtro, texto) => {
@@ -381,7 +388,10 @@ export function ProvedorEstado({ inicial, children }) {
       trocarFiltroComDesfazer,
       limparFiltro: () => definirFiltro(filtroPadrao(), null),
       /** Barra de categorias: troca só os tipos, mantendo os demais critérios. */
-      definirTipos: (tipos) => despachar({ tipo: "tipos", tipos }),
+      definirTipos: (tipos) => {
+        dispensarDesfazer();
+        despachar({ tipo: "tipos", tipos });
+      },
       /** Aplica uma busca salva (ou volta ao filtro padrão quando ela já estava ativa). */
       aplicarBusca(id) {
         const atual = ref.current;
@@ -409,7 +419,10 @@ export function ProvedorEstado({ inicial, children }) {
       editarRascunho: (parcial) => despachar({ tipo: "rascunho", parcial }),
       limparRascunho: () => despachar({ tipo: "rascunhoInteiro", filtro: filtroPadrao() }),
       /** Folha de filtros: o rascunho passa a ser o filtro em uso e as folhas fecham. */
-      aplicarRascunho: () => despachar({ tipo: "aplicarRascunho" }),
+      aplicarRascunho: () => {
+        dispensarDesfazer();
+        despachar({ tipo: "aplicarRascunho" });
+      },
 
       /** Guarda o valor de um campo em edição para sobreviver à recarga de versão (undefined apaga). */
       guardarCampo: (chave, valor) => despachar({ tipo: "campo", chave, valor }),

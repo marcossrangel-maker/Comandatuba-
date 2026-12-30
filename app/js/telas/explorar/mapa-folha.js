@@ -14,7 +14,7 @@ import { Botao, BotaoIcone } from "../../ui/Botao.js";
 import { CartaoImovel } from "../../ui/CartaoImovel.js";
 import { Folha } from "../../ui/Folha.js";
 import { usarAcompanhar } from "../../ui/usarAcompanhar.js";
-import { nomeCurtoDaRegiao, regioesDoEstado, soNaCidade, soNaRegiao } from "./mapa-busca-calculo.js";
+import { comLimiteRetirado, nomeCurtoDaRegiao, regioesDoEstado, soNaCidade, soNaRegiao } from "./mapa-busca-calculo.js";
 import { temMunicipio } from "./mapa-calculo.js";
 
 /** O código está na malha do estado? Sem a malha carregada, aceita qualquer código. */
@@ -87,9 +87,10 @@ function BuscarAqui({ municipio, aoFechar }) {
   );
   const soCidade = filtro.mesorregioes.length === 0 && filtro.municipios.length === 1 && filtro.municipios[0] === municipio.ibge;
   const soRegiao = regiao !== null && filtro.municipios.length === 0 && filtro.mesorregioes.length === 1 && filtro.mesorregioes[0] === regiao.nome;
+  // Quando a cidade ou a região fica além do limite de distância em uso, o limite sai junto: o aviso diz isso.
   const aplicar = (novo, texto) => {
     aoFechar();
-    acoes.trocarFiltroComDesfazer(novo, texto);
+    acoes.trocarFiltroComDesfazer(novo, comLimiteRetirado(texto, filtro, novo));
   };
   return html`<div class="mapa-municipio-buscar" data-teste="mapa-buscar-aqui">
     <${Botao}

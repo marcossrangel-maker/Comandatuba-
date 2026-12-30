@@ -71,7 +71,7 @@ const CONTROLES = { largura: 62, altura: 150 };
 const posicao = (p) => ({ "data-x": p.x, "data-y": p.y });
 
 function descricao(bolha) {
-  const quantos = plural(bolha.quantidade, "imóvel", "imóveis");
+  const quantos = bolha.quantidade === 0 ? "nenhum imóvel nesta busca" : plural(bolha.quantidade, "imóvel", "imóveis");
   return `${lugarDaBolha(bolha)}: ${quantos}${bolha.membros.length > 1 ? ". Aproximar" : ""}`;
 }
 
@@ -82,7 +82,7 @@ const Bolhas = memo(function Bolhas({ bolhas, nomes, desvios, aoTocar }) {
     return html`<button
       type="button"
       key=${bolha.ibge}
-      class=${classes("mapa-bolha", `mapa-bolha-${faixa}`, bolha.membros.length > 1 && "mapa-bolha-varios")}
+      class=${classes("mapa-bolha", `mapa-bolha-${faixa}`, bolha.membros.length > 1 && "mapa-bolha-varios", bolha.quantidade === 0 && "mapa-bolha-vazia")}
       ...${posicao(bolha)}
       tabindex="-1"
       aria-label=${descricao(bolha)}
@@ -129,7 +129,8 @@ function semMovimento() {
  * @param {string} [props.divisas] divisas entre regiões (modo de regiões)
  * @param {Array<{chave: string, nome: string, x: number, y: number, quantidade: number, ativa: boolean}> | null} [props.regioes]
  *   regiões a nomear no mapa (modo de regiões); com elas, as bolhas e os rótulos de distância saem
- * @param {{chave: string, pontos: Array<{x: number, y: number}>, maxima?: number} | null} [props.enquadre]
+ * @param {{chave: string, pontos: Array<{x: number, y: number}>, maxima?: number, descobertos?: Array<{x: number, y: number}>} | null} [props.enquadre]
+ *   descobertos: pontos que o enquadramento automático não deixa debaixo dos botões de zoom
  *   o que enquadrar no lugar dos resultados; a vista muda quando a chave muda
  * @param {string} [props.nota] frase curta no pé do quadro (a região que acabou de entrar ou sair da busca)
  * @param {((ponto: {x: number, y: number}) => void) | null} [props.aoTocarNaTerra] toque simples fora das bolhas,
@@ -155,7 +156,9 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao, area = null, raioKm
   const [nivel, definirNivel] = useState(null);
   const [parada, definirParada] = useState(null);
 
-  const municipiosComImoveis = useMemo(() => pontos.map((p) => p.ibge).sort((a, b) => a - b).join(","), [pontos]);
+  // A cidade escolhida que entra com zero é marcada: quando ela passa a ter imóveis, o destaque e o
+  // enquadramento são refeitos mesmo com o conjunto de cidades igual.
+  const municipiosComImoveis = useMemo(() => pontos.map((p) => `${p.ibge}${p.quantidade > 0 ? "" : "z"}`).sort().join(","), [pontos]);
   /** Muda quando os resultados ou o alvo do enquadramento mudam: aí o mapa volta a enquadrar. */
   const assinatura = `${municipiosComImoveis}|${enquadre?.chave ?? ""}`;
   const atual = useRef(null);
@@ -231,7 +234,8 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao, area = null, raioKm
         alvo?.pontos.length
           ? enquadrar(alvo.pontos, m, quadro, { margem: 22, maxima: alvo.maxima ?? ESCALA_DE_ENQUADRE })
           : enquadrar(ps.length ? [...ps, m.capital] : [], m, quadro);
-      return vistaSemBolhaCoberta(enquadrarEm, ps, m, vivo.quadro, CONTROLES);
+      // Nem bolha nem parte da área da busca ficam debaixo dos botões de zoom.
+      return vistaSemBolhaCoberta(enquadrarEm, alvo?.descobertos?.length ? [...ps, ...alvo.descobertos] : ps, m, vivo.quadro, CONTROLES);
     };
     const tocarNaTerra = (x, y) => {
       const { vista, quadro } = vivo;
@@ -330,7 +334,8 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao, area = null, raioKm
     if (vivo.vista) operar.enquadrar();
   }, [assinatura]);
 
-  const destaque = useMemo(() => pontos.map((p) => mapa.porIbge.get(p.ibge).d).join(""), [mapa, municipiosComImoveis]);
+  // Só os municípios com imóveis: a cidade escolhida que entra com zero (ver explorar-mapa.js) não é destacada.
+  const destaque = useMemo(() => pontos.filter((p) => p.quantidade > 0).map((p) => mapa.porIbge.get(p.ibge).d).join(""), [mapa, municipiosComImoveis]);
   const bolhas = useMemo(() => (nivel === null ? [] : juntarBolhas(pontos, escalaDoNivel(nivel))), [pontos, nivel]);
   const { nomes, capital } = useMemo(() => {
     if (nivel === null) return { nomes: new Map(), capital: false };

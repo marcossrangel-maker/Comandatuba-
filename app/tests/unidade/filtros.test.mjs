@@ -426,10 +426,22 @@ test("descreverFiltro e nomeSugerido falam a língua de quem usa", () => {
   const f = com({ tipos: ["sitio", "chacara"], preco_max: 1500000, dist_max_km: 150, area_min_ha: 1, area_max_ha: 50 });
   assert.deepEqual(descreverFiltro(f), ["Sítios e chácaras", "até R$ 1,5 mi", "até 150 km da capital", "de 1 ha a 50 ha"]);
   assert.equal(nomeSugerido(f), "Sítios e chácaras, até R$ 1,5 mi");
-  const local = com({ municipios: [3504107], mesorregioes: ["Campinas"] });
-  assert.deepEqual(descreverFiltro(local, { nomeMunicipio: (i) => (i === 3504107 ? "Atibaia" : undefined) }), [
-    "Campinas e Atibaia",
-  ]);
+  const nomeMunicipio = (i) => ({ 3504107: "Atibaia", 3509502: "Campinas", 3506003: "Bauru" })[i];
+  const local = (municipios, mesorregioes) => descreverFiltro(com({ municipios, mesorregioes }), { nomeMunicipio });
+  assert.deepEqual(local([3504107], ["Campinas"]), ["Atibaia e região Campinas"]);
+  // A região e a cidade de mesmo nome não se confundem, nem no resumo nem no nome sugerido para salvar.
+  assert.deepEqual(local([], ["Campinas"]), ["região Campinas"]);
+  assert.deepEqual(local([3509502], []), ["Campinas"]);
+  assert.deepEqual(local([3509502], ["Campinas"]), ["Campinas e região Campinas"]);
+  assert.equal(nomeSugerido(com({ mesorregioes: ["Campinas"] })), "Região Campinas");
+  assert.equal(nomeSugerido(com({ municipios: [3509502] }), { nomeMunicipio }), "Campinas");
+  assert.deepEqual(local([], ["Vale do Paraíba Paulista"]), ["região Vale do Paraíba"]);
+  assert.deepEqual(local([], ["Campinas", "Bauru"]), ["regiões Campinas e Bauru"]);
+  assert.deepEqual(local([3504107, 3506003], []), ["Atibaia e Bauru"]);
+  assert.deepEqual(local([], ["Campinas", "Bauru", "Marília"]), ["região Campinas e mais 2 regiões"]);
+  assert.deepEqual(local([3504107, 3506003, 3509502], []), ["Atibaia e mais 2 cidades"]);
+  assert.deepEqual(local([3504107], ["Campinas", "Bauru"]), ["Atibaia e mais 2 lugares"]);
+  assert.deepEqual(local([9999999], []), ["município 9999999"]);
   assert.deepEqual(descreverFiltro(com({ preco_min: 300000 })), ["a partir de R$ 300 mil"]);
   assert.deepEqual(descreverFiltro(com({ excluir_sinais: ["fracao_ideal"], incluir_encerrados: true })), [
     'sem "fração ideal"',

@@ -439,6 +439,28 @@ function faixa(minimo, maximo, formatar) {
 }
 
 /**
+ * Cidades e regiões do filtro em poucas palavras: "Atibaia", "região Campinas", "Atibaia e região Campinas",
+ * "regiões Campinas e Bauru", "Atibaia e mais 2 lugares". A região vem escrita como região: várias têm o nome
+ * da cidade principal (Campinas, Bauru, Marília), e sem isso a busca na região e a busca na cidade teriam o
+ * mesmo resumo e o mesmo nome ao salvar. As cidades vêm antes, para "região" não parecer valer para todas.
+ */
+function descreverLocal(f, nomeMunicipio) {
+  const cidades = f.municipios.map((ibge) => (nomeMunicipio ? nomeMunicipio(ibge) : undefined) || `município ${ibge}`);
+  const regioes = f.mesorregioes.map((nome) => nome.replace(/\s+Paulista$/, ""));
+  const lugares = cidades.length + regioes.length;
+  if (lugares === 0) return "";
+  const primeiro = cidades[0] ?? `região ${regioes[0]}`;
+  if (lugares === 1) return primeiro;
+  if (lugares === 2) {
+    if (cidades.length === 2) return `${cidades[0]} e ${cidades[1]}`;
+    if (cidades.length === 1) return `${cidades[0]} e região ${regioes[0]}`;
+    return `regiões ${regioes[0]} e ${regioes[1]}`;
+  }
+  const oQue = cidades.length === 0 ? "regiões" : regioes.length === 0 ? "cidades" : "lugares";
+  return `${primeiro} e mais ${lugares - 1} ${oQue}`;
+}
+
+/**
  * Descreve o filtro em pedaços curtos, na ordem de importância para quem lê:
  * ["Sítios e chácaras", "até R$ 1,5 mi", "até 150 km"...]. Lista vazia quando o filtro é o padrão.
  * @param {object} filtro
@@ -457,14 +479,8 @@ export function descreverFiltro(filtro, opcoes = {}) {
   const preco = faixa(f.preco_min, f.preco_max, (v) => moeda(v, { compacto: true }));
   if (preco) partes.push(preco);
 
-  const locais = [...f.mesorregioes];
-  for (const ibge of f.municipios) {
-    const nome = opcoes.nomeMunicipio ? opcoes.nomeMunicipio(ibge) : undefined;
-    locais.push(nome || `município ${ibge}`);
-  }
-  if (locais.length === 1) partes.push(locais[0]);
-  else if (locais.length === 2) partes.push(`${locais[0]} e ${locais[1]}`);
-  else if (locais.length > 2) partes.push(`${locais[0]} e mais ${locais.length - 1} lugares`);
+  const local = descreverLocal(f, opcoes.nomeMunicipio);
+  if (local) partes.push(local);
 
   if (f.dist_max_km !== null) partes.push(`até ${f.dist_max_km} km da capital`);
 

@@ -322,3 +322,40 @@ test("com o estado inteiro em um celular, todas as regiões aparecem, sem se cob
   assert.equal(largo.length, 15);
   assert.ok(largo.filter((r) => !r.curto).length >= 13, `só ${largo.filter((r) => !r.curto).length} nomes na tela larga`);
 });
+
+test("com três regiões marcadas no celular, nenhuma delas fica sem rótulo (os 455 trios, em 360 e 390 px)", () => {
+  // Quantidades de vários tamanhos: a largura do rótulo muda com o número de algarismos. (Sem a segunda
+  // tentativa do arranjo, estes dois padrões deixavam uma região marcada sem rótulo em 6 e em 4 trios a 360 px.)
+  const padroes = [(i) => (i * 7) % 23, (i) => [3, 0, 5, 1, 0, 2, 0, 1, 4, 0, 0, 1, 0, 0, 0][i]];
+  for (const quantos of padroes) {
+    const lugares = regioes.map((r, i) => {
+      const lugar = lugarDoGrupo(mapa, r.ibges);
+      return { chave: r.nome, nome: r.curto, x: lugar.x, y: lugar.y, alternativas: lugar.alternativas, quantidade: quantos(i), ativa: false };
+    });
+    for (const largura of [328, 358]) {
+      const escala = (largura - 28) / mapa.largura;
+      const x0 = (mapa.largura * escala - largura) / 2;
+      const y0 = (mapa.altura * escala - largura) / 2;
+      const janela = [x0 + 6, y0 + 6, x0 + largura - 6, y0 + largura - 6];
+      const evitar = [[x0 + largura - 62, y0, x0 + largura, y0 + 150]];
+      let trios = 0;
+      for (let a = 0; a < 15; a++) {
+        for (let b = a + 1; b < 15; b++) {
+          for (let c = b + 1; c < 15; c++) {
+            trios += 1;
+            const marcadas = [a, b, c];
+            const rotulos = rotulosDasRegioes(lugares.map((l, i) => ({ ...l, ativa: marcadas.includes(i) })), escala, { janela, evitar });
+            const faltam = marcadas.filter((i) => !rotulos.some((r) => r.chave === lugares[i].chave)).map((i) => lugares[i].nome);
+            assert.deepEqual(faltam, [], `${largura} px, ${marcadas.map((i) => lugares[i].nome).join(" + ")}: sem rótulo`);
+            // E os rótulos continuam sem se cobrir.
+            const caixas = rotulos.map((r) => caixaDoRotulo(r, escala));
+            for (let i = 0; i < caixas.length; i++) {
+              for (let j = i + 1; j < caixas.length; j++) assert.ok(!seCobrem(caixas[i], caixas[j]), `${rotulos[i].nome} e ${rotulos[j].nome}`);
+            }
+          }
+        }
+      }
+      assert.equal(trios, 455);
+    }
+  }
+});

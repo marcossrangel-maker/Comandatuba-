@@ -913,6 +913,13 @@
   line-height: 1;
 }
 
+/* Cidade escolhida sem imóvel nesta busca: disco claro, para o zero não parecer um resultado */
+.tela-explorar .mapa-bolha-vazia .mapa-bolha-disco {
+  background: var(--superficie);
+  color: var(--mata);
+  box-shadow: 0 0 0 2px var(--mata), var(--sombra-1);
+}
+
 /* Vários municípios próximos: anel por fora, além da contagem no lugar do nome */
 .tela-explorar .mapa-bolha-varios .mapa-bolha-disco {
   box-shadow: 0 0 0 2px var(--superficie), 0 0 0 5px var(--mata);
@@ -1126,6 +1133,12 @@
 }
 
 /* ---- busca no mapa: cidade, regiões e distância da capital (telas/explorar/mapa-busca.js) */
+
+/* O topo fixo (busca e categorias) cobre o alto da área que rola. O que recebe o foco pelo teclado na visão de
+   mapa rola para baixo dele, e não para trás; a altura vem de telas/explorar.js */
+.tela-explorar .mapa-visao :is(button, a, input, [tabindex]) {
+  scroll-margin-top: calc(var(--explorar-topo, 140px) + 6px);
+}
 
 /* No celular a barra tem altura fixa: o mapa não muda de lugar quando a busca ganha cidades ou regiões */
 .tela-explorar .mapa-busca {
@@ -1450,6 +1463,8 @@
   height: 44px;
   margin: 0;
   border-radius: 12px;
+  /* Para dentro: por fora, o anel de foco encostaria nos rótulos das pontas, logo abaixo */
+  outline-offset: -2px;
   accent-color: var(--mata);
   cursor: pointer;
   touch-action: pan-y;
@@ -1462,6 +1477,45 @@
   margin-top: -8px;
   font-size: var(--t-12);
   color: var(--tinta-2);
+}
+
+/* Pé do painel de distância: a dica ou o aviso de escolhas que se anulam, sem mudar a altura no celular */
+.tela-explorar .mapa-painel-pe {
+  min-height: 2.9em;
+  font-size: var(--t-13);
+  line-height: 1.45;
+}
+
+@media (min-width: 520px) {
+  .tela-explorar .mapa-painel-pe {
+    min-height: 0;
+  }
+}
+
+/* Aviso de escolhas que se anulam dentro de um painel: no lugar de duas linhas que já existem, sem corte,
+   com a saída no fim da frase */
+.tela-explorar .mapa-painel-limite {
+  font-size: var(--t-13);
+  line-height: 1.45;
+  color: var(--tinta-2);
+  text-wrap: pretty;
+}
+
+/* O botão corre com o texto e tem a altura da linha; a área de toque passa dela, para cima e para baixo */
+.tela-explorar .mapa-painel-limite .mapa-limpar {
+  position: relative;
+  display: inline-block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 2px;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+.tela-explorar .mapa-painel-limite .mapa-limpar::after {
+  content: "";
+  position: absolute;
+  inset: -13px -8px;
 }
 
 .tela-explorar .mapa-aviso {

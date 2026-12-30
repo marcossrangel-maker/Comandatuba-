@@ -5,7 +5,7 @@
  * Tudo puro e testado em app/tests/unidade/mapa-busca.test.mjs.
  */
 import { criarPredicado } from "../../dominio/filtros.js";
-import { numero } from "../../dominio/formato.js";
+import { numero, plural } from "../../dominio/formato.js";
 
 /** Paradas da régua, em km em linha reta a partir da capital. Depois da última vem "qualquer distância". */
 export const PARADAS_KM = [25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 400, 500];
@@ -86,12 +86,35 @@ export function contagensDoMapa(imoveis, filtro, agora) {
   return { porMunicipio, porRegiao };
 }
 
-/** Quantos imóveis a busca traria com este limite de distância (null: sem limite). */
+/**
+ * Quantos imóveis a busca traria com este limite de distância (null: sem limite) e, deles, quantos entram sem
+ * distância conhecida: o filtro deixa passar o anúncio que não informa o dado, e no mapa ele não tem lugar.
+ * @returns {{total: number, semDistancia: number}} semDistancia é sempre 0 sem limite
+ */
 export function contarComDistancia(imoveis, filtro, agora, km) {
   const teste = criarPredicado({ ...filtro, dist_max_km: km }, agora);
-  let n = 0;
-  for (const imovel of Array.isArray(imoveis) ? imoveis : []) if (teste(imovel)) n += 1;
-  return n;
+  let total = 0;
+  let semDistancia = 0;
+  for (const imovel of Array.isArray(imoveis) ? imoveis : []) {
+    if (!teste(imovel)) continue;
+    total += 1;
+    if (km !== null && !(typeof imovel.dist_capital_km === "number" && Number.isFinite(imovel.dist_capital_km))) semDistancia += 1;
+  }
+  return { total, semDistancia };
+}
+
+/**
+ * A contagem do painel de distância, dizendo quando parte dela não está no mapa:
+ * "8 imóveis, 1 deles sem distância conhecida".
+ * @param {{total: number, semDistancia: number}} contagem
+ */
+export function textoDaContagem({ total, semDistancia }) {
+  if (total === 0) return "nenhum imóvel";
+  const base = plural(total, "imóvel", "imóveis");
+  if (!semDistancia) return base;
+  if (total === 1) return `${base}, sem distância conhecida`;
+  if (semDistancia >= total) return `${base}, todos sem distância conhecida`;
+  return `${base}, ${numero(semDistancia)} deles sem distância conhecida`;
 }
 
 /** Nome da região como o mapa escreve: sem o "Paulista" do fim, que todas as do estado poderiam ter. */
@@ -165,22 +188,53 @@ export function resumoDasRegioes(escolhidas) {
 
 /**
  * Cidades e regiões escolhidas que ficam inteiras além do limite de distância: com os dois critérios juntos,
- * nada delas aparece.
- * @returns {{nomes: string[], limite: number} | null}
+ * nada delas aparece. A cidade de uma região que já está na lista não é repetida, e a região vem escrita como
+ * região ("a região Marília"), para não se confundir com a cidade de mesmo nome.
+ * @returns {{nomes: string[], limite: number} | null} nomes prontos para a frase: cidades, depois regiões
  */
 export function foraDoLimite(filtro, municipios, regioes) {
   const limite = filtro.dist_max_km;
   if (typeof limite !== "number") return null;
-  const nomes = [];
+  const alem = new Set();
   for (const regiao of filtro.mesorregioes) {
     const dados = regioes.find((r) => r.nome === regiao);
-    if (dados && dados.kmMinimo !== null && dados.kmMinimo > limite) nomes.push(nomeCurtoDaRegiao(regiao));
+    if (dados && dados.kmMinimo !== null && dados.kmMinimo > limite) alem.add(regiao);
   }
+  const nomes = [];
   for (const ibge of filtro.municipios) {
     const m = municipios?.porIbge.get(ibge);
-    if (m && typeof m.dist_capital_km === "number" && m.dist_capital_km > limite) nomes.push(m.nome);
+    if (m && typeof m.dist_capital_km === "number" && m.dist_capital_km > limite && !alem.has(m.mesorregiao)) nomes.push(m.nome);
   }
+  for (const regiao of alem) nomes.push(`a região ${nomeCurtoDaRegiao(regiao)}`);
   return nomes.length ? { nomes, limite } : null;
+}
+
+/**
+ * Texto do aviso depois de "buscar só aqui": diz quando o limite de distância saiu junto, porque a cidade ou a
+ * região fica além dele ("Busca só em Tupã, sem o limite de 100 km").
+ * @param {string} texto o que foi feito
+ * @param {object} antes filtro de antes
+ * @param {object} depois filtro aplicado
+ */
+export function comLimiteRetirado(texto, antes, depois) {
+  const caiu = typeof antes.dist_max_km === "number" && depois.dist_max_km === null;
+  return caiu ? `${texto}, sem o limite de ${numero(antes.dist_max_km)} km` : texto;
+}
+
+/**
+ * Pé do mapa depois de tocar em uma região: "Campinas na busca: 6 imóveis, 7 no total" (o total só quando há
+ * outros lugares na busca e ele difere) ou "Campinas saiu da busca: 17 imóveis no total". Com o painel de
+ * regiões aberto, a barra de resultados fica atrás do topo fixo, e é aqui que a pessoa vê quanto a busca tem.
+ * @param {{nome: string, curto: string}} regiao
+ * @param {{mesorregioes: string[], municipios: number[]}} filtro
+ * @param {number} naRegiao imóveis da região com os outros filtros em uso
+ * @param {number} total imóveis da busca inteira
+ */
+export function notaDaRegiao(regiao, filtro, naRegiao, total) {
+  const quantos = (n) => (n === 0 ? "nenhum imóvel" : plural(n, "imóvel", "imóveis"));
+  if (!filtro.mesorregioes.includes(regiao.nome)) return `${regiao.curto} saiu da busca: ${quantos(total)} no total`;
+  const lugares = filtro.mesorregioes.length + filtro.municipios.length;
+  return `${regiao.curto} na busca: ${quantos(naRegiao)}${lugares > 1 && naRegiao !== total ? `, ${numero(total)} no total` : ""}`;
 }
 
 /** "A", "A e B", "A, B e C". */

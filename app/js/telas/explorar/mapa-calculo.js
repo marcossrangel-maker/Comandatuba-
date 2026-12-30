@@ -125,7 +125,9 @@ export function juntarBolhas(pontos, escala) {
 
 /** Texto embaixo da bolha: o município, ou só a contagem quando ela reúne vários ("47 imóveis"). */
 export function nomeDaBolha(bolha) {
-  return bolha.membros.length > 1 ? plural(bolha.quantidade, "imóvel", "imóveis") : bolha.nome;
+  if (bolha.membros.length <= 1) return bolha.nome;
+  // Só cidades escolhidas que não têm imóvel nesta busca: "0 imóveis" não diria o que a bolha reúne.
+  return bolha.quantidade === 0 ? plural(bolha.membros.length, "cidade", "cidades") : plural(bolha.quantidade, "imóvel", "imóveis");
 }
 
 /** Lugar que a bolha representa: "Atibaia" ou "Atibaia e mais 3 municípios". */

@@ -12,11 +12,13 @@ import {
   chaveDoLocal,
   cidadesDaRegiao,
   contagensDoMapa,
+  comLimiteRetirado,
   contarComDistancia,
   enumerar,
   foraDoLimite,
   kmDaPosicao,
   nomeCurtoDaRegiao,
+  notaDaRegiao,
   paradasDe,
   posicaoDe,
   regioesDoEstado,
@@ -27,6 +29,7 @@ import {
   soNaRegiao,
   temLocal,
   testeDeArea,
+  textoDaContagem,
 } from "../../js/telas/explorar/mapa-busca-calculo.js";
 
 const ler = (nome) => JSON.parse(readFileSync(new URL(`../../ref/${nome}`, import.meta.url), "utf8"));
@@ -174,12 +177,24 @@ test("as contagens do mapa usam os outros filtros e ignoram o local na medida ce
 test("a prévia da régua conta o que a busca traria com cada distância", () => {
   const padrao = filtroPadrao();
   // Sem limite entra também o imóvel sem distância conhecida (a opção padrão inclui os incompletos).
-  assert.equal(contarComDistancia(base, padrao, AGORA, null), contar(base, padrao, AGORA));
+  assert.deepEqual(contarComDistancia(base, padrao, AGORA, null), { total: contar(base, padrao, AGORA), semDistancia: 0 });
   const a100 = contarComDistancia(base, padrao, AGORA, 100);
-  assert.equal(a100, contar(base, { ...padrao, dist_max_km: 100 }, AGORA));
-  assert.ok(a100 < contarComDistancia(base, padrao, AGORA, null));
-  assert.equal(contarComDistancia(base, { ...padrao, mesorregioes: [PRUDENTE] }, AGORA, 100), 0);
-  assert.equal(contarComDistancia(base, { ...padrao, mesorregioes: [PRUDENTE], dist_max_km: 100 }, AGORA, null), 1);
+  assert.equal(a100.total, contar(base, { ...padrao, dist_max_km: 100 }, AGORA));
+  assert.ok(a100.total < contarComDistancia(base, padrao, AGORA, null).total);
+  assert.equal(contarComDistancia(base, { ...padrao, mesorregioes: [PRUDENTE] }, AGORA, 100).total, 0);
+  assert.equal(contarComDistancia(base, { ...padrao, mesorregioes: [PRUDENTE], dist_max_km: 100 }, AGORA, null).total, 1);
+  // Com limite, o imóvel sem distância conhecida entra na contagem (o filtro o deixa passar) e é contado à parte:
+  // ele não tem lugar no mapa, e o painel de distância diz isso.
+  const semDistancia = base.filter((i) => typeof i.dist_capital_km !== "number").length;
+  assert.ok(semDistancia > 0, "a base de teste tem imóvel sem distância");
+  assert.equal(a100.semDistancia, semDistancia);
+  assert.equal(contarComDistancia(base, padrao, AGORA, 25).semDistancia, semDistancia);
+  assert.equal(contarComDistancia(base, { ...padrao, incluir_incompletos: false }, AGORA, 100).semDistancia, 0);
+  assert.equal(textoDaContagem({ total: 0, semDistancia: 0 }), "nenhum imóvel");
+  assert.equal(textoDaContagem({ total: 7, semDistancia: 0 }), "7 imóveis");
+  assert.equal(textoDaContagem({ total: 1, semDistancia: 1 }), "1 imóvel, sem distância conhecida");
+  assert.equal(textoDaContagem({ total: 8, semDistancia: 1 }), "8 imóveis, 1 deles sem distância conhecida");
+  assert.equal(textoDaContagem({ total: 3, semDistancia: 3 }), "3 imóveis, todos sem distância conhecida");
 });
 
 test("as 15 regiões vêm da mais próxima à mais distante, com o nome curto", () => {
@@ -208,8 +223,19 @@ test("escolhas inteiras além do limite de distância são avisadas", () => {
   const prudente = porNome("Presidente Prudente");
   assert.equal(foraDoLimite({ ...padrao, mesorregioes: [PRUDENTE] }, municipios, regioes), null, "sem limite não há conflito");
   assert.equal(foraDoLimite({ ...padrao, mesorregioes: [MACRO], dist_max_km: 100 }, municipios, regioes), null);
+  // A cidade de uma região que já está na lista não é repetida, e a região vem escrita como região.
   assert.deepEqual(foraDoLimite({ ...padrao, mesorregioes: [PRUDENTE, MACRO], municipios: [prudente.ibge, ATIBAIA], dist_max_km: 100 }, municipios, regioes), {
-    nomes: ["Presidente Prudente", "Presidente Prudente"],
+    nomes: ["a região Presidente Prudente"],
+    limite: 100,
+  });
+  assert.deepEqual(foraDoLimite({ ...padrao, municipios: [prudente.ibge, ATIBAIA], dist_max_km: 100 }, municipios, regioes), {
+    nomes: ["Presidente Prudente"],
+    limite: 100,
+  });
+  // Cidade distante de uma região e outra região distante: as duas aparecem, a cidade primeiro.
+  const marilia = porNome("Marília");
+  assert.deepEqual(foraDoLimite({ ...padrao, mesorregioes: [PRUDENTE], municipios: [marilia.ibge], dist_max_km: 100 }, municipios, regioes), {
+    nomes: ["Marília", "a região Presidente Prudente"],
     limite: 100,
   });
   // Região cortada pela metade não é conflito: parte dela continua na busca.
@@ -220,6 +246,30 @@ test("escolhas inteiras além do limite de distância são avisadas", () => {
   assert.equal(enumerar(["A"]), "A");
   assert.equal(enumerar(["A", "B"]), "A e B");
   assert.equal(enumerar(["A", "B", "C"]), "A, B e C");
+});
+
+test("o aviso de buscar só aqui diz quando o limite de distância saiu junto", () => {
+  const padrao = filtroPadrao();
+  const prudente = porNome("Presidente Prudente");
+  const atibaia = municipios.porIbge.get(ATIBAIA);
+  const antes = { ...padrao, dist_max_km: 100 };
+  assert.equal(comLimiteRetirado("Busca só em Presidente Prudente", antes, soNaCidade(antes, prudente)), "Busca só em Presidente Prudente, sem o limite de 100 km");
+  assert.equal(comLimiteRetirado("Busca só em Atibaia", antes, soNaCidade(antes, atibaia)), "Busca só em Atibaia");
+  assert.equal(comLimiteRetirado("Busca só em Atibaia", padrao, soNaCidade(padrao, atibaia)), "Busca só em Atibaia", "sem limite antes, nada a dizer");
+  const oeste = regioes.find((r) => r.nome === PRUDENTE);
+  assert.equal(comLimiteRetirado("Busca na região Presidente Prudente", antes, soNaRegiao(antes, oeste)), "Busca na região Presidente Prudente, sem o limite de 100 km");
+});
+
+test("a nota do mapa diz quanto a região trouxe e o total da busca", () => {
+  const padrao = filtroPadrao();
+  const campinas = { nome: "Campinas", curto: "Campinas" };
+  assert.equal(notaDaRegiao(campinas, { ...padrao, mesorregioes: ["Campinas"] }, 6, 6), "Campinas na busca: 6 imóveis");
+  assert.equal(notaDaRegiao(campinas, { ...padrao, mesorregioes: ["Campinas", MACRO] }, 6, 7), "Campinas na busca: 6 imóveis, 7 no total");
+  assert.equal(notaDaRegiao(campinas, { ...padrao, mesorregioes: ["Campinas"], municipios: [ATIBAIA] }, 1, 3), "Campinas na busca: 1 imóvel, 3 no total");
+  assert.equal(notaDaRegiao(campinas, { ...padrao, mesorregioes: ["Campinas", MACRO] }, 0, 4), "Campinas na busca: nenhum imóvel, 4 no total");
+  assert.equal(notaDaRegiao(campinas, { ...padrao, mesorregioes: ["Campinas", MACRO] }, 5, 5), "Campinas na busca: 5 imóveis");
+  assert.equal(notaDaRegiao(campinas, { ...padrao, mesorregioes: [MACRO] }, 6, 4), "Campinas saiu da busca: 4 imóveis no total");
+  assert.equal(notaDaRegiao(campinas, padrao, 6, 0), "Campinas saiu da busca: nenhum imóvel no total");
 });
 
 test("pôr e tirar da lista", () => {

@@ -30,6 +30,7 @@ const VALE = "Vale do Paraíba Paulista";
 const PRUDENTE = "Presidente Prudente";
 
 const numero = (texto) => Number((texto.match(/\d+/) ?? ["0"])[0]);
+const quantos = (n) => (n === 0 ? "nenhum imóvel" : n === 1 ? "1 imóvel" : `${n} imóveis`);
 const parado = (p) => p.waitForTimeout(560);
 const escala = (p) => p.locator(t("mapa-quadro")).evaluate((el) => Number(el.dataset.escala));
 const total = async (p) => numero(await p.locator(t("contagem-resultados")).innerText());
@@ -49,8 +50,10 @@ async function conferirTela(pagina, onde) {
     for (const el of raiz.querySelectorAll("button, a[href]")) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || el.classList.contains("cartao-link")) continue;
-      // O chip comum tem 40 px de altura e uma área de toque 3 px maior para cada lado (componentes.css).
-      const altura = r.height + (el.classList.contains("chip") ? 6 : 0);
+      // O chip comum tem 40 px de altura e uma área de toque 3 px maior para cada lado (componentes.css). O
+      // "Tirar o limite" de dentro de um painel tem a altura da linha e 13 px de área a mais para cada lado.
+      const noPainel = el.closest(".mapa-painel-limite") ? 26 : 0;
+      const altura = r.height + (el.classList.contains("chip") ? 6 : 0) + noPainel;
       if (altura < 43.5 || r.width < 43.5) pequenos.push(`${el.className} ${r.width}x${r.height}`);
     }
     return { sobra: area.scrollWidth - area.clientWidth, pequenos, h1: document.querySelectorAll("h1").length };
@@ -235,7 +238,8 @@ async function percorrer({ abrir }, modo, tema, tela) {
   const cortadas = await pagina.locator(`${t("mapa-regiao-info")} p`).evaluateAll((ps) => ps.filter((p) => p.scrollWidth > p.clientWidth + 1).length);
   assert.equal(cortadas, 0, `${nome}: linha de informação da região cortada`);
   assert.equal(await pagina.locator(t("mapa-nota")).innerText(), `Campinas na busca: ${emCampinas === 1 ? "1 imóvel" : `${emCampinas} imóveis`}`);
-  assert.match(await pagina.locator(t("pilula-busca")).innerText(), /Campinas/);
+  // No resumo da busca a região vem escrita como região: não se confunde com a cidade de Campinas.
+  assert.match(await pagina.locator(t("pilula-busca")).innerText(), /Região Campinas/);
   assert.equal(await pagina.locator(`${t("mapa-botao-regioes")} .mapa-chip-numero`).innerText(), "1");
   assert.ok(await pagina.locator(".mapa-area").count(), "a área da busca é contornada");
   assert.ok(await pagina.locator(".mapa-fora").count(), "o resto do estado fica esmaecido");
@@ -249,6 +253,9 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await parado(pagina);
   assert.deepEqual(await marcadas(pagina), [BAURU, CAMPINAS]);
   assert.equal(await total(pagina), emCampinas + emBauru, "com duas regiões vale qualquer uma delas");
+  // Com o painel aberto a barra de resultados está atrás do topo fixo: a nota do mapa diz também o total.
+  assert.equal(await pagina.locator(t("mapa-nota")).innerText(), `Bauru na busca: ${quantos(emBauru)}, ${emCampinas + emBauru} no total`);
+  assert.match(await pagina.locator(t("pilula-busca")).innerText(), /Regiões Campinas e Bauru/);
   assert.ok(Math.abs((await topoDoQuadro(pagina)) - topo) <= 1.5, `${nome}: o mapa mudou de lugar com o toque na terra`);
   assert.equal(await chip(pagina, BAURU).evaluate((el) => {
     const trilho = el.parentElement.getBoundingClientRect();
@@ -263,7 +270,7 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await chip(pagina, BAURU).click();
   await parado(pagina);
   assert.deepEqual(await marcadas(pagina), [CAMPINAS]);
-  assert.equal(await pagina.locator(t("mapa-nota")).innerText(), "Bauru saiu da busca");
+  assert.equal(await pagina.locator(t("mapa-nota")).innerText(), `Bauru saiu da busca: ${quantos(emCampinas)} no total`);
   assert.match(emLinha((await pagina.locator(`${t("mapa-regiao-info")} p`).allInnerTexts())[0]), /^Bauru fora da busca(\. 2 imóveis\.)?$/);
   await chip(pagina, VALE).focus();
   await pagina.keyboard.press("Enter");
@@ -314,25 +321,40 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await conferirTela(pagina, `${nome}, distância`);
   await foto(`${nome}-4-distancia`);
 
-  // Região inteira além do limite: aviso com a saída.
+  // Região inteira além do limite: aviso com a saída. Com o painel aberto, o aviso fica dentro dele, em uma
+  // linha que já existia: os botões não fogem para trás do topo fixo.
   await pagina.locator(t("mapa-botao-regioes")).click();
   await pagina.waitForSelector(t("mapa-painel-regioes"));
+  await parado(pagina);
+  const alturaDoPainel = () => pagina.locator(t("mapa-painel-regioes")).evaluate((el) => el.getBoundingClientRect().height);
+  const botaoSobOTopo = () =>
+    pagina.evaluate(() => document.querySelector('[data-teste="mapa-botao-regioes"]').getBoundingClientRect().top - document.querySelector(".explorar-topo").getBoundingClientRect().bottom);
   await chip(pagina, CAMPINAS).click();
+  await parado(pagina);
+  const painelSemAviso = await alturaDoPainel();
+  const botaoAntes = await botaoSobOTopo();
   await chip(pagina, PRUDENTE).click();
   await parado(pagina);
   const filtroEmUso = { municipios: [], mesorregioes: [PRUDENTE], dist_max_km: 100 };
-  assert.deepEqual(foraDoLimite(filtroEmUso, municipios, regioes)?.nomes, [PRUDENTE]);
-  assert.match(await pagina.locator(t("mapa-fora-do-limite")).innerText(), /^Presidente Prudente fica além de 100 km da capital/);
+  assert.deepEqual(foraDoLimite(filtroEmUso, municipios, regioes)?.nomes, ["a região Presidente Prudente"]);
+  assert.equal(await pagina.locator(`${t("mapa-painel-regioes")} ${t("mapa-fora-do-limite")}`).count(), 1, `${nome}: o aviso de limite não está no painel`);
+  assert.equal(await pagina.locator(".mapa-aviso").count(), 0, `${nome}: com o painel aberto, o aviso de fora empurraria os botões`);
+  assert.equal(await limiteNoPainel(pagina, `${nome}, regiões`), "Além do limite de 100 km: a região Presidente Prudente. Tirar o limite");
+  assert.ok(Math.abs((await alturaDoPainel()) - painelSemAviso) <= 1, `${nome}: o painel mudou de altura com o aviso de limite`);
+  assert.ok(Math.abs((await botaoSobOTopo()) - botaoAntes) <= 1.5, `${nome}: os botões saíram do lugar com o aviso de limite`);
   assert.equal(await total(pagina), 0);
   await conferirTela(pagina, `${nome}, aviso de limite`);
   await foto(`${nome}-5-fora-do-limite`);
+  // Painel fechado: o aviso inteiro, com a região escrita como região.
+  await pagina.locator(t("mapa-botao-regioes")).click();
+  await parado(pagina);
+  assert.match(await pagina.locator(".mapa-aviso").innerText(), /^A região Presidente Prudente fica além de 100 km da capital: com o limite de distância, nada dali aparece\./);
+  await conferirTela(pagina, `${nome}, aviso de limite com o painel fechado`);
   await pagina.locator(t("mapa-tirar-limite")).click();
   await parado(pagina);
   assert.equal(await pagina.locator(t("mapa-fora-do-limite")).count(), 0);
   assert.equal(await pagina.locator(".mapa-raio").count(), 0);
   assert.match(await pagina.locator(t("mapa-botao-distancia")).innerText(), /^\s*Distância\s*$/);
-  await pagina.locator(t("mapa-botao-regioes")).click();
-  await parado(pagina);
 
   // Limpar o local, com o desfazer.
   await pagina.locator(t("mapa-limpar-local")).click();
@@ -381,13 +403,26 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await parado(pagina);
   assert.equal(await pagina.locator(t("mapa-cidade-escolhida")).count(), 2);
   assert.equal(await total(pagina), 1);
+  // A cidade que acabou de entrar aparece na faixa de botões (no celular a faixa corre de lado até ela).
+  assert.equal(await pagina.locator(t("mapa-cidade-escolhida")).last().evaluate((el) => {
+    const faixa = el.parentElement.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return r.left >= faixa.left - 1 && r.right <= faixa.right + 1;
+  }), true, `${nome}: a cidade escolhida ficou fora da vista na faixa de botões`);
+  // E tem nome no mapa mesmo sem imóveis: uma bolha com zero, de outra cor.
+  const semImoveis = pagina.locator(`${t("mapa-bolha")}.mapa-bolha-vazia`);
+  assert.equal(await semImoveis.count(), 1, `${nome}: a cidade escolhida sem imóveis não está no mapa`);
+  assert.equal(await semImoveis.getAttribute("aria-label"), "Presidente Prudente: nenhum imóvel nesta busca");
+  assert.equal((await conferirSoma(pagina, `${nome}, duas cidades`)).sem, 0);
   await pagina.locator(t("mapa-cidade-escolhida")).first().click();
   await parado(pagina);
   assert.equal(await total(pagina), 0);
   assert.equal(await pagina.locator(t("mapa")).count(), 1, "sem resultado, o mapa continua na tela");
   assert.equal(await pagina.locator(t("mapa-nota")).innerText(), "Nenhum imóvel nesta busca");
   assert.match(await pagina.locator(t("mapa-vazio")).innerText(), /Nenhum imóvel com esses critérios/);
-  assert.equal(await pagina.locator(t("mapa-bolha")).count(), 0);
+  assert.equal(await pagina.locator(t("mapa-bolha")).count(), 1, "só a bolha vazia da cidade escolhida");
+  assert.match((await semImoveis.innerText()).replace(/\s+/g, " "), /^0 Presidente Prudente$/, `${nome}: a cidade sem imóveis não mostra o nome no mapa`);
+  assert.equal(await pagina.locator(".mapa-com-imoveis").getAttribute("d"), "", `${nome}: cidade sem imóveis destacada como se tivesse`);
   await conferirTela(pagina, `${nome}, sem resultado`);
   await foto(`${nome}-8-sem-resultado`);
   // Na lista, a mesma busca vazia não oferece o botão do mapa por cima do aviso.
@@ -500,6 +535,402 @@ async function daLista({ abrir }) {
   await fechar();
 }
 
+/**
+ * O aviso de limite dentro de um painel aberto, como a pessoa o vê: o texto à vista e o botão, inteiros (sem
+ * reticências nem corte) e dentro do painel.
+ */
+async function limiteNoPainel(pagina, onde) {
+  const visto = await pagina.locator(t("mapa-fora-do-limite")).evaluate((aviso) => {
+    const painel = aviso.closest(".mapa-painel").getBoundingClientRect();
+    const partes = [...aviso.querySelectorAll('[data-teste="mapa-limite-texto"], [data-teste="mapa-tirar-limite"]')].filter((el) => el.getClientRects().length > 0);
+    const dentro = partes.every((el) => [...el.getClientRects()].every((r) => r.left >= painel.left + 8 && r.right <= painel.right - 8 && r.bottom <= painel.bottom - 4));
+    return { texto: partes.map((el) => el.textContent.trim()).join(" "), dentro, cortado: aviso.scrollWidth > aviso.clientWidth + 1, linhas: Math.round(aviso.getBoundingClientRect().height / parseFloat(getComputedStyle(aviso).lineHeight)) };
+  });
+  assert.ok(visto.dentro && !visto.cortado, `${onde}: aviso de limite cortado ou fora do painel`);
+  assert.ok(visto.linhas <= 2, `${onde}: o aviso de limite ocupa ${visto.linhas} linhas`);
+  return visto.texto;
+}
+
+/** Em que elemento está o foco: o nome de teste dele, a classe, ou "nenhum". */
+const foco = (pagina) =>
+  pagina.evaluate(() => {
+    const el = document.activeElement;
+    return !el || el === document.body ? "nenhum" : (el.dataset.teste ?? el.className);
+  });
+
+/** Posições que dizem se a tela ficou em branco ou se a barra saiu do lugar. */
+const medidas = (pagina) =>
+  pagina.evaluate(() => {
+    const area = document.getElementById("principal");
+    const caixa = (seletor) => document.querySelector(seletor)?.getBoundingClientRect() ?? null;
+    const topo = caixa(".explorar-topo").bottom;
+    const visao = caixa(".mapa-visao");
+    return {
+      topo,
+      botao: caixa('[data-teste="mapa-botao-regioes"]').top - topo,
+      quadroEmCima: caixa(".mapa-quadro").top,
+      quadroEmbaixo: caixa(".mapa-quadro").bottom,
+      fimDoConteudo: visao.bottom,
+      fimDaArea: area.getBoundingClientRect().bottom,
+      calco: document.querySelector(".tela-explorar").style.paddingBottom,
+      rolagem: area.scrollTop,
+      janela: innerHeight,
+    };
+  });
+
+/**
+ * O que os ensaios de uso e a revisão apontaram, em uma página com os temporizadores do navegador: a ordem
+ * entre o desenho, o requestAnimationFrame e o ResizeObserver é a de um aparelho de verdade.
+ */
+async function correcoes({ abrir }, tela) {
+  const nome = `busca-mapa-correcoes-${tela.width}`;
+  const celular = tela.width < 700;
+  const { pagina, problemas, foto, fechar } = await abrir({ tela, relogio: "navegador" });
+  await abrirMapa(pagina);
+  const inicio = await total(pagina);
+
+  /* ---- o painel abre com os botões rentes ao topo fixo, e a página não volta sozinha ---- */
+  await pagina.locator(t("mapa-botao-regioes")).click();
+  await pagina.waitForSelector(t("mapa-painel-regioes"));
+  await parado(pagina);
+  const logo = await medidas(pagina);
+  assert.ok(logo.botao >= 0 && logo.botao <= 12, `${nome}: os botões ficaram a ${logo.botao.toFixed(1)} px do topo fixo ao abrir o painel`);
+  if (celular) assert.ok(logo.quadroEmbaixo <= logo.janela - 56, `${nome}: o mapa não coube na tela com o painel aberto`);
+  await pagina.waitForTimeout(900);
+  const assentado = await medidas(pagina);
+  assert.ok(Math.abs(assentado.botao - logo.botao) <= 1 && Math.abs(assentado.rolagem - logo.rolagem) <= 1, `${nome}: a página se mexeu sozinha depois de o painel abrir`);
+  // Toque em uma região: o mapa fica onde está.
+  await pagina.locator(`${t("mapa-rotulo-regiao")}[data-regiao="${CAMPINAS}"]`).click();
+  await parado(pagina);
+  assert.deepEqual(await marcadas(pagina), [CAMPINAS]);
+  assert.ok(Math.abs((await medidas(pagina)).quadroEmCima - assentado.quadroEmCima) <= 1.5, `${nome}: o mapa mudou de lugar com o toque na região`);
+
+  /* ---- toque duplo no botão do painel: o segundo toque não aciona o que apareceu debaixo do dedo ---- */
+  await pagina.locator(t("mapa-botao-regioes")).click();
+  await parado(pagina);
+  assert.equal(await pagina.locator(t("mapa-painel-regioes")).count(), 0);
+  const engolido = await pagina.evaluate(async (regiao) => {
+    const clique = (detalhe) => new MouseEvent("click", { bubbles: true, cancelable: true, detail: detalhe });
+    // Um clique sem ponteiro (detalhe 0) é o do teclado: abre o painel.
+    document.querySelector('[data-teste="mapa-botao-regioes"]').dispatchEvent(clique(0));
+    await new Promise((feito) => requestAnimationFrame(() => requestAnimationFrame(feito)));
+    const chip = document.querySelector(`[data-teste="mapa-regiao"][data-regiao="${regiao}"]`);
+    const antes = chip.getAttribute("aria-pressed");
+    chip.dispatchEvent(clique(1));
+    await new Promise((feito) => requestAnimationFrame(() => requestAnimationFrame(feito)));
+    return { antes, depois: chip.getAttribute("aria-pressed") };
+  }, BAURU);
+  assert.deepEqual(engolido, { antes: "false", depois: "false" }, `${nome}: o toque logo depois de o painel abrir acionou uma região`);
+  // Pelo teclado não há toque duplo a evitar: Enter logo em seguida vale.
+  await chip(pagina, BAURU).focus();
+  await pagina.keyboard.press("Enter");
+  await parado(pagina);
+  assert.deepEqual(await marcadas(pagina), [BAURU, CAMPINAS]);
+  // Passado o instante, o toque vale.
+  await chip(pagina, BAURU).click();
+  await parado(pagina);
+  assert.deepEqual(await marcadas(pagina), [CAMPINAS]);
+
+  /* ---- pelo teclado, cada região que recebe o foco aparece inteira no trilho ---- */
+  await chip(pagina, regioes[0].nome).focus();
+  for (let i = 0; i < regioes.length; i += 1) {
+    const visto = await pagina.evaluate(() => {
+      const el = document.activeElement;
+      const trilho = el.parentElement.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return { regiao: el.dataset.regiao ?? null, dentro: r.left >= trilho.left - 1 && r.right <= trilho.right + 1 };
+    });
+    assert.ok(visto.regiao, `${nome}: o Tab saiu do trilho antes da hora (parada ${i})`);
+    assert.ok(visto.dentro, `${nome}: ${visto.regiao} recebeu o foco cortada no trilho`);
+    await pagina.keyboard.press("Tab");
+    await pagina.waitForTimeout(60);
+  }
+  await pagina.locator(t("mapa-botao-regioes")).click();
+  await parado(pagina);
+
+  /* ---- "Limpar": pelo teclado o foco vai para o "Desfazer" e volta; com o ponteiro, fica na contagem ---- */
+  await pagina.locator(t("mapa-limpar-local")).focus();
+  await pagina.keyboard.press("Enter");
+  await parado(pagina);
+  assert.equal(await total(pagina), inicio);
+  assert.equal(await foco(pagina), "aviso-acao", `${nome}: depois do "Limpar" pelo teclado, o foco não foi para o "Desfazer"`);
+  await pagina.keyboard.press("Enter");
+  await parado(pagina);
+  assert.deepEqual(await pagina.locator(`${t("mapa-botao-regioes")} .mapa-chip-numero`).allInnerTexts(), ["1"], `${nome}: o desfazer não devolveu a região`);
+  assert.equal(await foco(pagina), "mapa-limpar-local", `${nome}: desfeita a limpeza, o foco não voltou para o "Limpar"`);
+  await pagina.locator(t("mapa-limpar-local")).click();
+  await parado(pagina);
+  assert.equal(await foco(pagina), "contagem-resultados", `${nome}: depois do "Limpar" com o ponteiro, o foco se perdeu`);
+
+  /* ---- distância: a contagem diz quantos não têm distância conhecida ---- */
+  await pagina.locator(t("mapa-botao-distancia")).click();
+  await pagina.waitForSelector(t("mapa-painel-distancia"));
+  await parado(pagina);
+  const regua = pagina.locator(t("mapa-distancia"));
+  const painelDeDistancia = pagina.locator(t("mapa-painel-distancia"));
+  const alturaSemAviso = (await painelDeDistancia.boundingBox()).height;
+  // A régua começa em "qualquer distância", a última parada: Home leva a 25 km, e três setas a 100 km.
+  await regua.focus();
+  await pagina.keyboard.press("Home");
+  for (let i = 0; i < 3; i += 1) await pagina.keyboard.press("ArrowRight");
+  await parado(pagina);
+  assert.equal(await regua.getAttribute("aria-valuetext"), "Até 100 km da capital");
+  const naRegua = (await pagina.locator(t("mapa-distancia-valor")).innerText()).replace(/\s+/g, " ");
+  assert.match(naRegua, /^Até 100 km da capital · \d+ imóveis, 1 deles sem distância conhecida$/, `${nome}: a contagem da régua não fala do imóvel sem distância`);
+  assert.equal(numero(naRegua.split("·")[1]), await total(pagina));
+  await conferirSoma(pagina, `${nome}, até 100 km`);
+  await foto(`${nome}-1-distancia`);
+
+  /* ---- cidade além do limite: o aviso fica dentro do painel aberto, que não muda de altura ---- */
+  const campo = pagina.locator(t("mapa-campo-cidade"));
+  await campo.fill("presidente pru");
+  await pagina.locator(t("mapa-opcao-cidade")).first().click();
+  await parado(pagina);
+  assert.equal(await pagina.locator(`${t("mapa-painel-distancia")} ${t("mapa-fora-do-limite")}`).count(), 1, `${nome}: o aviso de limite não está no painel de distância`);
+  assert.equal(await pagina.locator(".mapa-aviso").count(), 0);
+  assert.equal(await limiteNoPainel(pagina, `${nome}, distância`), "Além do limite de 100 km: Presidente Prudente. Tirar o limite");
+  assert.ok(Math.abs((await painelDeDistancia.boundingBox()).height - alturaSemAviso) <= 1, `${nome}: o painel de distância mudou de altura com o aviso`);
+  // Com mais de um lugar além do limite, o celular diz quantos são (os nomes não cabem em duas linhas).
+  await campo.fill("presidente epi");
+  await pagina.locator(t("mapa-opcao-cidade")).first().click();
+  await parado(pagina);
+  assert.equal(
+    await limiteNoPainel(pagina, `${nome}, duas cidades além do limite`),
+    celular ? "Além do limite de 100 km: 2 lugares da busca. Tirar o limite" : "Além do limite de 100 km: Presidente Prudente e Presidente Epitácio. Tirar o limite",
+  );
+  // No celular os nomes seguem para o leitor de tela; na tela larga o texto à vista já os traz, e só ele é lido.
+  const paraOLeitor = await pagina.locator(`${t("mapa-fora-do-limite")} .so-leitor`).evaluateAll((l) => l.filter((el) => el.getClientRects().length > 0).map((el) => el.textContent).join(""));
+  assert.equal(paraOLeitor, celular ? "Além do limite de 100 km: Presidente Prudente e Presidente Epitácio." : "");
+  assert.ok(Math.abs((await painelDeDistancia.boundingBox()).height - alturaSemAviso) <= 1, `${nome}: o painel de distância mudou de altura com o aviso de dois lugares`);
+  await pagina.locator(t("mapa-cidade-escolhida")).last().click();
+  await parado(pagina);
+  await conferirTela(pagina, `${nome}, aviso no painel de distância`);
+  await foto(`${nome}-2-limite-no-painel`);
+  // "Tirar o limite" pelo teclado: o aviso some e o foco segue no botão de distância.
+  await pagina.locator(t("mapa-tirar-limite")).focus();
+  await pagina.keyboard.press("Enter");
+  await parado(pagina);
+  assert.equal(await pagina.locator(t("mapa-fora-do-limite")).count(), 0);
+  assert.equal(await regua.getAttribute("aria-valuetext"), "Qualquer distância");
+  assert.equal(await foco(pagina), "mapa-botao-distancia", `${nome}: tirado o limite, o foco se perdeu`);
+  await pagina.locator(t("mapa-botao-distancia")).click();
+  await parado(pagina);
+
+  /* ---- cidade que já está na busca; tirar cidades pelo teclado ---- */
+  await campo.fill("presidente prud");
+  assert.equal(await pagina.locator(t("mapa-cidade-aviso")).innerText(), "Presidente Prudente já está na busca.");
+  assert.equal(await pagina.locator(t("mapa-opcao-cidade")).count(), 0);
+  await campo.fill("atib");
+  await pagina.locator(t("mapa-opcao-cidade")).first().click();
+  await parado(pagina);
+  assert.equal(await pagina.locator(t("mapa-cidade-escolhida")).count(), 2);
+  if (!celular) assert.equal(await foco(pagina), "mapa-campo-cidade", `${nome}: com mouse e teclado, o foco segue no campo para a próxima cidade`);
+  await pagina.locator(t("mapa-cidade-escolhida")).first().focus();
+  await pagina.keyboard.press("Enter");
+  await parado(pagina);
+  assert.deepEqual((await pagina.locator(t("mapa-cidade-escolhida")).allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), ["Tirar da busca: Atibaia"]);
+  assert.equal(await foco(pagina), "mapa-cidade-escolhida", `${nome}: tirada uma cidade, o foco não foi para a que tomou o lugar`);
+  await pagina.keyboard.press("Enter");
+  await parado(pagina);
+  assert.equal(await pagina.locator(t("mapa-cidade-escolhida")).count(), 0);
+  assert.equal(await foco(pagina), "mapa-botao-distancia", `${nome}: tirada a última cidade, o foco não ficou na faixa de botões`);
+  assert.equal(await total(pagina), inicio);
+
+  /* ---- a cidade que estava com zero passa a ter imóveis: a bolha e o destaque acompanham ---- */
+  await pagina.locator(t("categoria-haras")).click();
+  await parado(pagina);
+  await campo.fill("atib");
+  await pagina.locator(t("mapa-opcao-cidade")).first().click();
+  await parado(pagina);
+  assert.equal(await total(pagina), 0, `${nome}: a demonstração não tem haras em Atibaia`);
+  assert.equal(await pagina.locator(`${t("mapa-bolha")}.mapa-bolha-vazia`).count(), 1);
+  assert.equal(await pagina.locator(".mapa-com-imoveis").getAttribute("d"), "");
+  await pagina.locator(t("categoria-todos")).click();
+  await parado(pagina);
+  assert.equal(await total(pagina), 1);
+  assert.equal(await pagina.locator(`${t("mapa-bolha")}.mapa-bolha-vazia`).count(), 0, `${nome}: a bolha continuou como vazia depois de a cidade ganhar imóveis`);
+  assert.notEqual(await pagina.locator(".mapa-com-imoveis").getAttribute("d"), "", `${nome}: a cidade ganhou imóveis e não foi destacada no mapa`);
+  await pagina.locator(t("mapa-limpar-local")).click();
+  await parado(pagina);
+  assert.equal(await total(pagina), inicio);
+
+  /* ---- "buscar só aqui" em uma cidade além do limite: o aviso diz que o limite saiu ---- */
+  await pagina.locator(t("mapa-botao-distancia")).click();
+  await pagina.waitForSelector(t("mapa-painel-distancia"));
+  await regua.focus();
+  await pagina.keyboard.press("Home");
+  for (let i = 0; i < 3; i += 1) await pagina.keyboard.press("ArrowRight");
+  await parado(pagina);
+  await pagina.locator(t("mapa-botao-distancia")).click();
+  await parado(pagina);
+  assert.match(await pagina.locator(t("mapa-botao-distancia")).innerText(), /Até 100 km/);
+  await mostrarQuadro(pagina);
+  for (let i = 0; i < 6; i += 1) {
+    if ((await pagina.locator(t("mapa-menos")).getAttribute("aria-disabled")) === "true") break;
+    await pagina.locator(t("mapa-menos")).click();
+    await parado(pagina);
+  }
+  const longe = await pontoLivre(pagina, regiaoDe(PRUDENTE).ibges);
+  const cidadeLonge = municipios.porIbge.get(longe.ibge);
+  await pagina.mouse.click(longe.x, longe.y);
+  await pagina.waitForSelector(t("folha-mapa-municipio"));
+  assert.equal(await pagina.locator(t("mapa-so-cidade")).innerText(), `Buscar só em ${cidadeLonge.nome}`);
+  await pagina.locator(t("mapa-so-cidade")).click();
+  await pagina.waitForSelector(t("folha-mapa-municipio"), { state: "detached" });
+  await parado(pagina);
+  assert.match((await pagina.locator(t("aviso")).innerText()).replace(/\s+/g, " "), new RegExp(`^Busca só em ${cidadeLonge.nome}, sem o limite de 100 km`), `${nome}: o aviso não diz que o limite de distância saiu`);
+  assert.match(await pagina.locator(t("mapa-botao-distancia")).innerText(), /^\s*Distância\s*$/);
+  await foto(`${nome}-3-limite-retirado`);
+  await pagina.locator(t("aviso-acao")).click();
+  await parado(pagina);
+  assert.match(await pagina.locator(t("mapa-botao-distancia")).innerText(), /Até 100 km/, `${nome}: o desfazer não devolveu o limite`);
+  assert.equal(await pagina.locator(t("mapa-cidade-escolhida")).count(), 0);
+  await pagina.locator(t("mapa-limpar-local")).click();
+  await parado(pagina);
+  assert.equal(await total(pagina), inicio);
+
+  /* ---- o foco não fica escondido atrás do topo fixo ---- */
+  await pagina.locator("#principal").evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await pagina.waitForTimeout(200);
+  for (const alvo of ["mapa-campo-cidade", "mapa-botao-regioes", "mapa-botao-distancia"]) {
+    await pagina.locator("#principal").evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pagina.locator(t(alvo)).focus();
+    await pagina.waitForTimeout(120);
+    const lugar = await pagina.evaluate((seletor) => {
+      const r = document.querySelector(seletor).getBoundingClientRect();
+      return { em: r.top - document.querySelector(".explorar-topo").getBoundingClientRect().bottom, embaixo: innerHeight - r.bottom };
+    }, t(alvo));
+    assert.ok(lugar.em >= -0.5 && lugar.embaixo >= 0, `${nome}: ${alvo} recebeu o foco a ${lugar.em.toFixed(1)} px do topo fixo (escondido atrás dele)`);
+  }
+
+  /* ---- o filtro muda com o mapa fora da vista: a tela não fica em branco ---- */
+  // (Na tela larga a lista fica ao lado do mapa, que não sai da vista: lá vale o mapa parado, já conferido.)
+  const verTodos = pagina.locator(t("mapa-ver-todos"));
+  assert.equal(await verTodos.count(), 1, `${nome}: a demonstração tem mais municípios do que a lista mostra de início`);
+  await verTodos.click();
+  await pagina.waitForTimeout(200);
+  assert.equal(await verTodos.getAttribute("aria-expanded"), "true");
+  await pagina.locator("#principal").evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await pagina.waitForTimeout(250);
+  const noFim = await medidas(pagina);
+  if (celular) assert.ok(noFim.quadroEmbaixo < noFim.topo + 40, `${nome}: para este ensaio o mapa precisa estar fora da vista (está a ${noFim.quadroEmbaixo.toFixed(0)} px)`);
+  if (noFim.quadroEmbaixo < noFim.topo + 40) {
+    // Um tipo de imóvel no topo fixo: a busca encolhe muito e a lista abaixo do mapa também.
+    await pagina.locator(t("categoria-haras")).click();
+    await parado(pagina);
+    await pagina.waitForTimeout(400);
+    const depois = await medidas(pagina);
+    assert.ok(await total(pagina) < inicio, `${nome}: o tipo não reduziu a busca`);
+    assert.equal(depois.calco, "", `${nome}: sobrou espaço em branco no pé da página (${depois.calco})`);
+    assert.ok(depois.fimDoConteudo >= depois.fimDaArea - 200, `${nome}: a tela ficou em branco: o conteúdo acaba ${(depois.fimDaArea - depois.fimDoConteudo).toFixed(0)} px acima do pé`);
+    await foto(`${nome}-4-filtro-com-o-mapa-fora-da-vista`);
+    await pagina.locator(t("categoria-todos")).click();
+    await parado(pagina);
+    // "Mostrar menos", que fica no fim da lista, também encolhe a página com o mapa fora da vista.
+    await pagina.locator("#principal").evaluate((el) => (el.scrollTop = 0));
+    await pagina.waitForTimeout(150);
+    if ((await verTodos.getAttribute("aria-expanded")) !== "true") await verTodos.click();
+    await pagina.waitForTimeout(200);
+    await pagina.locator("#principal").evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pagina.waitForTimeout(250);
+    await verTodos.click();
+    await parado(pagina);
+    await pagina.waitForTimeout(400);
+    const recolhido = await medidas(pagina);
+    assert.equal(recolhido.calco, "", `${nome}: "Mostrar menos" deixou espaço em branco no pé da página (${recolhido.calco})`);
+    assert.ok(recolhido.fimDoConteudo >= recolhido.fimDaArea - 200, `${nome}: "Mostrar menos" deixou a tela em branco`);
+  }
+
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+/** Toques que não são um pedido: nenhum deles abre a folha da cidade nem muda a busca. */
+async function enganos({ abrir }) {
+  const semFolha = async (pagina, quando) => assert.equal(await pagina.locator(t("folha-mapa-municipio")).count(), 0, `${quando}: abriu a folha de uma cidade`);
+
+  /* ---- celular: dois toques seguidos em uma bolha de vários municípios só aproximam ---- */
+  {
+    const { pagina, problemas, fechar } = await abrir({ tela: CELULAR, relogio: "navegador" });
+    await abrirMapa(pagina);
+    await mostrarQuadro(pagina);
+    await parado(pagina);
+    for (const intervalo of [130, 250]) {
+      const varios = pagina.locator(`${t("mapa-bolha")}.mapa-bolha-varios`).first();
+      assert.equal(await varios.count(), 1, "a demonstração tem bolha de vários municípios no celular");
+      const caixa = await varios.locator(".mapa-bolha-disco").boundingBox();
+      const [x, y] = [caixa.x + caixa.width / 2, caixa.y + caixa.height / 2];
+      const antes = await escala(pagina);
+      await pagina.touchscreen.tap(x, y);
+      await pagina.waitForTimeout(intervalo);
+      await pagina.touchscreen.tap(x, y);
+      await pagina.waitForTimeout(900);
+      await semFolha(pagina, `dois toques em uma bolha, com ${intervalo} ms entre eles`);
+      assert.ok((await escala(pagina)) > antes, `dois toques em uma bolha (${intervalo} ms) não aproximaram o mapa`);
+      await pagina.locator(t("mapa-enquadrar")).click();
+      await parado(pagina);
+    }
+    assert.deepEqual(problemas, []);
+    await fechar();
+  }
+
+  /* ---- mouse: tocar e logo arrastar; desistir de um botão de zoom soltando sobre o estado ---- */
+  const { pagina, problemas, fechar } = await abrir({ tela: GRANDE, relogio: "navegador" });
+  await abrirMapa(pagina);
+  await mostrarQuadro(pagina);
+  await parado(pagina);
+  const comBolha = new Set(await pagina.locator(t("mapa-bolha")).evaluateAll((l) => l.map((el) => Number(el.dataset.ibge))));
+  const livres = municipios.lista.filter((m) => !comBolha.has(m.ibge) && ["Araçatuba", "Bauru", "Marília"].includes(m.mesorregiao)).map((m) => m.ibge);
+  const terra = await pontoLivre(pagina, livres);
+  await pagina.mouse.click(terra.x, terra.y);
+  await pagina.waitForTimeout(80);
+  await pagina.mouse.move(terra.x, terra.y);
+  await pagina.mouse.down();
+  await pagina.mouse.move(terra.x + 70, terra.y + 30, { steps: 8 });
+  await pagina.waitForTimeout(600);
+  await semFolha(pagina, "tocar e logo arrastar, com o botão ainda apertado");
+  await pagina.mouse.up();
+  await pagina.waitForTimeout(500);
+  await semFolha(pagina, "tocar e logo arrastar, depois de soltar");
+  // Um toque só, sem arrasto, continua abrindo a folha.
+  await pagina.locator(t("mapa-enquadrar")).click();
+  await parado(pagina);
+  const outra = await pontoLivre(pagina, livres);
+  await pagina.mouse.click(outra.x, outra.y);
+  await pagina.waitForSelector(t("folha-mapa-municipio"));
+  await pagina.keyboard.press("Escape");
+  await pagina.waitForSelector(t("folha-mapa-municipio"), { state: "detached" });
+  await parado(pagina);
+
+  const desistir = async () => {
+    const botao = await pagina.locator(t("mapa-mais")).boundingBox();
+    const alvo = await pontoLivre(pagina, livres);
+    await pagina.mouse.move(botao.x + botao.width / 2, botao.y + botao.height / 2);
+    await pagina.mouse.down();
+    await pagina.mouse.move(alvo.x, alvo.y, { steps: 8 });
+    await pagina.mouse.up();
+    await pagina.waitForTimeout(700);
+  };
+  const escalaAntes = await escala(pagina);
+  await desistir();
+  await semFolha(pagina, "apertar o botão de aproximar e soltar sobre o estado");
+  assert.equal(await escala(pagina), escalaAntes, "desistir do botão de aproximar mudou o zoom");
+  // No modo de regiões o mesmo gesto marcaria uma região na busca.
+  await pagina.locator(t("mapa-botao-regioes")).click();
+  await pagina.waitForSelector(t("mapa-painel-regioes"));
+  await parado(pagina);
+  await mostrarQuadro(pagina);
+  await desistir();
+  assert.deepEqual(await marcadas(pagina), [], "desistir de um botão de zoom marcou uma região na busca");
+  // E o toque de verdade na terra continua marcando.
+  const naTerra = await pontoLivre(pagina, regiaoDe(BAURU).ibges);
+  await pagina.mouse.click(naTerra.x, naTerra.y);
+  await parado(pagina);
+  assert.deepEqual(await marcadas(pagina), [BAURU]);
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
 const so = process.argv[2];
 await comNavegador(async (ferramentas) => {
   const etapas = {
@@ -508,6 +939,9 @@ await comNavegador(async (ferramentas) => {
     web1280: () => percorrer(ferramentas, "web", "dark", GRANDE),
     artefato1280: () => percorrer(ferramentas, "artefato", "light", GRANDE),
     daLista: () => daLista(ferramentas),
+    correcoes360: () => correcoes(ferramentas, PEQUENA),
+    correcoes1280: () => correcoes(ferramentas, GRANDE),
+    enganos: () => enganos(ferramentas),
   };
   for (const [nome, etapa] of Object.entries(etapas)) {
     if (so && so !== nome) continue;

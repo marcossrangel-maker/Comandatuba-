@@ -3,6 +3,7 @@
  * As contas ficam em dominio/custos.js; os itens e as notas vêm do catálogo de regras.
  */
 import { itensDeCusto } from "../../dominio/custos.js";
+import { reais } from "./calculos.js";
 
 const valido = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
@@ -55,11 +56,30 @@ export function itensDaConta(custos, modalidade) {
   return { itens: itensDeCusto(custos), modalidade: undefined, geral: true };
 }
 
-/** Separa os avisos entre colchetes do resto da nota: [{texto, aviso}]. */
-export function partesDaNota(nota) {
-  if (typeof nota !== "string" || !nota.trim()) return [];
-  return nota
-    .split(/(\[[^\]]*\])/)
-    .map((parte) => ({ texto: parte.trim(), aviso: parte.startsWith("[") }))
-    .filter((parte) => parte.texto);
+/** Título de um item no meio de uma frase: "Desocupação" vira "desocupação"; siglas ficam como estão. */
+function noMeio(titulo) {
+  return /^\p{Lu}{2}/u.test(titulo) ? titulo : titulo.charAt(0).toLowerCase() + titulo.slice(1);
+}
+
+/**
+ * Itens da conta que ninguém orçou ainda, em frase. Nenhum valor é suposto para eles.
+ * @returns {{quantos: number, frase: string}} frase "" quando todos têm valor
+ */
+export function faltaOrcar(itens, valores) {
+  const nomes = itens.filter((i) => valorEmUso(i, valores) === null).map((i) => noMeio(String(i.titulo ?? "")));
+  if (nomes.length === 0) return { quantos: 0, frase: "" };
+  const inicio = nomes.length === 1 ? "Falta 1 item por orçar" : `Faltam ${nomes.length} itens por orçar`;
+  return { quantos: nomes.length, frase: `${inicio}: ${nomes.join("; ")}.` };
+}
+
+/**
+ * Resumo da conta, sempre com o valor que está no campo: "Com o seu máximo de R$ 900.000, o total estimado é
+ * R$ 963.000."
+ * @param {{lance: number, total: number, minimo: number | null, maximo: number | null, parcial: boolean, venda: boolean}} p
+ */
+export function fraseDoTotal({ lance, total, minimo, maximo, parcial, venda }) {
+  let inicio = venda ? "Com um preço de" : "Com um lance de";
+  if (lance === maximo) inicio = "Com o seu máximo de";
+  else if (lance === minimo) inicio = venda ? "Com o preço de venda de" : "Com o lance mínimo de";
+  return `${inicio} ${reais(lance)}, o total ${parcial ? "parcial" : "estimado"} é ${reais(total)}.`;
 }

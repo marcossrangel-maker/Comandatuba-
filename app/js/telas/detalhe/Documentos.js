@@ -4,14 +4,17 @@ import { usarEstado } from "../../nucleo/estado.js";
 import { usarRegras } from "../../nucleo/regras.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { hrefDe } from "../../nucleo/rotas.js";
-import { dataCurta, dataHoraBreve, moeda, plural, rotuloStatus, tituloCurto } from "../../dominio/formato.js";
-import { situacao } from "../../dominio/imovel.js";
+import { dataCurta, dataHoraBreve, juntarValores, moeda, plural, rotuloStatus, tituloCurto } from "../../dominio/formato.js";
+import { nomeDaFonte } from "../../dominio/fontes.js";
+import { situacao, tribunalDe } from "../../dominio/imovel.js";
 import { Botao } from "../../ui/Botao.js";
 import { copiarComAviso } from "../../ui/Copiar.js";
 import { Icone } from "../../ui/icones.js";
 import { classes, usarId } from "../../ui/util.js";
 import { buscaNoMapa, documentosAusentes, documentosDe, dominioDe, historicoDe, processoDoTjsp } from "./calculos.js";
 import { agruparOutrasFontes } from "./fontes-calculo.js";
+import { OutraData } from "./OutraData.js";
+import { NomesExplicados } from "./Termos.js";
 import { Secao } from "./Secao.js";
 
 function LinhaLink({ icone, titulo, apoio, url, teste }) {
@@ -30,17 +33,19 @@ function LinhaLink({ icone, titulo, apoio, url, teste }) {
   </li>`;
 }
 
-function juntar(nomes) {
-  return nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}` : nomes[0] ?? "";
+/** Consultas dos autos no portal do tribunal em que o processo corre, conforme a lista do catálogo. */
+function consultasDoProcesso(catalogo, imovel) {
+  const tribunal = tribunalDe(imovel) ?? (processoDoTjsp(imovel.processo) ? "TJSP" : null);
+  if (!catalogo || !tribunal) return [];
+  return catalogo.checklist.filter((i) => i.tribunal === tribunal && i.id.startsWith("autos_") && i.url);
 }
 
 /** Número do processo com cópia: os portais abrem em um formulário, e o número precisa ser colado lá. */
-function Processo({ processo }) {
+function Processo({ imovel }) {
+  const { processo } = imovel;
   const { acoes } = usarEstado();
   const { catalogo } = usarRegras();
-  const consultas = processoDoTjsp(processo)
-    ? ["autos_processo", "autos_eproc"].map((id) => catalogo?.checklist.find((i) => i.id === id)).filter((i) => i && i.url)
-    : [];
+  const consultas = consultasDoProcesso(catalogo, imovel);
   return html`<li class="detalhe-processo" data-teste="processo">
       <span class="detalhe-link-texto">
         <span class="texto-apoio">Processo</span>
@@ -83,10 +88,10 @@ export function Documentos({ imovel }) {
       )}
       ${ausentes.length
         ? html`<li class="detalhe-sem-doc" data-teste="docs-ausentes">
-            <${Icone} nome="info" tamanho=${22} /><span>Sem link no anúncio: ${juntar(ausentes)}.</span>
+            <${Icone} nome="info" tamanho=${22} /><span>Sem link no anúncio: <${NomesExplicados} itens=${ausentes} />.</span>
           </li>`
         : null}
-      ${imovel.processo ? html`<${Processo} processo=${imovel.processo} />` : null}
+      ${imovel.processo ? html`<${Processo} imovel=${imovel} />` : null}
       ${mapa ? html`<${LinhaLink} icone="mapa" titulo="Ver no mapa" apoio=${mapa.apoio} url=${mapa.url} teste="ver-mapa" />` : null}
     </ul>
   <//>`;
@@ -138,7 +143,7 @@ export function Historico({ id, primeiraVez }) {
   if (eventos.length === 0) return null;
   return html`<${Secao} titulo="Histórico" nome="historico">
     <ol class="detalhe-historico">
-      ${eventos.map((e) => html`<li key=${e.chave}><span class="texto-apoio">${e.quando}</span><span>${e.texto.replace(/R\$ /g, "R$\u00a0")}</span></li>`)}
+      ${eventos.map((e) => html`<li key=${e.chave}><span class="texto-apoio">${e.quando}</span><span>${juntarValores(e.texto)}</span></li>`)}
     </ol>
   <//>`;
 }
@@ -192,8 +197,7 @@ function LinhaRelacionado({ imovel, agora }) {
  */
 export function OutrasFontes({ imovel }) {
   const { dados, agora } = usarEstado();
-  const nomes = new Map((dados.meta?.fontes ?? []).map((f) => [f.id, f.nome]));
-  const nome = (fonte) => nomes.get(fonte) ?? fonte;
+  const nome = (id) => nomeDaFonte((dados.meta?.fontes ?? []).find((f) => f?.id === id) ?? { id }).nome;
   const grupos = agruparOutrasFontes(imovel.outras_fontes, { lance: imovel.lance_min });
   const total = grupos.reduce((n, g) => n + g.itens.length, 0);
   const relacionados = (imovel.relacionados ?? []).map((id) => dados.porId.get(id)).filter(Boolean);
@@ -206,6 +210,7 @@ export function OutrasFontes({ imovel }) {
                 outro: confira no site antes de decidir.
               </p>`
             : null}
+          <${OutraData} imovel=${imovel} agora=${agora} nome="outra-data-fontes" />
           <ul class="detalhe-links">
             ${grupos.map((g) =>
               g.recolhido

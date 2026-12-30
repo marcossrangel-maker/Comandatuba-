@@ -6,6 +6,7 @@
  * Unidades: "u" é a unidade da malha (ref/sp-mapa.json); a escala diz quantos pixels cabem em uma unidade.
  * Uma vista é {cx, cy, escala}: o ponto da malha no centro do quadro e a escala.
  */
+import { plural } from "../../dominio/formato.js";
 
 /* ------------------------------------------------------------------ agrupamento por município */
 
@@ -122,10 +123,15 @@ export function juntarBolhas(pontos, escala) {
   return bolhas;
 }
 
-/** Nome curto da bolha: "Atibaia" ou "Atibaia +3". */
+/** Texto embaixo da bolha: o município, ou só a contagem quando ela reúne vários ("47 imóveis"). */
 export function nomeDaBolha(bolha) {
+  return bolha.membros.length > 1 ? plural(bolha.quantidade, "imóvel", "imóveis") : bolha.nome;
+}
+
+/** Lugar que a bolha representa: "Atibaia" ou "Atibaia e mais 3 municípios". */
+export function lugarDaBolha(bolha) {
   const outros = bolha.membros.length - 1;
-  return outros > 0 ? `${bolha.nome} +${outros}` : bolha.nome;
+  return outros > 0 ? `${bolha.nome} e mais ${plural(outros, "município", "municípios")}` : bolha.nome;
 }
 
 const ALTURA_NOME = 16;

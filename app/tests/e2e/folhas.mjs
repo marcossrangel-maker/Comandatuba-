@@ -1,6 +1,6 @@
 /**
  * Mecanismo de folhas da casca: usa uma tela de mentira no lugar de telas/ajustes.js, com duas folhas
- * declaradas na exportação `folhas`, e confere abrir, empilhar, fechar (Esc, voltar, botão), foco e erro.
+ * declaradas na exportação `folhas`, e confere abrir, empilhar, fechar (Esc, voltar, botão), foco, histórico e erro.
  * Rodar: node app/tests/e2e/folhas.mjs
  */
 import assert from "node:assert/strict";
@@ -19,7 +19,8 @@ export default function Tela() {
 function Um({ dados, aoFechar, inerte }) {
   const { acoes } = usarEstado();
   return html\`<\${Folha} titulo=\${"Folha " + dados.n} aoFechar=\${aoFechar} inerte=\${inerte} idTeste="um">
-    <\${Botao} id="outra" onClick=\${() => acoes.abrirFolha("dois")}>Outra<//><//>\`;
+    <\${Botao} id="outra" onClick=\${() => acoes.abrirFolha("dois")}>Outra<//>
+    <a id="sair" href="#catalogo">Ir para o catálogo</a><//>\`;
 }
 const Dois = ({ aoFechar, inerte }) => html\`<\${Folha} titulo="Segunda" aoFechar=\${aoFechar} inerte=\${inerte} idTeste="dois">Oi<//>\`;
 export const folhas = { um: Um, dois: Dois };
@@ -73,14 +74,101 @@ await comNavegador(async ({ abrir }) => {
     assert.equal(await pagina.locator(t("um")).count(), 0, `${modo}: o Esc imediato fecha a folha`);
     assert.equal(await focoEm(), "abrir", `${modo}: o foco volta mesmo com o Esc imediato`);
 
-    // Botão voltar do aparelho fecha a folha e mantém a tela (fora do artefato).
+    // Voltar (do aparelho ou do navegador) fecha só a folha de cima e mantém a tela, também no artefato.
+    const naTela = () => pagina.evaluate(() => ({ hash: location.hash, folhas: document.querySelectorAll(".folha").length }));
     await pagina.locator("#abrir").click();
     await pagina.waitForSelector(t("um"));
-    if (modo === "web") await pagina.goBack();
-    else await pagina.locator(t("folha-fechar")).click();
+    await pagina.goBack();
     await sumiu("um");
-    assert.equal(await pagina.locator(t("tela-ajustes")).count(), 1);
+    await pagina.waitForTimeout(200);
+    assert.deepEqual(await naTela(), { hash: "#ajustes", folhas: 0 }, `${modo}: voltar fecha a folha e fica na tela`);
     assert.equal(await pagina.evaluate(() => document.querySelector(".casca").inert), false);
+    assert.equal(await focoEm(), "abrir", `${modo}: o foco volta para quem abriu`);
+
+    // Folha sobre folha: um voltar para cada uma; o terceiro, enfim, sai da tela.
+    await pagina.locator("#abrir").click();
+    await pagina.locator("#outra").click();
+    await pagina.waitForSelector(t("dois"));
+    await pagina.goBack();
+    await sumiu("dois");
+    assert.deepEqual(await naTela(), { hash: "#ajustes", folhas: 1 }, `${modo}: o primeiro voltar fecha só a de cima`);
+    await pagina.goBack();
+    await sumiu("um");
+    assert.deepEqual(await naTela(), { hash: "#ajustes", folhas: 0 });
+    await pagina.goBack();
+    await pagina.waitForSelector(t("tela-explorar"));
+    await pagina.locator(t("aba-ajustes")).click();
+
+    // Dois voltares seguidos, sem esperar o desenho entre eles.
+    await pagina.locator("#abrir").click();
+    await pagina.locator("#outra").click();
+    await pagina.waitForSelector(t("dois"));
+    await pagina.evaluate(() => {
+      history.back();
+      setTimeout(() => history.back(), 0);
+    });
+    await sumiu("um");
+    await pagina.waitForTimeout(200);
+    assert.deepEqual(await naTela(), { hash: "#ajustes", folhas: 0 }, `${modo}: dois voltares seguidos fecham duas folhas`);
+
+    // Fechada por Esc ou pelo botão, a folha não deixa entrada para trás: o voltar seguinte troca de tela.
+    await pagina.locator("#abrir").click();
+    await pagina.locator("#outra").click();
+    await pagina.waitForSelector(t("dois"));
+    await pagina.keyboard.press("Escape");
+    await sumiu("dois");
+    await pagina.locator(`${t("um")} ${t("folha-fechar")}`).click();
+    await sumiu("um");
+    await pagina.waitForTimeout(200);
+    await pagina.goBack();
+    await pagina.waitForSelector(t("tela-explorar"));
+    await pagina.locator(t("aba-ajustes")).click();
+
+    // Fechar e reabrir na hora: a folha nova fica, e o voltar ainda a fecha.
+    await pagina.locator("#abrir").click();
+    await pagina.waitForSelector(t("um"));
+    await pagina.evaluate(async () => {
+      document.querySelector('[data-teste="folha-fechar"]').click();
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+      document.getElementById("abrir").click();
+    });
+    await pagina.waitForTimeout(300);
+    assert.deepEqual(await naTela(), { hash: "#ajustes", folhas: 1 }, `${modo}: reabrir logo depois de fechar`);
+    await pagina.goBack();
+    await sumiu("um");
+    assert.equal((await naTela()).hash, "#ajustes");
+
+    // Link dentro da folha: troca de tela; um só voltar retorna à tela, sem a folha e sem voltar perdido.
+    await pagina.locator("#abrir").click();
+    await pagina.locator("#sair").click();
+    await pagina.waitForSelector(t("tela-catalogo"));
+    assert.equal((await naTela()).folhas, 0);
+    await pagina.goBack();
+    await pagina.waitForSelector(t("tela-ajustes"));
+    await pagina.waitForTimeout(200);
+    assert.deepEqual(await naTela(), { hash: "#ajustes", folhas: 0 });
+    await pagina.goBack();
+    await pagina.waitForSelector(t("tela-explorar"));
+    await pagina.locator(t("aba-ajustes")).click();
+
+    // Página recarregada com a folha aberta (nova versão publicada): o voltar continua certo.
+    await pagina.locator("#abrir").click();
+    await pagina.waitForSelector(t("um"));
+    if (modo === "artefato") {
+      await pagina.evaluate(() => void setTimeout(() => window.__falso.simularNovaVersao(), 0));
+      await pagina.waitForTimeout(1500);
+      await pagina.waitForSelector(t("um"));
+      await pagina.goBack();
+      await sumiu("um");
+    } else {
+      await pagina.reload();
+      await pagina.waitForSelector(t("tela-ajustes"));
+    }
+    await pagina.waitForTimeout(300);
+    assert.deepEqual(await naTela(), { hash: "#ajustes", folhas: 0 }, `${modo}: depois da recarga`);
+    await pagina.goBack();
+    await pagina.waitForSelector(t("tela-explorar"));
+    await pagina.locator(t("aba-ajustes")).click();
 
     // Folha que ninguém declarou não abre nem trava a tela.
     await pagina.locator("#quebrar").click();
@@ -89,6 +177,37 @@ await comNavegador(async ({ abrir }) => {
     assert.deepEqual(problemas, []);
     await fechar();
     console.log(`ok: folhas em ${modo}`);
+  }
+
+  // Navegador que recusa entradas novas no histórico: o voltar fecha a folha assim mesmo.
+  {
+    const { pagina, problemas, fechar } = await abrir({
+      modo: "artefato",
+      antes: (p) =>
+        p.addInitScript(() => {
+          history.pushState = () => {
+            throw new DOMException("recusado", "SecurityError");
+          };
+        }),
+    });
+    await pagina.route("**/js/telas/ajustes.js", (rota) => rota.fulfill({ contentType: "text/javascript", body: TELA }));
+    await pagina.reload();
+    await pagina.locator(t("aba-ajustes")).click();
+    await pagina.locator("#abrir").click();
+    await pagina.locator("#outra").click();
+    await pagina.waitForSelector(t("dois"));
+    for (const [nome, restam] of [["dois", 1], ["um", 0]]) {
+      await pagina.goBack();
+      await pagina.waitForSelector(t(nome), { state: "detached" });
+      await pagina.waitForTimeout(100);
+      assert.equal(await pagina.locator(".folha").count(), restam);
+      assert.equal(await pagina.evaluate(() => location.hash), "#ajustes");
+    }
+    await pagina.goBack();
+    await pagina.waitForSelector(t("tela-explorar"));
+    assert.deepEqual(problemas, []);
+    await fechar();
+    console.log("ok: voltar sem acesso ao histórico");
   }
 
   // Tela que falha ao desenhar: mensagem na tela, abas continuam funcionando.

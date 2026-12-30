@@ -4,6 +4,7 @@ import { usarEstado } from "../../nucleo/estado.js";
 import { copiarTexto } from "../../nucleo/plataforma.js";
 import { baixarArquivo, montarCsv, podeBaixar } from "../../nucleo/arquivos.js";
 import { paraIso } from "../../dominio/imovel.js";
+import { plural } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { Folha } from "../../ui/Folha.js";
 import { CABECALHO_CSV, linhasDoCsv, resumoEmTexto } from "./agenda.js";
@@ -16,6 +17,7 @@ export function FolhaExportar({ aoFechar, inerte }) {
   const area = useRef(null);
   const hoje = paraIso(agora);
   const texto = resumoEmTexto(itens, hoje);
+  const noResumo = itens.filter((i) => i.etapa !== "descartado").length;
 
   useEffect(() => {
     let vivo = true;
@@ -27,22 +29,23 @@ export function FolhaExportar({ aoFechar, inerte }) {
 
   const copiar = async () => {
     if (await copiarTexto(texto)) {
-      acoes.avisar("Resumo copiado", { tom: "ok" });
+      acoes.avisar(`Resumo do catálogo copiado (${plural(noResumo, "imóvel", "imóveis")})`, { tom: "ok" });
       return;
     }
     area.current?.focus();
     area.current?.select();
-    acoes.avisar("Não foi possível copiar sozinho. O texto está selecionado: use Copiar do aparelho.");
+    acoes.avisar("Texto selecionado: copie pelo menu do aparelho.");
   };
 
   const baixar = async () => {
+    const nome = `catalogo-garimpo-${hoje.slice(0, 10)}.csv`;
     const resultado = await baixarArquivo({
-      nome: `catalogo-garimpo-${hoje.slice(0, 10)}.csv`,
+      nome,
       conteudo: montarCsv(CABECALHO_CSV, linhasDoCsv(itens)),
       tipo: "text/csv;charset=utf-8",
     });
-    if (resultado === "salvo") acoes.avisar("Planilha salva", { tom: "ok" });
-    else if (resultado === "recusado") acoes.avisar("A planilha não foi salva.");
+    if (resultado === "salvo") acoes.avisar(`Planilha do catálogo salva: ${nome}`, { tom: "ok" });
+    else if (resultado === "recusado") acoes.avisar("A planilha do catálogo não foi salva.");
     else {
       definirBaixavel(false);
       acoes.avisar("Não dá para salvar arquivos aqui. Use Copiar resumo.", { tom: "erro" });

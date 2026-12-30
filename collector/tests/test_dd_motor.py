@@ -141,21 +141,38 @@ def conferir_contrato(r):
     assert ordem == sorted(ordem)
     for a in r["achados"]:
         assert set(a) == {"id", "gravidade", "titulo", "o_que_vimos", "evidencias", "por_que_importa", "base_legal",
-                          "jurisprudencia", "o_que_fazer", "confirmar", "controvertido"}
+                          "jurisprudencia", "o_que_fazer", "confirmar", "controvertido", "em_resumo", "controversia"}
         assert a["titulo"] and a["o_que_vimos"]
         for ev in a["evidencias"]:
             assert set(ev) <= {"trecho", "fonte", "url"} and 0 < len(ev["trecho"]) <= 240 and ev["fonte"]
         regra = CATALOGO.por_id.get(a["id"])
         if regra:
-            for campo in ("gravidade", "por_que_importa", "base_legal", "jurisprudencia", "o_que_fazer", "confirmar",
-                          "controvertido"):
+            for campo in ("gravidade", "o_que_fazer", "confirmar", "controvertido", "em_resumo"):
                 assert a[campo] == regra[campo], (a["id"], campo)
+            assert a["controversia"] == (regra["controversia"] or None)
+            assert bool(a["controversia"]) == a["controvertido"]
+            # as referências são as da regra que valem para a venda, na ordem do catálogo, sem alteração
+            for campo in ("base_legal", "jurisprudencia"):
+                assert all(x in regra[campo] for x in a[campo]), (a["id"], campo)
+                assert [x["id"] for x in a[campo]] == [x["id"] for x in regra[campo] if x in a[campo]]
+            # o texto é o da regra; depois dele só pode vir o parágrafo do ramo da Justiça
+            assert a["por_que_importa"].startswith(regra["por_que_importa"]), a["id"]
+            resto = a["por_que_importa"][len(regra["por_que_importa"]):].strip()
+            assert resto == "" or resto in regra.get("notas_ramo", {}).values(), a["id"]
+            assert not any("[" in c for c in a["confirmar"]), "pendência sem colchetes: quem marca é a tela"
         else:
             assert not (a["base_legal"] or a["jurisprudencia"] or a["por_que_importa"] or a["o_que_fazer"])
+            assert a["em_resumo"] == "" and a["controversia"] is None
     for item in r["checklist"]:
         assert {"id", "titulo", "estado", "onde", "por_que", "nota"} <= set(item)
+        assert set(item) <= {"id", "titulo", "estado", "onde", "por_que", "nota", "url", "url_confirmada", "regra", "base"}
         assert item["estado"] in ("pendente", "feito", "problema", "nao_aplicavel")
         assert ("url" in item) == ("url_confirmada" in item)
+        assert "regra" not in item or item["regra"] in CATALOGO.por_id
+        assert "base" not in item or "regra" in item
+    for custo in r["custos"]["itens"]:
+        assert {"id", "titulo", "valor", "nota"} <= set(custo) <= {"id", "titulo", "valor", "nota", "confirmar"}
+        assert "[" not in custo["nota"] and "[" not in custo.get("confirmar", "")
     for d in r["documentos"]:
         assert set(d) <= {"tipo", "titulo", "url", "lido", "paginas", "obs"} and {"tipo", "lido", "obs"} <= set(d)
     for c in r["consultas"]:
@@ -529,3 +546,137 @@ def test_limite_de_tamanho_vale_mesmo_no_pior_caso():
     assert len(json.dumps(r, ensure_ascii=False).encode()) <= motor.MAX_BYTES_RESULTADO
     assert any("críticos foram retirados" in x or "de atenção foram retirados" in x for x in r["limites"])
     assert semaforo(r) == "vermelho"
+
+
+# --------------------------------------------------------------------------- #
+# Ramo da Justiça: lista de verificação, regras e referências
+# --------------------------------------------------------------------------- #
+
+DO_TJSP = {"autos_processo", "autos_eproc", "recursos_2grau"}
+DO_TRABALHO = {"autos_trt2", "autos_trt15", "recursos_trt"}
+DA_FEDERAL = {"autos_trf3"}
+
+
+def ids_da_lista(resultado):
+    return {i["id"] for i in resultado["checklist"]}
+
+
+def test_lista_de_verificacao_segue_o_ramo_da_justica():
+    estadual = rodar()  # o edital traz número de processo da Justiça Estadual de São Paulo
+    conferir_contrato(estadual)
+    assert DO_TJSP <= ids_da_lista(estadual) and not (DO_TRABALHO | DA_FEDERAL) & ids_da_lista(estadual)
+    tribunal = next(i for i in estadual["checklist"] if i["id"] == "tribunal_processo")
+    assert tribunal["estado"] == "feito" and "Justiça Estadual (TJSP)" in tribunal["nota"] and PROCESSO in tribunal["nota"]
+    assert not any("Estadual, do Trabalho ou Federal" in x for x in estadual["limites"])
+
+    trabalho = rodar(imovel(ramo="trabalho"), docs=[], consulta=None)  # pelo campo do anúncio, sem número
+    conferir_contrato(trabalho)
+    assert DO_TRABALHO <= ids_da_lista(trabalho) and not (DO_TJSP | DA_FEDERAL) & ids_da_lista(trabalho)
+    assert not any("tjsp" in i.get("url", "").lower() and i["id"].startswith(("autos", "recursos"))
+                   for i in trabalho["checklist"])
+    recurso = next(i for i in trabalho["checklist"] if i["id"] == "recursos_trt")
+    assert recurso["regra"] == "leilao_trabalhista" and recurso["base"] == 'CLT, art. 897, alínea "a"'
+
+    da_15 = rodar(imovel(processo=cnj(jtr="515")), docs=[], consulta=None)  # pelo número CNJ
+    assert {"autos_trt15", "recursos_trt"} <= ids_da_lista(da_15) and "autos_trt2" not in ids_da_lista(da_15)
+    da_2 = rodar(imovel(ramo="trabalho", tribunal="TRT2"), docs=[], consulta=None)
+    assert "autos_trt2" in ids_da_lista(da_2) and "autos_trt15" not in ids_da_lista(da_2)
+
+    federal = rodar(imovel(processo=cnj(jtr="403")), docs=[], consulta=None)
+    conferir_contrato(federal)
+    assert DA_FEDERAL <= ids_da_lista(federal) and not (DO_TJSP | DO_TRABALHO) & ids_da_lista(federal)
+
+    sem_ramo = rodar(imovel(), docs=[], consulta=None)
+    conferir_contrato(sem_ramo)
+    assert DO_TJSP | DO_TRABALHO | DA_FEDERAL | {"tribunal_processo"} <= ids_da_lista(sem_ramo)
+    assert any("Estadual, do Trabalho ou Federal" in x for x in sem_ramo["limites"])
+
+    extrajudicial = rodar(imovel(modalidade="extrajudicial", ramo="trabalho"), docs=[], consulta=None)
+    assert not (DO_TJSP | DO_TRABALHO | DA_FEDERAL | {"tribunal_processo"}) & ids_da_lista(extrajudicial)
+
+
+def test_itens_da_lista_apontam_a_regra_e_o_dispositivo():
+    lista = {i["id"]: i for i in rodar()["checklist"]}
+    assert lista["ccir"]["regra"] == "ccir_itr" and lista["ccir"]["base"] == "Lei 4.947/1966, art. 22, § 1º"
+    assert lista["fmp"]["regra"] == "area_abaixo_fmp" and lista["recursos_2grau"]["regra"] == "recurso_pendente"
+    assert "regra" not in lista["visita"] and "base" not in lista["ocupacao"]
+    assert lista["ccir"]["url_confirmada"] is True and lista["matricula_atualizada"]["url_confirmada"] is False
+
+
+def test_leilao_trabalhista_so_aparece_na_justica_do_trabalho():
+    trabalho = rodar(imovel(ramo="trabalho", sinais=["recurso_pendente", "ocupado"]), docs=[], consulta=None)
+    conferir_contrato(trabalho)
+    achados = por_id(trabalho)
+    regra = CATALOGO.por_id["leilao_trabalhista"]
+    assert achados["leilao_trabalhista"]["gravidade"] == "info"
+    assert achados["leilao_trabalhista"]["controversia"] == regra["controversia"]
+    recurso = achados["recurso_pendente"]
+    ids = {b["id"] for b in recurso["base_legal"]}
+    assert {"clt-897-a", "cpc-903-par1"} <= ids and "lef-1" not in ids
+    assert recurso["por_que_importa"].endswith(CATALOGO.por_id["recurso_pendente"]["notas_ramo"]["trabalho"])
+    assert "agravo de petição" in recurso["por_que_importa"]
+    ocupado = {b["id"] for b in achados["ocupado"]["base_legal"]}
+    assert "cpc-901" in ocupado and not any(i.startswith(("lei9514", "caixa")) for i in ocupado)
+
+    estadual = por_id(rodar(imovel(sinais=["recurso_pendente"])))
+    assert "leilao_trabalhista" not in estadual
+    assert estadual["recurso_pendente"]["por_que_importa"] == CATALOGO.por_id["recurso_pendente"]["por_que_importa"]
+    assert not any(b.get("ramos") for b in estadual["recurso_pendente"]["base_legal"])
+
+    federal = por_id(rodar(imovel(ramo="federal", sinais=["recurso_pendente"]), docs=[], consulta=None))
+    assert "leilao_trabalhista" not in federal
+    ids = {b["id"] for b in federal["recurso_pendente"]["base_legal"]}
+    assert "lef-1" in ids and "clt-897-a" not in ids
+    assert "Lei 6.830/1980" in federal["recurso_pendente"]["por_que_importa"]
+    assert {j["id"] for j in federal["intimacoes_judicial"]["jurisprudencia"]} == {"stj-sumula-121"}
+    assert "Fazenda Pública" in federal["pagamento_carta"]["por_que_importa"]
+
+    # sem ramo conhecido: todas as referências do leilão judicial, nenhum parágrafo de ramo
+    sem_ramo = por_id(rodar(imovel(sinais=["recurso_pendente"]), docs=[], consulta=None))
+    assert "leilao_trabalhista" not in sem_ramo
+    assert sem_ramo["recurso_pendente"]["base_legal"] == CATALOGO.por_id["recurso_pendente"]["base_legal"]
+    assert sem_ramo["recurso_pendente"]["por_que_importa"] == CATALOGO.por_id["recurso_pendente"]["por_que_importa"]
+
+
+def test_referencias_seguem_a_modalidade_da_venda():
+    extrajudicial = por_id(rodar(imovel(modalidade="extrajudicial", sinais=["ocupado", "debitos_arrematante"]),
+                                 docs=[], consulta=None))
+    ocupado = {b["id"] for b in extrajudicial["ocupado"]["base_legal"]}
+    assert {"lei9514-30-caput", "caixa-desocupacao"} <= ocupado and not any(i.startswith("cpc-") for i in ocupado)
+    assert "stj-tema-1134" not in {j["id"] for j in extrajudicial["debitos_arrematante"]["jurisprudencia"]}
+    venda = por_id(rodar(imovel(modalidade="venda_direta", sinais=["ocupado"]), docs=[], consulta=None))
+    assert {b["id"] for b in venda["ocupado"]["base_legal"]} == {"caixa-desocupacao"}
+    judicial = por_id(rodar(imovel(sinais=["ocupado", "debitos_arrematante"])))
+    assert {b["id"] for b in judicial["ocupado"]["base_legal"]} == {"cpc-901", "cpc-675"}
+    assert "stj-tema-1134" in {j["id"] for j in judicial["debitos_arrematante"]["jurisprudencia"]}
+    # modalidade desconhecida: nada é escondido
+    outro = por_id(rodar(imovel(modalidade="outro", sinais=["ocupado"]), docs=[], consulta=None))
+    assert outro["ocupado"]["base_legal"] == CATALOGO.por_sinal["ocupado"]["base_legal"]
+
+
+def test_indisponibilidade_e_lote_em_area_maior_viram_achados_proprios():
+    edital = EDITAL_LIMPO + ("Consta indisponibilidade de bens averbada na matrícula do imóvel.\n"
+                             "O lote corresponde a uma área a ser desmembrada da matrícula.\n")
+    r = rodar(docs=[documento("edital", edital)])
+    conferir_contrato(r)
+    achados = por_id(r)
+    assert achados["indisponibilidade"]["titulo"] == CATALOGO.por_sinal["indisponibilidade"]["titulo"]
+    assert achados["indisponibilidade"]["o_que_vimos"].startswith("O edital menciona indisponibilidade de bens.")
+    assert "indisponibilidade" in achados["indisponibilidade"]["evidencias"][0]["trecho"].lower()
+    assert achados["maior_area"]["o_que_vimos"].startswith("O edital menciona lote que é parte de uma área maior")
+    assert achados["maior_area"]["em_resumo"] == CATALOGO.por_sinal["maior_area"]["em_resumo"]
+    assert "penhoras_multiplas" not in achados and semaforo(r) == "amarelo"
+    assert "indisponibilidade de bens" in r["parecer"]["titulo"] or "área maior" in r["parecer"]["titulo"]
+
+    # na dúvida o título avisa que é para confirmar, sem afirmar de onde veio
+    matricula = MATRICULA_LIMPA + "Av.2 - O imóvel tem parte de 2 hectares pendente de desmembramento.\n"
+    duvida = por_id(rodar(docs=[documento("edital", EDITAL_LIMPO), documento("matricula", matricula)]))
+    assert duvida["maior_area"]["titulo"] == "A confirmar: há indicação de que o lote é parte de uma área maior"
+
+
+def test_custos_trazem_o_que_falta_confirmar_sem_colchetes():
+    itens = {i["id"]: i for i in rodar()["custos"]["itens"]}
+    assert itens["itbi"]["confirmar"] == "A alíquota e a base de cálculo na lei do município do imóvel."
+    assert "Comissão do leiloeiro" in itens["comissao"]["nota"] and "confirmar" not in itens["outros"]
+    sem_lance = rodar(imovel(pracas=[], lance_min=None), docs=[], consulta=None)["custos"]["itens"]
+    assert any(i.get("confirmar") for i in sem_lance) and all("[" not in i["nota"] for i in sem_lance)

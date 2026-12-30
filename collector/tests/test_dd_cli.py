@@ -57,8 +57,13 @@ def test_sem_doc_e_sem_rede_usa_os_documentos_do_registro(pasta_de_exemplo, imov
     r = ler(saida)
     assert r["id"] == imovel["id"] and r["gerado_em"] == AGORA
     assert [d["url"] for d in r["documentos"]] and all(not d["lido"] for d in r["documentos"])
-    assert all("--sem-rede" in d["obs"] for d in r["documentos"])
-    assert r["consultas"][0]["feita"] is False and "--sem-rede" in r["consultas"][0]["motivo"]
+    assert all("sem acesso à internet" in d["obs"] and "anexe ao pedido" in d["obs"] for d in r["documentos"])
+    # nos limites, os documentos não baixados pelo mesmo motivo saem numa linha só
+    nao_baixados = [x for x in r["limites"] if "não foi possível baixar" in x]
+    assert len(nao_baixados) == 1 and "sem acesso à internet" in nao_baixados[0]
+    if len(r["documentos"]) > 1:
+        assert "os documentos nesta rodada" in nao_baixados[0] and "Abra cada link" in nao_baixados[0]
+    assert r["consultas"][0]["feita"] is False and "sem acesso à internet" in r["consultas"][0]["motivo"]
 
 
 def test_saida_padrao_fica_em_dd_dentro_dos_dados(pasta_de_exemplo, imovel):
@@ -116,11 +121,16 @@ def test_url_em_doc_sem_rede_e_download_com_erro(pasta_de_exemplo, imovel, tmp_p
     saida = tmp_path / "r.json"
     assert dd(pasta_de_exemplo, imovel["id"], "--sem-rede", "--doc", "edital=https://x.test/e.pdf",
               "--saida", saida) == 0
-    assert ler(saida)["documentos"][0]["obs"] == "Download não feito (--sem-rede)."
+    como = "Abra o link, baixe o arquivo e anexe ao pedido para que ele seja lido."
+    assert ler(saida)["documentos"][0]["obs"] == (
+        "Não foi possível baixar o documento nesta rodada (sem acesso à internet). " + como)
     monkeypatch.setattr(cli, "_clientes_dd", lambda: (ClienteFalso({}), ClienteFalso({})))
     assert dd(pasta_de_exemplo, imovel["id"], "--doc", "edital=https://x.test/e.pdf", "--saida", saida) == 0
     r = ler(saida)
-    assert r["documentos"][0]["obs"] == "O download falhou: o servidor respondeu com erro, HTTP 404."
+    assert r["documentos"][0]["obs"] == (
+        "Não foi possível baixar o documento nesta rodada (o servidor respondeu com erro, HTTP 404). " + como)
+    # nos limites, o motivo que já diz "não foi possível" não repete a abertura
+    assert any(x.startswith("Edital: não foi possível baixar o documento nesta rodada") for x in r["limites"])
     assert r["consultas"][0]["motivo"] in ("chave do DataJud não configurada", "sem número de processo para consultar")
 
 

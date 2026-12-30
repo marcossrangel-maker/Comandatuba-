@@ -4,8 +4,9 @@
  *
  * A data e o lance vêm sempre de dominio/imovel.js com o relógio atual. Só quando o imóvel não está nos
  * dados vale o `resumo` guardado no catálogo, lido pelas mesmas funções e marcado com `origem: "resumo"`.
+ * `prazo` é a data que manda na agenda: pode vir de outro anúncio do mesmo imóvel (ver pendencias.js).
  */
-import { deIso, partesIso, situacao } from "../../dominio/imovel.js";
+import { deIso, partesIso, ramoDe, situacao, tribunalDe } from "../../dominio/imovel.js";
 import {
   area,
   dataCurta,
@@ -13,16 +14,19 @@ import {
   ETAPAS,
   moeda,
   rotuloEtapa,
+  rotuloDoEvento,
   rotuloModalidade,
-  rotuloPraca,
+  rotuloRamo,
+  rotuloSinal,
   rotuloStatus,
   rotuloTipo,
+  rotuloTribunal,
+  sinaisOrdenados,
   tituloCurto,
 } from "../../dominio/formato.js";
-import { checklistDaModalidade } from "../../nucleo/regras.js";
+import { checklistDoImovel } from "../../nucleo/regras.js";
 import { semaforoInfo, situacaoDd } from "../../nucleo/dd.js";
-
-const DIAS_DO_ALERTA = 3;
+import { pendenciasDe, prazoDe, textoDaDivergencia } from "./pendencias.js";
 
 const finito = (v) => typeof v === "number" && Number.isFinite(v);
 const objeto = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -38,14 +42,18 @@ export function imovelDoResumo(resumo) {
 }
 
 /**
- * Lista "Antes do lance": itens do catálogo de regras para a modalidade, mais os que só existem na análise.
- * `estado` e `nota` vêm da análise, quando houver; a marcação da pessoa fica à parte.
+ * Lista "Antes do lance": itens do catálogo de regras para a modalidade e o ramo da Justiça do imóvel, mais os
+ * que só existem na análise. `estado` e `nota` vêm da análise, quando houver; a marcação da pessoa fica à parte.
+ * @param {object | null} regras catálogo de regras
+ * @param {{modalidade?: string | null, ramo?: string | null, tribunal?: string | null, processo?: string | null}} imovel
+ * @param {object | null} analise documento dd/<id>
  */
-export function itensDoChecklist(regras, modalidade, analise) {
+export function itensDoChecklist(regras, imovel, analise) {
   const daAnalise = Array.isArray(analise?.checklist) ? analise.checklist.filter((i) => i && typeof i.id === "string") : [];
   const porId = new Map(daAnalise.map((i) => [i.id, i]));
-  const base = checklistDaModalidade(regras, modalidade);
-  const conhecidos = new Set(base.map((i) => i.id));
+  const base = checklistDoImovel(regras, imovel);
+  // Item do catálogo que não vale para este imóvel (outro ramo, outra modalidade) não volta por uma análise antiga.
+  const conhecidos = new Set((regras?.checklist ?? []).map((i) => i.id));
   const juntar = (item, extra) => ({ ...item, estado: extra?.estado ?? null, nota: extra?.nota || "" });
   return [
     ...base.map((i) => juntar(i, porId.get(i.id))),
@@ -83,7 +91,15 @@ export function montarItens({ documentos, porId, dadosOk, pedidos = [], resultad
     const marcas = objeto(doc.checklist);
     // Fora dos dados, vale o que o resumo guardou (itens antigos não têm estes campos).
     const modalidade = (imovel ? imovel.modalidade : resumo.modalidade) ?? null;
-    const itens = itensDoChecklist(regras, modalidade, resultado);
+    // O que a lista de conferência e as regras precisam saber do imóvel.
+    const referencia = imovel ?? { modalidade, ramo: resumo.ramo, tribunal: resumo.tribunal };
+    const itens = itensDoChecklist(regras, referencia, resultado);
+    const checklist = itens.length
+      ? progresso(itens, marcas)
+      : { feitos: Object.values(marcas).filter((v) => v === true).length, total: null };
+    const etapa = ETAPAS.includes(doc.etapa) ? doc.etapa : "interesse";
+    const lanceMax = finito(doc.lance_max) ? doc.lance_max : null;
+    const sinais = sinaisOrdenados(imovel?.sinais);
     let fora = null;
     if (imovel) fora = sit.status === "removido" ? "removido" : null;
     else if (dadosOk) fora = "ausente";
@@ -101,19 +117,21 @@ export function montarItens({ documentos, porId, dadosOk, pedidos = [], resultad
       areaHa: imovel ? imovel.area_ha : resumo.area_ha,
       url: (imovel ? imovel.url : null) || resumo.url || null,
       sit,
+      prazo: prazoDe(base, sit, agora),
+      referencia,
+      sinais,
       dataIso: sit.quando === null ? null : sit.praca.data,
       ultimaIso: ultimaData(base),
-      etapa: ETAPAS.includes(doc.etapa) ? doc.etapa : "interesse",
-      lanceMax: finito(doc.lance_max) ? doc.lance_max : null,
+      etapa,
+      lanceMax,
       // Pendente, em andamento, erro ou concluída. Um pedido novo não esconde a análise que já existe.
       dd: {
         situacao: estadoDd,
         semaforo: resultado?.parecer?.semaforo ?? null,
         geradoEm: resultado?.parecer ? (resultado.gerado_em ?? "sem data") : null,
       },
-      checklist: itens.length
-        ? progresso(itens, marcas)
-        : { feitos: Object.values(marcas).filter((v) => v === true).length, total: null },
+      checklist,
+      pendencias: pendenciasDe({ aberto: sit.status === "aberto", etapa, lanceMax, lance: sit.lance, checklist, sinais }),
     };
   });
 }
@@ -127,10 +145,10 @@ function ultimaData(imovel) {
   return maior;
 }
 
-/** Texto da linha de data: a próxima praça, ou quando foi a última. */
+/** Texto da linha de data: a mais próxima (deste ou de outro anúncio do imóvel), ou quando foi a última. */
 export function textoDaData(item) {
   if (item.sit.status !== "aberto") return dataCurta(item.ultimaIso, { comAno: true });
-  if (item.dataIso) return dataCurta(item.dataIso);
+  if (item.prazo.iso) return dataCurta(item.prazo.iso);
   return item.sit.praca ? "Data a confirmar" : "Sem data marcada";
 }
 
@@ -140,6 +158,27 @@ export function textoDaOrigem(item) {
   if (item.fora === "ausente") return "Fora dos dados atuais. Valores da última coleta guardada.";
   if (item.origem === "resumo") return "Valores da última coleta guardada.";
   return "";
+}
+
+/** Aviso de que a data mostrada é de outro anúncio. "" quando é a do próprio anúncio. */
+export function textoDaOutraData(item) {
+  return textoDaDivergencia(item.prazo, item.dataIso);
+}
+
+/**
+ * Por que a lista de conferência traz estes itens: a Justiça do leilão ou o que falta saber.
+ * @param {object} referencia `item.referencia`
+ */
+export function textoDaLista(referencia) {
+  const modalidade = referencia?.modalidade;
+  if (!modalidade || modalidade === "outro") return "Modalidade do leilão não informada: a lista mostra todos os itens.";
+  if (modalidade !== "judicial") return "";
+  const ramo = rotuloRamo(ramoDe(referencia));
+  if (!ramo) return "O anúncio não diz em qual Justiça corre o processo: a lista traz as consultas de todas.";
+  const tribunal = rotuloTribunal(tribunalDe(referencia));
+  return tribunal
+    ? `Lista para leilão da ${ramo} (${tribunal}).`
+    : `Lista para leilão da ${ramo}. O anúncio não informa o tribunal: veja no edital.`;
 }
 
 /* ------------------------------------------------------------------ grupos */
@@ -157,7 +196,7 @@ const GRUPOS_AGENDA = [
 export function grupoDaAgenda(item) {
   if (item.etapa === "descartado") return "descartados";
   if (item.sit.status === "suspenso") return "sem_data";
-  const { nivel } = item.sit.urgencia;
+  const { nivel } = item.prazo.urgencia;
   if (nivel === "amanha") return "semana";
   if (nivel === "normal") return "depois";
   if (nivel === "encerrado") return "encerrados";
@@ -168,11 +207,11 @@ const porId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Data mais próxima primeiro; depois os sem data; por último os encerrados, do mais recente ao mais antigo. */
 export function compararPorData(a, b) {
-  const peso = (i) => (i.sit.status !== "aberto" ? 2 : i.sit.quando === null ? 1 : 0);
+  const peso = (i) => (i.sit.status !== "aberto" ? 2 : i.prazo.quando === null ? 1 : 0);
   const pa = peso(a);
   const pb = peso(b);
   if (pa !== pb) return pa - pb;
-  if (pa === 0) return a.sit.quando - b.sit.quando || porId(a, b);
+  if (pa === 0) return a.prazo.quando - b.prazo.quando || porId(a, b);
   if (pa === 2) return (deIso(b.ultimaIso) ?? 0) - (deIso(a.ultimaIso) ?? 0) || porId(a, b);
   return porId(a, b);
 }
@@ -196,7 +235,8 @@ export function agruparPorEtapa(itens) {
 /* ------------------------------------------------------------------ alertas */
 
 /**
- * Alertas ainda não dispensados, do mais urgente ao menos. Cada um tem uma `marca`: dispensar grava essa
+ * Avisos do alto da tela ainda não dispensados: análise pronta e imóvel que saiu do site. O que pede decisão
+ * (lance, checklist, pontos de atenção) fica em precisamDeDecisao(), que não se dispensa. Cada um tem uma `marca`: dispensar grava essa
  * marca em `alertas_vistos`, e o alerta só volta se a situação mudar (nova data, nova análise).
  */
 export function alertasDe(itens) {
@@ -207,12 +247,8 @@ export function alertasDe(itens) {
     const incluir = (tipo, marca, peso) => {
       if (vistos[tipo] !== marca) alertas.push({ tipo, marca, peso, item });
     };
-    const { dias } = item.sit.urgencia;
-    if (item.etapa !== "arrematado" && dias !== null && dias <= DIAS_DO_ALERTA && item.lanceMax === null && !item.fora) {
-      incluir("sem_lance", item.dataIso, 0);
-    }
-    if (item.dd.geradoEm) incluir("dd", item.dd.geradoEm, 1);
-    if (item.fora && item.etapa !== "arrematado") incluir("saiu", item.fora, 2);
+    if (item.dd.geradoEm) incluir("dd", item.dd.geradoEm, 0);
+    if (item.fora && item.etapa !== "arrematado") incluir("saiu", item.fora, 1);
   }
   return alertas.sort((a, b) => a.peso - b.peso);
 }
@@ -237,6 +273,8 @@ function textoDoChecklist({ feitos, total }) {
   return total === null ? String(feitos) : `${feitos} de ${total}`;
 }
 
+const nomesDosSinais = (item) => item.sinais.map((s) => rotuloSinal(s).rotulo).join(", ");
+
 /** Resumo em texto para colar em mensagem ou e-mail. Não leva as anotações. */
 export function resumoEmTexto(itens, agoraIso) {
   const blocos = [`Catálogo Garimpo Rural, ${dataNumerica(agoraIso)}`];
@@ -249,9 +287,11 @@ export function resumoEmTexto(itens, agoraIso) {
       const linhas = [
         [item.titulo, area(item.areaHa)].filter(Boolean).join(", "),
         [textoDaData(item), situacaoTexto].filter(Boolean).join(", "),
+        textoDaOutraData(item),
         `Lance mínimo: ${moeda(item.sit.lance) || "não informado"}`,
         `Meu máximo: ${moeda(item.lanceMax) || "não definido"}`,
         `Etapa: ${rotuloEtapa(item.etapa)}. Checklist: ${textoDoChecklist(item.checklist)}`,
+        item.sinais.length ? `Pontos de atenção: ${nomesDosSinais(item)}` : "",
         dd ? `Due diligence: ${dd}` : "",
         textoDaOrigem(item),
         item.url ?? "",
@@ -280,6 +320,8 @@ export const CABECALHO_CSV = [
   "Due diligence",
   "Checklist feitos",
   "Checklist total",
+  "Pontos de atenção",
+  "Data em outro anúncio",
   "Anotações",
   "Acompanhado desde",
   "Link",
@@ -308,7 +350,7 @@ export function linhasDoCsv(itens) {
       i.modalidade ? rotuloModalidade(i.modalidade) : "",
       i.fora === "ausente" ? "Fora dos dados atuais" : i.origem === "resumo" ? "" : rotuloStatus(i.sit.status),
       dataEHora(i.dataIso),
-      i.sit.praca ? rotuloPraca(i.sit.praca.n) : "",
+      i.sit.praca ? rotuloDoEvento({ modalidade: i.modalidade }, i.sit.praca) : "",
       decimal(i.sit.lance),
       decimal(i.imovel?.avaliacao),
       i.sit.desagio ?? "",
@@ -317,6 +359,8 @@ export function linhasDoCsv(itens) {
       textoDaDd(i.dd),
       i.checklist.feitos,
       i.checklist.total ?? "",
+      nomesDosSinais(i),
+      i.prazo.divergente ? dataEHora(i.prazo.iso) : "",
       typeof i.doc.notas === "string" ? i.doc.notas : "",
       dataNumerica(i.doc.adicionado_em),
       i.url ?? "",

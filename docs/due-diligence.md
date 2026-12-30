@@ -13,9 +13,12 @@ a tela do app.
 2. **Resumo não é transcrição.** O campo `nota` de uma referência legal é sempre resumo ou
    interpretação e é rotulado assim na tela. Texto de lei só aparece entre aspas quando copiado da
    fonte oficial.
-3. **Dúvida fica visível.** O que depende de confirmação vem marcado com colchetes, no padrão
-   `[VERIFICAR: ...]` (fato ou redação vigente) ou `[CONFIRMAR: ...]` (entendimento jurisprudencial).
-   Entendimento controvertido ou em evolução é sinalizado como tal.
+3. **Dúvida fica visível.** O que depende de confirmação fica na lista `confirmar` da regra ou do achado,
+   em frases simples, sem colchetes: a tela mostra a lista sob o título "A confirmar antes de usar". No
+   relatório em Markdown e no memorando, documentos para o advogado, cada pendência vai entre colchetes, no
+   formato `[CONFIRMAR: frase]` (em Python, `garimpo.dd.catalogo.pendencia_em_markdown`). Entendimento
+   controvertido ou em evolução é sinalizado como tal e vem com uma linha (`controversia`) que diz qual é o
+   ponto em discussão.
 4. **Ausência de dado não é sinal verde.** Quando um documento não foi lido ou uma base não foi
    consultada, isso aparece em `documentos`, `consultas` e `limites`, e o semáforo não pode ser verde.
 5. **Data de corte.** Toda análise informa a data em que foi feita e alerta que legislação e
@@ -48,6 +51,11 @@ O app grava `dd_pedidos/<imovelId>`:
 `matricula`, `edital`, `laudo`, `ccir`, `car`, `outro`. Quem processa o pedido atualiza `status`,
 `atualizado_em` e grava o resultado em `dd/<imovelId>`.
 
+`disparado_em` (data ISO, opcional): gravado pelo app logo depois do pedido, quando a pessoa pôde chamar a
+rodada na hora. Sem ele, o pedido espera a rodada diária. O app usa o campo para dizer se o resultado deve
+sair em minutos ou só na próxima rodada (`estadoDoPedido`, em `app/js/nucleo/dd.js`). Refazer um pedido parte
+das observações e dos anexos do anterior.
+
 ## 4. Resultado (`dd/<imovelId>`)
 
 ```json
@@ -77,21 +85,24 @@ O app grava `dd_pedidos/<imovelId>`:
       "titulo": "O que vai a leilão é uma fração ideal de 50%",
       "o_que_vimos": "Descrição factual do que foi encontrado.",
       "evidencias": [{"trecho": "\"parte ideal correspondente a 50% do imóvel\"", "fonte": "Edital, p. 2", "url": "https://..."}],
+      "em_resumo": "Uma ou duas frases em linguagem comum, copiadas da regra.",
       "por_que_importa": "Consequência prática para quem arremata.",
       "base_legal": [{"ref": "CPC, art. 843, § 2º", "url": "https://www.planalto.gov.br/...", "nota": "Resumo: ..."}],
       "jurisprudencia": [{"tribunal": "STJ", "orgao": "3ª Turma", "numero": "REsp 0.000.000/SP", "data": "AAAA-MM-DD", "tese": "Resumo da tese.", "url": "https://...", "confirmado": true}],
       "o_que_fazer": "Providência objetiva.",
-      "confirmar": ["[VERIFICAR: ...]"],
-      "controvertido": false
+      "confirmar": ["Frase simples com o que falta conferir."],
+      "controvertido": false,
+      "controversia": null
     }
   ],
   "checklist": [
-    {"id": "matricula_atualizada", "titulo": "Certidão de matrícula atualizada", "estado": "pendente",
-     "onde": "Onde obter.", "por_que": "Para que serve.", "nota": ""}
+    {"id": "ccir", "titulo": "CCIR emitido e sem pendências", "estado": "pendente",
+     "onde": "Onde obter.", "por_que": "Para que serve.", "nota": "",
+     "url": "https://...", "url_confirmada": true, "regra": "ccir_itr", "base": "Lei 4.947/1966, art. 22, § 1º"}
   ],
   "documentos": [{"tipo": "edital", "titulo": "Edital", "url": "https://...", "lido": true, "paginas": 12, "obs": ""}],
   "consultas": [{"base": "DataJud (CNJ)", "feita": false, "quando": null, "resultado": "", "motivo": "sem acesso de rede"}],
-  "custos": {"base": 0, "itens": [{"id": "comissao", "titulo": "Comissão do leiloeiro", "valor": 0, "nota": ""}], "total": 0},
+  "custos": {"base": 0, "itens": [{"id": "itbi", "titulo": "ITBI", "valor": 0, "nota": "Texto simples.", "confirmar": "O que conferir."}], "total": 0},
   "memorando_md": "Texto corrido em Markdown (só na análise aprofundada).",
   "limites": ["O que esta análise não cobriu."],
   "data_corte": "Análise feita em 29/12/2026. Confirme a redação vigente das normas e a jurisprudência antes de usar."
@@ -110,52 +121,140 @@ Regras:
   as marcações ficam em `catalogo/<imovelId>.checklist` e não alteram o parecer. Cada item pode trazer `url`
   (consulta pública onde o documento é obtido) e `url_confirmada` (`false` quando o endereço não foi conferido).
 - Itens de `base_legal` e `jurisprudencia` copiados do catálogo mantêm os marcadores `verificado`, `confirmado`,
-  `fonte_oficial` e `controvertido` (seção 5).
+  `conferencia`, `fonte_oficial`, `controvertido` e `controversia` (seção 5).
+- Documento que não pôde ser baixado sai em `documentos[].obs` com o motivo e a orientação de anexar o arquivo
+  ao pedido; em `limites`, os documentos não baixados pelo mesmo motivo saem numa linha só.
+- **Modalidade e ramo da Justiça.** O achado leva só as referências da regra que valem para a modalidade da
+  venda e, no leilão judicial, para o ramo da Justiça (`estadual`, `trabalho` ou `federal`). O ramo vem do
+  campo `ramo` do imóvel ou, na falta dele, do número CNJ do processo (dígito 8, 5 ou 4 depois do ano). Quando
+  a regra tem parágrafo próprio para o ramo (`notas_ramo`), ele vem no fim de `por_que_importa`. Sem ramo
+  conhecido, nada é escondido e `limites` avisa. A regra `leilao_trabalhista` só vira achado em leilão da
+  Justiça do Trabalho.
+- `em_resumo` e `controversia` de cada achado são cópia da regra; em achado sem regra no catálogo
+  (divergências, pontos favoráveis, movimentos do processo) valem `""` e `null`.
+- `checklist` segue a mesma lógica: itens com `ramos` só aparecem no leilão judicial daquele ramo (Justiça do
+  Trabalho não recebe a consulta do TJSP, e vice-versa); com o tribunal identificado, sai a consulta dos outros
+  tribunais; sem ramo conhecido, aparecem todos. `regra` e `base`, quando presentes, dizem em que regra e em
+  que dispositivo está a base legal do que o item afirma.
+- Em `custos.itens`, `nota` é texto simples e `confirmar` (opcional) diz o que o usuário ainda precisa conferir;
+  a tela mostra esse texto com a etiqueta "A confirmar". Nenhum dos dois traz colchetes.
 - Links sempre `https://`. Tamanho máximo do documento: 200 KB (o banco aceita 256 KiB).
 
 ## 5. Catálogo de regras (`collector/garimpo/dd/regras.json`)
 
 Fonte única dos textos jurídicos usados pelos sinais, pelo motor automático e pelo app (o app recebe
-uma cópia em `data/regras.json`). Cada regra:
+uma cópia idêntica em `app/data/regras.json`). As telas não escrevem texto jurídico próprio. Cada regra:
 
 ```json
 {
-  "id": "fracao_ideal",
-  "grupo": "titulo",
-  "sinal": "fracao_ideal",
-  "gravidade": "critico",
-  "titulo": "Fração ideal do imóvel",
-  "resumo": "Uma linha, linguagem simples, para o cartão e para a explicação do sinal.",
-  "por_que_importa": "Parágrafo curto.",
+  "id": "recurso_pendente",
+  "grupo": "processo",
+  "sinal": "recurso_pendente",
+  "gravidade": "atencao",
+  "titulo": "Há indicação de recurso ou ação pendente",
+  "resumo": "Uma linha, para o cartão e para a explicação do sinal.",
+  "em_resumo": "Uma ou duas frases para o leigo: o que pode acontecer com quem compra e com o dinheiro, e se é caso de desistir, pesquisar mais ou só reservar verba. Sem jargão e sem citar lei.",
+  "por_que_importa": "Parágrafo curto, para o advogado.",
   "o_que_fazer": "Providências.",
-  "base_legal": [{"ref": "...", "url": "https://...", "nota": "Resumo: ...", "verificado": true}],
-  "jurisprudencia": [{"tribunal": "...", "orgao": "...", "numero": "...", "data": "...", "tese": "...", "url": "...", "confirmado": true}],
-  "confirmar": ["[VERIFICAR: ...]"],
+  "base_legal": [
+    {"id": "cpc-675", "ref": "CPC, art. 675, caput e parágrafo único", "url": "https://...", "nota": "Resumo: ...",
+     "verificado": true, "controvertido": true, "controversia": "Uma linha com o que é controvertido."},
+    {"id": "clt-897-a", "ref": "CLT, art. 897, alínea \"a\"", "url": "https://...", "nota": "Resumo: ...",
+     "verificado": true, "ramos": ["trabalho"]}
+  ],
+  "jurisprudencia": [{"id": "...", "tribunal": "...", "orgao": "...", "numero": "...", "data": "...", "tese": "Resumo: ...", "url": "...", "confirmado": true, "fonte_oficial": false}],
+  "confirmar": ["Frase simples, sem colchetes."],
   "controvertido": false,
-  "modalidades": ["judicial"]
+  "controversia": null,
+  "modalidades": ["judicial"],
+  "notas_ramo": {"trabalho": "Parágrafo exibido só em leilão da Justiça do Trabalho.", "federal": "..."}
 }
 ```
 
 `grupo`: `titulo` (o que se compra), `rural` (regularidade fundiária e ambiental), `onus` (dívidas e
 gravames), `processo` (validade do leilão), `posse` (ocupação), `extrajudicial`, `custos`.
 
+Campos e convenções:
+- **Regras com `sinal`** têm título e resumo neutros quanto à fonte ("Há indicação de ...", "Não há indicação
+  de ..."): o catálogo não sabe se a indicação veio do anúncio, do edital ou da matrícula. Quem diz a fonte
+  é a tela ou o achado da análise (`o_que_vimos`).
+- `em_resumo` existe em todas as regras e não afirma nada que o resto da regra não sustente.
+- `controversia`: texto quando `controvertido` é `true`, `null` quando não é. Vale o mesmo dentro de cada
+  item de `base_legal` e de `jurisprudencia` marcado como controvertido. As linhas das referências vêm das
+  observações das fichas de pesquisa.
+- `modalidades` (na regra, na referência e no item da lista): em que modalidades de venda vale
+  (`judicial`, `extrajudicial`, `venda_direta`, `licitacao`). Na referência o campo só aparece quando ela
+  vale para menos modalidades que a regra: dispositivos do CPC sobre arrematação só no leilão judicial, a
+  Lei 9.514/1997 só no extrajudicial, as páginas da Caixa só nas modalidades em que a Caixa vende.
+- `ramos` (na regra, na referência e no item da lista): lista de `estadual`, `trabalho`, `federal`. Só
+  restringe o leilão judicial: o que tem `ramos` não vale para as outras modalidades; no leilão judicial sem
+  ramo conhecido, vale (na dúvida, mostra-se tudo). As referências da Lei 6.830/1980 e as Súmulas 121 e 128
+  do STJ estão marcadas com `federal` e os textos dizem que valem "se o processo for execução fiscal".
+- `notas_ramo`: parágrafo adicional da regra para o leilão daquele ramo, exibido depois de `por_que_importa`.
+- `base` (opcional, na regra `parcelamento_judicial` e no bloco `custos.parcelamento_judicial`): dispositivo
+  curto para exibir ao lado dos números.
+- `confirmar`: frases simples. A tela põe o título; o relatório em Markdown põe os colchetes (seção 1).
+- Referência nova só entra com `verificado: true` quando a fonte foi vista na pesquisa, com endereço e
+  trecho registrados na ficha em `docs/pesquisa/`. Sem isso entra com `verificado: false` e a afirmação
+  correspondente vai para `confirmar`.
+
 Significado dos marcadores, que a tela sempre mostra:
 - `verificado: true`: o teor foi conferido durante a pesquisa (data em `conferido_em`) em reprodução do
   texto ou em fonte oficial. O link aponta para a fonte, que deve ser consultada antes de citar.
 - `verificado: false`: referência "a conferir" (citada de memória ou vista só em parte).
+- `conferencia: "busca"` (opcional, ao lado de `verificado: true` ou `confirmado: true`): o teor foi visto em
+  resultado de busca na internet, em reprodução do texto, sem abrir a página oficial indicada no link. É o caso
+  das referências incluídas em 30/12/2026 (fichas de `docs/pesquisa/verificacao-ramos.json`), quando o ambiente
+  de pesquisa não conseguia abrir os sites oficiais. A tela mostra o selo "Visto em busca: releia na fonte".
 - Jurisprudência com `confirmado: true` teve tribunal, órgão e número confirmados em pelo menos uma
   fonte; `fonte_oficial: false` avisa que o link é de fonte secundária e que o inteiro teor deve ser
   conferido no site do tribunal. Precedente sem número confirmado não entra como jurisprudência: vira
   item de `confirmar`, com a frase "não tenho o número do julgado, confirme no site do tribunal antes de usar".
-- `controvertido: true`: entendimento disputado ou em evolução.
+- `controvertido: true`: entendimento disputado ou em evolução, sempre com a linha `controversia`.
 
-O arquivo traz ainda `checklist` (itens de conferência antes do lance, com onde obter cada documento e
-o link da consulta pública; `url_confirmada: false` indica endereço não conferido) e `custos`
-(itens da estimativa de custo total, todos editáveis no app; percentuais são ponto de partida).
+### Lista de verificação (`checklist`)
+
+Itens de conferência antes do lance, com onde obter cada documento e o link da consulta pública:
+
+```json
+{"id": "recursos_trt", "titulo": "Recursos no Tribunal Regional do Trabalho", "por_que": "...", "onde": "...",
+ "modalidades": ["judicial"], "ramos": ["trabalho"], "tribunal": "TRT15", "url": "https://...", "url_confirmada": true,
+ "precisa": "número do processo", "regra": "leilao_trabalhista", "base": "CLT, art. 897, alínea \"a\""}
+```
+
+- `ramos`: o item só aparece em leilão judicial daquele ramo. As consultas do TJSP (`autos_processo`,
+  `autos_eproc`, `recursos_2grau`) são da Justiça Estadual; `autos_trt2`, `autos_trt15` e `recursos_trt` são da
+  Justiça do Trabalho; `autos_trf3` é da Justiça Federal. O item `tribunal_processo`, sem ramo, manda
+  identificar o tribunal e o número do processo no edital.
+- `tribunal` (opcional): tribunal da consulta (`TJSP`, `TRT2`, `TRT15`, `TRF3`). O motor em Python tira o item
+  quando o tribunal do leilão é conhecido e é outro; quem não usa o campo pode ignorá-lo.
+- `regra` e `base` (opcionais): regra do catálogo e dispositivo curto que sustentam a afirmação do item. `base`
+  só usa referência já conferida da regra apontada (o gerador confere).
+- `url_confirmada: false` indica endereço não conferido. Os endereços conferidos na pesquisa estão em
+  `docs/pesquisa/verificacao-enderecos.json`.
+
+### Custos (`custos`)
+
+Itens da estimativa de custo total, todos editáveis no app; percentuais são ponto de partida. Cada item tem
+`nota` (texto simples) e, quando há algo a conferir, `confirmar` (a tela mostra com a etiqueta "A confirmar").
+O bloco `parcelamento_judicial` traz os números do parcelamento do CPC, a `regra` e a `base`.
+
+### Glossário (`glossario`)
+
+Lista de termos para leigos: `{"id", "termo", "curto", "texto", "regra"?}`. `curto` cabe em uma linha (até 90
+caracteres), `texto` tem de 1 a 3 frases em linguagem comum e `regra`, quando presente, é o id da regra que
+traz a base legal do que o texto diz. A nota de 0 a 100 do app está explicada lá como triagem automática, e
+não como recomendação.
+
+### Geração
 
 O catálogo é gerado por `tools/gerar_regras.py` a partir das fichas de verificação em `docs/pesquisa/`
 (cada afirmação com dispositivo, fonte, trecho conferido e observações) e grava também
-`referencias.json`, o banco completo de referências para a análise aprofundada.
+`referencias.json`, o banco completo de referências para a análise aprofundada. Nunca edite os dois JSON à
+mão. Depois de gerar, copie `collector/garimpo/dd/regras.json` para `app/data/regras.json`: os testes conferem
+que os dois arquivos são idênticos. O gerador para com erro se faltar `em_resumo`, se algo controvertido não
+disser qual é a controvérsia, se uma pendência vier com colchetes ou se um item da lista apontar dispositivo de
+referência não conferida.
 
 ## 6. Roteiro da análise aprofundada
 

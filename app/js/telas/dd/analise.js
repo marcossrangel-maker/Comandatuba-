@@ -3,7 +3,10 @@
  * O documento vem de fora do app, então tudo aqui tolera campo ausente ou de tipo errado: o que não
  * puder ser lido é omitido, nunca suposto.
  */
-import { area, dataNumerica, moeda, numero, plural } from "../../dominio/formato.js";
+import { area, dataNumerica, maiuscula, moeda, numero, plural, separarConfirmar, textoConfirmar } from "../../dominio/formato.js";
+import { notaDoCusto } from "../../nucleo/regras.js";
+import { juntarNomes, nomeDoCartorio, procedenciaDoSinal } from "../detalhe/calculos.js";
+import { documentosEmFrase } from "../detalhe/dd-calculo.js";
 
 const ORDEM_GRAVIDADE = ["critico", "atencao", "info", "favoravel"];
 
@@ -80,6 +83,66 @@ export function linhasDeFatos(fatos) {
   }).filter((l) => l.valores.length > 0);
 }
 
+/** Fatos que decidem um lance: aparecem mesmo quando ninguém os informou. */
+const ESSENCIAIS = ["matricula", "cartorio", "area_ha", "ocupacao", "avaliacao", "onus"];
+const SEM_VALOR = /^(nao_informad[oa]|desconhecid[oa]|null|none|n\/a|-)$/i;
+
+/** Valor de máquina vira texto de gente: "nao_informado" some, "leilao_judicial" perde o sublinhado. */
+function deGente(valor) {
+  const limpo = valor.trim();
+  if (SEM_VALOR.test(limpo)) return "";
+  return maiuscula(/^[a-z]+(_[a-z]+)+$/.test(limpo) ? limpo.replace(/_/g, " ") : limpo);
+}
+
+const documentoLido = (doc, tipo) => objetos(doc?.documentos).some((d) => d.lido === true && (!tipo || d.tipo === tipo));
+
+/** O dado veio só do anúncio? Vale quando nenhum documento foi lido ou quando a análise declara isso nos limites. */
+function soDoAnuncio(doc, nome) {
+  if (!documentoLido(doc)) return true;
+  return lista(doc?.limites).some((l) => ehTexto(l) && l.startsWith("Dados tirados só do anúncio") && l.includes(nome));
+}
+
+/**
+ * Fatos para a tela: os essenciais sempre aparecem, com `valores` vazio quando não informados.
+ * @param {object} doc documento dd/<id>
+ * @param {object | undefined} imovel
+ * @returns {{id: string, rotulo: string, valores: string[]}[]}
+ */
+export function fatosDaAnalise(doc, imovel) {
+  const achados = new Map(linhasDeFatos(doc?.fatos).map((l) => [l.id, l]));
+  const judicial = imovel?.modalidade === "judicial" || achados.has("processo");
+  const sempre = judicial ? [...ESSENCIAIS, "processo"] : ESSENCIAIS;
+  return FATOS.filter(([id]) => achados.has(id) || sempre.includes(id)).map(([id, rotulo]) => {
+    let valores = (achados.get(id)?.valores ?? []).map(deGente).filter(Boolean);
+    if (id === "cartorio") valores = valores.map(nomeDoCartorio);
+    if (id === "ocupacao" && valores.length === 1 && /^(Ocupado|Desocupado)$/.test(valores[0]) && soDoAnuncio(doc, "ocupação")) {
+      valores = [`${valores[0]}, segundo o anúncio`];
+    }
+    return { id, rotulo, valores };
+  });
+}
+
+/** Nenhum documento foi lido: todos os fatos vieram do anúncio. */
+export const fatosSoDoAnuncio = (doc) => !documentoLido(doc);
+
+const ESSENCIAIS_NOMES = [
+  ["edital", "o edital"],
+  ["matricula", "a matrícula"],
+];
+
+/**
+ * Documentos essenciais que a análise não leu.
+ * @returns {{titulo: string, nomes: string, soAnuncio: boolean} | null} null quando edital e matrícula foram lidos
+ */
+export function analiseLimitada(doc) {
+  const faltam = ESSENCIAIS_NOMES.filter(([tipo]) => !documentoLido(doc, tipo)).map(([, nome]) => nome);
+  if (faltam.length === 0) return null;
+  const soAnuncio = !documentoLido(doc);
+  const nomes = juntarNomes(faltam);
+  const verbo = faltam.length > 1 ? "não foram lidos" : faltam[0].startsWith("a ") ? "não foi lida" : "não foi lido";
+  return { titulo: soAnuncio ? "Análise limitada ao anúncio" : `${maiuscula(nomes)} ${verbo}`, nomes, verbo, soAnuncio };
+}
+
 /**
  * Documentos e consultas em uma lista só, com os que faltaram primeiro.
  * @returns {{tipo: "documento" | "consulta", titulo: string, feito: boolean, detalhe: string, url: string | null}[]}
@@ -111,9 +174,90 @@ export function fontesDaAnalise(doc) {
   return [...todas.filter((f) => !f.feito), ...todas.filter((f) => f.feito)];
 }
 
+/**
+ * Mesma lista, com os documentos que faltaram pelo mesmo motivo em uma linha só: "3 editais e matrícula".
+ * @returns {{titulo: string, feito: boolean, detalhe: string, quantos: number, links: {rotulo: string, url: string}[]}[]}
+ */
+export function fontesAgrupadas(doc) {
+  const linhas = [];
+  const grupos = new Map();
+  for (const d of objetos(doc?.documentos)) {
+    if (d.lido === true) continue;
+    const obs = ehTexto(d.obs) ? semJargao(d.obs) : "";
+    if (!grupos.has(obs)) grupos.set(obs, []);
+    grupos.get(obs).push(d);
+  }
+  for (const [obs, docs] of grupos) {
+    const nomes = docs.map((d) => [d.titulo, d.tipo].find(ehTexto) ?? "Documento sem nome");
+    linhas.push({
+      titulo: docs.length === 1 ? nomes[0] : maiuscula(documentosEmFrase(docs)),
+      feito: false,
+      detalhe: docs.length === 1 ? frases(["Não lido", obs]) : frases(["Não lidos", noPlural(obs)]),
+      quantos: docs.length,
+      links: docs.map((d, i) => ({ rotulo: nomes[i], url: d.url })).filter((l) => ehTexto(l.url)),
+    });
+  }
+  const resto = fontesDaAnalise(doc).filter((f) => f.feito || f.tipo === "consulta");
+  return [
+    ...linhas,
+    ...resto.map((f) => ({ titulo: f.titulo, feito: f.feito, detalhe: semJargao(f.detalhe), quantos: 1, links: f.url ? [{ rotulo: f.titulo, url: f.url }] : [] })),
+  ];
+}
+
+/** A mensagem do motor fala de um documento só; aqui ela vale para o grupo. */
+function noPlural(obs) {
+  return obs
+    .replace("baixar o documento", "baixar os documentos")
+    .replace(/^O arquivo não foi baixado/, "Os arquivos não foram baixados")
+    .replace("Abra o link, baixe o arquivo e anexe ao pedido para que ele seja lido", "Abra cada link, baixe os arquivos e anexe ao pedido para que sejam lidos");
+}
+
+/** Opções de linha de comando do motor não são motivo que a pessoa entenda. */
+function semJargao(frase) {
+  return frase
+    .replace(/\s*\(--sem-rede\)/g, "")
+    .replace(/download não feito/g, "o arquivo não foi baixado nesta rodada")
+    .replace(/Download não feito/g, "O arquivo não foi baixado nesta rodada");
+}
+
+/** Limites declarados, com os documentos que falharam pelo mesmo motivo em uma linha só e sem repetição. */
+export function limitesAgrupados(doc) {
+  const tipos = new Map(objetos(doc?.documentos).map((d) => [d.titulo, d.tipo]));
+  const saida = [];
+  const falhas = new Map();
+  for (const linha of new Set(lista(doc?.limites).filter(ehTexto).map((l) => semJargao(l.trim())))) {
+    const m = /^Não foi possível ler o documento "([^"]+)": (.+?)\.?$/.exec(linha);
+    if (!m) {
+      saida.push(linha);
+      continue;
+    }
+    const motivo = m[2];
+    if (!falhas.has(motivo)) {
+      falhas.set(motivo, []);
+      saida.push({ motivo });
+    }
+    falhas.get(motivo).push({ titulo: m[1], tipo: tipos.get(m[1]) });
+  }
+  return saida.map((l) => {
+    if (typeof l === "string") return l;
+    const docs = falhas.get(l.motivo);
+    const quais = docs.length === 1 ? `o documento "${docs[0].titulo}"` : `${docs.length} documentos (${documentosEmFrase(docs)})`;
+    return `Não foi possível ler ${quais}: ${l.motivo}.`;
+  });
+}
+
+/**
+ * De onde veio um achado sem trecho na análise: o que a coleta guardou do anúncio para o mesmo ponto.
+ * @param {object | null} regras catálogo de regras
+ */
+export function procedenciaDoAchado(achado, imovel, regras) {
+  const sinal = regras?.porId.get(achado?.id)?.sinal;
+  return imovel && sinal ? procedenciaDoSinal(imovel, sinal) : "";
+}
+
 /** Junta textos curtos em frases, sem ponto dobrado nem ponto faltando entre elas. */
 function frases(partes) {
-  const limpas = partes.filter(ehTexto).map((p) => p.trim().replace(/\.$/, ""));
+  const limpas = partes.filter(ehTexto).map((p) => maiuscula(p.trim().replace(/\.$/, "")));
   return limpas.length > 1 ? `${limpas.join(". ")}.` : limpas.join("");
 }
 
@@ -148,7 +292,7 @@ export function linhasDeCusto(custos) {
       chave: `${i.id ?? "item"}-${n}`,
       titulo: i.titulo,
       valor: ehNumero(i.valor) && i.valor !== 0 ? i.valor : null,
-      nota: ehTexto(i.nota) ? i.nota : "",
+      ...notaDoCusto(i),
     }));
   const base = ehNumero(custos.base) && custos.base > 0 ? custos.base : null;
   const total = ehNumero(custos.total) && custos.total > 0 ? custos.total : null;
@@ -156,11 +300,40 @@ export function linhasDeCusto(custos) {
   return { base, itens, total, incompleto: itens.some((i) => i.valor === null) };
 }
 
-/** Memorando para copiar ou baixar: leva junto os limites e a data de corte, para não circular sem eles. */
+/** Pendências do documento, em frases limpas e sem repetição: as dos achados e as dos custos. */
+function pendencias(doc) {
+  const dosAchados = objetos(doc?.achados).flatMap((a) => lista(a.confirmar));
+  const dosCustos = objetos(doc?.custos?.itens).flatMap((i) => {
+    const frase = notaDoCusto(i).confirmar;
+    return frase && ehTexto(i.titulo) ? [`${i.titulo}: ${frase}`] : [];
+  });
+  return [...new Set([...dosAchados, ...dosCustos].map(textoConfirmar).filter(Boolean))];
+}
+
+/** Memorando na tela: a pendência marcada entre colchetes vira frase com "A confirmar" em destaque. */
+export function memorandoDaTela(doc) {
+  if (!ehTexto(doc?.memorando_md)) return "";
+  return doc.memorando_md
+    .split("\n")
+    .map((linha) => {
+      const { confirmar } = separarConfirmar(linha);
+      if (confirmar.length === 0) return linha;
+      return linha.replace(/\[\s*(?:a\s+)?(?:verificar|confirmar)\s*:\s*([^\]]*)\]/gi, (_, frase) => `**A confirmar:** ${frase.trim()}`);
+    })
+    .join("\n");
+}
+
+/**
+ * Memorando para copiar ou baixar: leva junto as pendências, os limites e a data de corte, para não circular sem
+ * eles. Fora do app, cada pendência fica marcada como "[CONFIRMAR: frase]".
+ */
 export function textoDoMemorando(doc) {
   if (!ehTexto(doc?.memorando_md)) return "";
-  const partes = [doc.memorando_md.trim()];
-  const limites = lista(doc.limites).filter(ehTexto);
+  const corpo = doc.memorando_md.trim().replace(/\[\s*(?:a\s+)?verificar\s*:/gi, "[CONFIRMAR:");
+  const partes = [corpo];
+  const faltam = pendencias(doc).filter((p) => !corpo.toLowerCase().includes(p.replace(/\.$/, "").toLowerCase()));
+  if (faltam.length) partes.push(`## A confirmar\n\n${faltam.map((p) => `- [CONFIRMAR: ${p}]`).join("\n")}`);
+  const limites = limitesAgrupados(doc);
   if (limites.length) partes.push(`## Limites desta análise\n\n${limites.map((l) => `- ${l}`).join("\n")}`);
   if (ehTexto(doc.data_corte)) partes.push(doc.data_corte.trim());
   return `${partes.join("\n\n")}\n`;

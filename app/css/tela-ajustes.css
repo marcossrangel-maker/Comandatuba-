@@ -106,6 +106,18 @@
   color: var(--critico-texto);
 }
 
+.tela-ajustes .ajustes-fonte-origem {
+  font-size: var(--t-13);
+  line-height: 1.4;
+  color: var(--tinta-2);
+}
+
+.tela-ajustes .ajustes-totais {
+  margin: 8px 0 2px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
 .tela-ajustes .ajustes-fonte-mensagem {
   margin-top: 2px;
   font-size: var(--t-13);
@@ -203,6 +215,21 @@
 
 .tela-ajustes .ajustes-link > span {
   display: grid;
+}
+
+.tela-ajustes button.ajustes-link {
+  width: 100%;
+  text-align: left;
+}
+
+/* Cartão com uma linha só: o próprio cartão já separa */
+.tela-ajustes .ajustes-cartao-link {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.tela-ajustes .ajustes-cartao-link > .ajustes-link {
+  border: 0;
 }
 
 .tela-ajustes .ajustes-passos {

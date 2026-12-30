@@ -7,7 +7,7 @@
  * trocar a origem dos dados do app.
  */
 import { normalizarFiltro, CRITERIOS_ORDENACAO } from "../../dominio/filtros.js";
-import { deIso, paraIso } from "../../dominio/imovel.js";
+import { RAMOS, deIso, paraIso } from "../../dominio/imovel.js";
 import { ETAPAS, MODALIDADES, TIPOS } from "../../dominio/formato.js";
 import { pecaValida } from "../../nucleo/imagens.js";
 import { fotoValida, urlSegura } from "../../nucleo/plataforma.js";
@@ -82,10 +82,12 @@ function lerItem(bruto) {
     },
     checklist: Object.fromEntries(Object.entries(objeto(i.checklist) ?? {}).filter(([k, v]) => RE_ID.test(k) && typeof v === "boolean")),
   };
-  // Só os itens mais novos têm estes três; sem valor válido, ficam de fora.
+  // Só os itens mais novos têm estes; sem valor válido, ficam de fora.
   if (!TIPOS.includes(r.tipo)) delete saida.resumo.tipo;
   if (!MODALIDADES.includes(r.modalidade)) delete saida.resumo.modalidade;
   if (!Number.isInteger(r.ibge)) delete saida.resumo.ibge;
+  if (!RAMOS.includes(r.ramo)) delete saida.resumo.ramo;
+  if (!/^[A-Z]{2,6}\d{0,2}$/.test(r.tribunal ?? "")) delete saida.resumo.tribunal;
   delete saida.foto;
   if (fotoValida(i.foto)) saida.foto = fotoValida(i.foto);
   delete saida.capa;

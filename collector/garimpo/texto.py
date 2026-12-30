@@ -72,10 +72,14 @@ _RE_COMENTARIO = re.compile(r"<!--.*?-->", re.S)
 _RE_TAG = re.compile(r"</?[a-zA-Z][^<>]*>")
 _RE_INVISIVEIS = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
 _RE_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# escapes que sobraram de uma serialização malfeita na fonte: \' vira ', \n vira espaço
+_RE_ESCAPE_QUEBRA = re.compile(r"\\[nrt](?![a-zà-ÿ])")
+_RE_ESCAPE = re.compile(r"""\\+(["'/])""")
 
 
 def limpar(texto: Any, limite: Optional[int] = None) -> str:
-    """Tira HTML e entidades, colapsa espaços e, se ``limite`` for dado, corta em fim de palavra.
+    """Tira HTML, entidades e escapes de barra invertida, colapsa espaços e, se ``limite`` for dado,
+    corta em fim de palavra.
 
     O resultado cortado termina em "..." e nunca passa de ``limite`` caracteres.
     """
@@ -92,6 +96,8 @@ def limpar(texto: Any, limite: Optional[int] = None) -> str:
         s = novo
     s = _RE_INVISIVEIS.sub("", s)
     s = _RE_CONTROLE.sub(" ", s)
+    if "\\" in s:
+        s = _RE_ESCAPE.sub(r"\1", _RE_ESCAPE_QUEBRA.sub(" ", s))
     s = _RE_ESPACOS.sub(" ", s).strip()
     if limite is not None and len(s) > limite:
         s = _cortar(s, max(0, int(limite)))
@@ -361,6 +367,9 @@ _RE_VERBO_FIM = re.compile(
     rf"\b(?P<v>totaliza(?:ndo)?|perfaz(?:endo)?|med(?:e|em|indo)|encerra(?:ndo)?){_CONECTIVOS}$"
 )
 _RE_DIREITA_CONSTRUIDA = re.compile(
+    # "125 m2 (área construída)": o parêntese traz só o qualificativo, sem outro número
+    r"\s*\(\s*(?:de\s+)?(?:area\s+)?(?:total\s+)?(?:construid[ao]s?|edificad[ao]s?|de\s+construc(?:ao|oes)|"
+    r"uteis|util|privativ[ao]s?|cobert[ao]s?)\s*\)|"
     r"\s*(?:\([^)]{0,40}\)\s*)?(?:de\s+|em\s+)?(?:area\s+)?(?:total\s+)?(?:construid[ao]s?|edificad[ao]s?|"
     r"de\s+construc(?:ao|oes)|uteis|util|privativ[ao]s?|cobert[ao]s?|de\s+area\s+comum|de\s+benfeitorias)\b"
 )

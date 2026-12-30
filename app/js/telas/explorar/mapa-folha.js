@@ -11,6 +11,7 @@ import { usarEstado } from "../../nucleo/estado.js";
 import { BotaoIcone } from "../../ui/Botao.js";
 import { CartaoImovel } from "../../ui/CartaoImovel.js";
 import { Folha } from "../../ui/Folha.js";
+import { usarAcompanhar } from "../../ui/usarAcompanhar.js";
 import { temMunicipio } from "./mapa-calculo.js";
 
 /** O código está na malha do estado? Sem a malha carregada, aceita qualquer código. */
@@ -20,7 +21,8 @@ export function existeNaMalha(ibge) {
 }
 
 function Carrossel({ imoveis }) {
-  const { agora, novos, catalogo, acoes } = usarEstado();
+  const { agora, novos, catalogo, filtro } = usarEstado();
+  const acompanhar = usarAcompanhar();
   const trilho = useRef(null);
   const [atual, definirAtual] = useState(0);
   const total = imoveis.length;
@@ -58,7 +60,8 @@ function Carrossel({ imoveis }) {
             agora=${agora}
             novo=${novos.has(imovel.id)}
             salvo=${catalogo.has(imovel.id)}
-            aoAlternarSalvo=${acoes.alternarCatalogo}
+            aoAlternarSalvo=${acompanhar}
+            filtroDePreco=${filtro.preco_min !== null || filtro.preco_max !== null}
           />
         </li>`,
       )}

@@ -5,21 +5,24 @@
 import { html, useEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { usarDocumento } from "../../nucleo/colecoes.js";
-import { NIVEIS_DD, TIPOS_ANEXO, pedirDd, situacaoDd } from "../../nucleo/dd.js";
+import { ALCANCE_DD, DICA_DE_ANEXO, NIVEIS_DD, TIPOS_ANEXO, estadoDoPedido, pedirDd, situacaoDd } from "../../nucleo/dd.js";
 import { usar } from "../../nucleo/plataforma.js";
-import { fraseDaProximaRodada, rotinaDisponivel } from "../../nucleo/rotina.js";
+import { rotinaDisponivel } from "../../nucleo/rotina.js";
 import { tituloCurto } from "../../dominio/formato.js";
 import { Botao, BotaoIcone } from "../../ui/Botao.js";
 import { Folha } from "../../ui/Folha.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { documentosDe } from "./calculos.js";
-import { anexoAceito, imovelDoPedido, tipoPeloNome } from "./dd-calculo.js";
+import { anexoAceito, documentosEmFrase, imovelDoPedido, tipoPeloNome } from "./dd-calculo.js";
 import { aoTeclarNoGrupo } from "./opcoes.js";
+import { usarEstadoDoPedido } from "./usarEstadoDoPedido.js";
 
 const MAX_ANEXOS = 12;
 const MAX_OBS = 4000;
 let contador = 0;
+
+const minuscula = (frase) => frase.charAt(0).toLowerCase() + frase.slice(1);
 
 function Nivel({ nivel, aoMudar }) {
   const grupo = useRef(null);
@@ -63,46 +66,52 @@ function Anexo({ anexo, aoMudarTipo, aoTirar, aoRepetir }) {
   </li>`;
 }
 
-/** Documentos que o anúncio já traz: a análise os usa sem que a pessoa precise anexar. */
+/** Documentos que o anúncio já traz: a análise tenta baixá-los sem que a pessoa precise anexar. */
 function DoAnuncio({ docs }) {
-  const nomes = docs.map((d) => d.rotulo.toLowerCase());
-  return docs.length
-    ? html`<p class="texto-apoio">A análise já usa o que está no anúncio: ${nomes.join(", ")}.</p>`
-    : html`<p class="texto-apoio">O anúncio não traz documentos. Sem eles, a análise fica limitada ao texto do anúncio.</p>`;
+  const nomes = documentosEmFrase(docs);
+  return nomes
+    ? html`<p class="texto-apoio" data-teste="dd-do-anuncio">
+        O anúncio traz ${nomes}. A análise tenta baixar o que está no anúncio, mas alguns sites bloqueiam. Se você já tem os arquivos, anexe.
+      </p>`
+    : html`<p class="texto-apoio" data-teste="dd-do-anuncio">
+        O anúncio não traz documentos. Sem o edital e a matrícula, a análise fica limitada ao texto do anúncio.
+      </p>`;
 }
 
-function Resultado({ resultado, titulo }) {
+/** O que aconteceu com o pedido, nas mesmas palavras do cartão da tela do imóvel. */
+function Resultado({ resultado, pedido, titulo }) {
   const ref = useRef(null);
   useEffect(() => ref.current?.focus({ preventScroll: true }), []);
-  const { disparado, motivo, agenda } = resultado;
+  const estado = usarEstadoDoPedido(pedido ?? resultado.pedido);
+  const { disparado, motivo } = resultado;
   const porque = {
     recusado: "O início imediato não foi autorizado.",
-    erro: "Não foi possível iniciar a análise agora.",
+    erro: "Não foi possível chamar a rodada agora.",
   }[motivo];
+  const anexou = (tipo) => resultado.pedido.anexos.some((a) => a.tipo === tipo);
   return html`<div class="pedir-dd-resultado" data-teste="dd-resultado" data-disparado=${disparado ? "sim" : "nao"}>
     <${Icone} nome=${disparado ? "check" : "relogio"} tamanho=${32} />
-    <h3 class="titulo-secao" tabindex="-1" ref=${ref}>${disparado ? "Análise disparada" : "Pedido registrado"}</h3>
+    <h3 class="titulo-secao" tabindex="-1" ref=${ref}>${estado?.titulo ?? "A análise terminou"}</h3>
     ${titulo ? html`<p class="texto-apoio">${titulo}</p>` : null}
-    <p>
-      ${disparado
-        ? "O processamento começa agora. O resultado aparece na tela do imóvel quando terminar."
-        : `${porque ? `${porque} ` : ""}${fraseDaProximaRodada(agenda)}`}
-    </p>
+    <p>${!disparado && porque ? `${porque} ` : ""}${estado?.texto ?? "O resultado já está na tela do imóvel."}</p>
+    <p class="texto-apoio" data-teste="dd-alcance">${ALCANCE_DD}${anexou("edital") && anexou("matricula") ? "" : ` ${DICA_DE_ANEXO}`}</p>
   </div>`;
 }
 
 export function FolhaPedirDd({ dados, aoFechar, inerte }) {
-  const { dados: publicados, catalogo, campos, acoes } = usarEstado();
+  const { dados: publicados, catalogo, campos, agora, banco, acoes } = usarEstado();
   const id = dados?.id;
   const { doc: pedido } = usarDocumento("dd_pedidos", id);
   const publicado = publicados.porId.get(id);
   const imovel = imovelDoPedido(id, publicado, catalogo.get(id)?.resumo, pedido?.resumo);
   const chave = `pedir-dd-${id}`;
   const rascunho = campos[chave];
+  // Refazer um pedido parte do que o anterior já tinha: anexar mais um documento não pode perder os outros.
+  const partida = rascunho ?? pedido;
 
   const [nivel, definirNivel] = useState(() => rascunho?.nivel ?? (dados?.nivel === "aprofundada" ? "aprofundada" : "automatica"));
-  const [obs, definirObs] = useState(() => rascunho?.obs ?? "");
-  const [anexos, definirAnexos] = useState(() => (rascunho?.anexos ?? []).map((a) => ({ ...a, chave: a.id, situacao: "enviado" })));
+  const [obs, definirObs] = useState(() => (typeof partida?.obs === "string" ? partida.obs : ""));
+  const [anexos, definirAnexos] = useState(() => (Array.isArray(partida?.anexos) ? partida.anexos : []).filter((a) => a?.id).map((a) => ({ ...a, chave: a.id, situacao: "enviado" })));
   const [envio, definirEnvio] = useState("verificando"); // capacidade de receber arquivos: verificando, sim ou nao
   const [rotina, definirRotina] = useState(null);
   const [aviso, definirAviso] = useState("");
@@ -170,6 +179,7 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
 
   const enviando = anexos.some((a) => a.situacao === "enviando");
   const comErro = anexos.some((a) => a.situacao === "erro");
+  const estadoEm = (doc) => estadoDoPedido(doc, { agora, agenda: rotina?.agenda ?? "", local: banco.modo === "local" });
   const pedir = async () => {
     definirFase("pedindo");
     const r = await pedirDd(imovel, { obs, anexos: enviados, nivel });
@@ -177,7 +187,7 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
     if (!vivo.current) {
       // A folha foi fechada antes da resposta: o desfecho vira aviso.
       if (!r.ok) acoes.avisar("O pedido de due diligence não foi registrado. Tente de novo.", { tom: "erro" });
-      else acoes.avisar(r.disparado ? "Due diligence disparada" : "Pedido de due diligence registrado", { tom: "ok" });
+      else acoes.avisar(`Due diligence: ${estadoEm(r.pedido).titulo.toLowerCase()}`, { tom: "ok" });
       return;
     }
     if (!r.ok) {
@@ -185,7 +195,7 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
       definirFase("falhou");
       return;
     }
-    definirResultado({ disparado: r.disparado, motivo: r.motivo, agenda: rotina?.agenda ?? "" });
+    definirResultado({ disparado: r.disparado, motivo: r.motivo, pedido: r.pedido });
     definirFase("feito");
   };
 
@@ -199,11 +209,12 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
   if (feito) {
     return html`<${Folha} titulo="Due diligence" aoFechar=${aoFechar} inerte=${inerte} idTeste="folha-pedir-dd"
       rodape=${html`<${Botao} largo onClick=${aoFechar} data-teste="dd-pronto">Pronto<//>`}>
-      <${Resultado} resultado=${resultado} titulo=${nome} />
+      <${Resultado} resultado=${resultado} pedido=${pedido} titulo=${nome} />
     <//>`;
   }
 
   const naFila = situacaoDd(pedido, null);
+  const naFilaAgora = estadoEm({ status: "pendente", nivel });
   const pedindo = fase === "pedindo";
   const rotuloBotao = pedindo ? "Registrando" : enviando ? "Enviando arquivos" : "Pedir due diligence";
   return html`<${Folha}
@@ -218,9 +229,10 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
       ${nome ? html`<p class="texto-apoio">${nome}</p>` : null}
       ${naFila === "pendente" || naFila === "em_andamento"
         ? html`<p class="faixa" data-teste="dd-substitui">
-            <${Icone} nome="info" tamanho=${20} /><span>Já existe um pedido ${naFila === "pendente" ? "na fila" : "em andamento"}. Este substitui o anterior.</span>
+            <${Icone} nome="info" tamanho=${20} /><span>Já existe um pedido ${naFila === "pendente" ? "na fila" : "em andamento"}. Este substitui o anterior e já começa com as observações e os anexos dele.</span>
           </p>`
         : null}
+      <p data-teste="dd-alcance">${ALCANCE_DD} ${DICA_DE_ANEXO}</p>
       <section class="pedir-dd-parte">
         <h3 class="titulo-secao">Nível</h3>
         <${Nivel} nivel=${nivel} aoMudar=${definirNivel} />
@@ -274,8 +286,10 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
       ${rotina && fase !== "falhou"
         ? html`<p class="texto-apoio" data-teste="dd-quando">
             ${rotina.disponivel
-              ? "Ao confirmar, o app tenta iniciar a análise na hora."
-              : `Ao confirmar, o pedido entra na próxima rodada automática${rotina.agenda ? ` (${rotina.agenda})` : ""}.`}
+              ? "Ao confirmar, o app chama a rodada na hora. O resultado costuma levar alguns minutos."
+              : banco.modo === "local"
+                ? naFilaAgora.texto
+                : `Ao confirmar, o pedido ${minuscula(naFilaAgora.texto)}`}
           </p>`
         : null}
       ${fase === "falhou"

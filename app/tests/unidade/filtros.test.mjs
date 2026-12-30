@@ -193,6 +193,26 @@ test("com_construcao: null ignora, true exige área construída, false exige aus
   assert.equal(passa(semCasa, com({ com_construcao: true, incluir_incompletos: true }), AGORA), false);
 });
 
+test("com_construcao olha a área construída e o campo tem_construcao (regra 8 do contrato)", () => {
+  const casos = [
+    // [campos, passa com true, passa com false]
+    [{ tem_construcao: true }, true, false],
+    [{ tem_construcao: false }, false, true],
+    [{ tem_construcao: null }, false, true],
+    [{ tem_construcao: false, area_construida_m2: 90 }, true, false],
+    [{ tem_construcao: true, area_construida_m2: 0 }, true, false],
+    [{ tem_construcao: "sim" }, false, true],
+  ];
+  for (const [campos, comTrue, comFalse] of casos) {
+    const alvo = imovel({ area_construida_m2: undefined, ...campos });
+    assert.equal(passa(alvo, com({ com_construcao: true }), AGORA), comTrue, JSON.stringify(campos));
+    assert.equal(passa(alvo, com({ com_construcao: false }), AGORA), comFalse, JSON.stringify(campos));
+    assert.equal(passa(alvo, com({ com_construcao: null }), AGORA), true, JSON.stringify(campos));
+  }
+  assert.deepEqual(descreverFiltro(com({ com_construcao: true })), ["com casa ou construção"]);
+  assert.deepEqual(descreverFiltro(com({ com_construcao: false })), ["sem construção"]);
+});
+
 test("excluir_sinais reprova quem tem qualquer sinal listado", () => {
   const alvo = imovel({ sinais: ["ocupado", "sem_matricula"] });
   assert.equal(passa(alvo, com({ excluir_sinais: ["fracao_ideal"] }), AGORA), true);

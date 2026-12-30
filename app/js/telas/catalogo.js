@@ -1,6 +1,7 @@
 /**
- * Tela Catálogo: os imóveis acompanhados, em agenda (pela próxima praça) ou por etapa, com alertas no alto.
- * As regras de agrupamento, alertas e exportação são funções puras em telas/catalogo/agenda.js.
+ * Tela Catálogo: os imóveis acompanhados, em agenda (pela próxima data) ou por etapa. No alto, o que precisa de
+ * decisão nos próximos dias e os avisos (análise pronta, anúncio que saiu do site).
+ * As regras são funções puras em telas/catalogo/agenda.js e telas/catalogo/pendencias.js.
  */
 import { html, useMemo } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
@@ -8,16 +9,17 @@ import { hrefDe } from "../nucleo/rotas.js";
 import { semaforoInfo } from "../nucleo/dd.js";
 import { plural } from "../dominio/formato.js";
 import { Botao, BotaoIcone } from "../ui/Botao.js";
-import { textoDaContagem } from "../ui/Contagem.js";
+import { Contagem } from "../ui/Contagem.js";
 import { EstadoVazio } from "../ui/EstadoVazio.js";
 import { Esqueleto } from "../ui/Esqueleto.js";
 import { Icone } from "../ui/icones.js";
 import { Segmentado } from "../ui/Segmentado.js";
 import { classes } from "../ui/util.js";
-import { agruparPorData, agruparPorEtapa, alertasDe } from "./catalogo/agenda.js";
+import { agruparPorData, agruparPorEtapa, alertasDe, textoDaData } from "./catalogo/agenda.js";
 import { FolhaExportar } from "./catalogo/FolhaExportar.js";
 import { FolhaItem, FolhaRemover } from "./catalogo/FolhaItem.js";
 import { ItemCatalogo } from "./catalogo/ItemCatalogo.js";
+import { DIAS_DE_DECISAO, precisamDeDecisao, textoDaDecisao } from "./catalogo/pendencias.js";
 import { usarItens } from "./catalogo/usarItens.js";
 
 export const folhas = {
@@ -31,15 +33,51 @@ const VISOES = [
   { valor: "etapas", rotulo: "Etapas" },
 ];
 const MAXIMO_DE_ALERTAS = 3;
+const MAXIMO_DE_DECISOES = 3;
 /** Visão e grupos abertos ficam em `campos`: voltar do imóvel encontra a lista como estava. */
 const CHAVE_TELA = "catalogo-tela";
+
+/* ------------------------------------------------------------------ precisa de decisão */
+
+/** Cada linha diz o que falta e abre a folha do item na primeira pendência. Só com alerta, leva ao imóvel. */
+function Decisao({ item }) {
+  const { acoes } = usarEstado();
+  const tipos = item.pendencias.map((p) => p.tipo);
+  const foco = tipos.includes("sem_lance") || tipos.includes("abaixo") ? "lance" : tipos.includes("checklist") ? "checklist" : null;
+  const conteudo = html`<span class="catalogo-decisao-texto">
+      <span class="catalogo-decisao-titulo">${item.titulo}</span>
+      <span class="catalogo-decisao-data"><span>${textoDaData(item)}</span><${Contagem} urgencia=${item.prazo.urgencia} /></span>
+      <span class="catalogo-decisao-falta" data-teste="decisao-falta">${textoDaDecisao(item.pendencias, item.sinais)}</span>
+      ${item.prazo.divergente ? html`<span class="catalogo-decisao-data-outra">Data de outro anúncio do mesmo imóvel: confirme.</span>` : null}
+    </span>
+    <${Icone} nome="seta-direita" tamanho=${20} />`;
+  return html`<li data-teste="decisao" data-id=${item.id}>
+    ${foco
+      ? html`<button type="button" class="catalogo-decisao" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("catalogo-item", { id: item.id, foco })} data-teste="decisao-abrir">${conteudo}</button>`
+      : html`<a class="catalogo-decisao" href=${hrefDe("imovel", item.id)} data-teste="decisao-abrir">${conteudo}</a>`}
+  </li>`;
+}
+
+function PrecisaDeDecisao({ itens, tudo, aoAlternar }) {
+  if (!itens.length) return null;
+  const visiveis = tudo ? itens : itens.slice(0, MAXIMO_DE_DECISOES);
+  return html`<section class="catalogo-decisoes" aria-labelledby="catalogo-decisoes-titulo" data-teste="precisa-de-decisao">
+    <div class="catalogo-decisoes-topo">
+      <h2 class="catalogo-decisoes-titulo" id="catalogo-decisoes-titulo"><${Icone} nome="relogio" tamanho=${20} />Precisa de decisão</h2>
+      <p class="catalogo-decisoes-apoio">${plural(itens.length, "imóvel", "imóveis")} em até ${DIAS_DE_DECISAO} dias</p>
+    </div>
+    <ul>${visiveis.map((item) => html`<${Decisao} key=${item.id} item=${item} />`)}</ul>
+    ${itens.length > MAXIMO_DE_DECISOES
+      ? html`<${Botao} variante="fantasma" tamanho="pequeno" aria-expanded=${tudo ? "true" : "false"} onClick=${aoAlternar} data-teste="decisoes-todas">
+          ${tudo ? "Mostrar menos" : `Ver todos (${itens.length})`}
+        <//>`
+      : null}
+  </section>`;
+}
 
 /* ------------------------------------------------------------------ alertas */
 
 function conteudoDoAlerta({ tipo, item }) {
-  if (tipo === "sem_lance") {
-    return { icone: "relogio", tom: "critico", texto: `Leilão ${textoDaContagem(item.sit.urgencia)}, sem lance máximo.`, acao: "Definir" };
-  }
   if (tipo === "dd") {
     const info = item.dd.semaforo ? semaforoInfo(item.dd.semaforo) : null;
     const tom = info && info.tom !== "contorno" ? info.tom : "neutro";
@@ -54,7 +92,7 @@ function Alerta({ alerta }) {
   const { tipo, marca, item } = alerta;
   const { icone, tom, texto, acao } = conteudoDoAlerta(alerta);
   const dispensar = () => acoes.atualizarCatalogo(item.id, { alertas_vistos: { ...item.doc.alertas_vistos, [tipo]: marca } });
-  const abrir = () => acoes.abrirFolha("catalogo-item", { id: item.id, foco: tipo === "sem_lance" ? "lance" : "etapa" });
+  const abrir = () => acoes.abrirFolha("catalogo-item", { id: item.id, foco: "etapa" });
   const conteudo = html`<${Icone} nome=${icone} tamanho=${20} />
     <span class="catalogo-alerta-texto">
       <strong>${item.titulo}</strong>
@@ -115,8 +153,9 @@ function EsqueletoLista() {
 
 /* ------------------------------------------------------------------ tela */
 
-function Conteudo({ itens, visao, abertos, mudarTela }) {
+function Conteudo({ itens, visao, abertos, decisoes, mudarTela }) {
   const { dados, banco, acoes } = usarEstado();
+  const aDecidir = useMemo(() => precisamDeDecisao(itens), [itens]);
   const alertas = useMemo(() => alertasDe(itens), [itens]);
   const grupos = useMemo(() => (visao === "etapas" ? agruparPorEtapa(itens) : agruparPorData(itens)), [itens, visao]);
 
@@ -148,6 +187,7 @@ function Conteudo({ itens, visao, abertos, mudarTela }) {
           <${Botao} variante="secundario" tamanho="pequeno" onClick=${acoes.recarregarDados}>Tentar de novo<//>
         </div>`
       : null}
+    <${PrecisaDeDecisao} itens=${aDecidir} tudo=${decisoes} aoAlternar=${() => mudarTela({ decisoes: !decisoes })} />
     <${Alertas} alertas=${alertas} />
     ${grupos.map(
       (grupo) => html`<${Grupo}
@@ -165,8 +205,8 @@ function Conteudo({ itens, visao, abertos, mudarTela }) {
 export default function TelaCatalogo() {
   const { campos, acoes } = usarEstado();
   const { itens } = usarItens();
-  const { visao = "agenda", abertos = [] } = campos[CHAVE_TELA] ?? {};
-  const mudarTela = (parcial) => acoes.guardarCampo(CHAVE_TELA, { visao, abertos, ...parcial });
+  const { visao = "agenda", abertos = [], decisoes = false } = campos[CHAVE_TELA] ?? {};
+  const mudarTela = (parcial) => acoes.guardarCampo(CHAVE_TELA, { visao, abertos, decisoes, ...parcial });
   return html`<header class="topo-app catalogo-topo">
       <div class="catalogo-topo-linha">
         <h1 class="titulo-tela">Catálogo</h1>
@@ -181,5 +221,5 @@ export default function TelaCatalogo() {
           </div>`
         : null}
     </header>
-    <${Conteudo} itens=${itens} visao=${visao} abertos=${abertos} mudarTela=${mudarTela} />`;
+    <${Conteudo} itens=${itens} visao=${visao} abertos=${abertos} decisoes=${decisoes} mudarTela=${mudarTela} />`;
 }

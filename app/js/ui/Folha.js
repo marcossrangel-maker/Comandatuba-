@@ -2,21 +2,45 @@
  * Folha: painel que sobe da base da tela (vira diálogo centralizado em telas largas).
  *
  * - O foco entra na folha ao abrir, fica preso nela (Tab dá a volta) e volta para quem abriu ao fechar.
- * - Esc, o véu e o botão fechar chamam `aoFechar`. O botão voltar do aparelho também fecha a folha
- *   (ver `usarVoltarFechaFolhas`), menos dentro do artefato, onde o histórico pertence ao hospedeiro.
+ * - Esc, o véu e o botão fechar chamam `aoFechar`. O botão voltar (do aparelho ou do navegador) fecha só a
+ *   folha de cima, em todos os ambientes (ver `usarVoltarFechaFolhas`).
+ * - A folha de cima diz aos avisos (ui/Aviso.js) onde ficar, em `--aviso-base`: acima do rodapé dela, ou
+ *   acima da própria folha quando ela é baixa demais para receber um aviso sem cobrir o cabeçalho.
  * - A alça no alto é só decorativa.
  *
  * As folhas são desenhadas na raiz do app (main.js), nunca dentro da área que rola. Cada tela declara as
  * suas na exportação `folhas`.
  */
 import { html, useLayoutEffect, useRef } from "../lib/preact-htm.js";
-import { ambiente } from "../nucleo/plataforma.js";
-import { assinarRota } from "../nucleo/rotas.js";
+import { assinarRota, definirGuardaDeVolta } from "../nucleo/rotas.js";
 import { BotaoIcone } from "./Botao.js";
 import { classes, usarId } from "./util.js";
 
 const FOCAVEIS =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+/** O que está dentro de um <details> recolhido ocupa lugar para o navegador, mas não recebe foco. */
+function alcancavel(el) {
+  const recolhido = el.closest("details:not([open])");
+  return el.getClientRects().length > 0 && (!recolhido || (el.localName === "summary" && el.parentElement === recolhido));
+}
+
+/** Altura que um aviso de duas linhas ocupa, com as margens. */
+const ESPACO_DO_AVISO = 104;
+
+/** Publica em --aviso-base a distância entre a base da tela e o lugar dos avisos com esta folha aberta. */
+function posicionarAvisos(folha) {
+  const camada = folha.parentElement;
+  const altura = (seletor) => folha.querySelector(`:scope > ${seletor}`)?.offsetHeight ?? 0;
+  const rodape = altura(".folha-rodape");
+  // offsetTop ignora a animação de entrada, que move a folha só por transform.
+  const livre = folha.offsetHeight - altura(".folha-topo") - altura(".folha-alca") - rodape;
+  const base =
+    livre >= ESPACO_DO_AVISO
+      ? camada.clientHeight - folha.offsetTop - folha.offsetHeight + rodape
+      : camada.clientHeight - folha.offsetTop;
+  document.documentElement.style.setProperty("--aviso-base", `${Math.max(0, Math.round(base))}px`);
+}
 
 /**
  * @param {object} props
@@ -50,9 +74,23 @@ export function Folha({ titulo, aoFechar, acao, rodape, cheia = false, inerte = 
     };
   }, []);
 
+  useLayoutEffect(() => {
+    if (inerte || !ref.current) return undefined;
+    const folha = ref.current;
+    const medir = () => posicionarAvisos(folha);
+    medir();
+    if (typeof ResizeObserver !== "function") return undefined;
+    const observador = new ResizeObserver(medir);
+    observador.observe(folha);
+    observador.observe(folha.parentElement);
+    const pe = folha.querySelector(":scope > .folha-rodape");
+    if (pe) observador.observe(pe);
+    return () => observador.disconnect();
+  }, [inerte, !rodape]);
+
   const aoTeclar = (evento) => {
     if (evento.key !== "Tab" || !ref.current) return;
-    const focaveis = [...ref.current.querySelectorAll(FOCAVEIS)].filter((el) => el.getClientRects().length > 0);
+    const focaveis = [...ref.current.querySelectorAll(FOCAVEIS)].filter(alcancavel);
     if (focaveis.length === 0) {
       evento.preventDefault();
       return;
@@ -94,33 +132,80 @@ export function Folha({ titulo, aoFechar, acao, rodape, cheia = false, inerte = 
 
 /* ------------------------------------------------------------------ voltar fecha a folha */
 
-/** Entradas de histórico criadas para folhas abertas e ainda não consumidas. */
-let entradas = 0;
-/** Eventos popstate que nós mesmos provocamos (ao fechar pela interface) e devem ser ignorados. */
-let aIgnorar = 0;
+/*
+ * Cada folha aberta tem uma entrada no histórico, com o mesmo endereço e {garimpoFolha: n} no estado
+ * (n = quantas folhas havia abertas ali). Voltar passa a cair na entrada de baixo, sem trocar de rota.
+ * A cada popstate, a profundidade da entrada em que se chegou é comparada com as folhas abertas:
+ * - menos folhas na entrada do que na tela: foi um voltar, e as de cima fecham;
+ * - mais folhas na entrada do que na tela: é uma entrada que sobrou (a pessoa saiu da tela com a folha
+ *   aberta e voltou depois), e o app recua até a entrada da tela.
+ */
+
+/** Folhas abertas agora, segundo o app. */
+let abertas = 0;
+/** Recuo pedido pelo app (folha fechada pela interface) e ainda não atendido pelo navegador. */
+let recuando = false;
+let relogioDoRecuo = null;
+/** O navegador recusou criar entradas: quem segura o voltar é a guarda de rotas.js. */
+let semEntradas = false;
 let aoVoltarAtual = null;
 let ouvindo = false;
 
-function historicoDisponivel() {
-  return typeof window !== "undefined" && ambiente() !== "artefato" && typeof window.history?.pushState === "function";
+const profundidade = () => {
+  const n = window.history.state?.garimpoFolha;
+  return Number.isInteger(n) && n > 0 ? n : 0;
+};
+
+function fecharAte(quantas) {
+  const excesso = abertas - quantas;
+  // Já conta como fechada: outro voltar pode chegar antes do próximo desenho.
+  abertas = quantas;
+  for (let i = 0; i < excesso; i += 1) aoVoltarAtual?.();
+}
+
+function encerrarRecuo() {
+  recuando = false;
+  clearTimeout(relogioDoRecuo);
+}
+
+/** Põe o histórico de acordo com as folhas abertas. */
+function acertarHistorico() {
+  if (recuando || semEntradas) return;
+  try {
+    let n = profundidade();
+    if (n > abertas) {
+      recuando = true;
+      // Se o navegador não atender o pedido, o próximo voltar da pessoa não pode ser confundido com ele.
+      relogioDoRecuo = setTimeout(encerrarRecuo, 1000);
+      window.history.go(abertas - n);
+      return;
+    }
+    while (n < abertas) {
+      n += 1;
+      window.history.pushState({ garimpoFolha: n }, "");
+    }
+  } catch {
+    encerrarRecuo();
+    semEntradas = true;
+  }
 }
 
 function ouvir() {
   if (ouvindo) return;
   ouvindo = true;
   window.addEventListener("popstate", () => {
-    if (aIgnorar > 0) {
-      aIgnorar -= 1;
-      return;
-    }
-    if (entradas > 0) {
-      entradas -= 1;
-      if (aoVoltarAtual) aoVoltarAtual();
-    }
+    if (recuando) encerrarRecuo();
+    else if (profundidade() < abertas && !semEntradas) fecharAte(profundidade());
+    acertarHistorico();
   });
-  // Ao trocar de tela as folhas fecham sozinhas; as entradas que sobraram no histórico são inofensivas.
+  // Ao trocar de tela as folhas fecham sozinhas (estado.js).
   assinarRota(() => {
-    entradas = 0;
+    abertas = 0;
+  });
+  definirGuardaDeVolta(() => {
+    if (!semEntradas || abertas === 0) return false;
+    fecharAte(abertas - 1);
+    return true;
   });
 }
 
@@ -148,22 +233,8 @@ export function usarVoltarFechaFolhas(quantidade, aoVoltar) {
 
   // Junto com o desenho: se a entrada do histórico viesse depois, um voltar imediato trocaria de tela.
   useLayoutEffect(() => {
-    if (!historicoDisponivel()) return;
     ouvir();
-    try {
-      if (quantidade > entradas) {
-        while (entradas < quantidade) {
-          entradas += 1;
-          window.history.pushState({ garimpoFolha: entradas }, "");
-        }
-      } else if (quantidade < entradas) {
-        const passos = entradas - quantidade;
-        entradas = quantidade;
-        aIgnorar += 1;
-        window.history.go(-passos);
-      }
-    } catch {
-      entradas = quantidade;
-    }
+    abertas = quantidade;
+    acertarHistorico();
   }, [quantidade]);
 }

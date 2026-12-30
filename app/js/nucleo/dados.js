@@ -75,6 +75,10 @@ function listaDeTextos(v) {
   return Array.isArray(v) ? v.filter((item) => typeof item === "string" && item !== "") : [];
 }
 
+function objetoOuVazio(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+
 /**
  * Valida e completa um registro de imóvel. Devolve null quando não há id utilizável.
  * @param {unknown} bruto
@@ -97,6 +101,7 @@ export function normalizarImovel(bruto) {
     outras_fontes: listaDeObjetos(bruto.outras_fontes),
     relacionados: listaDeTextos(bruto.relacionados).filter((id) => RE_ID.test(id)),
     nota_fatores: listaDeObjetos(bruto.nota_fatores),
+    sinais_trechos: objetoOuVazio(bruto.sinais_trechos),
     capa: null,
   };
 }

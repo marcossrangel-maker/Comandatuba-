@@ -9,7 +9,8 @@ import { MapaVinheta } from "../../ui/MapaVinheta.js";
 import { BotaoIcone } from "../../ui/Botao.js";
 import { Selo } from "../../ui/Selo.js";
 import { rotuloTipo } from "../../dominio/formato.js";
-import { seloDoLeilao } from "./calculos.js";
+import { partesDoSelo } from "./calculos.js";
+import { TalvezTermo } from "./Termos.js";
 
 /** @param {{imovel: object, situacao: object, novo: boolean}} props */
 export function Heroi({ imovel, situacao: s, novo }) {
@@ -17,7 +18,7 @@ export function Heroi({ imovel, situacao: s, novo }) {
   const [atual, definirAtual] = useState(0);
   const trilho = useRef(null);
   const fotos = imagensExibiveis(imovel).filter((imagem) => !falhas.includes(imagem.chave));
-  const leilao = seloDoLeilao(imovel, s);
+  const leilao = partesDoSelo(imovel, s);
   const posicao = Math.min(atual, Math.max(fotos.length - 1, 0));
 
   const aoRolar = () => {
@@ -63,7 +64,11 @@ export function Heroi({ imovel, situacao: s, novo }) {
     <div class="detalhe-selos">
       ${novo ? html`<${Selo} tom="ouro">Novo<//>` : null}
       <${Selo} tom="vidro">${rotuloTipo(imovel.tipo)}<//>
-      ${leilao ? html`<${Selo} tom="vidro" data-teste="selo-leilao">${leilao}<//>` : null}
+      ${leilao.length
+        ? html`<${Selo} tom="vidro" data-teste="selo-leilao">
+            <span>${leilao.map((p, i) => html`${i ? " · " : ""}<${TalvezTermo} key=${p.texto} id=${p.termo}>${p.texto}<//>`)}</span>
+          <//>`
+        : null}
     </div>
   </div>`;
 }

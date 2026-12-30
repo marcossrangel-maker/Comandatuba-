@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   comValor,
+  faltaOrcar,
+  fraseDoTotal,
   itensDaConta,
   lerPercentual,
   lerQuantidade,
-  partesDaNota,
   valorEmUso,
   valoresValidos,
 } from "../../js/telas/detalhe/custos-calculo.js";
-import { achadosPrincipais, anexoAceito, imovelDoPedido, tipoPeloNome } from "../../js/telas/detalhe/dd-calculo.js";
+import { achadosPrincipais, anexoAceito, documentosEmFrase, imovelDoPedido, tipoPeloNome } from "../../js/telas/detalhe/dd-calculo.js";
 
 const { custos } = JSON.parse(readFileSync(new URL("../../data/regras.json", import.meta.url), "utf8"));
 
@@ -58,14 +59,32 @@ test("modalidade desconhecida mostra todos os itens e avisa", () => {
   }
 });
 
-test("avisos entre colchetes ficam literais e separados", () => {
-  assert.deepEqual(partesDaNota("Antes [VERIFICAR: x] depois."), [
-    { texto: "Antes", aviso: false },
-    { texto: "[VERIFICAR: x]", aviso: true },
-    { texto: "depois.", aviso: false },
-  ]);
-  assert.deepEqual(partesDaNota(""), []);
-  assert.deepEqual(partesDaNota(null), []);
+test("falta orçar: conta e nomeia só o que não tem valor; zero informado conta como orçado", () => {
+  const itens = [
+    { id: "a", titulo: "Comissão", padrao: 5 },
+    { id: "b", titulo: "ITBI", valor: null },
+    { id: "c", titulo: "Desocupação", valor: null },
+    { id: "d", titulo: "Dívidas", valor: null },
+  ];
+  assert.deepEqual(faltaOrcar(itens, { d: 0 }), { quantos: 2, frase: "Faltam 2 itens por orçar: ITBI; desocupação." });
+  assert.deepEqual(faltaOrcar(itens, { b: 1, d: 0 }), { quantos: 1, frase: "Falta 1 item por orçar: desocupação." });
+  assert.deepEqual(faltaOrcar(itens, { b: 1, c: 1, d: 1 }), { quantos: 0, frase: "" });
+});
+
+test("frase do total fala do valor que está no campo", () => {
+  const p = { lance: 900000, total: 963000, minimo: 640000, maximo: 900000, parcial: false, venda: false };
+  assert.equal(fraseDoTotal(p), "Com o seu máximo de R$ 900.000, o total estimado é R$ 963.000.");
+  assert.equal(fraseDoTotal({ ...p, lance: 640000, total: 684800.5, parcial: true }), "Com o lance mínimo de R$ 640.000, o total parcial é R$ 684.800,50.");
+  assert.equal(fraseDoTotal({ ...p, lance: 700000, maximo: null }), "Com um lance de R$ 700.000, o total estimado é R$ 963.000.");
+  assert.equal(fraseDoTotal({ ...p, lance: 640000, venda: true }), "Com o preço de venda de R$ 640.000, o total estimado é R$ 963.000.");
+});
+
+test("documentos em frase: agrupa por tipo e não repete", () => {
+  const d = (...tipos) => tipos.map((tipo) => ({ tipo }));
+  assert.equal(documentosEmFrase(d("edital", "edital", "edital")), "3 editais");
+  assert.equal(documentosEmFrase(d("edital", "matricula", "edital", "ccir")), "2 editais, matrícula e outro documento");
+  assert.equal(documentosEmFrase([]), "");
+  assert.equal(documentosEmFrase(undefined), "");
 });
 
 test("achados principais: por gravidade, sem os favoráveis", () => {

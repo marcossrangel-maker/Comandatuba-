@@ -116,7 +116,7 @@ export function CampoMunicipios({ lista, quantos, escolhidos, aoMudar, nomeMunic
     }}
   >
     <${Campo}
-      rotulo="Municípios"
+      rotulo="Cidade"
       marcador="Digite o nome da cidade"
       valor=${texto}
       aoMudar=${(novo) => {

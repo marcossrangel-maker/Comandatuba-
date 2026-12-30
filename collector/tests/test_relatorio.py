@@ -268,3 +268,46 @@ def test_relatorio_da_base_ainda_separa_o_que_surgiu_depois():
                imovel("novo", primeira_vez=AGORA.date().isoformat())]
     rel = montar(imoveis, meta=_base(base))
     assert rel["resumo"]["novos_no_periodo"] == 2 and rel["resumo"]["carga_inicial"] == 1
+
+
+# ---------------------------------------------------------------------------
+# data divergente entre anúncios do mesmo imóvel
+
+
+def _com_outro_anuncio(ident="div", dias=30, outro=2):
+    quando = (AGORA + timedelta(days=outro)).isoformat()
+    return imovel(ident, dias=dias, outras_fontes=[
+        {"fonte": "f", "url": "https://www.superbid.net/oferta/x", "proxima_data": quando, "lance_min": 700_000}])
+
+
+def test_data_de_outro_anuncio_entra_nos_proximos_nos_alertas_e_nas_contagens():
+    rel = montar([_com_outro_anuncio()], catalogo=[{"id": "div", "etapa": "interesse"}])
+    (item,) = rel["proximos"]
+    assert item["dias"] == 2 and item["proxima_data"].startswith("2027-02-09")
+    assert item["data_alerta"] == item["data_divergente"]["data"] == "2027-01-12T12:00:00-03:00"
+    r = rel["resumo"]
+    assert (r["leiloes_7d"], r["acompanhados_com_leilao_3d"], r["acompanhados_com_leilao_14d"]) == (1, 1, 1)
+    frase = ("outro anúncio do mesmo imóvel (Superbid) indica leilão em 12/01, antes da data principal "
+             "de 09/02: confira no site do leiloeiro")
+    assert any(a.startswith("Leilão pode ser em 2 dias: Sítio div") and frase in a for a in rel["alertas"])
+    md = para_markdown(rel)
+    assert "Atenção à data: outro anúncio do mesmo imóvel ([Superbid](https://www.superbid.net/oferta/x))" in md
+    json.dumps(rel)
+
+
+def test_sem_divergencia_o_item_segue_a_praca_principal():
+    rel = montar([imovel("a", dias=5)], catalogo=[{"id": "a", "etapa": "interesse"}])
+    (item,) = rel["proximos"]
+    assert item["data_divergente"] is None and item["data_alerta"] == item["proxima_data"]
+    assert "outro anúncio" not in para_markdown(rel)
+
+
+def test_cabecalho_diz_de_quando_sao_as_contagens():
+    md = para_markdown(montar([]))
+    assert 'Contagens de dias ("hoje", "amanhã", "em N dias") feitas a partir de 10/01/2027.' in md
+
+
+def test_rotulos_dos_sinais_novos():
+    rel = montar([imovel("a", dias=5, sinais=["indisponibilidade", "maior_area"])],
+                 catalogo=[{"id": "a", "etapa": "interesse"}])
+    assert "Atenção: indisponibilidade de bens, parte de área maior." in para_markdown(rel)

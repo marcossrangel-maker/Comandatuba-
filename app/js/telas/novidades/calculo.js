@@ -5,6 +5,8 @@
 import { criarPredicado, ordenar } from "../../dominio/filtros.js";
 import { deIso, instante, situacao } from "../../dominio/imovel.js";
 import { dataCurta, moeda, plural, rotuloStatus } from "../../dominio/formato.js";
+import { blocos } from "../../ui/Markdown.js";
+import { ETAPAS_FORA, prazoDe } from "../catalogo/pendencias.js";
 
 const MS_DIA = 86400000;
 
@@ -14,9 +16,6 @@ export const DIAS_PROXIMOS = 14;
 export const JANELA_SEM_VISITA = 7;
 /** Mudanças já vistas continuam listadas por este prazo. */
 export const DIAS_DE_HISTORICO = 60;
-
-/** Etapas em que o imóvel já saiu da disputa e não pede atenção. */
-const ETAPAS_FORA = ["descartado", "arrematado"];
 
 /**
  * Imóveis novos separados por busca ativa. Um imóvel que combina com duas buscas aparece nas duas, mas
@@ -57,9 +56,10 @@ export function contagemDaAba({ dados, buscas, novos, catalogo, vistoAte, agora 
 }
 
 /**
- * Leilões dos imóveis acompanhados com data nos próximos dias, do mais perto para o mais longe.
+ * Leilões dos imóveis acompanhados com data nos próximos dias, do mais perto para o mais longe. Vale a data mais
+ * próxima, mesmo que venha de outro anúncio do mesmo imóvel (`prazo.divergente`).
  * @param {{catalogo: Map<string, object>, porId: Map<string, object>, agora: number, dias?: number}} dados
- * @returns {{imovel: object, item: object, situacao: ReturnType<typeof situacao>}[]}
+ * @returns {{imovel: object, item: object, situacao: ReturnType<typeof situacao>, prazo: ReturnType<typeof prazoDe>}[]}
  */
 export function leiloesProximos({ catalogo, porId, agora, dias = DIAS_PROXIMOS }) {
   const saida = [];
@@ -68,16 +68,11 @@ export function leiloesProximos({ catalogo, porId, agora, dias = DIAS_PROXIMOS }
     const imovel = porId.get(item.id);
     if (!imovel) continue;
     const s = situacao(imovel, agora);
-    if (s.status !== "aberto" || s.quando === null || s.urgencia.dias > dias) continue;
-    saida.push({ imovel, item, situacao: s });
+    const prazo = prazoDe(imovel, s, agora);
+    if (s.status !== "aberto" || prazo.quando === null || prazo.urgencia.dias > dias) continue;
+    saida.push({ imovel, item, situacao: s, prazo });
   }
-  return saida.sort((a, b) => a.situacao.quando - b.situacao.quando || (a.imovel.id < b.imovel.id ? -1 : 1));
-}
-
-/** Leilão em até 3 dias de um imóvel sem lance máximo definido. */
-export function faltaLanceMaximo({ item, situacao: s }) {
-  const definido = typeof item.lance_max === "number" && item.lance_max > 0;
-  return !definido && s.urgencia.dias !== null && s.urgencia.dias <= 3;
+  return saida.sort((a, b) => a.prazo.quando - b.prazo.quando || (a.imovel.id < b.imovel.id ? -1 : 1));
 }
 
 /** Instante a partir do qual algo conta como novidade. */
@@ -202,6 +197,60 @@ export function resumoDoRelatorio(relatorio) {
   } else somar(r.novos_nas_buscas, `novo ${onde}`, `novos ${onde}`);
   somar(r.leiloes_7d, "leilão em 7 dias", "leilões em 7 dias");
   return partes.join(" · ");
+}
+
+const inteiro = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
+
+/**
+ * Número geral de leilões do relatório mais recente, para quem ainda não acompanha nenhum imóvel.
+ * @param {object[]} lista relatórios do mais recente para o mais antigo
+ * @param {{exemplo?: boolean}} [opcoes] exemplo: os dados em uso são de demonstração
+ * @returns {string} "" quando nenhum relatório traz o número
+ */
+export function geralDoRelatorio(lista, { exemplo = false } = {}) {
+  const r = lista.find((item) => exemplo || item.exemplo !== true);
+  const total = inteiro(r?.resumo?.leiloes_14d);
+  if (total === null) return "";
+  const dia = dataDoRelatorio(r).split(" · ")[0];
+  return `Entre todos os imóveis abertos, são ${plural(total, "leilão", "leilões")} em 14 dias (relatório de ${dia}).`;
+}
+
+/** A lista cortada termina em "Mais 16 imóveis nesta busca no app.": essa linha vale 16, não 1. */
+function quantosNaLinha(texto) {
+  const resto = /^Mais (\d+) /.exec(texto);
+  return resto ? Number(resto[1]) : 1;
+}
+
+/**
+ * Divide o relatório nas seções de nível 2, para a folha mostrar o resumo aberto e recolher o resto.
+ * O parágrafo final da última seção (a recomendação de conferir na fonte) sai em `fecho`, sempre à vista.
+ * @param {string} texto Markdown sem o título de nível 1
+ * @returns {{abertura: string, secoes: {titulo: string, texto: string, itens: number, breve: boolean, aberta: boolean}[], fecho: string}}
+ *   itens: linhas de lista; "Mais N imóveis..." vale N; breve: uma frase só, que não vale recolher
+ */
+export function secoesDoRelatorio(texto) {
+  const pedacos = String(texto ?? "").split(/^##[ \t]+(?=\S)/m);
+  const abertura = pedacos.shift().trim();
+  let fecho = "";
+  const secoes = pedacos.map((pedaco, n) => {
+    const quebra = pedaco.indexOf("\n");
+    const titulo = (quebra < 0 ? pedaco : pedaco.slice(0, quebra)).trim();
+    let corpo = quebra < 0 ? "" : pedaco.slice(quebra + 1).trim();
+    let partes = blocos(corpo);
+    if (n === pedacos.length - 1 && partes.length > 1 && partes.at(-1).tipo === "paragrafo") {
+      const corte = corpo.lastIndexOf("\n\n");
+      if (corte > 0) {
+        fecho = corpo.slice(corte).trim();
+        corpo = corpo.slice(0, corte).trim();
+        partes = blocos(corpo);
+      }
+    }
+    const itens = partes.filter((b) => b.tipo === "lista").flatMap((b) => b.itens).reduce((n, i) => n + quantosNaLinha(i.texto), 0);
+    return { titulo, texto: corpo, itens, breve: partes.length === 1 && partes[0].tipo === "paragrafo" && corpo.length <= 200, aberta: false };
+  });
+  const resumo = secoes.find((s) => /^resumo$/i.test(s.titulo)) ?? secoes[0];
+  if (resumo) resumo.aberta = true;
+  return { abertura, secoes, fecho };
 }
 
 /** O texto começa com um título que repete o da folha: fica sem ele. */

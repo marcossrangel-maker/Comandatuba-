@@ -7,6 +7,7 @@ import { semAcento } from "../dominio/formato.js";
 import { Botao } from "./Botao.js";
 import { Campo } from "./Campo.js";
 import { Chip } from "./Chip.js";
+import { usarId } from "./util.js";
 
 /** Tempo para o toque em curso terminar antes de o conteúdo mudar de lugar. */
 const ESPERA_DO_TOQUE_MS = 300;
@@ -27,16 +28,18 @@ export function juntarTermos(termos, texto) {
  * @param {object} props
  * @param {string} props.rotulo
  * @param {string} [props.marcador]
+ * @param {string} [props.ajuda]
  * @param {string[]} props.termos
  * @param {(termos: string[]) => void} props.aoMudar
  * @param {string} [props.idTeste]
  */
-export function CampoTermos({ rotulo, marcador, termos, aoMudar, idTeste }) {
+export function CampoTermos({ rotulo, marcador, ajuda, termos, aoMudar, idTeste }) {
   const [texto, definirTexto] = useState("");
   // Lista mostrada enquanto o toque que tirou o foco do campo ainda não terminou (ver aoSair).
   const [congelados, definirCongelados] = useState(null);
   const espera = useRef(0);
   useEffect(() => () => clearTimeout(espera.current), []);
+  const idAjuda = usarId("termos-ajuda");
   const visiveis = congelados ?? termos;
 
   const confirmar = (valor = texto) => {
@@ -79,6 +82,7 @@ export function CampoTermos({ rotulo, marcador, termos, aoMudar, idTeste }) {
       <${Campo}
         rotulo=${rotulo}
         marcador=${marcador}
+        aria-describedby=${ajuda ? idAjuda : undefined}
         valor=${texto}
         aoMudar=${(novo) => {
           descongelar();
@@ -105,5 +109,6 @@ export function CampoTermos({ rotulo, marcador, termos, aoMudar, idTeste }) {
           )}
         </div>`
       : null}
+    ${ajuda ? html`<p class="filtros-ajuda" id=${idAjuda}>${ajuda}</p>` : null}
   </div>`;
 }

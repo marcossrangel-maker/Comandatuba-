@@ -13,7 +13,7 @@ import {
 } from "../../js/telas/dd/analise.js";
 import { compararCopia, gravarEmBlocos, lerCopia, montarCopia } from "../../js/telas/ajustes/copia.js";
 import { erroDoPerfil, normalizarPerfil, perfisIguais } from "../../js/telas/ajustes/perfil.js";
-import { haQuanto, situacaoDasFontes } from "../../js/telas/ajustes/fontes.js";
+import { fraseDosTotais, haQuanto, situacaoDasFontes } from "../../js/telas/ajustes/fontes.js";
 
 const exemplo = JSON.parse(readFileSync(new URL("../dados/dd-exemplo-aprofundada.json", import.meta.url), "utf8"));
 const AGORA = Date.parse("2026-12-29T09:00:00-03:00");
@@ -86,7 +86,7 @@ test("memorando leva os limites e a data de corte", () => {
 const item = {
   id: "demo-001", etapa: "analise", lance_max: 500000, notas: "ver acesso", checklist: { edital: true },
   adicionado_em: "2026-12-20T10:00:00-03:00", atualizado_em: "2026-12-20T10:00:00-03:00",
-  resumo: { titulo: "Sítio", municipio: "Atibaia", area_ha: 3, lance_min: 1000, proxima_data: null, url: "https://www.example.com/a" },
+  resumo: { titulo: "Sítio", municipio: "Atibaia", area_ha: 3, lance_min: 1000, proxima_data: null, url: "https://www.example.com/a", modalidade: "judicial", ramo: "trabalho", tribunal: "TRT15" },
 };
 const busca = { id: "b1", nome: "Perto", ativo: true, notificar: true, tipos: ["sitio"], preco_max: 900000, criada_em: "2026-12-20T10:00:00-03:00" };
 
@@ -116,7 +116,7 @@ test("cópia: recusa o que não é cópia e limpa o que é suspeito", () => {
     buscas: [{ id: "../x", nome: "mau" }, { id: "b2", nome: " " }, { ...busca, tipos: "sitio", nome: "x".repeat(200) }],
     catalogo: [
       { ...item, etapa: "comprado" },
-      { ...item, id: "demo-002", lance_max: "mil", notas: 5, foto: "javascript:alert(1)", checklist: { a: 1, b: true }, resumo: { url: "javascript:alert(1)", tipo: "castelo", modalidade: 5, ibge: "x" }, adicionado_em: "ontem" },
+      { ...item, id: "demo-002", lance_max: "mil", notas: 5, foto: "javascript:alert(1)", checklist: { a: 1, b: true }, resumo: { url: "javascript:alert(1)", tipo: "castelo", modalidade: 5, ibge: "x", ramo: "militar", tribunal: "<b>" }, adicionado_em: "ontem" },
       "texto",
     ],
     config: { tema: "roxo", ordenacao: "x", fonte_remota: "https://mau.example.com/", perfil: [] },
@@ -129,7 +129,7 @@ test("cópia: recusa o que não é cópia e limpa o que é suspeito", () => {
   assert.equal(limpo.lance_max, null);
   assert.equal(limpo.notas, "");
   assert.equal(limpo.resumo.url, null);
-  assert.deepEqual([limpo.resumo.tipo, limpo.resumo.modalidade, limpo.resumo.ibge], [undefined, undefined, undefined]);
+  for (const campo of ["tipo", "modalidade", "ibge", "ramo", "tribunal"]) assert.equal(campo in limpo.resumo, false, campo);
   assert.equal("foto" in limpo, false);
   assert.equal("adicionado_em" in limpo, false);
   assert.deepEqual(limpo.checklist, { b: true });
@@ -163,4 +163,33 @@ test("fontes da coleta: falhas primeiro; ok com aviso conta como problema", () =
   assert.equal(haQuanto("2026-12-29T07:00:00-03:00", AGORA), "hoje");
   assert.equal(haQuanto("2026-12-28T23:00:00-03:00", AGORA), "ontem");
   assert.equal(haQuanto("2026-12-24T07:00:00-03:00", AGORA), "há 5 dias");
+});
+
+test("totais: cada número sai de meta ou do estado", () => {
+  const aberto = (id, extra = {}) => ({ id, tipo: "sitio", status: "aberto", pracas: [], sinais: [], ...extra });
+  const imoveis = [aberto("a"), aberto("b"), aberto("c", { tipo: "terreno" }), aberto("d", { pracas: [{ n: 1, data: "2026-12-01T10:00:00-03:00" }] })];
+  const meta = { contagem: { lidos: 1218, unicos: 4, fora: 0, anteriores: 0 }, fontes: [{ itens: 9 }] };
+  assert.equal(
+    fraseDosTotais({ meta, imoveis, agora: AGORA }),
+    "1.218 lidos nas fontes, 4 depois de juntar anúncios repetidos, 3 abertos agora, 2 no filtro padrão.",
+  );
+  assert.match(fraseDosTotais({ meta: { contagem: { ...meta.contagem, anteriores: 2 } }, imoveis, agora: AGORA }), /, 2 de coletas anteriores, 3 abertos/);
+  // Coleta antiga, sem a contagem: soma das fontes e o que está no app, sem supor quantos eram repetidos.
+  assert.equal(
+    fraseDosTotais({ meta: { fontes: [{ itens: 6 }, { itens: 3 }, {}] }, imoveis, agora: AGORA }),
+    "9 lidos nas fontes, 4 guardados no app, 3 abertos agora, 2 no filtro padrão.",
+  );
+  assert.equal(fraseDosTotais({ meta: null, imoveis: [], agora: AGORA }), "0 guardados no app, 0 abertos agora, 0 no filtro padrão.");
+});
+
+test("fontes: nome comum na frente e origem em linha separada", () => {
+  const { fontes } = situacaoDasFontes([
+    { id: "caixa", nome: "Caixa Econômica Federal (lista de imóveis, via espelho público)", ok: true, itens: 6 },
+    { id: "nova", nome: "Base Nova (GitHub)", ok: true, itens: 1 },
+    { id: "tj", nome: "Leilões do TJSP", ok: true, itens: 2 },
+  ]);
+  assert.ok(fontes.every((f) => !/github|espelho/i.test(f.nome + f.origem)));
+  assert.match(fontes[0].origem, /cópia pública mantida por terceiros/);
+  assert.deepEqual([fontes[1].nome, fontes[1].origem], ["Base Nova", "Cópia pública mantida por terceiros"]);
+  assert.deepEqual([fontes[2].nome, fontes[2].origem], ["Leilões do TJSP", ""]);
 });

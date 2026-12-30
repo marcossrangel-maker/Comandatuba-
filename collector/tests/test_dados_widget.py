@@ -46,7 +46,7 @@ def test_local_com_distancia_quando_cabe():
 
 
 def test_link_so_https_de_site_permitido():
-    ok = "https://venda-imoveis.caixa.gov.br/sistema/detalhe-imovel.asp?hdnimovel=10300975"
+    ok = "https://venda-imoveis.caixa.gov.br/sistema/detalhe-imovel.asp?hdnimovel=10000001"
     assert ferramenta.link_permitido(ok, HOSTS) == ok
     for ruim in ("http://www.megaleiloes.com.br/x", "https://www.frazaoleiloes.com.br/lote/1", "https://www.megaleiloes.com.br",
                  "https://www.megaleiloes.com.br/a b", "https://www.megaleiloes.com.br/" + "a" * 400, None, 7):
@@ -95,3 +95,18 @@ def test_linha_de_comando_grava_documento_e_recusa_dados_ficticios(tmp_path, cap
     assert ferramenta.main(argumentos) == 1
     assert "fictícios" in capsys.readouterr().err
     assert ferramenta.main([*argumentos[:-1], "2026-12-30T06:30:00"]) == 1  # sem fuso
+
+
+def test_montar_usa_a_data_de_outro_anuncio_quando_ela_vem_antes():
+    outro = {"data": "2027-01-02T10:00:00-03:00", "fonte": "Mega Leilões", "lance_min": 900_000.0,
+             "url": "https://www.megaleiloes.com.br/imoveis/y2"}
+    dados = ferramenta.montar(relatorio([proximo("2027-01-10T10:00:00-03:00", data_divergente=outro)]), HOSTS, AGORA)
+    (item,) = dados["itens"]
+    assert (item["quando"], item["lance"], item["link"]) == (outro["data"], "R$ 900 mil", outro["url"])
+    assert dados["dias"][3] == 1 and sum(dados["dias"]) == 1
+    assert set(item) == {"quando", "tipo", "local", "lance", "seguido", "link"}
+    # sem lance no outro anúncio e site fora da lista: valem o lance e o endereço do principal
+    outro = {**outro, "lance_min": None, "url": "https://www.superbid.net/oferta/x"}
+    (item,) = ferramenta.montar(relatorio([proximo("2027-01-10T10:00:00-03:00", data_divergente=outro)]),
+                                HOSTS, AGORA)["itens"]
+    assert (item["lance"], item["link"]) == ("R$ 1,65 mi", "https://www.megaleiloes.com.br/imoveis/x1")

@@ -4,22 +4,25 @@
  */
 import { html, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { usarRegras } from "../../nucleo/regras.js";
-import { situacao } from "../../dominio/imovel.js";
-import { moeda, plural } from "../../dominio/formato.js";
+import { notaDoCusto, notaDoRamo, usarRegras } from "../../nucleo/regras.js";
+import { ramoDe, situacao } from "../../dominio/imovel.js";
+import { juntarValores, moeda, plural, precoPorArea, rotuloRamo } from "../../dominio/formato.js";
 import { calcularCustos, lanceParaTotal, simularParcelamento } from "../../dominio/custos.js";
-import { AvisoCatalogo } from "../../ui/Referencias.js";
+import { AvisoCatalogo, EtiquetaConfirmar } from "../../ui/Referencias.js";
 import { Botao, BotaoIcone } from "../../ui/Botao.js";
 import { Campo } from "../../ui/Campo.js";
+import { Chip } from "../../ui/Chip.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
 import { enxuto, pctDaAvaliacao, rotuloDoLance } from "./calculos.js";
-import { comValor, itensDaConta, lerPercentual, lerQuantidade, partesDaNota, valorEmUso } from "./custos-calculo.js";
+import { comValor, faltaOrcar, fraseDoTotal, itensDaConta, lerPercentual, lerQuantidade, valorEmUso } from "./custos-calculo.js";
 import { alternarAcompanhamento, chaveDoLimite, usarCustosGuardados } from "./custos-guardados.js";
 import { Secao } from "./Secao.js";
+import { ComSiglas, TalvezTermo } from "./Termos.js";
 
+const rotuloDoTotal = (parcial) => (parcial ? "Total parcial" : "Total estimado");
 const pct = (v) => `${enxuto(v, 2)}%`;
 
 /** Valor de campo guardado em `campos`: `{v}`; sem nada guardado vale o padrão. */
@@ -28,7 +31,6 @@ function usarRascunho(chave, padrao) {
   const guardado = campos[chave];
   return {
     valor: guardado ? guardado.v : padrao,
-    mudado: Boolean(guardado) && guardado.v !== null && guardado.v !== padrao,
     mudar: (v) => acoes.guardarCampo(chave, { v }),
     restaurar: () => acoes.guardarCampo(chave, undefined),
   };
@@ -36,12 +38,32 @@ function usarRascunho(chave, padrao) {
 
 /* ------------------------------------------------------------------ lance */
 
-function CampoDoLance({ imovel, lance, minimo }) {
+const ID_DO_LIMITE = "detalhe-limite";
+
+/** Atalhos do valor simulado. Sem máximo definido, o segundo leva ao campo que o define. */
+function Atalhos({ imovel, lance, minimo, maximo }) {
+  const definirMaximo = () => {
+    const campo = document.getElementById(ID_DO_LIMITE);
+    campo?.scrollIntoView({ block: "center" });
+    campo?.focus({ preventScroll: true });
+  };
+  return html`<div class="chips" role="group" aria-label="Valor usado na conta">
+    ${minimo === null
+      ? null
+      : html`<${Chip} ativo=${lance.valor === minimo} onClick=${() => lance.mudar(minimo)} data-teste="custos-usar-minimo">${rotuloDoLance(imovel)}<//>`}
+    ${maximo === null
+      ? html`<${Chip} tracejado onClick=${definirMaximo} data-teste="custos-definir-maximo">Definir meu máximo<//>`
+      : html`<${Chip} ativo=${lance.valor === maximo} onClick=${() => lance.mudar(maximo)} data-teste="custos-usar-maximo">Meu máximo<//>`}
+  </div>`;
+}
+
+function CampoDoLance({ imovel, lance, minimo, maximo }) {
   const rotuloMinimo = rotuloDoLance(imovel);
   const venda = imovel.modalidade === "venda_direta";
   const referencia = minimo === null ? `${rotuloMinimo} não informado.` : `${rotuloMinimo}: ${moeda(minimo)}.`;
   const abaixo = minimo !== null && lance.valor !== null && lance.valor < minimo;
   return html`<div class="detalhe-custos-lance">
+    <${Atalhos} imovel=${imovel} lance=${lance} minimo=${minimo} maximo=${maximo} />
     <${Campo}
       rotulo=${venda ? "Preço oferecido" : "Valor do lance"}
       tipo="dinheiro"
@@ -53,23 +75,24 @@ function CampoDoLance({ imovel, lance, minimo }) {
       ajuda=${`${referencia}${abaixo ? " Seu valor está abaixo." : ""}`}
       data-teste="custos-lance"
     />
-    ${lance.mudado && minimo !== null
-      ? html`<${Botao} variante="fantasma" tamanho="pequeno" classe="detalhe-custos-restaurar" onClick=${lance.restaurar} data-teste="custos-lance-minimo">
-          Voltar ao ${rotuloMinimo.toLowerCase()}
-        <//>`
-      : null}
   </div>`;
 }
 
 /* ------------------------------------------------------------------ itens */
 
-function NotaDoItem({ nota }) {
-  return partesDaNota(nota).map((p, i) =>
-    p.aviso ? html`<span key=${i} class="detalhe-custo-aviso">${p.texto}</span>` : html`<span key=${i}>${p.texto}</span>`,
-  );
+const TERMO_DO_ITEM = {
+  comissao: "comissao_leiloeiro",
+  itbi: "itbi",
+  registro: "carta_arrematacao",
+  georreferenciamento: "georreferenciamento",
+};
+
+function NotaDoItem({ item }) {
+  const { nota, confirmar } = notaDoCusto(item);
+  return html`${nota ? html`<span><${ComSiglas} texto=${nota} /></span>` : null}<${EtiquetaConfirmar} texto=${confirmar} />`;
 }
 
-function ItemDeCusto({ item, linha, valores, aoMudar, aoSair }) {
+function ItemDeCusto({ item, imovel, linha, valores, aoMudar, aoSair }) {
   const { acoes } = usarEstado();
   const percentual = item.tipo === "pct_lance";
   const emUso = valorEmUso(item, valores);
@@ -89,13 +112,13 @@ function ItemDeCusto({ item, linha, valores, aoMudar, aoSair }) {
     }
   };
   const apoio =
-    (percentual && linha) || item.nota
-      ? html`${percentual && linha ? html`<strong>${moeda(linha.valor)}</strong>` : null}<${NotaDoItem} nota=${item.nota} />`
+    (percentual && linha) || item.nota || item.confirmar
+      ? html`${percentual && linha ? html`<strong>${moeda(linha.valor)}</strong>` : null}<${NotaDoItem} item=${item} />`
       : null;
 
   return html`<li class="detalhe-custo" data-teste=${`custo-${item.id}`}>
     <${Campo}
-      rotulo=${item.titulo}
+      rotulo=${html`<${TalvezTermo} id=${TERMO_DO_ITEM[item.id]}>${item.titulo}<//>`}
       tipo=${percentual ? "texto" : "dinheiro"}
       inputmode=${percentual ? "decimal" : "numeric"}
       sufixo=${percentual ? "%" : undefined}
@@ -115,7 +138,7 @@ function ItemDeCusto({ item, linha, valores, aoMudar, aoSair }) {
           icone="info"
           tamanho=${22}
           rotulo=${`Entenda: ${item.titulo}`}
-          onClick=${() => acoes.abrirFolha("regra", { id: item.regra })}
+          onClick=${() => acoes.abrirFolha("regra", { id: item.regra, imovel: imovel.id })}
           data-teste=${`custo-regra-${item.id}`}
         />`
       : null}
@@ -124,27 +147,46 @@ function ItemDeCusto({ item, linha, valores, aoMudar, aoSair }) {
 
 /* ------------------------------------------------------------------ total */
 
-function Total({ conta, imovel, semValor }) {
+function Total({ conta, imovel, minimo, maximo, falta }) {
   if (!conta) {
     return html`<p class="detalhe-custos-total detalhe-ausente" data-teste="custos-total">Informe o valor do lance para calcular o total.</p>`;
   }
+  const venda = imovel.modalidade === "venda_direta";
+  const parcial = falta.quantos > 0;
   const comparacoes = [
-    conta.adicionais > 0 ? `${moeda(conta.adicionais)} além do ${imovel.modalidade === "venda_direta" ? "preço" : "lance"} (${pct(conta.acrescimoPct)})` : "",
-    conta.totalPorHa !== null ? `${moeda(conta.totalPorHa)} por hectare` : "",
+    conta.adicionais > 0 ? `${moeda(conta.adicionais)} além do ${venda ? "preço" : "lance"} (${pct(conta.acrescimoPct)})` : "",
+    precoPorArea(conta.total, imovel.area_ha)?.texto,
     pctDaAvaliacao(conta.total, imovel.avaliacao),
   ].filter(Boolean);
-  return html`<div class="detalhe-custos-total" data-teste="custos-total">
-    <p class="detalhe-subtitulo">Total estimado</p>
-    <p class="detalhe-custos-valor" aria-live="polite">${moeda(conta.total)}</p>
+  return html`<div class="detalhe-custos-total" data-teste="custos-total" data-parcial=${parcial ? "sim" : "nao"}>
+    <p class="detalhe-subtitulo" data-teste="custos-total-rotulo">${rotuloDoTotal(parcial)}</p>
+    <p class="detalhe-custos-valor">${moeda(conta.total)}</p>
+    <p class="detalhe-custos-frase" aria-live="polite" data-teste="custos-frase">
+      ${juntarValores(fraseDoTotal({ lance: conta.lance, total: conta.total, minimo, maximo, parcial, venda }))}
+    </p>
     <ul class="detalhe-custos-comparacoes">
       ${comparacoes.map((c) => html`<li key=${c}>${c}</li>`)}
     </ul>
-    ${semValor
+    ${parcial
       ? html`<p class="detalhe-custos-falta" data-teste="custos-falta">
           <${Icone} nome="alerta" tamanho=${18} />
-          <span>${semValor === 1 ? "1 custo ainda sem valor não entra" : `${plural(semValor, "custo", "custos")} ainda sem valor não entram`} nesta soma.</span>
+          <span>${falta.frase} O total sobe quando você preencher.</span>
         </p>`
       : null}
+  </div>`;
+}
+
+/** Condição de pagamento própria da Justiça em que o leilão corre, quando o catálogo a traz. */
+function PagamentoNoRamo({ imovel, catalogo }) {
+  const { acoes } = usarEstado();
+  const regra = catalogo.porId.get("pagamento_carta");
+  const nota = notaDoRamo(regra, imovel);
+  if (!nota) return null;
+  return html`<div class="detalhe-no-ramo" data-teste="pagamento-no-ramo">
+    <h3 class="detalhe-custos-titulo">Pagamento na ${rotuloRamo(ramoDe(imovel))}</h3>
+    <p>${nota}</p>
+    <${Botao} variante="fantasma" tamanho="pequeno" classe="detalhe-custos-restaurar" aria-haspopup="dialog"
+      onClick=${() => acoes.abrirFolha("regra", { id: regra.id, imovel: imovel.id })} data-teste="pagamento-regra">Ver a regra e a base legal<//>
   </div>`;
 }
 
@@ -181,10 +223,10 @@ function LimiteSolto({ imovel, definirPreencher, ajuda }) {
 }
 
 function CampoDoLimite({ valor, aoMudar, onBlur, ajuda }) {
-  return html`<${Campo} rotulo="Meu lance máximo" tipo="dinheiro" valor=${valor} aoMudar=${aoMudar} onBlur=${onBlur} ajuda=${ajuda} data-teste="limite" />`;
+  return html`<${Campo} id=${ID_DO_LIMITE} rotulo="Meu lance máximo" tipo="dinheiro" valor=${valor} aoMudar=${aoMudar} onBlur=${onBlur} ajuda=${ajuda} data-teste="limite" />`;
 }
 
-function Limite({ imovel, minimo, conta }) {
+function Limite({ imovel, minimo, conta, parcial }) {
   const { catalogo } = usarEstado();
   const item = catalogo.get(imovel.id);
   const desejado = usarRascunho(`detalhe-total-${imovel.id}`, null);
@@ -199,7 +241,8 @@ function Limite({ imovel, minimo, conta }) {
     if (!valor) return undefined;
     const total = calcularCustos({ lance: valor, ...conta });
     const abaixo = minimo !== null && valor < minimo ? ` Está abaixo do ${rotuloDoLance(imovel).toLowerCase()}.` : "";
-    return `Com esse lance, o total estimado é ${moeda(total.total)}.${abaixo}`;
+    const frase = fraseDoTotal({ lance: valor, total: total.total, minimo, maximo: valor, parcial, venda: imovel.modalidade === "venda_direta" });
+    return juntarValores(`${frase}${abaixo}`);
   };
 
   return html`<div class="detalhe-custos-bloco" data-teste="custos-limite">
@@ -241,6 +284,11 @@ function Parcelamento({ imovel, lance, catalogo }) {
   const e = lerPercentual(entrada.valor);
   const p = lerQuantidade(parcelas.valor);
   const regra = catalogo.porId.get(limites.regra);
+  const base = limites.base || regra?.base || "";
+  const ramo = ramoDe(imovel);
+  const doRamo = notaDoRamo(regra, imovel);
+  // Fora da Justiça Estadual, a regra geral pode não valer: a tela diz isso antes dela.
+  const foraDaGeral = ramo === "trabalho" || ramo === "federal";
   const s = e.erro || p.erro ? null : simularParcelamento({ lance, entradaPct: e.valor, parcelas: p.valor, regra: limites });
   const erroEntrada = e.erro || (s?.problemas.includes("entrada_baixa") ? `Abaixo da entrada mínima de ${pct(s.limites.entradaMinPct)}.` : "");
   const erroParcelas = p.erro || (s?.problemas.includes("parcelas_demais") ? `Acima do máximo de ${s.limites.parcelasMax} parcelas.` : "");
@@ -266,7 +314,19 @@ function Parcelamento({ imovel, lance, catalogo }) {
     </h3>
     <div class="detalhe-custos-bloco" id=${id} hidden=${!aberto}>
       <p class="texto-apoio">${noAnuncio}</p>
-      ${regra?.resumo ? html`<p>${regra.resumo}</p>` : null}
+      ${foraDaGeral
+        ? html`<div class="detalhe-no-ramo" data-teste="parcelas-no-ramo">
+            <h4 class="detalhe-subtitulo">Na ${rotuloRamo(ramo)}</h4>
+            <p>${doRamo || "O catálogo não traz nota sobre parcelamento neste ramo. Confirme no edital se ele é aceito e em que condições."}</p>
+          </div>`
+        : null}
+      ${regra?.em_resumo || regra?.resumo
+        ? html`<div data-teste="parcelas-regra-geral">
+            ${foraDaGeral ? html`<h4 class="detalhe-subtitulo">Regra geral, que pode não valer aqui</h4>` : null}
+            <p>${regra.em_resumo || regra.resumo}</p>
+            ${base ? html`<p class="texto-apoio" data-teste="parcelas-base">Base: ${base}</p>` : null}
+          </div>`
+        : null}
       <div class="detalhe-custos-par">
         <${Campo} rotulo="Entrada" sufixo="%" inputmode="decimal" maxlength="6" valor=${entrada.valor} aoMudar=${entrada.mudar} erro=${erroEntrada}
           onBlur=${() => entrada.valor.trim() || entrada.restaurar()} data-teste="parcelas-entrada" />
@@ -281,11 +341,11 @@ function Parcelamento({ imovel, lance, catalogo }) {
             </dl>
             <p class="faixa">
               <${Icone} nome="info" tamanho=${18} />
-              <span>Valor nominal, sem correção: o indexador é o da proposta ou do edital. A simulação divide só o lance, sem os outros custos.</span>
+              <span>Conta simples, sem correção das parcelas. Divide só o lance, sem os outros custos. Confira no edital como as parcelas são corrigidas.</span>
             </p>`
         : html`<p class="detalhe-ausente">${e.erro || p.erro ? "Corrija os campos acima para simular." : "Informe o valor do lance para simular."}</p>`}
       ${regra
-        ? html`<${Botao} variante="secundario" onClick=${() => acoes.abrirFolha("regra", { id: regra.id })} data-teste="parcelas-regra">Regras e base legal<//>`
+        ? html`<${Botao} variante="secundario" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("regra", { id: regra.id, imovel: imovel.id })} data-teste="parcelas-regra">Regras e base legal<//>`
         : null}
     </div>
   </div>`;
@@ -297,13 +357,18 @@ function Parcelamento({ imovel, lance, catalogo }) {
 export function SecaoCustos({ imovel, agora, aoTentar }) {
   const { fase, catalogo } = usarRegras();
   const minimo = situacao(imovel, agora).lance;
-  const lance = usarRascunho(`detalhe-lance-${imovel.id}`, minimo);
+  const { catalogo: acompanhados, campos } = usarEstado();
+  const item = acompanhados.get(imovel.id);
+  const guardado = typeof item?.lance_max === "number" && item.lance_max > 0 ? item.lance_max : null;
+  const maximo = item ? guardado : campos[chaveDoLimite(imovel.id)]?.v ?? null;
+  // Com máximo definido, a conta abre nele; o que a pessoa digitar no campo prevalece.
+  const lance = usarRascunho(`detalhe-lance-${imovel.id}`, guardado ?? minimo);
   const { valores, mudar, salvar } = usarCustosGuardados(imovel.id);
   const custos = catalogo?.custos ?? null;
 
   if (!custos) {
     return html`<${Secao} titulo="Quanto custa de verdade" nome="custos">
-      <${CampoDoLance} imovel=${imovel} lance=${lance} minimo=${minimo} />
+      <${CampoDoLance} imovel=${imovel} lance=${lance} minimo=${minimo} maximo=${maximo} />
       ${fase === "carregando"
         ? html`<${Esqueleto} altura="180px" />`
         : html`<p class="faixa" role="status" data-teste="custos-sem-catalogo">
@@ -319,12 +384,13 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
   const { itens, modalidade, geral } = itensDaConta(custos, imovel.modalidade);
   const base = { custos, modalidade, valores };
   const conta = calcularCustos({ lance: lance.valor, ...base, areaHa: imovel.area_ha, avaliacao: imovel.avaliacao });
-  const semValor = itens.filter((i) => valorEmUso(i, valores) === null).length;
+  const falta = faltaOrcar(itens, valores);
   const editados = itens.some((i) => i.id in valores);
 
   return html`<${Secao} titulo="Quanto custa de verdade" nome="custos">
-    <${CampoDoLance} imovel=${imovel} lance=${lance} minimo=${minimo} />
-    <${Total} conta=${conta} imovel=${imovel} semValor=${semValor} />
+    <${CampoDoLance} imovel=${imovel} lance=${lance} minimo=${minimo} maximo=${maximo} />
+    <${Total} conta=${conta} imovel=${imovel} minimo=${minimo} maximo=${maximo} falta=${falta} />
+    <${PagamentoNoRamo} imovel=${imovel} catalogo=${catalogo} />
     <div class="detalhe-custos-bloco">
       <h3 class="detalhe-custos-titulo">O que entra na conta</h3>
       ${geral ? html`<p class="texto-apoio">Modalidade não informada: a conta mostra todos os itens.</p>` : null}
@@ -333,6 +399,7 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
           (item) => html`<${ItemDeCusto}
             key=${item.id}
             item=${item}
+            imovel=${imovel}
             linha=${conta?.linhas.find((l) => l.id === item.id)}
             valores=${valores}
             aoMudar=${mudar}
@@ -341,14 +408,14 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
         )}
       </ul>
       ${conta
-        ? html`<p class="detalhe-custos-fecho"><span>Total estimado</span><strong>${moeda(conta.total)}</strong></p>`
+        ? html`<p class="detalhe-custos-fecho"><span>${rotuloDoTotal(falta.quantos > 0)}</span><strong>${moeda(conta.total)}</strong></p>`
         : null}
       ${editados
         ? html`<${Botao} variante="fantasma" tamanho="pequeno" classe="detalhe-custos-restaurar" onClick=${() => mudar({})} data-teste="custos-padrao">Limpar o que editei<//>`
         : null}
       ${custos.aviso ? html`<p class="texto-apoio">${custos.aviso}</p>` : null}
     </div>
-    <${Limite} imovel=${imovel} minimo=${minimo} conta=${base} />
+    <${Limite} imovel=${imovel} minimo=${minimo} conta=${base} parcial=${falta.quantos > 0} />
     ${imovel.modalidade === "judicial" && custos.parcelamento_judicial
       ? html`<${Parcelamento} imovel=${imovel} lance=${lance.valor} catalogo=${catalogo} />`
       : null}

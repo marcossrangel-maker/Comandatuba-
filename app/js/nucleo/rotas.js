@@ -88,8 +88,27 @@ function mudarPara(hash, modo) {
   }
 }
 
+let guardaDeVolta = null;
+
+/**
+ * Última defesa do voltar com folha aberta, para navegador que recusa entradas novas no histórico (ver
+ * ui/Folha.js). É consultada quando o endereço volta sozinho para a tela anterior; se devolver true, o app
+ * fica onde está e o endereço é reposto.
+ * @param {() => boolean} fn
+ */
+export function definirGuardaDeVolta(fn) {
+  guardaDeVolta = fn;
+}
+
 if (janela) {
-  janela.addEventListener("hashchange", () => mudarPara(janela.location.hash, "externo"));
+  janela.addEventListener("hashchange", () => {
+    const nova = interpretar(janela.location.hash).hash;
+    if (nova !== atual.hash && nova === pilha[pilha.length - 2] && guardaDeVolta?.()) {
+      janela.location.hash = atual.hash;
+      return;
+    }
+    mudarPara(nova, "externo");
+  });
 }
 
 /** @returns {{nome: string, id: string | null, hash: string}} */

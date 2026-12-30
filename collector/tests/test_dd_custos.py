@@ -23,7 +23,12 @@ def test_padroes_do_catalogo_como_no_teste_js():
     assert valores(r)["comissao"] == 25000 and valores(r)["itbi"] == 10000
     assert r["base"] == 500000 and r["total"] == 535000
     assert set(r) == {"base", "itens", "total"}
-    assert all(set(i) == {"id", "titulo", "valor", "nota"} for i in r["itens"])
+    assert all({"id", "titulo", "valor", "nota"} <= set(i) <= {"id", "titulo", "valor", "nota", "confirmar"}
+               for i in r["itens"])
+    # texto simples na nota; o que falta conferir vem separado, sem colchetes
+    itbi = next(i for i in r["itens"] if i["id"] == "itbi")
+    assert itbi["confirmar"] and "[" not in itbi["nota"] + itbi["confirmar"]
+    assert "confirmar" not in next(i for i in r["itens"] if i["id"] == "desocupacao")
 
 
 def test_valores_informados_substituem_os_padroes():

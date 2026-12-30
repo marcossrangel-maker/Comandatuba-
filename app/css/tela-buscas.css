@@ -99,6 +99,11 @@
   gap: 10px;
 }
 
+/* Último quadro da grade: na largura do celular é um botão comum */
+.tela-buscas .buscas-lista > .buscas-nova-quadro {
+  margin: 0;
+}
+
 .tela-buscas .buscas-lista + .buscas-sugestoes {
   margin-top: 28px;
 }
@@ -159,17 +164,48 @@
 }
 
 @media (min-width: 900px) {
-  .tela-buscas .buscas-lista {
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  .tela-buscas .buscas-lista,
+  .tela-buscas .buscas-sugestoes-lista {
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
     gap: 18px;
   }
 
-  .tela-buscas .buscas-sugestoes,
+  .tela-buscas .buscas-lista > .buscas-nova-quadro {
+    height: 100%;
+    min-height: 120px;
+    border-style: dashed;
+    background: transparent;
+  }
+
+  /* As sugestões seguem a mesma grade dos cartões */
+  .tela-buscas .buscas-sugestoes-lista {
+    display: grid;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .tela-buscas .buscas-sugestao {
+    align-items: flex-end;
+    padding: 16px;
+    border: 1px solid var(--linha);
+    border-radius: var(--raio-cartao);
+    background: var(--superficie);
+  }
+
+  .tela-buscas .buscas-sugestao + .buscas-sugestao {
+    border-top: 1px solid var(--linha);
+  }
+
+  .tela-buscas .buscas-sugestao-texto {
+    align-self: start;
+  }
+
   .tela-buscas .buscas-inicio {
     max-width: 640px;
   }
 
-  .tela-buscas .buscas-nova {
+  .tela-buscas .buscas-nova:not(.buscas-nova-quadro) {
     width: auto;
   }
 }

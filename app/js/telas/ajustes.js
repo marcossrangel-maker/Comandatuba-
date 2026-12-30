@@ -1,4 +1,4 @@
-/** Tela Ajustes: aparência, dados e rotina, perfil de busca, avisos, widget, cópia dos dados e limites do app. */
+/** Tela Ajustes: aparência, glossário, dados e rotina, perfil de busca, avisos, widget, cópia dos dados e limites do app. */
 import { html } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
 import { ambiente, ponteAndroid } from "../nucleo/plataforma.js";
@@ -24,6 +24,16 @@ function Secao({ titulo, children, ...resto }) {
     <h2 class="titulo-secao">${titulo}</h2>
     ${children}
   </section>`;
+}
+
+function Ajuda() {
+  const { acoes } = usarEstado();
+  return html`<div class="ajustes-cartao ajustes-cartao-link">
+    <button type="button" class="ajustes-link" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("glossario")} data-teste="abrir-glossario">
+      <span><strong>Glossário de leilão</strong><span class="ajustes-apoio">Praça, edital, matrícula, deságio e outros termos, em linguagem comum</span></span>
+      <${Icone} nome="seta-direita" tamanho=${20} />
+    </button>
+  </div>`;
 }
 
 function Avisos() {
@@ -110,6 +120,7 @@ export default function TelaAjustes() {
       <${Secao} titulo="Aparência">
         <${Segmentado} rotulo="Aparência" opcoes=${TEMAS} valor=${config.tema} aoMudar=${(tema) => acoes.configurar({ tema })} data-teste="tema" />
       <//>
+      <${Secao} titulo="Ajuda"><${Ajuda} /><//>
       <${Secao} titulo="Dados" data-teste="secao-dados"><${Dados} /><//>
       <${Secao} titulo="Meu perfil de busca"><${Perfil} /><//>
       <${Secao} titulo="Avisos"><${Avisos} /><//>

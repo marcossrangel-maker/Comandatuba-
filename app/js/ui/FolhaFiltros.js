@@ -1,10 +1,15 @@
 /**
- * Folha de filtros: todos os critérios da busca salva (contrato de dados, seção 2). Edita o rascunho do
- * estado; nada muda na lista até tocar em "Mostrar N imóveis".
+ * Folha de busca e filtros: todos os critérios da busca salva (contrato de dados, seção 2). Edita o rascunho do
+ * estado; nada muda na lista até tocar em "Mostrar N imóveis". Cidade e palavras vêm primeiro, porque a barra
+ * que abre a folha parece um campo de busca.
+ *
+ * Aberta pela tela Buscas (telas/buscas/edicao.js guarda a edição em `campos`), a folha diz qual busca está em
+ * edição e o botão principal grava nela.
  */
 import { html, useMemo, useState } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
-import { contar, filtroEhPadrao } from "../dominio/filtros.js";
+import { termoDoGlossario, usarRegras } from "../nucleo/regras.js";
+import { contar, filtroEhPadrao, filtrosIguais, normalizarFiltro } from "../dominio/filtros.js";
 import {
   MODALIDADES,
   SINAIS,
@@ -22,6 +27,7 @@ import { CampoMunicipios } from "./CampoMunicipios.js";
 import { CampoTermos } from "./CampoTermos.js";
 import { Chip } from "./Chip.js";
 import { Folha } from "./Folha.js";
+import { Termo } from "./Glossario.js";
 import { Interruptor, Marcacao } from "./Interruptor.js";
 import { Segmentado } from "./Segmentado.js";
 import { usarId } from "./util.js";
@@ -39,6 +45,30 @@ const PRAZOS = [7, 15, 30, 60];
 const NOTAS = [50, 60, 70, 80];
 const SINAIS_SEMPRE_VISIVEIS = 5;
 const REGIOES_SEMPRE_VISIVEIS = 6;
+/** Campo onde a tela Buscas guarda a edição em curso: {id: string | null, original, anterior}. */
+const CAMPO_EDICAO = "buscas-edicao";
+
+/** Palavras do glossário ligadas a cada parte da folha. */
+const TERMOS_DO_LEILAO = [
+  ["leilao_judicial", "leilão judicial"],
+  ["leilao_extrajudicial", "extrajudicial"],
+  ["venda_direta", "venda direta"],
+  ["licitacao", "licitação"],
+  ["praca", "praça"],
+];
+const TERMOS_DA_NOTA = [
+  ["nota", "nota"],
+  ["avaliacao", "avaliação"],
+  ["desagio", "deságio"],
+];
+const TERMOS_DOS_SINAIS = [
+  ["fracao_ideal", "fração ideal"],
+  ["direitos_possessorios", "posse"],
+  ["usufruto", "nua-propriedade"],
+  ["indisponibilidade", "indisponibilidade"],
+  ["penhora", "penhora"],
+  ["georreferenciamento", "georreferenciamento"],
+];
 
 /** Põe ou tira um item de uma lista, sem alterar a original. */
 const alternar = (lista, item) => (lista.includes(item) ? lista.filter((x) => x !== item) : [...lista, item]);
@@ -72,6 +102,17 @@ function Subgrupo({ rotulo, ajuda, children }) {
   </div>`;
 }
 
+/** Linha "O que é", com os termos que existem no glossário. */
+function Explicados({ termos }) {
+  const { catalogo } = usarRegras();
+  const conhecidos = termos.filter(([id]) => termoDoGlossario(catalogo, id));
+  if (!conhecidos.length) return null;
+  return html`<p class="filtros-explicados">
+    <span>O que é:</span>
+    ${conhecidos.map(([id, texto]) => html`<${Termo} key=${id} id=${id}>${texto}<//>`)}
+  </p>`;
+}
+
 /** Escolha única em chips, para rótulos longos demais para o Segmentado. */
 function Escolha({ opcoes, valor, aoMudar }) {
   return html`<div class="chips">
@@ -93,12 +134,15 @@ function VerMais({ aberto, rotulo, aoAlternar, idTeste }) {
 }
 
 export function FolhaFiltros({ aoFechar, inerte }) {
-  const { dados, rascunho, filtro, municipios, nomeMunicipio, agora, acoes } = usarEstado();
+  const { dados, rascunho, filtro, municipios, nomeMunicipio, agora, buscas, campos, acoes } = usarEstado();
   const f = rascunho ?? filtro;
   const editar = acoes.editarRascunho;
   const [todosOsSinais, definirTodosOsSinais] = useState(false);
   const [todasAsRegioes, definirTodasAsRegioes] = useState(false);
   const idMinMax = usarId("filtros-faixa");
+  const [salvando, definirSalvando] = useState(false);
+  const edicao = campos[CAMPO_EDICAO] ?? null;
+  const editada = edicao?.id ? (buscas.find((b) => b.id === edicao.id) ?? null) : null;
 
   const total = useMemo(() => contar(dados.imoveis, f, agora), [dados.imoveis, f, agora]);
 
@@ -145,11 +189,49 @@ export function FolhaFiltros({ aoFechar, inerte }) {
   const precoInvertido = f.preco_min !== null && f.preco_max !== null && f.preco_min > f.preco_max;
   const areaInvertida = f.area_min_ha !== null && f.area_max_ha !== null && f.area_min_ha > f.area_max_ha;
 
-  const mostrar =
-    dados.fase !== "ok" ? "Aplicar filtros" : total === 0 ? "Nenhum imóvel" : `Mostrar ${plural(total, "imóvel", "imóveis")}`;
+  const semContagem = dados.fase !== "ok";
+  const quantos = plural(total, "imóvel", "imóveis");
+  const mostrar = semContagem ? "Aplicar filtros" : total === 0 ? "Nenhum imóvel" : `Mostrar ${quantos}`;
+  const ver = semContagem ? "Ver sem salvar" : total === 0 ? "Nenhum imóvel" : `Ver ${quantos}`;
+
+  /** Grava os critérios na busca em edição. O filtro em uso no Explorar volta a ser o de antes. */
+  const salvarAlteracoes = async () => {
+    if (salvando) return;
+    const criterios = normalizarFiltro(f);
+    if (filtrosIguais(editada, criterios)) {
+      acoes.fecharFolhas();
+      acoes.avisar("Nada mudou nesta busca");
+      return;
+    }
+    definirSalvando(true);
+    const resposta = await acoes.atualizarBusca(editada.id, criterios);
+    definirSalvando(false);
+    if (!resposta.ok) return; // a ação já avisou o motivo; a folha fica aberta para tentar de novo
+    // Se o Explorar já estava com esta busca, ele passa a usar os critérios novos.
+    if (edicao.anterior?.buscaAtivaId === editada.id) acoes.definirFiltro(criterios, editada.id);
+    acoes.fecharFolhas();
+    acoes.avisar("Alterações salvas", { tom: "ok" });
+  };
+
+  let titulo = "Buscar e filtrar";
+  let rodape;
+  if (editada) {
+    titulo = `Editar: ${editada.nome}`;
+    rodape = html`<${Botao} variante="secundario" onClick=${acoes.aplicarRascunho} data-teste="aplicar-filtros">${ver}<//>
+      <${Botao} onClick=${salvarAlteracoes} disabled=${salvando} data-teste="salvar-alteracoes">Salvar alterações<//>`;
+  } else if (edicao) {
+    titulo = "Nova busca";
+    rodape = html`<${Botao} variante="secundario" onClick=${acoes.aplicarRascunho} data-teste="aplicar-filtros">${ver}<//>
+      <${Botao} onClick=${() => acoes.abrirFolha("salvar-busca")} data-teste="salvar-busca-filtros">Salvar busca<//>`;
+  } else {
+    rodape = html`<${Botao} variante="secundario" onClick=${() => acoes.abrirFolha("salvar-busca")} data-teste="salvar-busca-filtros">
+        Salvar busca
+      <//>
+      <${Botao} onClick=${acoes.aplicarRascunho} data-teste="aplicar-filtros">${mostrar}<//>`;
+  }
 
   return html`<${Folha}
-    titulo="Filtros"
+    titulo=${titulo}
     cheia=${true}
     aoFechar=${aoFechar}
     inerte=${inerte}
@@ -162,12 +244,27 @@ export function FolhaFiltros({ aoFechar, inerte }) {
       data-teste="limpar-tudo"
       >Limpar tudo<//
     >`}
-    rodape=${html`<${Botao} variante="secundario" onClick=${() => acoes.abrirFolha("salvar-busca")} data-teste="salvar-busca-filtros">
-        Salvar busca
-      <//>
-      <${Botao} onClick=${acoes.aplicarRascunho} data-teste="aplicar-filtros">${mostrar}<//>`}
+    rodape=${rodape}
   >
     <div class="filtros">
+      <${Secao} titulo="O que você procura">
+        <${CampoMunicipios}
+          lista=${listaMunicipios}
+          quantos=${quantosPorMunicipio}
+          escolhidos=${f.municipios}
+          aoMudar=${(codigos) => editar({ municipios: codigos })}
+          nomeMunicipio=${nomeMunicipio}
+        />
+        <${CampoTermos}
+          rotulo="Palavras no anúncio"
+          marcador="Ex.: nascente"
+          ajuda="Procura no título, na descrição, no município e no bairro. Com mais de uma palavra, o anúncio precisa ter todas."
+          termos=${f.texto_inclui}
+          aoMudar=${(termos) => editar({ texto_inclui: termos })}
+          idTeste="termo-inclui"
+        />
+      <//>
+
       <${Secao} titulo="Tipo de imóvel">
         <div class="chips">
           ${TIPOS.map(
@@ -184,14 +281,7 @@ export function FolhaFiltros({ aoFechar, inerte }) {
         <p class="filtros-ajuda">Sem escolher nenhum, entram todos menos terrenos.</p>
       <//>
 
-      <${Secao} titulo="Onde">
-        <${CampoMunicipios}
-          lista=${listaMunicipios}
-          quantos=${quantosPorMunicipio}
-          escolhidos=${f.municipios}
-          aoMudar=${(codigos) => editar({ municipios: codigos })}
-          nomeMunicipio=${nomeMunicipio}
-        />
+      <${Secao} titulo="Distância e região">
         <${Subgrupo} rotulo="Distância máxima da capital, em km">
           <${Segmentado}
             rotulo="Distância máxima da capital, em km"
@@ -321,6 +411,7 @@ export function FolhaFiltros({ aoFechar, inerte }) {
               >`,
             )}
           </div>
+          <${Explicados} termos=${TERMOS_DO_LEILAO} />
         <//>
         <${Subgrupo} rotulo="Prazo máximo até o leilão, em dias">
           <${Segmentado}
@@ -354,18 +445,24 @@ export function FolhaFiltros({ aoFechar, inerte }) {
             aoMudar=${(v) => editar({ ocupacao: v })}
           />
         <//>
-        <${Subgrupo} rotulo="Construção">
+        <${Subgrupo}
+          rotulo="Construção"
+          ajuda="Vale o que o anúncio diz: casa, sede, galpão ou área construída. Se ele não diz nada, conta como sem construção."
+        >
           <${Escolha}
             opcoes=${[
               { valor: null, rotulo: "Tanto faz" },
-              { valor: true, rotulo: "Com construção" },
+              { valor: true, rotulo: "Com casa ou construção" },
               { valor: false, rotulo: "Sem construção informada" },
             ]}
             valor=${f.com_construcao}
             aoMudar=${(v) => editar({ com_construcao: v })}
           />
         <//>
-        <${Subgrupo} rotulo="Nota mínima do Garimpo, de 0 a 100">
+        <${Subgrupo}
+          rotulo="Nota mínima, de 0 a 100"
+          ajuda="Triagem automática do app, para ordenar a lista."
+        >
           <${Segmentado}
             rotulo="Nota mínima"
             opcoes=${opcoesNumericas(NOTAS, f.nota_min)}
@@ -373,10 +470,11 @@ export function FolhaFiltros({ aoFechar, inerte }) {
             aoMudar=${(v) => editar({ nota_min: v })}
             data-teste="nota"
           />
+          <${Explicados} termos=${TERMOS_DA_NOTA} />
         <//>
       <//>
 
-      <${Secao} titulo="Esconder imóveis com" ajuda="Marque os pontos de atenção que você não quer ver.">
+      <${Secao} titulo="Esconder imóveis com" ajuda="Marque os pontos de atenção que você não quer ver ou escreva palavras.">
         <div class="filtros-marcacoes">
           ${sinais.map((s) => {
             const info = rotuloSinal(s);
@@ -396,18 +494,9 @@ export function FolhaFiltros({ aoFechar, inerte }) {
           aoAlternar=${() => definirTodosOsSinais(!todosOsSinais)}
           idTeste="ver-sinais"
         />
-      <//>
-
-      <${Secao} titulo="Palavras no anúncio" ajuda="Procura no título, na descrição, no município e no bairro.">
+        <${Explicados} termos=${TERMOS_DOS_SINAIS} />
         <${CampoTermos}
-          rotulo="Precisa ter todas"
-          marcador="Ex.: nascente"
-          termos=${f.texto_inclui}
-          aoMudar=${(termos) => editar({ texto_inclui: termos })}
-          idTeste="termo-inclui"
-        />
-        <${CampoTermos}
-          rotulo="Não pode ter"
+          rotulo="Com estas palavras no anúncio"
           marcador="Ex.: usufruto"
           termos=${f.texto_exclui}
           aoMudar=${(termos) => editar({ texto_exclui: termos })}

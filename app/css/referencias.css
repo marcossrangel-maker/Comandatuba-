@@ -1,5 +1,5 @@
 /*
- * Conteúdo jurídico (js/ui/Referencias.js) e texto em Markdown (js/ui/Markdown.js).
+ * Conteúdo jurídico (js/ui/Referencias.js), glossário (js/ui/Glossario.js) e texto em Markdown (js/ui/Markdown.js).
  * Usados dentro de telas e de folhas, por isso os seletores não levam prefixo de tela.
  */
 
@@ -29,6 +29,47 @@
   line-height: 1.45;
 }
 
+/* A primeira coisa a ler: linguagem comum, em destaque. */
+.ref-em-resumo {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--raio-controle);
+  background: var(--mata-suave);
+  font-size: var(--t-17);
+  line-height: 1.45;
+}
+
+/* Citação do anúncio ou frase da coleta: não é texto do catálogo. */
+.ref-origem {
+  display: grid;
+  gap: 4px;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--linha-forte);
+  font-size: var(--t-15);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ref-bloco > .ref-subtitulo {
+  margin-bottom: -4px;
+}
+
+.ref-em-resumo .ref-subtitulo,
+.ref-origem .ref-subtitulo {
+  margin-top: 0;
+}
+
+.ref-controversia {
+  flex: 1 1 100%;
+  font-size: var(--t-15);
+  line-height: 1.5;
+}
+
+.ref-controversia > .selo {
+  margin-right: 4px;
+}
+
 .ref-subtitulo {
   margin-top: 8px;
   font-size: var(--t-13);
@@ -41,6 +82,62 @@
 .ref-texto {
   font-size: var(--t-15);
   line-height: 1.55;
+}
+
+/* ------------------------------------------------------------------ partes recolhidas */
+
+.ref-recolhido {
+  min-width: 0;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+}
+
+.ref-recolhido > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-radius: var(--raio-controle);
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ref-recolhido > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ref-recolhido-titulo {
+  font-size: var(--t-15);
+  font-weight: 600;
+}
+
+.ref-recolhido > summary > .icone {
+  color: var(--tinta-2);
+  transition: transform var(--rapido) ease;
+}
+
+.ref-recolhido[open] > summary > .icone {
+  transform: rotate(180deg);
+}
+
+.ref-recolhido-corpo {
+  padding: 0 14px 10px;
+}
+
+/* A caixa já é a do recolhido: dentro dela, as referências se separam só por uma linha. */
+.ref-recolhido .ref-lista {
+  gap: 0;
+}
+
+.ref-recolhido .ref-item {
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--linha);
+  border-radius: 0;
+  background: none;
 }
 
 /* ------------------------------------------------------------------ listas de referências */
@@ -126,8 +223,7 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: var(--raio-controle);
-  background: var(--atencao-suave);
-  color: var(--atencao-texto);
+  background: var(--superficie-2);
   font-size: var(--t-15);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -135,6 +231,26 @@
 
 .ref-confirmar li svg {
   margin-top: 2px;
+  color: var(--ouro);
+}
+
+/* Pendência no meio de outro texto: etiqueta discreta e a frase. */
+.etiqueta-confirmar {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.etiqueta-confirmar-rotulo {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 7px;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio-pilula);
+  font-size: var(--t-12);
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--tinta-2);
+  white-space: nowrap;
 }
 
 .ref-rodape {
@@ -142,6 +258,74 @@
   font-size: var(--t-13);
   line-height: 1.5;
   color: var(--tinta-2);
+}
+
+/* ------------------------------------------------------------------ glossário */
+
+/* Palavra explicada no meio do texto. A área de toque passa um pouco da linha, sem mexer no texto em volta. */
+.termo {
+  position: relative;
+  display: inline;
+  text-align: inherit;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.termo::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100% + 8px, 44px);
+  height: max(100% + 4px, 44px);
+  transform: translate(-50%, -50%);
+}
+
+.glossario {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.glossario-lista {
+  display: grid;
+}
+
+.glossario-item {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 0 -10px;
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--linha);
+  overflow-wrap: anywhere;
+}
+
+.glossario-item:last-child {
+  border-bottom: 0;
+}
+
+.glossario-item:focus {
+  outline: none;
+}
+
+.glossario-pedido {
+  border-bottom-color: transparent;
+  border-radius: var(--raio-controle);
+  background: var(--mata-suave);
+}
+
+.glossario-termo {
+  font-size: var(--t-17);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.glossario-texto {
+  font-size: var(--t-15);
+  line-height: 1.55;
 }
 
 /* ------------------------------------------------------------------ Markdown */

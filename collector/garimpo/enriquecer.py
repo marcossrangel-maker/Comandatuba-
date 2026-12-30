@@ -21,6 +21,7 @@ from typing import Any, Callable, Iterator, Mapping, Optional
 
 from . import municipios
 from .classificar import classificar
+from .filtros import data_divergente
 from .modelo import (
     BRT,
     OCUPACAO,
@@ -36,6 +37,7 @@ from .modelo import (
 from .texto import (
     AREA_MAX_HA,
     AREA_MIN_HA,
+    UFS,
     detectar_ocupacao,
     extrair_car,
     extrair_ccir,
@@ -54,6 +56,8 @@ __all__ = [
     "recalcular_derivados",
     "proxima_praca",
     "detectar_sinais",
+    "justica_do_leilao",
+    "trechos_dos_sinais",
     "calcular_nota",
     "carregar_fmp",
     "PESOS_PADRAO",
@@ -66,6 +70,9 @@ DESCRICAO_MAX = 1500
 TITULO_MAX = 200
 ARQUIVO_FMP = Path(__file__).with_name("dados") / "fmp_sp.json"
 DIST_MAX_COORDENADA_KM = 100  # coordenada da fonte mais longe que isso da sede é descartada
+TRECHO_MAX = 200
+_TRECHO_OCUPADO_DA_FONTE = "Campo de ocupação informado pela fonte: ocupado"
+_TRECHO_SEM_ORIGEM = "Sinal registrado em coleta anterior; o trecho não está no texto guardado do anúncio"
 
 AVISO_NOTA = (
     "A nota é apenas um auxílio de triagem, calculado sobre o texto do anúncio. "
@@ -120,6 +127,8 @@ PESOS_PADRAO: dict[str, float] = {
     "debitos_arrematante": -6,
     "recurso_pendente": -6,
     "sem_matricula": -15,
+    "maior_area": -8,
+    "indisponibilidade": -3,
     "penhoras_multiplas": -3,
 }
 
@@ -137,7 +146,9 @@ _TEXTO_SINAL = {
     "debitos_arrematante": "o anúncio atribui débitos ao comprador",
     "recurso_pendente": "há menção a recurso, embargos ou ação judicial pendente",
     "sem_matricula": "o anúncio informa que o imóvel não tem matrícula",
-    "penhoras_multiplas": "há várias penhoras ou indisponibilidade de bens mencionada",
+    "penhoras_multiplas": "o anúncio menciona várias penhoras, hipoteca ou outros credores",
+    "indisponibilidade": "o anúncio menciona indisponibilidade de bens",
+    "maior_area": "o anúncio indica que o lote é parte de área maior",
 }
 
 
@@ -443,6 +454,30 @@ _RE_HIPOTESE_DEPOIS = _re(
 # "se encontra" não é hipótese
 _RE_SE_PRONOME = _re(r"\bse\s+(?:encontra|acha|verifica|situa)\w*")
 
+# lote que é parte de um todo: em área maior, a desmembrar ou sem matrícula própria
+_TODO = r"(?:area|gleba|imovel|terreno|porcao|propriedade)(?:\s+de\s+terras?)?"
+_DE_UM = r"(?:(?:uma|um|outr[oa])\s+)?"
+# "na maior área do imóvel há pasto" é a maior parte, não um todo maior
+_NAO_E_PARTE = (
+    r"(?!\s+(?:que\b|do\s+que\b|d[eo]\s+(?:mata|pasto|pastage\w+|cana|preservacao|reserva|varzea|cultura|plantio|lavoura|"
+    r"vegetacao)|do\s+(?:imovel|terreno|lote)\b|da\s+(?:propriedade|gleba|fazenda)\b))"
+)
+_RE_MAIOR_AREA = _re(
+    rf"\b(?:destacad|desmembrad|extraid)[oa]s?\s+d[ea]\s+{_DE_UM}(?:maior\s+(?:area|porcao|gleba)|{_TODO}\s+maior)\b|"
+    rf"\b(?:em|de|da)\s+{_DE_UM}maior\s+(?:area|porcao|gleba)\b{_NAO_E_PARTE}|"
+    rf"\b(?:em|de|da|na|numa|num|dentro\s+de|parte\s+d[eao])\s+{_DE_UM}{_TODO}\s+maior\b(?!\s+(?:que|do\s+que)\b)|"
+    r"\ba\s+(?:ser\s+)?desmembra(?:r|d[oa]s?)\b|\bpendente\s+de\s+desmembramento\b|\bdesmembramento\s+pendente\b|"
+    r"\b(?:ainda\s+)?nao\s+(?:(?:foi|esta|se\s+encontra)\s+)?desmembrad[oa]s?\b|"
+    r"\b(?:sem|nao\s+(?:possui|tem|ha))\s+matricula\s+(?:propria|individualizada|autonoma|especifica|desmembrada)\b|"
+    r"\bmatricula\s+(?:ainda\s+)?nao\s+individualizada\b"
+)
+# negação logo antes ("não faz parte de área maior")
+_RE_MAIOR_AREA_NEGADA = _re(r"\b(?:nao|sem|nem|nunca|nenhum\w*|inexist\w+)\b(?:\s+(?!e\b|mas\b)[\w-]+){0,3}\s+$")
+# desmembramento como possibilidade de negócio, não como pendência
+_RE_DESMEMBRAR_POSSIVEL = _re(
+    r"\b(?:apt[oa]|ideal|potencial|possibilidade|opcao|viavel|passivel|pode\w*|podendo|permit\w+)\s+(?:(?:para|de)\s+)?$"
+)
+
 # cada menção a penhora
 _RE_PENHORA = _re(r"\bpenhoras?\b")
 # várias penhoras declaradas de forma expressa
@@ -450,6 +485,16 @@ _RE_PENHORAS_DECLARADAS = _re(
     r"\b(?:diversas|varias|multiplas|inumeras|tres|quatro|cinco|seis|outras\s+(?:duas|tres|quatro))\s+penhoras\b|"
     r"(?<![\d.,/])(?:[3-9]|[1-9]\d)\s+penhoras\b"
 )
+# hipoteca ou outros credores afirmados (a citação do "credor hipotecário" no edital não basta)
+_RE_GRAVAME_DE_TERCEIRO = _re(
+    r"\b(?:consta\w*|ha|existe\w*|possui|registrad[oa]s?|averbad[oa]s?|com)\s+"
+    r"(?:(?:uma|duas|a|as|na\s+matricula|o\s+registro\s+de|registro\s+de|averbacao\s+de)\s+)*hipotecas?\b|"
+    r"\bhipotecas?\s+(?:registrad\w|averbad\w|em\s+favor|a\s+favor|constituid\w|cedular|de\s+(?:primeiro|segundo|1|2))|"
+    r"\bimovel\s+(?:(?:esta|encontra-se|se\s+encontra)\s+)?hipotecado\b|"
+    r"\b(?:consta\w*|ha|existe\w*)\s+(?:outros|diversos|varios)\s+credores\b"
+)
+_RE_GRAVAME_EXTINTO = _re(r"[^.;]{0,60}?\b(?:cancelad|baixad|extint|quitad|levantad|liberad)[oa]s?\b")
+
 # penhora do próprio processo do leilão: peças processuais antes da palavra
 _RE_PENHORA_PECA = _re(r"\b(?:auto|termo|laudo|intimacao|mandado|conversao\s+em|reducao\s+a\s+termo\s+da)\s+(?:(?:de|da)\s+)?$")
 # penhora do próprio processo do leilão: qualificação depois da palavra
@@ -489,6 +534,59 @@ _RE_BENFEITORIA = _re(
 # trecho em que "casa" ou "sede" é de terceiro, não do imóvel
 _RE_BENFEITORIA_DE_TERCEIRO = _re(r"\b(?:comarca|municipio|cidade|leiloeir[oa])\s+(?:de|d[ao])\s+$")
 
+# Construção no imóvel. "generica" (benfeitorias) pode ser cerca ou pasto: sozinha não afirma que há
+# construção, mas negada ("sem benfeitorias") diz que não há. "prédio" fica de fora: no registro,
+# "prédio rústico" é a própria terra.
+_OUTRAS_OBRAS = (
+    r"moradias?|sobrados?|ediculas?|galp(?:ao|oes)|barrac(?:ao|oes)|alojamentos?|estabulos?|celeiros?|paiol|"
+    r"tulhas?|aviarios?|pocilgas?|cocheiras?"
+)
+_OBRA_GERAL = r"edificac(?:ao|oes)|edificad[oa]s?|construc(?:ao|oes)(?!\s+(?:civil|ou\s+dado)\b)"
+_RE_OBRA = _re(
+    rf"(?P<generica>\bbenfeitorias?\b(?!\s+(?:nao\s+)?reprodutiv))|(?P<geral>\b(?:{_OBRA_GERAL}))|"
+    rf"{_RE_BENFEITORIA.pattern}|\b(?:{_OUTRAS_OBRAS})\b|(?:\barea|m2|m²)\s+construid[oa]s?\b|"
+    r"\bconstruid[oa]s?\s+(?:de|em|com)\s+(?:alvenaria|tijolos?|madeira|blocos?)\b"
+)
+# nomes de obra que podem vir enumerados numa só negação ("sem casa, galpão ou construções")
+_OBRAS_ENUMERADAS = (
+    r"casas?(?:[\s-]sede)?|sede|residencias?|benfeitorias?|edificac(?:ao|oes)|construc(?:ao|oes)|" + _OUTRAS_OBRAS
+)
+_RE_OBRA_NEGADA_ANTES = _re(
+    r"\bs/\s*$|\b(?:sem|s/|nao(?:\s+(?:ha|havendo|possui\w*|tem|existe\w*|consta\w*|contem|conta\s+com|foi|foram|esta|sao|e))?|"
+    r"livres?\s+de|desprovid[oa]s?\s+de|isent[oa]s?\s+de|ausencia\s+de|inexist\w+(?:\s+de)?|nenhum[a]?)"
+    r"(?:\s+(?:qualquer|quaisquer|de|a|o|as|os|um|uma|nenhum[a]?|outras?|tipos?|especie|edificad[oa]s?|construid[oa]s?|"
+    r"encontrad[oa]s?|realizad[oa]s?|no\s+(?:local|imovel|terreno)|na\s+area))*"
+    rf"\s+(?:(?:{_OBRAS_ENUMERADAS})(?:\s*,\s*|\s+(?:ou|e|nem)\s+(?:de\s+)?))*$"
+)
+_RE_OBRA_NEGADA_DEPOIS = _re(
+    r"(?:\s+construid[oa]s?)?\s*\.?\s*[:\-]?\s*(?:(?:nao\s+(?:ha|consta\w*|existe\w*|possui)\b(?!\s+(?:averbac|registro|informac)))|"
+    r"nenhum\w*|inexist\w+|demolid[oa]s?\b|0(?:[.,]0+)?\s*m)"
+)
+# existe ou não, o texto não diz ("área construída: não informada")
+_RE_OBRA_SEM_DADO = _re(r"(?:\s+construid[oa]s?)?\s*[:\-]?\s*(?:nao\s+(?:informad|declarad|apurad)|a\s+(?:verificar|apurar))")
+# a negação é do registro, não da obra ("sem construção averbada")
+_RE_OBRA_NAO_REGISTRADA = _re(
+    r"(?:\s+(?:construid[oa]s?|edificad[oa]s?))?\s*(?:\([^)]*\)\s*)?(?:averbad|registrad|regulariz|na\s+matricula|no\s+registro)"
+)
+# obra que ainda não existe: finalidade, possibilidade ou insumo ("ideal para sua casa de campo")
+_RE_OBRA_POTENCIAL = _re(
+    r"\b(?:(?:para|a|de)\s+(?:a\s+)?(?:construcao|construir|edificacao|edificar|erguer|implantacao|implantar)(?:\s+(?:de|da|do))?|"
+    r"(?:ideal|otim[oa]|excelente|perfeit[oa]|propici[oa]|apt[oa]|opcao|possibilidade|potencial|viavel|vocacao)\s+(?:para|de)"
+    r"(?:\s+(?:ter|fazer|construir|montar))?|"
+    r"(?:proibicao|proibid[oa]|vedacao|vedad[oa]|impedimento|restric(?:ao|oes))(?:\s+(?:de|da|a|para|quanto\s+a))?|"
+    r"(?:pode(?:ra|ndo|m)?|permite\w*|permitid[oa]s?|autoriz\w+|projeto|alvara|licenca|materia(?:l|is))"
+    r"(?:\s+(?:ser|de|para|a))?(?:\s+(?:construir|edificar|construcao|edificacao|erguer))?|construir|edificar|erguer)"
+    r"(?:\s+(?:de|um|uma|o|a|os|as|sua|seu|suas|seus|nova|novo|futura|futuro))*\s+$"
+)
+# "bairro Casa Grande", "estrada do Galpão": nome de lugar
+_RE_OBRA_EM_NOME_DE_LUGAR = _re(
+    r"\b(?:rua|avenida|av\.?|alameda|travessa|praca|estrada|rodovia|bairro|jardim|vila|parque|loteamento|distrito|"
+    r"fazenda|sitio|estancia|recanto|denominad[oa](?:\s+(?:fazenda|sitio|chacara|estancia))?)(?:\s+(?:d[aeo]s?))?\s+$"
+)
+_RE_TERRA_NUA = _re(r"\bterra\s+nua\b(?!\s*(?:tributavel|avaliad|[:\-]?\s*r\$))")
+# "valor da terra nua" é conceito de avaliação e de ITR, não a descrição do imóvel
+_RE_VALOR_DA_TERRA_NUA = _re(r"(?:valor(?:es)?|preco|avaliacao|vtn)\s*[-:(]?\s*(?:venal\s+)?(?:d[aeo]\s+)?$")
+
 # palavras que, antes de "rio", "mata", "lago" etc., fazem delas nome de lugar ou de rua
 _RE_NOME_DE_LUGAR = _re(
     r"\b(?:rua|avenida|av\.?|alameda|travessa|praca|estrada|rodovia|bairro|jardim|vila|parque|residencial|loteamento|"
@@ -518,17 +616,34 @@ def _normalizar(*textos: str) -> str:
     return " . ".join(sem_acento(t).translate(_TRACOS) for t in textos if t)
 
 
-def _frases(n: str) -> list[str]:
-    frases, inicio = [], 0
-    for m in _RE_FIM_FRASE.finditer(n):
+def _vaos(texto: str) -> Iterator[tuple[int, int, int]]:
+    """``(início, fim, fim com a pontuação)`` de cada frase; vale para o texto original e o normalizado."""
+    inicio = 0
+    for m in _RE_FIM_FRASE.finditer(texto):
         if m.group(0) == ".":
-            anterior = re.search(r"([a-z0-9º]+)$", n[inicio:m.start()])
-            if anterior and anterior.group(1) in _ABREVIATURAS:
+            anterior = re.search(r"([\wº]+)$", texto[inicio:m.start()])
+            if anterior and sem_acento(anterior.group(1)) in _ABREVIATURAS:
                 continue
-        frases.append(n[inicio:m.start()].strip())
+        yield inicio, m.start(), m.end()
         inicio = m.end()
-    frases.append(n[inicio:].strip())
+    yield inicio, len(texto), len(texto)
+
+
+def _frases(n: str) -> list[str]:
+    frases = (n[a:b].strip() for a, b, _ in _vaos(n))
     return [f for f in frases if f]
+
+
+def _frases_com_original(*textos: str) -> list[tuple[str, str]]:
+    """``(frase como o anúncio escreveu, frase normalizada)``, para recortar o trecho de um sinal."""
+    pares = []
+    for texto in textos:
+        for a, b, c in _vaos(texto or ""):
+            norma = _normalizar(texto[a:b]).strip()
+            if norma:
+                original = texto[a:c].strip()
+                pares.append((original[:-1].rstrip() if original.endswith(("|", "•")) else original, norma))
+    return pares
 
 
 def _negado(frase: str, posicao: int, janela: int = 70, lista: bool = False) -> bool:
@@ -726,11 +841,30 @@ def _acao_pendente(frases: list[str]) -> bool:
     return False
 
 
-def _penhoras_multiplas(frases: list[str]) -> bool:
-    if _indisponibilidade(frases):
+def _maior_area(frases: list[str]) -> bool:
+    for frase, m in ((f, m) for f in frases for m in _RE_MAIOR_AREA.finditer(f)):
+        antes = frase[:m.start()]
+        if _hipotetico(frase, m.start()) or _RE_HIPOTESE_DEPOIS.match(frase, m.end()):
+            continue
+        if _RE_MAIOR_AREA_NEGADA.search(antes):
+            continue
+        if "desmembra" in m.group(0) and _RE_DESMEMBRAR_POSSIVEL.search(antes):
+            continue
         return True
+    return False
+
+
+def _penhoras_multiplas(frases: list[str]) -> bool:
+    """Várias penhoras, hipoteca ou outros credores. A indisponibilidade tem sinal próprio."""
     if any(True for _ in _afirmacoes(frases, _RE_PENHORAS_DECLARADAS, lista=True)):
         return True
+    for frase in frases:
+        for m in _RE_GRAVAME_DE_TERCEIRO.finditer(frase):
+            # a negação se mede do substantivo: em "não há hipoteca", o verbo faz parte do achado
+            palavra = m.start() + max(m.group(0).find("hipotec"), m.group(0).find("credores"), 0)
+            if not (_negado(frase, palavra, lista=True) or _hipotetico(frase, m.start())
+                    or _RE_GRAVAME_EXTINTO.match(frase, m.end())):
+                return True
     atos: set[str] = set()
     avulsas = 0
     for frase, m in _afirmacoes(frases, _RE_PENHORA, lista=True):
@@ -789,6 +923,8 @@ _DETECTORES: dict[str, Callable[[list[str]], bool]] = {
     "sem_georreferenciamento": _sem_georreferenciamento,
     "penhoras_multiplas": _penhoras_multiplas,
     "recurso_pendente": _recurso_pendente,
+    "indisponibilidade": _indisponibilidade,
+    "maior_area": _maior_area,
 }
 
 # sinais recalculados a partir dos campos do imóvel, nunca herdados de uma leitura anterior
@@ -811,6 +947,192 @@ def detectar_sinais(titulo: str, descricao: str = "", tipo: Optional[str] = None
     if _sem_matricula(frases):
         achados.add("sem_matricula")
     return [s for s in SINAIS if s in achados]
+
+
+# --------------------------------------------------------------------------- #
+# Origem de cada sinal (o trecho que o app mostra)
+# --------------------------------------------------------------------------- #
+
+# termo em torno do qual a frase longa é recortada
+_ANCORAS: dict[str, tuple[re.Pattern[str], ...]] = {
+    "fracao_ideal": (_RE_FRACAO_TERMO, _RE_FRACAO_PERCENTUAL, _RE_FRACAO_ORDINARIA, _RE_FRACAO_DECLARADA),
+    "direitos_possessorios": (_RE_DIREITOS, _RE_CESSAO, _RE_POSSE),
+    "nua_propriedade": (_RE_NUA, _RE_USUFRUTO),
+    "maior_area": (_RE_MAIOR_AREA,),
+    "ocupado": (_re(r"(?<!des)ocupad\w+|\binvadid\w+|\binvas(?:ao|oes)\b|\bposseir\w+"),),
+    "arrendamento": (_RE_ARRENDAMENTO,),
+    "sem_matricula": (_RE_SEM_MATRICULA,),
+    "debitos_arrematante": (_RE_ATRIBUICAO, _RE_COMPRADOR_ARCA, _RE_DEBITO),
+    "passivo_ambiental": (_RE_AMBIENTAL, _RE_ORGAO_AMBIENTAL),
+    "sem_georreferenciamento": (_RE_SEM_GEO,),
+    "indisponibilidade": (_RE_INDISPONIBILIDADE,),
+    "penhoras_multiplas": (_RE_PENHORAS_DECLARADAS, _RE_GRAVAME_DE_TERCEIRO, _RE_PENHORA),
+    "recurso_pendente": (_RE_ACAO, _RE_RECURSO),
+    "condominio_rural": (_RE_CONDOMINIO_CHACARAS, _RE_LOTE_DE_LOTEAMENTO, _RE_FRACAO_EM_CONDOMINIO),
+}
+
+
+def _ancora(sinal: str, frase: str) -> Optional[int]:
+    achados = [m.start() for padrao in _ANCORAS.get(sinal, ()) if (m := padrao.search(frase))]
+    return min(achados) if achados else None
+
+
+def _aciona(sinal: str, original: str, frase: str, tipo: Optional[str]) -> bool:
+    """A frase, sozinha, dispara o sinal."""
+    if sinal == "ocupado":
+        return detectar_ocupacao(original) == "ocupado"
+    if sinal == "passivo_ambiental":
+        return _passivo_ambiental([frase], original)
+    if sinal == "condominio_rural":
+        return _condominio_rural([frase], tipo)
+    if sinal == "sem_matricula":
+        return _sem_matricula([frase])
+    detector = _DETECTORES.get(sinal)
+    return bool(detector and detector([frase]))
+
+
+def _recorte(frase: str, posicao: int) -> str:
+    """A frase inteira ou, se longa, uma janela em volta de ``posicao``, com reticências."""
+    if len(frase) <= TRECHO_MAX:
+        return frase
+    util = TRECHO_MAX - 6  # reticências nas duas pontas
+    inicio = max(0, min(posicao - 60, len(frase) - util))
+    if inicio and not frase[inicio - 1].isspace():
+        espaco = frase.find(" ", inicio, max(inicio, posicao))
+        inicio = espaco + 1 if espaco >= 0 else inicio
+    fim = min(len(frase), inicio + util)
+    if fim < len(frase) and not frase[fim].isspace():
+        espaco = frase.rfind(" ", inicio, fim)
+        fim = espaco if espaco > posicao else fim
+    trecho = frase[inicio:fim].strip(" ,;:-(/")
+    return ("..." if inicio else "") + trecho + ("..." if fim < len(frase) else "")
+
+
+def _trecho_do_texto(sinal: str, frases: list[tuple[str, str]], tipo: Optional[str]) -> Optional[str]:
+    for original, frase in frases:
+        if _aciona(sinal, original, frase, tipo):
+            return _recorte(original, _ancora(sinal, frase) or 0)
+    # sinais que só saem do conjunto (várias penhoras em frases separadas): a primeira menção
+    for original, frase in frases:
+        posicao = _ancora(sinal, frase)
+        if posicao is not None and not _negado(frase, posicao):
+            return _recorte(original, posicao)
+    return None
+
+
+def trechos_dos_sinais(sinais: list[str], titulo: str, descricao: str = "",
+                       tipo: Optional[str] = None) -> dict[str, str]:
+    """``{sinal: trecho do anúncio}`` para os sinais que o título ou a descrição explicam."""
+    frases = _frases_com_original(titulo, descricao)
+    achados = ((s, _trecho_do_texto(s, frases, tipo)) for s in sinais)
+    return {s: trecho for s, trecho in achados if trecho}
+
+
+def _reais(valor: float) -> str:
+    return f"R$ {_numero_br(valor, 0 if abs(valor - round(valor)) < 0.005 else 2)}"
+
+
+def _preencher_trechos(imovel: Imovel, titulo: str, descricao: str, fmp: Optional[Mapping[int, float]],
+                       *, ocupacao_da_fonte: bool = False, texto_inteiro: bool = False) -> None:
+    """Uma origem para cada sinal do imóvel, e só para eles.
+
+    Com ``texto_inteiro`` (coleta), o texto lido agora manda; sem ele (registro antigo, com a
+    descrição já cortada), vale o trecho guardado.
+    """
+    do_texto = trechos_dos_sinais(imovel.sinais, titulo, descricao, imovel.tipo)
+    guardados = imovel.sinais_trechos
+    trechos: dict[str, str] = {}
+    for sinal in imovel.sinais:
+        antigo, novo = guardados.get(sinal), do_texto.get(sinal)
+        if antigo == _TRECHO_SEM_ORIGEM:
+            antigo = None
+        escolhido = (novo or antigo) if texto_inteiro else (antigo or novo)
+        if sinal == "preco_vil_risco":  # calculados: sempre refeitos com os valores atuais
+            percentual = math.floor(100 * imovel.lance_min / imovel.avaliacao + 1e-9)
+            escolhido = (f"Lance mínimo de {_reais(imovel.lance_min)} é {percentual}% da avaliação "
+                         f"de {_reais(imovel.avaliacao)}")
+        elif sinal == "area_abaixo_fmp":
+            tabela = carregar_fmp(ARQUIVO_FMP) if fmp is None else fmp
+            minimo = tabela[imovel.ibge]
+            area = _numero_br(imovel.area_ha, 4 if imovel.area_ha < 0.01 else 2)
+            escolhido = (f"Área de {area} ha, abaixo da fração mínima de parcelamento de "
+                         f"{_numero_br(minimo, 2)} ha do município")
+        elif sinal == "ocupado" and (ocupacao_da_fonte or not escolhido):
+            escolhido = _TRECHO_OCUPADO_DA_FONTE
+        trechos[sinal] = escolhido or _TRECHO_SEM_ORIGEM
+    imovel.sinais_trechos = trechos
+
+
+# --------------------------------------------------------------------------- #
+# Ramo e tribunal do leilão judicial
+# --------------------------------------------------------------------------- #
+
+# ordem dos tribunais estaduais no número CNJ (campo TR, de 01 a 27)
+_UF_POR_TR = ("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SE SP TO").split()
+_ESTADOS = {
+    "acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM", "bahia": "BA", "ceara": "CE",
+    "espirito santo": "ES", "goias": "GO", "maranhao": "MA", "mato grosso do sul": "MS", "mato grosso": "MT",
+    "minas gerais": "MG", "paraiba": "PB", "parana": "PR", "para": "PA", "pernambuco": "PE", "piaui": "PI",
+    "rio de janeiro": "RJ", "rio grande do norte": "RN", "rio grande do sul": "RS", "rondonia": "RO",
+    "roraima": "RR", "santa catarina": "SC", "sao paulo": "SP", "sergipe": "SE", "tocantins": "TO",
+}
+_RE_RAMO_TRABALHO = _re(
+    r"\bvaras?\s+do\s+trabalho\b|\bjustica\s+do\s+trabalho\b|\btribunal\s+regional\s+do\s+trabalho\b|\btrt(?![a-z])"
+)
+_RE_RAMO_FEDERAL = _re(
+    r"\bjustica\s+federal\b|\bvaras?\s+(?:[\wº°ª]+\s+){0,2}federal\b|\btribunal\s+regional\s+federal\b|\btrf(?![a-z])|"
+    r"\bjuizado\s+especial\s+federal\b|\b(?:sub)?secao\s+judiciaria\b"
+)
+_RE_RAMO_ESTADUAL = _re(
+    r"\bvaras?\s+(?:civel|civeis|judicial|unica|da\s+familia|de\s+familia|da\s+fazenda\s+publica|de\s+falencias)\b|"
+    r"\btribunal\s+de\s+justica\b|\bjustica\s+estadual\b|\bforos?\s+(?:d[aeo]\b|central\b|regional\b)|"
+    r"\btj(?:sp)?\b|\bjuizado\s+especial(?:\s+civel)?\b"
+)
+_REGIAO = r"(\d{1,2})\s*(?:ª|º|°|a\.?)?\s*regiao"
+_RE_TRT = _re(rf"\btrt[\s-]*(?:da\s+)?(\d{{1,2}})(?!\d)|\btribunal\s+regional\s+do\s+trabalho\s+da\s+{_REGIAO}")
+_RE_TRF = _re(rf"\btrf[\s-]*(?:da\s+)?(\d)(?!\d)|\btribunal\s+regional\s+federal\s+da\s+{_REGIAO}")
+_RE_TJ_DO_ESTADO = _re(
+    r"\btribunal\s+de\s+justica\s+(?:d[eoa]\s+)?(?:estado\s+(?:d[eoa]\s+)?)?("
+    + "|".join(sorted(_ESTADOS, key=len, reverse=True)) + r")\b"
+)
+_RE_EM_SP = _re(r"(?:/|-)\s*sp\s*\)?\s*$|(?:/|-)\s*sao\s+paulo\s*$")
+
+
+def justica_do_leilao(processo: Optional[str], origem: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    """``(ramo, tribunal)`` pelo número CNJ ou, sem ele, pelo texto do comitente.
+
+    Sem indício seguro, ``None``: o tribunal só sai do texto quando é dito ou quando a vara é
+    estadual ou federal com sede declarada em São Paulo (há dois tribunais do trabalho no estado).
+    """
+    cnj = formatar_cnj(processo)
+    if cnj:
+        justica, tr = cnj.split(".")[2], int(cnj.split(".")[3])
+        if justica == "8":
+            uf = _UF_POR_TR[tr - 1] if 1 <= tr <= len(_UF_POR_TR) else None
+            return "estadual", None if uf is None else "TJDFT" if uf == "DF" else f"TJ{uf}"
+        if justica == "5":
+            return "trabalho", f"TRT{tr}" if 1 <= tr <= 24 else None
+        if justica == "4":
+            return "federal", f"TRF{tr}" if 1 <= tr <= 6 else None
+        return None, None
+
+    texto = sem_acento(origem).translate(_TRACOS)
+    if _RE_RAMO_TRABALHO.search(texto):
+        m = _RE_TRT.search(texto)
+        numero = int(m.group(1) or m.group(2)) if m else 0
+        return "trabalho", f"TRT{numero}" if 1 <= numero <= 24 else None
+    if _RE_RAMO_FEDERAL.search(texto):
+        m = _RE_TRF.search(texto)
+        numero = int(m.group(1) or m.group(2)) if m else 0
+        if not numero and _RE_EM_SP.search(texto):
+            numero = 3
+        return "federal", f"TRF{numero}" if 1 <= numero <= 6 else None
+    if _RE_RAMO_ESTADUAL.search(texto):
+        m = _RE_TJ_DO_ESTADO.search(texto)
+        if m:
+            return "estadual", f"TJ{_ESTADOS[m.group(1)]}"
+        return "estadual", "TJSP" if re.search(r"\btjsp\b", texto) or _RE_EM_SP.search(texto) else None
+    return None, None
 
 
 # --------------------------------------------------------------------------- #
@@ -930,8 +1252,42 @@ def _afirma(frases: list[str], padrao: re.Pattern[str], descartar: Callable[[str
     return any(not descartar(f, m) for f, m in _afirmacoes(frases, padrao))
 
 
-def _tem_benfeitoria(frases: list[str]) -> bool:
-    return _afirma(frases, _RE_BENFEITORIA, lambda f, m: bool(_RE_BENFEITORIA_DE_TERCEIRO.search(f[:m.start()])))
+def _construcao(frases: list[str]) -> Optional[bool]:
+    """``True`` se o texto menciona construção, ``False`` se a nega expressamente, ``None`` se não diz.
+
+    É o teste único de ``tem_construcao`` e do fator "benfeitorias" da nota.
+    """
+    negada = False
+    for frase in frases:
+        for m in _RE_OBRA.finditer(frase):
+            antes, fim = frase[:m.start()], m.end()
+            if (_hipotetico(frase, m.start()) or _RE_HIPOTESE_DEPOIS.match(frase, fim)
+                    or _RE_OBRA_SEM_DADO.match(frase, fim) or _RE_OBRA_POTENCIAL.search(antes)
+                    or _RE_BENFEITORIA_DE_TERCEIRO.search(antes) or _RE_OBRA_EM_NOME_DE_LUGAR.search(antes)):
+                continue
+            geral = bool(m.group("generica") or m.group("geral"))
+            if _RE_OBRA_NEGADA_ANTES.search(antes) or _RE_OBRA_NEGADA_DEPOIS.match(frase, fim):
+                # "sem casa" não diz que não há galpão: só a negação geral vale como "sem construção"
+                negada = negada or (geral and not _RE_OBRA_NAO_REGISTRADA.match(frase, fim))
+                continue
+            if m.group("generica"):
+                continue
+            return True
+        for m in _RE_TERRA_NUA.finditer(frase):
+            antes = frase[:m.start()]
+            if not (_RE_VALOR_DA_TERRA_NUA.search(antes) or _negado(frase, m.start()) or _hipotetico(frase, m.start())):
+                negada = True
+    return False if negada else None
+
+
+def _definir_construcao(imovel: Imovel, frases: list[str]) -> None:
+    """Grava ``tem_construcao``: o já apurado num texto maior que o guardado não se perde."""
+    lida = _construcao(frases)
+    if (_positivo(imovel.area_construida_m2) or imovel.tem_construcao is True or lida is True
+            or any(f.get("fator") == "benfeitorias" for f in imovel.nota_fatores)):
+        imovel.tem_construcao = True
+    elif lida is False:
+        imovel.tem_construcao = False
 
 
 def _tem_natureza(frases: list[str]) -> bool:
@@ -976,6 +1332,7 @@ def calcular_nota(
             fatores.append({"fator": fator, "pontos": inteiro, "texto": explicacao})
 
     em_loteamento = "condominio_rural" in imovel.sinais
+    rural_incerto = imovel.tipo != "terreno" and 0 < imovel.confianca_rural < 0.75
     if imovel.tipo in ("sitio", "chacara"):
         somar("tipo", p["tipo_sitio_chacara"], "sítio ou chácara, o perfil de casa de campo")
     elif imovel.tipo == "haras":
@@ -983,9 +1340,9 @@ def calcular_nota(
     elif imovel.tipo == "terreno":
         if not em_loteamento:  # lote em loteamento de chácaras já tem o seu próprio alerta
             somar("tipo", p["tipo_terreno"], "terreno sem característica rural clara")
-    else:
+    elif not rural_incerto:  # não se soma "imóvel rural" a quem talvez não seja
         somar("tipo", p["tipo_rural_generico"], "imóvel rural")
-    if imovel.tipo != "terreno" and 0 < imovel.confianca_rural < 0.75:
+    if rural_incerto:
         somar("classificacao", p["classificacao_incerta"], "não é certo que seja imóvel rural")
 
     if imovel.desagio_pct is not None and imovel.desagio_pct > 0:
@@ -1020,8 +1377,9 @@ def calcular_nota(
         somar("data", p["sem_data"], "o anúncio não informa a data do leilão")
 
     frases = _frases(_normalizar(imovel.titulo, imovel.descricao))
-    if benfeitorias or (imovel.area_construida_m2 or 0) > 0 or _tem_benfeitoria(frases):
-        somar("benfeitorias", p["benfeitorias"], "há menção a casa, sede ou área construída")
+    if (benfeitorias or imovel.tem_construcao is True or (imovel.area_construida_m2 or 0) > 0
+            or (imovel.tem_construcao is None and _construcao(frases) is True)):
+        somar("benfeitorias", p["benfeitorias"], "há menção a casa, galpão ou outra construção")
     if atributos_naturais or _tem_natureza(frases):
         somar("atributos_naturais", p["atributos_naturais"], "há menção a água, mata ou pomar")
     if imovel.matricula:
@@ -1071,6 +1429,7 @@ def _copiar(imovel: Imovel) -> Imovel:
         fotos=list(imovel.fotos),
         outras_fontes=[dict(o) for o in imovel.outras_fontes],
         sinais=list(imovel.sinais),
+        sinais_trechos=dict(imovel.sinais_trechos),
         nota_fatores=[dict(f) for f in imovel.nota_fatores],
     )
 
@@ -1123,6 +1482,19 @@ def _preencher_area(imovel: Imovel, texto: str) -> None:
     imovel.area_construida_m2 = _positivo(imovel.area_construida_m2) or parse_area_construida(texto)
 
 
+# "RI local", "CRI", "Cartório local": não dizem qual é o cartório
+_RE_CARTORIO_VAZIO = _re(
+    r"(?:(?:oficial|cartorio|serventia|oficio)(?:\s+d[eo])?\s*)?"
+    r"(?:c\.?\s?r\.?\s?i\.?|r\.?\s?g?\.?\s?i\.?|s\.?r\.?i\.?|registro(?:\s+geral)?\s+(?:de\s+)?imoveis|registro\s+imobiliario)?"
+    r"(?:\s*(?:local|competente|respectivo|(?:d[aeo]|dest[ae])\s+(?:comarca|municipio|cidade|localidade)))?\s*\.?"
+)
+
+
+def _cartorio_util(valor: Any) -> Optional[str]:
+    cartorio = _opcional(valor)
+    return None if cartorio is None or _RE_CARTORIO_VAZIO.fullmatch(sem_acento(cartorio)) else cartorio
+
+
 def _preencher_registro(imovel: Imovel, texto: str) -> None:
     imovel.processo = formatar_cnj(imovel.processo) or extrair_processo(texto)
 
@@ -1131,9 +1503,9 @@ def _preencher_registro(imovel: Imovel, texto: str) -> None:
     if informada and re.fullmatch(r"\d[\d.]*", informada):
         informada = informada.replace(".", "")
     imovel.matricula = informada or numero
-    imovel.cartorio = _opcional(imovel.cartorio)
+    imovel.cartorio = _cartorio_util(imovel.cartorio)
     if not imovel.cartorio and imovel.matricula and (numero is None or numero == imovel.matricula):
-        imovel.cartorio = cartorio
+        imovel.cartorio = _cartorio_util(cartorio)
 
     imovel.car = _opcional(imovel.car) or extrair_car(texto)
     imovel.ccir = _opcional(imovel.ccir) or extrair_ccir(texto)
@@ -1146,6 +1518,14 @@ def _preencher_registro(imovel: Imovel, texto: str) -> None:
 # --------------------------------------------------------------------------- #
 # Interface
 # --------------------------------------------------------------------------- #
+
+def _derivar_do_registro(imovel: Imovel, agora: datetime) -> None:
+    """Ramo, tribunal e data divergente: saem só dos campos e são sempre refeitos."""
+    imovel.ramo = imovel.tribunal = None
+    if imovel.modalidade == "judicial":
+        imovel.ramo, imovel.tribunal = justica_do_leilao(imovel.processo, imovel.origem)
+    imovel.data_divergente = data_divergente(imovel, agora)
+
 
 def recalcular_derivados(
     imovel: Imovel,
@@ -1163,8 +1543,26 @@ def recalcular_derivados(
     """
     agora = agora if agora.tzinfo else agora.replace(tzinfo=BRT)
     novo = _copiar(imovel)
+    for campo in ("titulo", "descricao", "endereco"):  # registros antigos podem ter escapes
+        if getattr(novo, campo):
+            setattr(novo, campo, limpar(getattr(novo, campo)))
+    novo.cartorio = _cartorio_util(novo.cartorio)
     _calcular_leilao(novo, agora)
-    novo.sinais = _sinais_derivados(novo, set(novo.sinais), fmp)
+
+    # sinais que passaram a existir depois que o registro foi lido, apurados no texto guardado
+    frases = _frases(_normalizar(novo.titulo, novo.descricao))
+    sinais = set(novo.sinais)
+    if _indisponibilidade(frases):
+        if "indisponibilidade" not in sinais and not _penhoras_multiplas(frases):
+            sinais.discard("penhoras_multiplas")  # antes a indisponibilidade acendia este
+        sinais.add("indisponibilidade")
+    if _maior_area(frases):
+        sinais.add("maior_area")
+    novo.sinais = _sinais_derivados(novo, sinais, fmp)
+
+    _definir_construcao(novo, frases)
+    _derivar_do_registro(novo, agora)
+    _preencher_trechos(novo, novo.titulo, novo.descricao, fmp)
     _pontuar(novo, pesos)
     return novo
 
@@ -1175,7 +1573,6 @@ def _pontuar(imovel: Imovel, pesos: Optional[Mapping[str, float]], frases: Optio
     imovel.nota, imovel.nota_fatores = calcular_nota(
         imovel,
         pesos,
-        benfeitorias="benfeitorias" in anteriores or bool(frases) and _tem_benfeitoria(frases),
         atributos_naturais="atributos_naturais" in anteriores or bool(frases) and _tem_natureza(frases),
     )
 
@@ -1198,6 +1595,7 @@ def enriquecer(
     # 1. textos (os dados são lidos da descrição inteira; o corte é só do que se guarda)
     descricao = limpar(novo.descricao)
     titulo = limpar(novo.titulo, TITULO_MAX)
+    ocupacao_da_fonte = sem_acento(novo.ocupacao) == "ocupado"
     novo.url = str(novo.url or "").strip()
     for campo in ("bairro", "endereco", "leiloeiro", "origem", "area_texto"):
         setattr(novo, campo, _opcional(getattr(novo, campo), 300))
@@ -1227,7 +1625,13 @@ def enriquecer(
     anteriores = {s for s in novo.sinais if s in SINAIS and s not in _SINAIS_DERIVADOS}
     sinais = anteriores | set(detectar_sinais(titulo, descricao, novo.tipo))
     novo.sinais = _sinais_derivados(novo, sinais, fmp)
+    _preencher_trechos(novo, titulo, descricao, fmp, ocupacao_da_fonte=ocupacao_da_fonte, texto_inteiro=True)
 
-    # 7. nota
-    _pontuar(novo, pesos, _frases(_normalizar(titulo, descricao)))
+    # 7. construção, justiça e data divergente
+    frases = _frases(_normalizar(titulo, descricao))
+    _definir_construcao(novo, frases)
+    _derivar_do_registro(novo, agora)
+
+    # 8. nota
+    _pontuar(novo, pesos, frases)
     return novo

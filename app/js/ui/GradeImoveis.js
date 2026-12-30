@@ -6,13 +6,14 @@ import { usarEstado } from "../nucleo/estado.js";
 import { CartaoImovel } from "./CartaoImovel.js";
 import { EsqueletoCartao } from "./Esqueleto.js";
 import { EstadoVazio } from "./EstadoVazio.js";
+import { usarAcompanhar } from "./usarAcompanhar.js";
 import { memo } from "./util.js";
 
 /**
  * Lista de cartões memorizada: o estado do app muda a cada toque na folha de filtros, e com centenas de
  * imóveis refazer a grade por trás dela deixava o toque lento.
  */
-const Cartoes = memo(function Cartoes({ imoveis, agora, novos, catalogo, aoAlternarSalvo }) {
+const Cartoes = memo(function Cartoes({ imoveis, agora, novos, catalogo, aoAlternarSalvo, filtroDePreco }) {
   return html`<div class="grade">
     ${imoveis.map(
       (imovel, i) => html`<${CartaoImovel}
@@ -23,6 +24,7 @@ const Cartoes = memo(function Cartoes({ imoveis, agora, novos, catalogo, aoAlter
         salvo=${catalogo.has(imovel.id)}
         aoAlternarSalvo=${aoAlternarSalvo}
         ordem=${i}
+        filtroDePreco=${filtroDePreco}
       />`,
     )}
   </div>`;
@@ -33,13 +35,15 @@ const Cartoes = memo(function Cartoes({ imoveis, agora, novos, catalogo, aoAlter
  * @param {object[]} props.imoveis registros completos, já filtrados e ordenados
  */
 export function GradeImoveis({ imoveis }) {
-  const { agora, novos, catalogo, acoes } = usarEstado();
+  const { agora, novos, catalogo, filtro } = usarEstado();
+  const acompanhar = usarAcompanhar();
   return html`<${Cartoes}
     imoveis=${imoveis}
     agora=${agora}
     novos=${novos}
     catalogo=${catalogo}
-    aoAlternarSalvo=${acoes.alternarCatalogo}
+    aoAlternarSalvo=${acompanhar}
+    filtroDePreco=${filtro.preco_min !== null || filtro.preco_max !== null}
   />`;
 }
 

@@ -59,7 +59,7 @@ def test_fechar_no_dia_de_relatorio_grava_coleta_widget_relatorio_e_ficha(base, 
     assert grupos[-1] == ["dados/widget", "relatorios/2026-12-31", "config/rotina"]
     assert all("ifVersion" not in op for chamada in saida["gravar"] for op in chamada)  # banco vazio
     assert saida["notificar"]["titulo"] == "Garimpo Rural: relatório de quinta"
-    assert "—" not in json.dumps(saida, ensure_ascii=False)
+    assert "\u2014" not in json.dumps(saida, ensure_ascii=False)
     widget = json.loads((base / "banco" / "doc-widget.json").read_text("utf-8"))
     assert widget["versao"] == widget["widget"]["coleta"] == "2026-12-31T09:20:00Z"
     assert len(widget["widget"]["dias"]) == 15 and len(widget["widget"]["itens"]) <= 30
@@ -197,3 +197,11 @@ def test_preparar_recusa_queda_suspeita_e_falha_de_coleta(tmp_path, capsys, monk
     sobra["codigo"] = 2
     assert rotina.main(argumentos) == 1
     assert "a coleta falhou" in json.loads(capsys.readouterr().out)["erro"]
+
+
+def test_aviso_de_leilao_diz_quando_a_data_e_de_outro_anuncio():
+    rel = {"proximos": [{"acompanhado": True, "dias": 1, "municipio": "Atibaia",
+                         "data_divergente": {"data": "2026-12-31T10:00:00-03:00"}}]}
+    assert rotina.aviso_de_leilao(rel)["texto"] == (
+        "1 lote que você acompanha tem leilão em até 3 dias: Atibaia (amanhã, data de outro anúncio do mesmo "
+        "imóvel). Há data diferente entre os anúncios: confira no site do leiloeiro.")

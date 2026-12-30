@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  juntarValores,
   numero,
   moeda,
   area,
@@ -33,8 +34,17 @@ import {
   rotuloEtapa,
   tituloCurto,
   plural,
+  precoPorArea,
+  rotuloNota,
+  textoConfirmar,
+  separarConfirmar,
+  rotuloDoEvento,
+  rotuloDaData,
+  rotuloRamo,
+  rotuloTribunal,
 } from "../../js/dominio/formato.js";
 import { CRITERIOS_ORDENACAO } from "../../js/dominio/filtros.js";
+import { RAMOS } from "../../js/dominio/imovel.js";
 
 const MODELO = readFileSync(new URL("../../../collector/garimpo/modelo.py", import.meta.url), "utf8");
 
@@ -71,6 +81,12 @@ test("moeda completa", () => {
   assert.equal(moeda(undefined), "");
   assert.equal(moeda("750000"), "");
   assert.equal(moeda(Infinity), "");
+});
+
+test("juntarValores não deixa o R$ sozinho no fim da linha", () => {
+  assert.equal(juntarValores("De R$ 1.505.943,38 por R$ 900"), "De R$\u00a01.505.943,38 por R$\u00a0900");
+  assert.equal(juntarValores("valor em R$ a definir"), "valor em R$ a definir");
+  assert.equal(juntarValores(null), "");
 });
 
 test("moeda compacta para cartões", () => {
@@ -162,6 +178,7 @@ test("rótulos cobrem exatamente os tipos, modalidades e sinais de modelo.py", (
   assert.deepEqual(TIPOS, tuplaDoModelo("TIPOS"));
   assert.deepEqual(MODALIDADES, tuplaDoModelo("MODALIDADES"));
   assert.deepEqual(SINAIS, tuplaDoModelo("SINAIS"));
+  assert.deepEqual(RAMOS, tuplaDoModelo("RAMOS"));
   for (const status of tuplaDoModelo("STATUS")) {
     assert.notEqual(rotuloStatus(status), "Situação desconhecida", status);
   }
@@ -220,4 +237,84 @@ test("tituloCurto e plural", () => {
   assert.equal(plural(1, "imóvel", "imóveis"), "1 imóvel");
   assert.equal(plural(0, "imóvel", "imóveis"), "0 imóveis");
   assert.equal(plural(1280, "imóvel", "imóveis"), "1.280 imóveis");
+});
+
+test("precoPorArea: por m² abaixo de 1 hectare, por hectare nos demais casos", () => {
+  const lote = precoPorArea(160588.8, 0.1);
+  assert.equal(lote.unidade, "m2");
+  assert.equal(lote.texto, "R$ 160,59 por m²");
+  assert.equal(lote.curto, "R$ 160,59/m²");
+  assert.equal(lote.rotulo, "Preço por m²");
+  assert.equal(precoPorArea(750000, 12).texto, "R$ 62.500 por hectare");
+  assert.equal(precoPorArea(750000, 12).preco, "R$ 62.500");
+  assert.equal(precoPorArea(500000, 1).curto, "R$ 500.000/ha");
+  assert.equal(precoPorArea(9000000, 0.5).texto, "R$ 1.800 por m²");
+  for (const [v, ha] of [[null, 1], [1000, null], [1000, 0], [1000, -1], [NaN, 1], ["1000", 1]]) assert.equal(precoPorArea(v, ha), null);
+});
+
+test("rotuloNota diz a escala", () => {
+  assert.equal(rotuloNota(88), "Nota 88 de 100");
+  assert.equal(rotuloNota(0), "Nota 0 de 100");
+  assert.equal(rotuloNota(null), "");
+});
+
+test("textoConfirmar tira os marcadores e devolve a frase limpa", () => {
+  assert.equal(
+    textoConfirmar("[VERIFICAR: alíquota na lei do município; o valor de 2% é apenas ponto de partida]"),
+    "Alíquota na lei do município; o valor de 2% é apenas ponto de partida",
+  );
+  assert.equal(textoConfirmar("[CONFIRMAR: prazo do edital]"), "Prazo do edital");
+  assert.equal(textoConfirmar("[A CONFIRMAR: prazo do edital]."), "Prazo do edital.");
+  assert.equal(textoConfirmar("Em regra 5%. [verificar: percentual do edital]"), "Em regra 5%. Percentual do edital");
+  assert.equal(textoConfirmar("O valor [CONFIRMAR: de 2%] é o usual."), "O valor de 2% é o usual.");
+  assert.equal(textoConfirmar("[CONFIRMAR: ver o anexo [II] do edital]"), "Ver o anexo [II] do edital");
+  assert.equal(textoConfirmar("[CONFIRMAR: sem fechar"), "Sem fechar");
+  assert.equal(textoConfirmar("[CONFIRMAR]"), "");
+  assert.equal(textoConfirmar("Confira a alíquota no município."), "Confira a alíquota no município.");
+  assert.equal(textoConfirmar("Lote [parte] da gleba"), "Lote [parte] da gleba", "outros colchetes ficam");
+  assert.equal(textoConfirmar(null), "");
+});
+
+test("separarConfirmar divide nota e pendências", () => {
+  assert.deepEqual(separarConfirmar("Pago ao cartório. [VERIFICAR: tabela de emolumentos] Varia por faixa. [CONFIRMAR: isenção]"), {
+    texto: "Pago ao cartório. Varia por faixa.",
+    confirmar: ["Tabela de emolumentos", "Isenção"],
+  });
+  assert.deepEqual(separarConfirmar(undefined), { texto: "", confirmar: [] });
+});
+
+test("rótulo do evento: venda direta não tem praça, e a data é um prazo", () => {
+  assert.equal(rotuloDoEvento({ modalidade: "venda_direta" }, { n: 1 }), "Venda direta");
+  assert.equal(rotuloDoEvento({ modalidade: "judicial" }, { n: 1 }), "1ª praça");
+  assert.equal(rotuloDoEvento({ modalidade: "extrajudicial" }, { n: 0 }), "Praça única");
+  assert.equal(rotuloDoEvento({ modalidade: "judicial" }, null), "Leilão");
+  assert.equal(rotuloDoEvento({ modalidade: "licitacao" }, {}), "Licitação");
+  assert.equal(rotuloDaData({ modalidade: "venda_direta" }), "Prazo informado no anúncio");
+  assert.equal(rotuloDaData({ modalidade: "licitacao" }), "Data da licitação");
+  assert.equal(rotuloDaData({ modalidade: "judicial" }), "Data do leilão");
+});
+
+test("rótulos de ramo e tribunal", () => {
+  assert.equal(rotuloRamo("trabalho"), "Justiça do Trabalho");
+  assert.equal(rotuloRamo("estadual"), "Justiça Estadual");
+  assert.equal(rotuloRamo("federal"), "Justiça Federal");
+  assert.equal(rotuloRamo(null), "");
+  assert.equal(rotuloTribunal("TRT15"), "TRT-15");
+  assert.equal(rotuloTribunal("trf-3"), "TRF-3");
+  assert.equal(rotuloTribunal("TJSP"), "TJSP");
+  assert.equal(rotuloTribunal("TRT15", { extenso: true }), "Tribunal Regional do Trabalho da 15ª Região");
+  assert.equal(rotuloTribunal("TRF3", { extenso: true }), "Tribunal Regional Federal da 3ª Região");
+  assert.equal(rotuloTribunal("TJSP", { extenso: true }), "Tribunal de Justiça do Estado de São Paulo");
+  assert.equal(rotuloTribunal(undefined), "");
+});
+
+test("sinais novos: indisponibilidade e parte de área maior", () => {
+  assert.equal(rotuloSinal("indisponibilidade").rotulo, "Indisponibilidade de bens");
+  assert.equal(rotuloSinal("maior_area").rotulo, "Parte de área maior");
+  assert.deepEqual(sinaisOrdenados(["penhoras_multiplas", "indisponibilidade", "ocupado", "maior_area"]), [
+    "maior_area",
+    "ocupado",
+    "indisponibilidade",
+    "penhoras_multiplas",
+  ]);
 });

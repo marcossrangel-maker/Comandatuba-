@@ -23,6 +23,7 @@ import {
   escalaMinima,
   juntarBolhas,
   limitarVista,
+  lugarDaBolha,
   nivelDaEscala,
   nomeDaBolha,
   nomesSemColisao,
@@ -55,8 +56,7 @@ const posicao = (p) => ({ "data-x": p.x, "data-y": p.y });
 
 function descricao(bolha) {
   const quantos = plural(bolha.quantidade, "imóvel", "imóveis");
-  if (bolha.membros.length === 1) return `${bolha.nome}: ${quantos}`;
-  return `${bolha.nome} e mais ${plural(bolha.membros.length - 1, "município", "municípios")}: ${quantos}. Aproximar`;
+  return `${lugarDaBolha(bolha)}: ${quantos}${bolha.membros.length > 1 ? ". Aproximar" : ""}`;
 }
 
 /** As bolhas ficam fora da ordem do Tab: a lista de municípios abaixo do mapa tem os mesmos caminhos. */
@@ -312,7 +312,7 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
     () => (bolha) => {
       const separa = bolha.membros.length > 1 && vivo.vista.escala < ESCALA_MAXIMA - 0.01;
       if (separa) operar.agrupamento(bolha);
-      else aoAbrirAtual.current(bolha.membros.map((m) => m.ibge), nomeDaBolha(bolha));
+      else aoAbrirAtual.current(bolha.membros.map((m) => m.ibge), lugarDaBolha(bolha));
     },
     [],
   );

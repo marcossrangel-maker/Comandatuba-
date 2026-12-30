@@ -1,31 +1,50 @@
 /** Fatos do imóvel em grade de 2 colunas. O que o anúncio não traz aparece como não informado. */
 import { html } from "../../lib/preact-htm.js";
-import { areaConstruida, moeda, numero } from "../../dominio/formato.js";
+import { precoPorArea } from "../../dominio/formato.js";
 import { classes } from "../../ui/util.js";
-import { areaDoAnuncioAcrescenta, equivalentesDeArea, rotuloDoLance } from "./calculos.js";
+import { Termo } from "../../ui/Glossario.js";
+import { Icone } from "../../ui/icones.js";
+import { areaDoAnuncioAcrescenta, construcaoDe, equivalentesDeArea, faltamNoAnuncio, nomeDoCartorio, rotuloDoLance } from "./calculos.js";
+import { NomesExplicados } from "./Termos.js";
 import { Secao } from "./Secao.js";
 
-function Fato({ rotulo, valor, apoio, vazio = "Não informado", largo, numeral }) {
-  return html`<div class=${classes("detalhe-fato", largo && "detalhe-fato-largo")}>
+/** `fim`: resto da frase, mais leve que o valor ("Sem construção" + ", segundo o anúncio"). */
+function Fato({ rotulo, valor, fim, apoio, vazio = "Não informado", largo, numeral, nome }) {
+  return html`<div class=${classes("detalhe-fato", largo && "detalhe-fato-largo")} data-teste=${nome ? `fato-${nome}` : undefined}>
     <dt>${rotulo}</dt>
-    <dd class=${classes("detalhe-fato-valor", !valor && "detalhe-ausente", numeral && "detalhe-numeral")}>${valor || vazio}</dd>
+    <dd class=${classes("detalhe-fato-valor", !valor && "detalhe-ausente", numeral && "detalhe-numeral")}>
+      ${valor || vazio}${valor && fim ? html`<span class="detalhe-fato-fim">${fim}</span>` : null}
+    </dd>
     ${[].concat(apoio || []).map((texto) => html`<dd class="detalhe-fato-apoio" key=${texto}>${texto}</dd>`)}
   </div>`;
 }
 
 const OCUPACAO = { ocupado: "Ocupado", desocupado: "Desocupado" };
 
+/** Linha neutra com o que não veio no anúncio e onde procurar. */
+function FaltamNoAnuncio({ imovel }) {
+  const itens = faltamNoAnuncio(imovel);
+  if (itens.length === 0) return null;
+  const onde = imovel.modalidade === "venda_direta" ? "no site de quem vende" : "no site do leiloeiro";
+  return html`<p class="detalhe-faltam" data-teste="faltam-no-anuncio">
+    <${Icone} nome="info" tamanho=${20} />
+    <span><strong>Faltam no anúncio:</strong> <${NomesExplicados} itens=${itens} />. Procure ${onde} antes de decidir.</span>
+  </p>`;
+}
+
 /** @param {{imovel: object, situacao: object}} props */
 export function Fatos({ imovel, situacao: s }) {
   const area = equivalentesDeArea(imovel.area_ha);
   const noAnuncio = areaDoAnuncioAcrescenta(imovel.area_texto, imovel.area_ha) ? `No anúncio: ${imovel.area_texto}` : "";
+  const construcao = construcaoDe(imovel);
+  const preco = precoPorArea(s.lance, imovel.area_ha);
   const ocupacao = OCUPACAO[imovel.ocupacao];
   const lugar = [imovel.endereco, imovel.bairro].filter(Boolean).join(", ");
   const cadastros = [
-    ["CAR", imovel.car],
-    ["CCIR", imovel.ccir],
-    ["CIB (NIRF)", imovel.cib],
-  ].filter(([, valor]) => valor);
+    ["car", "CAR", imovel.car],
+    ["ccir", "CCIR", imovel.ccir],
+    ["cib", "CIB (NIRF)", imovel.cib],
+  ].filter(([, , valor]) => valor);
 
   return html`<${Secao} titulo="O imóvel" nome="fatos">
     <dl class="detalhe-fatos">
@@ -34,28 +53,29 @@ export function Fatos({ imovel, situacao: s }) {
         valor=${area?.valor}
         apoio=${[area?.apoio, noAnuncio].filter(Boolean)}
         vazio="Não informada"
+        nome="area"
       />
-      <${Fato} rotulo="Área construída" valor=${areaConstruida(imovel.area_construida_m2)} vazio="Não informada" />
+      <${Fato} rotulo=${construcao.rotulo} valor=${construcao.valor} fim=${construcao.apoio} vazio="Não informada" nome="construcao" />
       <${Fato}
-        rotulo="Preço por hectare"
-        valor=${s.precoHa === null ? "" : `R$ ${numero(Math.round(s.precoHa), 0)}`}
-        apoio=${s.precoHa === null
-          ? ""
-          : imovel.area_ha < 1
-            ? `${moeda(s.precoHa / 10000)} por m²`
-            : `Pelo ${rotuloDoLance(imovel).toLowerCase()}`}
+        rotulo=${preco?.rotulo ?? "Preço por área"}
+        valor=${preco?.preco}
+        apoio=${preco ? `Pelo ${rotuloDoLance(imovel).toLowerCase()}` : ""}
         vazio="Sem dados para calcular"
+        nome="preco-por-area"
       />
       <${Fato} rotulo="Ocupação" valor=${ocupacao} apoio=${ocupacao ? "Segundo o anúncio" : ""} vazio="Não informada" />
-      <${Fato} rotulo="Matrícula" valor=${imovel.matricula} vazio="Não informada" />
-      <${Fato} rotulo="Cartório" valor=${imovel.cartorio} />
-      <${Fato} rotulo="Comitente ou origem" valor=${imovel.origem} />
+      <${Fato} rotulo=${html`<${Termo} id="matricula">Matrícula<//>`} valor=${imovel.matricula} vazio="Não informada" nome="matricula" />
+      <${Fato} rotulo="Cartório" valor=${nomeDoCartorio(imovel.cartorio)} nome="cartorio" />
+      <${Fato} rotulo=${html`<${Termo} id="comitente">Comitente ou origem<//>`} valor=${imovel.origem} />
       <${Fato} rotulo="Leiloeiro" valor=${imovel.leiloeiro} />
       ${imovel.processo || imovel.modalidade === "judicial"
         ? html`<${Fato} rotulo="Processo" valor=${imovel.processo} largo numeral />`
         : null}
       ${lugar ? html`<${Fato} rotulo="Localização no anúncio" valor=${lugar} largo />` : null}
-      ${cadastros.map(([rotulo, valor]) => html`<${Fato} key=${rotulo} rotulo=${rotulo} valor=${valor} largo numeral />`)}
+      ${cadastros.map(
+        ([termo, rotulo, valor]) => html`<${Fato} key=${termo} rotulo=${html`<${Termo} id=${termo}>${rotulo}<//>`} valor=${valor} largo numeral />`,
+      )}
     </dl>
+    <${FaltamNoAnuncio} imovel=${imovel} />
   <//>`;
 }

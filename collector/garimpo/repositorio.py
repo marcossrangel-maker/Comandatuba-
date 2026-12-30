@@ -162,8 +162,9 @@ def _derivar(imovel: Imovel, agora: datetime) -> None:
     O ``status`` não é alterado aqui: quem decide é a fusão com o histórico.
     """
     novo = recalcular_derivados(imovel, agora)
-    for campo in ("proxima_data", "lance_min", "desagio_pct", "preco_ha", "sinais", "nota",
-                  "nota_fatores"):
+    for campo in ("titulo", "descricao", "endereco", "cartorio", "proxima_data", "lance_min", "desagio_pct",
+                  "preco_ha", "sinais", "sinais_trechos", "tem_construcao", "ramo", "tribunal",
+                  "data_divergente", "nota", "nota_fatores"):
         setattr(imovel, campo, getattr(novo, campo))
 
 
@@ -487,6 +488,14 @@ def consolidar(dir_dados: Path, resultado: ResultadoColeta, agora: datetime,
 
     ligar_relacionados(mantidos)
     abertos = sum(esta_aberto(i, agora) for i in mantidos)
+    # De onde vem o total: o app explica por que lidos, imóveis e abertos diferem.
+    desta_coleta = {(pares[n.id].id if n.id in pares else n.id) for n in novos} & {i.id for i in mantidos}
+    contagem = {
+        "lidos": sum(s.itens for s in resultado.saude),
+        "unicos": len(novos),
+        "fora": len(novos) - len(desta_coleta),
+        "anteriores": len(mantidos) - len(desta_coleta),
+    }
     # Primeira coleta desta base: tudo o que veio nela é o ponto de partida, não novidade.
     base_em = meta_anterior.get("base_em") if lista_anterior else None
     if not isinstance(base_em, str) or not base_em:
@@ -497,6 +506,7 @@ def consolidar(dir_dados: Path, resultado: ResultadoColeta, agora: datetime,
         "base_em": base_em,
         "total": len(mantidos),
         "abertos": abertos,
+        "contagem": contagem,
         "fontes": [{k: v for k, v in asdict(s).items() if v is not None} for s in resultado.saude],
         "exemplo": bool(exemplo),
     }

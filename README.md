@@ -40,10 +40,16 @@ cd collector
 ## Testes
 
 ```sh
-.venv/bin/python -m pytest collector/tests -q          # coletor e due diligence, sem rede
+.venv/bin/python -m pytest collector/tests -q          # coletor, rotina e due diligence, sem rede
 node --test "app/tests/unidade/*.test.mjs"             # regras do aplicativo
-node app/tests/e2e/jornada.mjs                         # um dos roteiros de navegador (Playwright)
+node collector/tests/conferir_vetores_js.mjs           # filtros do coletor e do aplicativo dão o mesmo resultado
+for r in casca folhas pecas fumaca banco ajustes-dd catalogo detalhe mapa novidades-buscas jornada; do
+  node "app/tests/e2e/$r.mjs" || break                 # roteiros de navegador (Playwright), um por vez
+done
 ```
+
+Os roteiros de navegador usam só os dados de demonstração de `app/data/`. O `jornada.mjs` percorre o uso
+de ponta a ponta em celular e em tela larga, no tema claro e no escuro.
 
 ## Dados e privacidade
 
@@ -58,7 +64,17 @@ node app/tests/e2e/jornada.mjs                         # um dos roteiros de nave
 - As três fontes atuais são bases abertas mantidas por terceiros e hospedadas no GitHub. Elas reúnem
   anúncios de vários leiloeiros, da Caixa e da PGFN, mas não foram conferidas contra as páginas oficiais.
   Confira sempre o anúncio e o edital no site de origem antes de decidir.
-- A due diligence automática lê o que está no anúncio e aplica um catálogo de regras. Ela aponta riscos
-  e o que conferir; não substitui a leitura do edital, da matrícula e do processo.
-- As referências legais do catálogo de regras foram redigidas com cuidado, mas precisam de conferência na
-  fonte oficial antes de qualquer uso profissional.
+- O mesmo imóvel pode aparecer em mais de um anúncio, com datas diferentes. O aplicativo junta os anúncios,
+  mostra a data mais próxima e avisa quando ela vem de outro anúncio; a data que vale é a do edital.
+- A due diligence automática lê o que está no anúncio e nos documentos que conseguir baixar ou que forem
+  anexados ao pedido, e aplica um catálogo de regras. Ela aponta riscos e o que conferir; não substitui a
+  leitura do edital, da matrícula e do processo. Quando um documento não pôde ser baixado, o resultado diz
+  qual e pede o anexo.
+- O ramo da Justiça (estadual, do trabalho ou federal) é deduzido do número do processo ou do texto do
+  anúncio. Execução fiscal que corre na Justiça Estadual não é reconhecida como tal: as notas próprias da
+  Lei 6.830/1980 só aparecem para a Justiça Federal.
+- As referências legais do catálogo de regras precisam de conferência na fonte oficial antes de qualquer uso
+  profissional. As marcadas com "Visto em busca: releia na fonte" foram conferidas apenas em resultado de
+  busca na internet, sem abrir a página oficial; as marcadas como não verificadas trazem o que falta
+  confirmar. Detalhes em `docs/due-diligence.md`.
+- O widget é atualizado uma vez por dia. Ele não recebe avisos em tempo real.

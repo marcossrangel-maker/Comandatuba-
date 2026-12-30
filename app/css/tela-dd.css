@@ -503,12 +503,6 @@
   font-weight: 700;
 }
 
-.tela-dd .dd-marca {
-  padding: 1px 0;
-  background: var(--atencao-suave);
-  color: var(--atencao-texto);
-}
-
 /* ------------------------------------------------------------------ checklist */
 
 .tela-dd .dd-progresso {
@@ -725,4 +719,40 @@
   .tela-dd .dd-atalhos {
     flex-wrap: wrap;
   }
+}
+
+/* ------------------------------------------------------------------ análise limitada e documentos agrupados */
+
+.tela-dd .dd-limitada {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--atencao);
+  border-radius: var(--raio-controle);
+  background: var(--atencao-suave);
+  color: var(--tinta);
+}
+
+.tela-dd .dd-limitada > .icone {
+  color: var(--atencao-texto);
+}
+
+.tela-dd .dd-limitada-titulo {
+  margin: 0 0 4px;
+  font-size: var(--t-17);
+  font-weight: 650;
+}
+
+.tela-dd .dd-limitada .botao {
+  margin-top: 10px;
+}
+
+.tela-dd .dd-fonte-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
 }

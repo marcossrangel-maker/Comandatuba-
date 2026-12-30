@@ -8,7 +8,7 @@ import { paraIso } from "../../dominio/imovel.js";
 import { Botao } from "../../ui/Botao.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { Icone } from "../../ui/icones.js";
-import { haQuanto, situacaoDasFontes } from "./fontes.js";
+import { fraseDosTotais, haQuanto, situacaoDasFontes } from "./fontes.js";
 
 const FONTES_VISIVEIS = 4;
 
@@ -18,6 +18,7 @@ function Fonte({ fonte }) {
     <div>
       <p class="ajustes-fonte-nome">${fonte.nome}</p>
       <p class="ajustes-fonte-detalhe">${fonte.rotulo}${fonte.quando ? ` · ${fonte.quando}` : ""}</p>
+      ${fonte.origem ? html`<p class="ajustes-fonte-origem">${fonte.origem}</p>` : null}
       ${fonte.mensagem ? html`<p class="ajustes-fonte-mensagem">${fonte.mensagem}</p>` : null}
     </div>
   </li>`;
@@ -137,6 +138,8 @@ export function Dados() {
               <p class="ajustes-apoio">
                 ${[quando && haQuanto(meta.gerado_em, agora), plural(dados.imoveis.length, "imóvel", "imóveis")].filter(Boolean).join(" · ")}
               </p>
+              <p class="ajustes-totais" data-teste="totais">${fraseDosTotais({ meta, imoveis: dados.imoveis, agora })}</p>
+              <p class="ajustes-apoio">Filtro padrão: o que Explorar mostra sem você escolher nada. Ficam de fora os terrenos e os leilões encerrados.</p>
             </div>
             <${Fontes} meta=${meta} />`}
     <${Rotina} />

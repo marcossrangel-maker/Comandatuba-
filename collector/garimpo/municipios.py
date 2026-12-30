@@ -54,7 +54,7 @@ def _chave(nome: str) -> str:
     """Forma canônica de comparação: sem acentos, hífens, apóstrofos e pontos."""
     s = sem_acento(nome)
     s = re.sub(r"['’‘´`]", " ", s)
-    s = re.sub(r"[-–.]", " ", s)
+    s = re.sub(r"[-\u2013.]", " ", s)
     s = " ".join(s.split())
     # "d'Oeste", "D Oeste", "do Oeste" e "dOeste" são a mesma coisa
     return re.sub(r"\bd[o]?\s*(oeste|alho)\b", r"d\1", s)
@@ -143,10 +143,10 @@ _RE_PREFIXO = re.compile(
     r"sp\s*[-/:,]\s*)"
 )
 _RE_SUFIXO_SP = re.compile(
-    r"(?:\s*[-/,–|]\s*|\s*\(\s*|\s+)(?:sp|s\.\s?p\.?|estado\s+de\s+sao\s+paulo)\s*\)?$"
-    r"|\s*[-/,(–|]\s*(?:sao\s+paulo|brasil)\s*\)?$"
+    r"(?:\s*[-/,\u2013|]\s*|\s*\(\s*|\s+)(?:sp|s\.\s?p\.?|estado\s+de\s+sao\s+paulo)\s*\)?$"
+    r"|\s*[-/,(\u2013|]\s*(?:sao\s+paulo|brasil)\s*\)?$"
 )
-_RE_SUFIXO_UF = re.compile(r"(?:\s*[/,(–|]\s*|\s+-\s*|-(?=[a-z]{2}\)?$))([a-z]{2})\s*\)?$")
+_RE_SUFIXO_UF = re.compile(r"(?:\s*[/,(\u2013|]\s*|\s+-\s*|-(?=[a-z]{2}\)?$))([a-z]{2})\s*\)?$")
 
 
 def achar(nome: Any) -> Optional[dict]:
@@ -186,16 +186,16 @@ _RE_ANTES_FORTE = re.compile(
     r"comarca\s+e\s+municipio\s+d[eoa]|(?:situad|localizad)[oa]s?\s+em|zona\s+rural\s+d[eoa])\s*:?\s*"
 )
 _RE_ANTES_COMARCA = re.compile(r"\bcomarca\s+d[eoa]\s*:?\s*")
-_SEPARADOR_SP = r"(?:\s*[-/,–|]\s*|\s*\(\s*)"
+_SEPARADOR_SP = r"(?:\s*[-/,\u2013|]\s*|\s*\(\s*)"
 _RE_DEPOIS_SP = re.compile(
     _SEPARADOR_SP + r"(?:sp\b(?!\s*-?\s*\d)|s\.p\.|estado\s+de\s+sao\s+paulo\b)"
 )
 _RE_DEPOIS_OUTRA_UF = re.compile(
-    r"(?:\s*[/(]\s*|\s*[-–,]\s*)(?:" + "|".join(sorted(_OUTRAS_UFS - {"se", "to", "am", "pa"})) + r")\b"
+    r"(?:\s*[/(]\s*|\s*[-\u2013,]\s*)(?:" + "|".join(sorted(_OUTRAS_UFS - {"se", "to", "am", "pa"})) + r")\b"
     r"|\s*[/(]\s*(?:se|to|am|pa)\b"
 )
 _RE_BAIRRO = re.compile(r"\bbairro\b[^,;.\n]{1,60},\s*")
-_RE_FIM_DE_CAMPO = re.compile(r"\s*(?:$|[,.;/()|–-])")
+_RE_FIM_DE_CAMPO = re.compile(r"\s*(?:$|[,.;/()|\u2013-])")
 _RE_REGISTRAL = re.compile(
     r"\b(?:cartorio|registro\s+de\s+imoveis|cri|oficial|vara|foro|forum|tribunal|tabeliao|"
     r"leiloeir[oa]|escritorio|juizo)\b"

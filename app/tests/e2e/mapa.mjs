@@ -30,6 +30,23 @@ async function conferirSoma(pagina, onde) {
   return { total, sem };
 }
 
+/** Embaixo da bolha: a contagem quando ela reúne municípios ("47 imóveis"); o nome quando é um só. */
+async function conferirRotulos(pagina, onde) {
+  const bolhas = await pagina.locator(t("mapa-bolha")).evaluateAll((lista) =>
+    lista.map((el) => ({
+      varios: el.dataset.municipios !== "1",
+      numero: el.querySelector(".mapa-bolha-disco").textContent,
+      rotulo: el.querySelector(".mapa-bolha-nome")?.textContent ?? null,
+      ibge: el.dataset.ibge,
+    })),
+  );
+  for (const b of bolhas.filter((x) => x.rotulo !== null)) {
+    if (b.varios) assert.match(b.rotulo, new RegExp(`^${b.numero} imóveis$`), onde);
+    else assert.equal(b.rotulo, municipios.find((m) => String(m.ibge) === b.ibge).nome, onde);
+  }
+  return bolhas.length;
+}
+
 async function conferirTela(pagina, onde) {
   const achados = await pagina.evaluate(() => {
     const folha = [...document.querySelectorAll(".folha-corpo")].pop();
@@ -116,6 +133,7 @@ async function percorrer({ abrir }, modo, tema, tela) {
   }
   assert.equal(await pagina.locator(t("mapa-menos")).getAttribute("aria-disabled"), "true");
   await conferirSoma(pagina, `${nome}, estado inteiro`);
+  assert.ok((await conferirRotulos(pagina, `${nome}, estado inteiro`)) > 0);
   await pagina.locator(t("mapa-enquadrar")).click();
   await parado(pagina);
 
@@ -298,6 +316,7 @@ async function seiscentos({ abrir }, tela, tema) {
   await abrirMapa(pagina);
   await parado(pagina);
   const { total, sem } = await conferirSoma(pagina, nome);
+  await conferirRotulos(pagina, nome);
   assert.equal(total, 600);
   assert.equal(sem, 12);
   await mostrarQuadro(pagina);

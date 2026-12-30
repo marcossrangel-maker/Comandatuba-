@@ -8,6 +8,9 @@ import { Marcacao } from "../../ui/Interruptor.js";
 import { Icone } from "../../ui/icones.js";
 import { Selo } from "../../ui/Selo.js";
 import { classes, usarId } from "../../ui/util.js";
+import { itensDoChecklist as itensParaOLance, progresso } from "../catalogo/agenda.js";
+import { usarRegras } from "../../nucleo/regras.js";
+import { TextoComPendencias } from "./Partes.js";
 import { ehTexto, itensDoChecklist } from "./analise.js";
 
 function Item({ item, podeMarcar, aoMarcar }) {
@@ -26,11 +29,11 @@ function Item({ item, podeMarcar, aoMarcar }) {
         : null}
     </div>
     ${item.apontado ? html`<p class="dd-item-selo"><${Selo} tom=${item.apontado.tom}>${item.apontado.rotulo}<//></p>` : null}
-    ${ehTexto(item.nota) ? html`<p class="dd-item-nota">${item.nota}</p>` : null}
+    ${ehTexto(item.nota) ? html`<p class="dd-item-nota"><${TextoComPendencias} texto=${item.nota} /></p>` : null}
     <div id=${id} class="dd-item-detalhe" hidden=${!aberto}>
       ${aberto
         ? html`${ehTexto(item.por_que) ? html`<p>${item.por_que}</p>` : null}
-            ${ehTexto(item.onde) ? html`<p><strong>Onde:</strong> ${item.onde}</p>` : null}
+            ${ehTexto(item.onde) ? html`<p><strong>Onde:</strong> <${TextoComPendencias} texto=${item.onde} /></p>` : null}
             ${link
               ? html`<p class="dd-item-link">
                   <a class="ref-link" ...${link}>Abrir a consulta<${Icone} nome="link-externo" tamanho=${16} /></a>
@@ -42,13 +45,17 @@ function Item({ item, podeMarcar, aoMarcar }) {
   </li>`;
 }
 
+/** Itens do catálogo para o ramo da Justiça do imóvel, com o que a análise apontou. É a mesma lista do Catálogo. */
 export function Checklist({ id, checklist, imovel }) {
   const { catalogo, acoes } = usarEstado();
   const doCatalogo = catalogo.get(id);
-  const itens = itensDoChecklist(checklist, doCatalogo?.checklist);
+  const { catalogo: regras } = usarRegras();
+  // Imóvel que saiu dos dados: vale o resumo guardado. Sem modalidade conhecida, só o que a análise trouxe.
+  const referencia = imovel ?? doCatalogo?.resumo;
+  const daLista = regras && referencia?.modalidade ? itensParaOLance(regras, referencia, { checklist }) : checklist;
+  const itens = itensDoChecklist(daLista, doCatalogo?.checklist);
   if (itens.length === 0) return html`<p class="dd-ausente">A análise não trouxe itens de conferência.</p>`;
-  const aplicaveis = itens.filter((i) => i.aplicavel);
-  const feitos = aplicaveis.filter((i) => i.marcado).length;
+  const { feitos, total } = progresso(itens, doCatalogo?.checklist);
 
   const marcar = (item, valor) => {
     // Lê a versão mais recente: dois toques seguidos não podem perder a primeira marcação.
@@ -64,8 +71,8 @@ export function Checklist({ id, checklist, imovel }) {
 
   return html`${doCatalogo
       ? html`<div class="dd-progresso">
-          <p data-teste="progresso-checklist" role="status">${feitos} de ${aplicaveis.length} conferidos por você</p>
-          <progress max=${aplicaveis.length} value=${feitos} aria-label="Itens conferidos" />
+          <p data-teste="progresso-checklist" role="status">${feitos} de ${total} conferidos por você</p>
+          <progress max=${total} value=${feitos} aria-label="Itens conferidos" />
         </div>`
       : html`<div class="dd-acompanhar" data-teste="checklist-sem-catalogo">
           <p>${imovel ? "Para marcar os itens, acompanhe o imóvel primeiro." : "Este imóvel não está mais nos dados nem no seu catálogo: a lista fica só para consulta."}</p>

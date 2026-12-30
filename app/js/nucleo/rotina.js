@@ -6,7 +6,7 @@
  * agendada. Sem isso, nada se perde: os pedidos ficam gravados no banco e entram na próxima rodada.
  *
  * Documento `config/rotina` (gravado pela rotina, nunca pelo app):
- *   {"coleta": "trig_...", "dd": "trig_...", "agenda": "segundas e quintas, 7h40", "atualizado_em": ISO}
+ *   {"coleta": "trig_...", "dd": "trig_...", "agenda": "todo dia de manhã; relatório às segundas e quintas", "atualizado_em": ISO}
  */
 import { usar } from "./plataforma.js";
 import { colecao } from "./armazenamento.js";
@@ -68,9 +68,36 @@ export async function dispararRotina(tipo, opcoes = {}) {
   }
 }
 
+/** Rodada diária: hora de Brasília em que ela costuma começar. */
+const HORA_DA_RODADA = { hora: 6, minuto: 17 };
+const DIA_MS = 86400000;
+const BRASILIA_MS = 3 * 3600000;
+
+/**
+ * Quando as rodadas acontecem, em palavras. A agenda gravada pela rotina só entra quando não é a diária.
+ * @param {string} [agenda] config/rotina.agenda
+ */
+export function textoDaAgenda(agenda) {
+  const texto = typeof agenda === "string" ? agenda.trim() : "";
+  if (texto && !/tod[oa]s?( os)? dias?|di[aá]ri/i.test(texto)) return texto;
+  return "todos os dias de manhã, por volta das 6h17 no horário de Brasília";
+}
+
+/**
+ * Previsão da próxima rodada a partir de um instante: "amanhã, por volta das 6h17 (horário de Brasília)".
+ * Com agenda que não é a diária, não dá para prever o dia: devolve "".
+ * @param {number} agora
+ * @param {string} [agenda]
+ */
+export function previsaoDaRodada(agora, agenda) {
+  if (typeof agora !== "number" || !Number.isFinite(agora)) return "";
+  if (textoDaAgenda(agenda) !== textoDaAgenda("")) return "";
+  const minutos = ((agora - BRASILIA_MS) % DIA_MS) / 60000;
+  const dia = minutos < HORA_DA_RODADA.hora * 60 + HORA_DA_RODADA.minuto ? "hoje" : "amanhã";
+  return `${dia}, por volta das ${HORA_DA_RODADA.hora}h${HORA_DA_RODADA.minuto} (horário de Brasília)`;
+}
+
 /** Frase pronta para dizer à pessoa o que acontece com um pedido que não pôde ser disparado na hora. */
 export function fraseDaProximaRodada(agenda) {
-  return agenda
-    ? `O pedido ficou registrado e entra na próxima rodada automática (${agenda}).`
-    : "O pedido ficou registrado e entra na próxima rodada automática.";
+  return `O pedido ficou registrado e entra na próxima rodada automática. Ela roda ${textoDaAgenda(agenda)}.`;
 }

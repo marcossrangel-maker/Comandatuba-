@@ -1,6 +1,6 @@
 /**
  * Cartão de imóvel da lista. O cartão inteiro leva ao detalhe (#imovel-<id>); o coração, por cima,
- * põe ou tira o imóvel do catálogo.
+ * acompanha o imóvel (catálogo) ou deixa de acompanhar.
  *
  * Herói: a vinheta de mapa do município. Quando há foto que pode ser mostrada neste ambiente (capa local
  * em data/fotos/, ou endereço https fora do artefato), ela vira o herói e a vinheta passa a ser um encaixe
@@ -8,18 +8,7 @@
  */
 import { html, useEffect, useState } from "../lib/preact-htm.js";
 import { situacao } from "../dominio/imovel.js";
-import {
-  area,
-  dataCurta,
-  distancia,
-  moeda,
-  percentualDesagio,
-  rotuloModalidade,
-  rotuloPraca,
-  rotuloSinal,
-  sinaisOrdenados,
-  tituloCurto,
-} from "../dominio/formato.js";
+import { dataCurta, moeda, precoPorArea, rotuloNota, tituloCurto } from "../dominio/formato.js";
 import { hrefDe } from "../nucleo/rotas.js";
 import { imagensExibiveis } from "../nucleo/imagens.js";
 import { Icone } from "./icones.js";
@@ -27,6 +16,7 @@ import { Selo } from "./Selo.js";
 import { Contagem } from "./Contagem.js";
 import { Imagem } from "./Imagem.js";
 import { MapaVinheta } from "./MapaVinheta.js";
+import { avisoDeOutraData, etiquetasDoCartao, eventoDoCartao, linhaDeDados, textoDoDesconto } from "./cartao-etiquetas.js";
 import { classes, memo } from "./util.js";
 
 /** Cartões que já fizeram a animação de entrada nesta visita (ela acontece uma vez só). */
@@ -55,8 +45,9 @@ function ultimaData(imovel) {
  * @param {boolean} [props.salvo] está no catálogo
  * @param {(imovel: object) => void} [props.aoAlternarSalvo]
  * @param {number} [props.ordem] posição na lista, para escalonar a entrada
+ * @param {boolean} [props.filtroDePreco] há filtro de preço em uso: o cartão sem preço diz por que está na lista
  */
-function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, ordem = 0 }) {
+function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, ordem = 0, filtroDePreco = false }) {
   const [fotosComFalha, definirFotosComFalha] = useState(0);
   const [pulou, definirPulou] = useState(false);
   const entrou = jaEntraram.has(imovel.id);
@@ -70,28 +61,24 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
   const titulo = tituloCurto(imovel);
   const idTitulo = `cartao-${imovel.id}`;
 
-  const meta = [
-    area(imovel.area_ha),
-    distancia(imovel.dist_capital_km),
-    imovel.modalidade && imovel.modalidade !== "outro" ? rotuloModalidade(imovel.modalidade, { curto: true }) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const evento = eventoDoCartao(imovel, { aberto, praca: s.praca });
+  const meta = linhaDeDados(imovel, evento);
 
   let quando = "";
   if (aberto) {
-    if (s.quando !== null) quando = dataCurta(s.praca.data);
+    if (s.quando !== null) quando = `${imovel.modalidade === "venda_direta" ? "Prazo: " : ""}${dataCurta(s.praca.data)}`;
     else quando = s.praca ? "Data a confirmar" : "Sem data marcada";
   } else {
     quando = dataCurta(ultimaData(imovel), { comAno: true });
   }
 
   const foto = imagensExibiveis(imovel)[fotosComFalha] ?? null;
-  const sinais = sinaisOrdenados(imovel.sinais);
-  const sinaisVisiveis = sinais.slice(0, 2);
+  const { construcao, alertas, outros } = etiquetasDoCartao(imovel);
   const rotuloLance = imovel.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo";
   const temAvaliacao = typeof imovel.avaliacao === "number" && imovel.avaliacao > 0 && imovel.avaliacao !== s.lance;
-  const praca = aberto && s.praca ? rotuloPraca(s.praca.n) : "";
+  const porArea = precoPorArea(s.lance, imovel.area_ha);
+  const desconto = textoDoDesconto(s.desagio);
+  const outraData = avisoDeOutraData(imovel, { agora, aberto });
 
   const aoTocarCoracao = (evento) => {
     evento.preventDefault();
@@ -120,7 +107,7 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
         : html`<${MapaVinheta} ibge=${imovel.ibge} km=${imovel.dist_capital_km} />`}
       <div class="cartao-selos">
         ${novo ? html`<${Selo} tom="ouro" data-teste="selo-novo">Novo<//>` : null}
-        ${praca ? html`<${Selo} tom="vidro">${praca}<//>` : null}
+        ${evento ? html`<${Selo} tom="vidro" data-teste="cartao-evento">${evento}<//>` : null}
       </div>
     </div>
 
@@ -129,6 +116,7 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
       class=${classes("cartao-coracao", pulou && "pulou")}
       aria-pressed=${salvo ? "true" : "false"}
       aria-label=${`Acompanhar ${titulo}`}
+      title=${salvo ? "Deixar de acompanhar" : "Acompanhar"}
       data-teste="coracao"
       onClick=${aoTocarCoracao}
       onAnimationEnd=${() => definirPulou(false)}
@@ -142,38 +130,54 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
           <a class="cartao-link" href=${hrefDe("imovel", imovel.id)} data-teste="cartao-link">${titulo}</a>
         </h3>
         ${typeof imovel.nota === "number"
-          ? html`<${Selo} tom=${tomDaNota(imovel.nota)} classe="cartao-nota">Nota ${imovel.nota}<//>`
+          ? html`<${Selo} tom=${tomDaNota(imovel.nota)} classe="cartao-nota" title=${`${rotuloNota(imovel.nota)}, triagem automática`} data-teste="cartao-nota"
+              ><span aria-hidden="true">Nota ${Math.round(imovel.nota)}</span
+              ><span class="so-leitor">${rotuloNota(imovel.nota)}, triagem automática</span><//
+            >`
           : null}
       </div>
 
-      ${meta ? html`<p class="cartao-meta">${meta}</p>` : null}
+      ${meta.length
+        ? html`<p class="cartao-meta">
+            ${meta.map((parte, i) => html`${i ? " · " : ""}<span key=${parte}>${parte}</span>`)}
+          </p>`
+        : null}
 
       <p class="cartao-data">
         <${Icone} nome=${aberto ? "calendario" : "martelo"} tamanho=${16} />
         ${quando ? html`<span>${quando}</span>` : null}
         <${Contagem} urgencia=${s.urgencia} />
+        ${outraData ? html`<${Selo} tom="atencao" data-teste="cartao-outra-data">${outraData}<//>` : null}
       </p>
 
       <div class="cartao-preco">
-        <span class="cartao-preco-rotulo">${rotuloLance}</span>
+        <div class="cartao-preco-cabeca">
+          <span class="cartao-preco-rotulo">${rotuloLance}</span>
+          ${porArea ? html`<span class="cartao-preco-rotulo" data-teste="cartao-por-area">${porArea.curto}</span>` : null}
+        </div>
         <div class="cartao-preco-linha">
           ${s.lance !== null
             ? html`<strong class="cartao-preco-valor">${moeda(s.lance, { compacto: true })}</strong>`
-            : html`<span class="cartao-preco-avaliacao">Não informado</span>`}
+            : filtroDePreco
+              ? html`<${Selo} tom="contorno" data-teste="cartao-sem-preco">Sem preço informado<//>`
+              : html`<span class="cartao-preco-avaliacao">Não informado</span>`}
           ${temAvaliacao
             ? html`<s class="cartao-preco-avaliacao"><span class="so-leitor">Avaliação: </span>${moeda(imovel.avaliacao, { compacto: true })}</s>`
             : null}
-          ${s.desagio !== null && s.desagio !== 0
-            ? html`<${Selo} tom=${s.desagio > 0 ? "ok" : "neutro"} classe="cartao-preco-desagio">${percentualDesagio(s.desagio)}<//>`
+          ${desconto
+            ? html`<${Selo} tom=${s.desagio > 0 ? "ok" : "neutro"} classe="cartao-preco-desagio" data-teste="cartao-desconto"
+                ><span class="cartao-se-couber">${desconto.longo}</span><span class="cartao-se-nao-couber">${desconto.curto}</span><//
+              >`
             : null}
         </div>
       </div>
 
-      ${sinais.length
-        ? html`<div class="cartao-sinais">
-            ${sinaisVisiveis.map((sinal) => html`<${Selo} key=${sinal} tom="atencao">${rotuloSinal(sinal).curto}<//>`)}
-            ${sinais.length > sinaisVisiveis.length
-              ? html`<${Selo}><span class="so-leitor">mais </span>+${sinais.length - sinaisVisiveis.length}<span class="so-leitor"> pontos de atenção</span><//>`
+      ${construcao || alertas.length
+        ? html`<div class="cartao-sinais" data-teste="cartao-etiquetas">
+            ${construcao ? html`<${Selo} tom="mata" icone="casa-campo" data-teste="cartao-construcao">${construcao}<//>` : null}
+            ${alertas.map((a) => html`<${Selo} key=${a.chave} tom=${a.tom} data-teste="cartao-alerta">${a.texto}<//>`)}
+            ${outros
+              ? html`<${Selo}><span class="so-leitor">mais </span>+${outros}<span class="so-leitor"> pontos de atenção</span><//>`
               : null}
           </div>`
         : null}

@@ -163,13 +163,13 @@ def test_determinismo_em_qualquer_ordem():
 
 
 def _registro(ident, fonte, url, **campos):
-    return Imovel(id=ident, fonte=fonte, url=url, titulo="Gleba em Pindamonhangaba", **campos)
+    return Imovel(id=ident, fonte=fonte, url=url, titulo="Gleba em Cidade Exemplo", **campos)
 
 
 def test_url_da_caixa_ignora_zeros_a_esquerda():
     base = "https://venda-imoveis.caixa.gov.br/sistema/detalhe-imovel.asp?hdnimovel="
-    a = _registro("caixa-10300975", "caixa", base + "10300975")
-    b = _registro("ld-caixa-0000010300975", "agregador", base + "0000010300975")
+    a = _registro("caixa-90000975", "caixa", base + "90000975")
+    b = _registro("ld-caixa-0000090000975", "agregador", base + "0000090000975")
     c = _registro("caixa-103", "caixa", base + "103")
     assert len(deduplicar([a, b, c], {})) == 2
 

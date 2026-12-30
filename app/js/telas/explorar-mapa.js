@@ -106,7 +106,8 @@ export default function MapaDosResultados({ imoveis }) {
       ${fase === "ok"
         ? html`<${Quadro} mapa=${mapa} pontos=${pontos} aoAbrir=${abrir} idDescricao=${ID_LEGENDA} />
             <p class="mapa-legenda" id=${ID_LEGENDA}>
-              Toque no número para ver os imóveis; com anel, para aproximar. Círculos: distância em linha reta da capital.
+              Toque no número para ver os imóveis. O número com anel soma municípios vizinhos: o toque aproxima o mapa.
+              Círculos: distância em linha reta da capital.
             </p>`
         : null}
       ${semMunicipio

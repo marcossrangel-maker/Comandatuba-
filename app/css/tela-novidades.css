@@ -87,12 +87,25 @@
   font-weight: 600;
 }
 
+/* Linha abaixo dos três números, na mesma caixa */
+.tela-novidades .novidades-contadores-nota {
+  grid-column: 1 / -1;
+  margin: 0 12px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--linha);
+  color: var(--tinta-2);
+  font-size: var(--t-13);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
 /* ------------------------------------------------------------------ seções */
 
 .tela-novidades .novidades-colunas,
 .tela-novidades .novidades-coluna {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 32px;
 }
 
@@ -388,6 +401,76 @@
   margin-bottom: 14px;
 }
 
+.novidades-relatorio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.novidades-rel-secao h3,
+.novidades-rel-recolhida h3 {
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-17);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.novidades-rel-secao {
+  display: grid;
+  gap: 6px;
+}
+
+.novidades-rel-recolhida {
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+}
+
+.novidades-rel-recolhida > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border-radius: var(--raio-controle);
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.novidades-rel-recolhida > summary::-webkit-details-marker {
+  display: none;
+}
+
+.novidades-rel-recolhida > summary > h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.novidades-rel-recolhida > summary > .icone {
+  flex: none;
+  color: var(--tinta-2);
+  transition: transform var(--rapido) ease;
+}
+
+.novidades-rel-recolhida[open] > summary > .icone {
+  transform: rotate(180deg);
+}
+
+.novidades-rel-recolhida > .md {
+  padding: 0 14px 14px;
+}
+
+.novidades-rel-total {
+  flex: none;
+  color: var(--tinta-2);
+  font-size: var(--t-13);
+}
+
+.novidades-rel-glossario {
+  justify-self: start;
+  margin-left: -12px;
+}
+
 .novidades-folha-resumo {
   margin-bottom: 14px;
   color: var(--tinta-2);
@@ -404,6 +487,10 @@
 
   .tela-novidades .novidades-contador {
     padding: 18px 22px;
+  }
+
+  .tela-novidades .novidades-contadores-nota {
+    margin: 0 22px;
   }
 
   .tela-novidades .novidades-contador span {

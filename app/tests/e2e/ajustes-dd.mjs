@@ -24,7 +24,7 @@ async function conferirTela(pagina, onde) {
     const pequenos = [];
     for (const el of raiz.querySelectorAll("button, a[href], input:not([type=file]), textarea")) {
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || el.closest(".md")) continue;
+      if (r.width === 0 || el.closest(".md, .termo")) continue;
       const extra = el.classList.contains("chip") ? 6 : el.matches("input") ? 2 : 0;
       if (r.height + extra < 43.5 || r.width < 40) pequenos.push(`${el.className || el.tagName} ${r.width}x${r.height}`);
     }
@@ -130,7 +130,9 @@ async function analiseArtefato(abrir, { tema, tela, nome }) {
   const ocupado = pagina.locator('[data-achado="ocupado"]');
   await ocupado.click();
   assert.equal(await ocupado.getAttribute("aria-expanded"), "true");
-  assert.match(await pagina.locator(t("confirmar")).first().innerText(), /\[CONFIRMAR:/);
+  const aConfirmar = await pagina.locator(t("confirmar")).first().innerText();
+  assert.ok(aConfirmar.trim().length > 10);
+  assert.doesNotMatch(await pagina.locator(".tela").innerText(), /\[CONFIRMAR/, "a marca da análise vira frase limpa");
   await pagina.locator(t("abrir-todos")).click();
   assert.equal(await pagina.locator(`${t("achado")}[aria-expanded="true"]`).count(), COMPLETA.achados.length);
   assert.equal(await pagina.locator(t("base-legal")).count(), 0);
@@ -267,11 +269,19 @@ async function ajustesArtefato(abrir, { tema, tela, nome }) {
   await pagina.waitForSelector(t("faixa-exemplo"));
   assert.equal(await pagina.locator(t("faixa-exemplo")).count(), 1);
   assert.match(await pagina.locator(t("secao-dados")).innerText(), /29\/12 às 07h/);
+  assert.match(await pagina.locator(t("totais")).innerText(), /lidos nas fontes, .*\d+ abertos agora, \d+ no filtro padrão\./);
+  assert.doesNotMatch(await pagina.locator(t("secao-dados")).innerText(), /github|espelho/i);
   assert.equal(await pagina.locator(t("atualizar-agora")).count(), 0, "sem gatilho não há botão");
   assert.equal(await pagina.evaluate(() => window.__falso.contadores.escritas), 0, "nada é gravado ao abrir");
   await conferirTela(pagina, `${nome} ajustes`);
   await foto(`ajustes-${nome}-1`);
   await fotoInteira(aberto, `ajustes-${nome}-2-inteira`, tela);
+
+  // Glossário a um toque.
+  await pagina.locator(t("abrir-glossario")).click();
+  await pagina.waitForSelector(t("folha-glossario"));
+  await pagina.keyboard.press("Escape");
+  await pagina.waitForSelector(t("folha-glossario"), { state: "detached" });
 
   // Tema: aplica na hora e grava.
   await pagina.locator(`${t("tema")} [data-valor="${tema === "dark" ? "claro" : "escuro"}"]`).click();
@@ -308,6 +318,7 @@ async function ajustesArtefato(abrir, { tema, tela, nome }) {
   await pagina.waitForFunction(() => window.__falso.downloads.length === 1);
   const copia = await pagina.evaluate(() => window.__falso.downloads[0]);
   assert.match(copia.filename, /^garimpo-rural-2026-12-29\.json$/);
+  await pagina.getByText("Cópia dos seus dados salva: garimpo-rural-2026-12-29.json").waitFor();
   await pagina.evaluate(() => { window.__falso.apagar("catalogo/demo-001"); window.__falso.apagar("config/app"); });
 
   await pagina.locator(t("restaurar")).click();

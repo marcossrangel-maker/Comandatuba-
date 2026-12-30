@@ -529,7 +529,7 @@
 .folha-topo {
   flex: none;
   display: grid;
-  grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr);
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
   align-items: center;
   gap: 4px;
   padding: 2px 8px 6px;
@@ -540,7 +540,13 @@
   font-family: var(--fonte-titulo);
   font-size: var(--t-17);
   font-weight: 600;
+  line-height: 1.25;
   text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .folha-acao {
@@ -570,6 +576,13 @@
 
 .folha-rodape > .botao-primario {
   flex: 1 1 auto;
+}
+
+/* Dois botões lado a lado cabem em 360 px, mesmo com a contagem de imóveis no texto */
+@media (max-width: 420px) {
+  .folha-rodape > .botao {
+    padding: 0 14px;
+  }
 }
 
 @media (min-width: 700px) {
@@ -648,7 +661,8 @@
 
 .aviso-acao {
   flex: none;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 10px;
   color: var(--aviso-acao);
@@ -659,8 +673,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   color: inherit;
   opacity: 0.75;
@@ -683,21 +697,42 @@
   }
 }
 
+/* Celular estreito: texto menor e aviso mais baixo, para caber em até duas linhas e cobrir pouco da lista. */
+@media (max-width: 420px) {
+  .avisos {
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    padding: 0 10px;
+  }
+
+  .aviso {
+    gap: 6px;
+    min-height: 48px;
+    padding: 2px 4px 2px 14px;
+    font-size: var(--t-13);
+    line-height: 1.35;
+  }
+}
+
 /*
- * Com uma folha aberta, os avisos sobem para não cobrir opções nem botões da base. O recuo à esquerda
- * deixa livre o botão de fechar da folha.
+ * Com uma folha aberta: acima do rodapé dela, sem cobrir o cabeçalho nem os botões. A posição vem de
+ * ui/Folha.js, que mede a folha de cima.
  */
 #app .folha-camada ~ .avisos {
-  bottom: auto;
-  top: calc(24px + env(safe-area-inset-top));
-  padding-left: 60px;
-  padding-right: 12px;
+  bottom: calc(var(--aviso-base, 84px) + 12px);
+}
+
+/* O aviso cobre o fim da folha por alguns segundos: enquanto isso, dá para rolar um pouco mais e tocar no que está lá. */
+@media (max-width: 1239px) {
+  .folha-camada:has(~ .avisos > .aviso) .folha-cheia > .folha-corpo::after {
+    content: "";
+    display: block;
+    height: 84px;
+  }
 }
 
 /* Sobra espaço ao lado do diálogo: o aviso fica no canto. */
 @media (min-width: 1240px) {
   #app .folha-camada ~ .avisos {
-    top: auto;
     bottom: 24px;
     align-items: flex-start;
     width: calc(50vw - 320px);
@@ -1009,6 +1044,7 @@
   gap: 6px;
   padding: 14px 16px 16px;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .cartao-cabeca {
@@ -1057,10 +1093,13 @@
 
 .cartao-meta {
   font-size: var(--t-13);
+  line-height: 1.4;
   color: var(--tinta-2);
+}
+
+/* Quebra só entre os dados, nunca no meio de um deles */
+.cartao-meta > span {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .cartao-data {
@@ -1085,6 +1124,13 @@
   margin-top: 6px;
   padding-top: 10px;
   border-top: 1px solid var(--linha);
+}
+
+.cartao-preco-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
 }
 
 .cartao-preco-rotulo {
@@ -1114,6 +1160,24 @@
 
 .cartao-preco-desagio {
   align-self: center;
+}
+
+/*
+ * Desconto por extenso quando há lugar: ao lado do preço, em cartão largo, ou em uma linha só dele, em cartão
+ * tão estreito que nem o texto curto caberia ao lado.
+ */
+.cartao-se-nao-couber {
+  display: none;
+}
+
+@container (min-width: 290px) and (max-width: 349.98px) {
+  .cartao-se-couber {
+    display: none;
+  }
+
+  .cartao-se-nao-couber {
+    display: inline;
+  }
 }
 
 .cartao-sinais {

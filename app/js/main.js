@@ -4,7 +4,7 @@
  * Cada tela é um módulo de js/telas/ que exporta:
  * - default: componente que recebe {rota, id};
  * - folhas (opcional): {nome: Componente}, aberta com acoes.abrirFolha(nome, dados). O componente recebe
- *   {dados, aoFechar, inerte} e devolve uma <Folha>.
+ *   {dados, aoFechar, inerte} e devolve uma <Folha>. As que servem a qualquer tela ficam em FOLHAS_GERAIS.
  */
 import { html, render, useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef } from "./lib/preact-htm.js";
 import * as armazenamento from "./nucleo/armazenamento.js";
@@ -15,6 +15,7 @@ import { Avisos } from "./ui/Aviso.js";
 import { BarraAbas } from "./ui/BarraAbas.js";
 import { EstadoVazio } from "./ui/EstadoVazio.js";
 import { usarVoltarFechaFolhas } from "./ui/Folha.js";
+import { FolhaGlossario } from "./ui/Glossario.js";
 import { Icone } from "./ui/icones.js";
 import { classes } from "./ui/util.js";
 import * as explorar from "./telas/explorar.js";
@@ -37,7 +38,10 @@ const TELAS = {
   dd: { modulo: dd, css: "dd", nome: "Due diligence", semAbas: true },
 };
 
-const FOLHAS = Object.assign({}, ...Object.values(TELAS).map(({ modulo }) => modulo.folhas ?? {}));
+/** Folhas que não pertencem a nenhuma tela. */
+const FOLHAS_GERAIS = { glossario: FolhaGlossario };
+
+const FOLHAS = Object.assign({}, FOLHAS_GERAIS, ...Object.values(TELAS).map(({ modulo }) => modulo.folhas ?? {}));
 
 /* ------------------------------------------------------------------ falhas */
 
@@ -108,7 +112,7 @@ function PilhaDeFolhas() {
   usarVoltarFechaFolhas(abertas.length, acoes.fecharFolha);
   return abertas.map(
     (folha, i) => html`<${FOLHAS[folha.nome]}
-      key=${folha.nome}
+      key=${`${folha.nome}-${i}`}
       dados=${folha.dados}
       inerte=${i < abertas.length - 1}
       aoFechar=${() => acoes.fecharFolha(folha.nome)}

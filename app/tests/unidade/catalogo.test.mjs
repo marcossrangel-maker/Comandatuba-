@@ -13,8 +13,11 @@ import {
   resumoEmTexto,
   textoDaData,
   textoDaDd,
+  textoDaLista,
   textoDaOrigem,
+  textoDaOutraData,
 } from "../../js/telas/catalogo/agenda.js";
+import { precisamDeDecisao, textoDaDecisao, textoDasPendencias } from "../../js/telas/catalogo/pendencias.js";
 import { prepararRegras } from "../../js/nucleo/regras.js";
 import { montarCsv } from "../../js/nucleo/arquivos.js";
 
@@ -122,7 +125,7 @@ test("imóvel fora dos dados mantém modalidade, tipo e município do resumo", (
   assert.ok(novo.checklist.total > 0 && novo.checklist.total < antigo.checklist.total, "sem modalidade entram todos os itens");
 });
 
-test("alertas: sem lance máximo até 3 dias, saída do site e análise não lida", () => {
+test("avisos do alto: análise não lida e saída do site; o lance máximo fica no bloco de decisão", () => {
   const analise = { id: "dd", gerado_em: "2026-12-29T07:00:00-03:00", parecer: { semaforo: "vermelho" }, checklist: [] };
   const pares = [
     [doc("tres"), imovel("tres", "2027-01-01T10:00:00-03:00")],
@@ -137,14 +140,15 @@ test("alertas: sem lance máximo até 3 dias, saída do site e análise não lid
   const itens = montar(pares, { resultados: [analise] });
   assert.deepEqual(
     alertasDe(itens).map((a) => `${a.tipo}:${a.item.id}`),
-    ["sem_lance:hoje", "sem_lance:tres", "dd:dd", "saiu:ausente", "saiu:removido"],
+    ["dd:dd", "saiu:ausente", "saiu:removido"],
   );
+  assert.deepEqual(precisamDeDecisao(itens).map((i) => i.id), ["com-max", "hoje", "tres", "quatro"], "descartado, removido e ausente não pedem decisão");
 });
 
 test("alerta dispensado só volta quando a situação muda", () => {
-  const visto = doc("a", { alertas_vistos: { sem_lance: "2026-12-30T10:00:00-03:00" } });
-  assert.equal(alertasDe([um(visto, imovel("a", "2026-12-30T10:00:00-03:00"))]).length, 0);
-  assert.equal(alertasDe([um(visto, imovel("a", "2026-12-31T10:00:00-03:00"))]).length, 1);
+  const visto = doc("a", { alertas_vistos: { saiu: "ausente" } });
+  assert.equal(alertasDe([um(visto, null)]).length, 0);
+  assert.equal(alertasDe([um(visto, imovel("a", "2026-12-31T10:00:00-03:00", { status: "removido" }))]).length, 1);
   const lida = doc("a", { alertas_vistos: { dd: "1" } });
   const analise = (gerado_em) => ({ resultados: [{ id: "a", gerado_em, parecer: {} }] });
   assert.equal(alertasDe([um(lida, imovel("a", null), analise("1"))]).length, 0);
@@ -152,11 +156,11 @@ test("alerta dispensado só volta quando a situação muda", () => {
 });
 
 test("checklist: itens da modalidade mais os que só a análise tem", () => {
-  const judicial = itensDoChecklist(regras, "judicial", null);
+  const judicial = itensDoChecklist(regras, { modalidade: "judicial" }, null);
   assert.ok(judicial.some((i) => i.id === "autos_processo"));
   assert.ok(!judicial.some((i) => i.id === "consolidacao"));
-  assert.ok(itensDoChecklist(regras, "extrajudicial", null).some((i) => i.id === "consolidacao"));
-  const com = itensDoChecklist(regras, "judicial", {
+  assert.ok(itensDoChecklist(regras, { modalidade: "extrajudicial" }, null).some((i) => i.id === "consolidacao"));
+  const com = itensDoChecklist(regras, { modalidade: "judicial" }, {
     checklist: [
       { id: "edital", titulo: "Outro título", estado: "problema", nota: "Falta anexo" },
       { id: "servidao", titulo: "Servidão de passagem", estado: "pendente" },
@@ -199,4 +203,87 @@ test("exportação: texto sem anotações e CSV com números que a planilha ente
   assert.equal(linhas[0][11], 50);
   assert.equal(linhas[1][12], "");
   assert.match(montarCsv(CABECALHO_CSV, linhas), /"segredo; =1\+1"/);
+});
+
+/* Os textos do catálogo jurídico mudam: os testes comparam com o próprio regras.json, por estrutura. */
+const doTribunal = (sigla) => regras.checklist.filter((i) => i.tribunal === sigla).map((i) => i.id);
+const doRamo = (ramo) => regras.checklist.filter((i) => i.ramos?.includes(ramo)).map((i) => i.id);
+
+test("checklist segue o ramo e o tribunal do leilão", () => {
+  assert.ok(doTribunal("TJSP").length && doTribunal("TRT15").length, "o catálogo traz itens por tribunal");
+  const ids = (extra, analise = null) => itensDoChecklist(regras, { modalidade: "judicial", ...extra }, analise).map((i) => i.id);
+  const trabalho = ids({ ramo: "trabalho", tribunal: "TRT15" });
+  for (const id of doRamo("estadual")) assert.ok(!trabalho.includes(id), `${id} não vale para leilão trabalhista`);
+  assert.ok(doTribunal("TRT15").every((id) => trabalho.includes(id)));
+  assert.ok(!doTribunal("TRT2").some((id) => trabalho.includes(id)));
+  assert.ok(doTribunal("TRT2").every((id) => ids({ ramo: "trabalho" }).includes(id)), "tribunal desconhecido: as consultas do ramo");
+  // Uma análise antiga, feita antes da lista por ramo, não traz de volta a consulta do tribunal errado.
+  const antiga = { checklist: [{ id: doTribunal("TJSP")[0], titulo: "Autos no tribunal errado", estado: "pendente" }] };
+  assert.deepEqual(ids({ ramo: "trabalho", tribunal: "TRT15" }, antiga), trabalho);
+  const item = um(doc("t"), imovel("t", "2027-01-03", { ramo: "trabalho", tribunal: "TRT15" }));
+  assert.equal(item.checklist.total, trabalho.length);
+});
+
+test("a folha diz que lista está mostrando", () => {
+  assert.match(textoDaLista({ modalidade: "judicial", ramo: "trabalho", tribunal: "TRT15" }), /Justiça do Trabalho \(TRT-15\)/);
+  assert.match(textoDaLista({ modalidade: "judicial", ramo: "trabalho" }), /não informa o tribunal/);
+  assert.match(textoDaLista({ modalidade: "judicial" }), /em qual Justiça/);
+  assert.match(textoDaLista({ modalidade: null }), /todos os itens/);
+  assert.match(textoDaLista({ modalidade: "outro" }), /todos os itens/);
+  assert.equal(textoDaLista({ modalidade: "extrajudicial" }), "");
+});
+
+test("pendências: o que falta, em palavras", () => {
+  const sinais = ["recurso_pendente", "ocupado", "fracao_ideal"];
+  const total = um(doc("a"), imovel("a", "2027-01-02")).checklist.total;
+  const sem = um(doc("a"), imovel("a", "2027-01-02", { sinais: ["recurso_pendente"] }));
+  assert.equal(textoDasPendencias(sem.pendencias), `Sem lance máximo, checklist 0 de ${total}, 1 alerta`);
+  assert.match(textoDaDecisao(sem.pendencias, sem.sinais), /, recurso pendente$/i);
+  const abaixo = um(doc("a", { lance_max: 100 }), imovel("a", "2027-01-02", { sinais }));
+  assert.equal(textoDasPendencias(abaixo.pendencias), `Máximo abaixo do mínimo, checklist 0 de ${total}, 3 alertas`);
+  assert.match(textoDaDecisao(abaixo.pendencias, abaixo.sinais), /, mais 1 alerta$/);
+
+  const tudoMarcado = Object.fromEntries(regras.checklist.map((i) => [i.id, true]));
+  const resolvido = um(doc("a", { lance_max: 800000, checklist: tudoMarcado }), imovel("a", "2027-01-02"));
+  assert.deepEqual(resolvido.pendencias, []);
+  assert.deepEqual(precisamDeDecisao([resolvido]), []);
+  assert.deepEqual(um(doc("a", { etapa: "descartado" }), imovel("a", "2027-01-02")).pendencias, []);
+  assert.deepEqual(um(doc("a"), imovel("a", "2026-12-01")).pendencias, [], "leilão encerrado não tem o que decidir");
+  const semRegras = um(doc("a"), imovel("a", "2027-01-02"), { regras: null });
+  assert.equal(textoDasPendencias(semRegras.pendencias), "Sem lance máximo", "sem a lista não se sabe quanto falta");
+});
+
+test("precisa de decisão: até 7 dias, do mais urgente para o menos", () => {
+  const itens = montar([
+    [doc("oito"), imovel("oito", "2027-01-06T09:00:00-03:00")],
+    [doc("sete"), imovel("sete", "2027-01-05T09:00:00-03:00")],
+    [doc("hoje"), imovel("hoje", "2026-12-29T15:00:00-03:00")],
+    [doc("sem"), imovel("sem", null)],
+    [doc("ganho", { etapa: "arrematado" }), imovel("ganho", "2026-12-30T10:00:00-03:00")],
+  ]);
+  assert.deepEqual(precisamDeDecisao(itens).map((i) => i.id), ["hoje", "sete"]);
+});
+
+test("data de outro anúncio do mesmo imóvel manda na agenda e é avisada", () => {
+  const outra = { data: "2026-12-31T10:00:00-03:00", fonte: "Superbid", url: "https://www.superbid.net/x", lance_min: null };
+  const [perto, longe] = montar([
+    [doc("a"), imovel("a", "2027-02-01T16:00:00-03:00", { data_divergente: outra })],
+    [doc("b"), imovel("b", "2027-01-02T16:00:00-03:00")],
+  ]);
+  assert.deepEqual(grupos(agruparPorData([longe, perto])), [["semana", ["a", "b"]]]);
+  assert.match(textoDaData(perto), /31 dez · 10h/);
+  assert.equal(perto.prazo.urgencia.dias, 2);
+  assert.match(textoDaOutraData(perto), /Superbid.*Neste anúncio: seg, 1 fev · 16h/);
+  assert.equal(textoDaOutraData(longe), "");
+  assert.deepEqual(precisamDeDecisao([perto, longe]).map((i) => i.id), ["a", "b"]);
+  assert.match(resumoEmTexto([perto], AGORA), /outro anúncio do mesmo imóvel/);
+  const linha = linhasDoCsv([perto])[0];
+  assert.equal(linha[CABECALHO_CSV.indexOf("Próxima data")], "01/02/2027 16:00");
+  assert.equal(linha[CABECALHO_CSV.indexOf("Data em outro anúncio")], "31/12/2026 10:00");
+  // Só o dia, sem horário: no próprio dia o leilão é hoje, não encerrado.
+  const hoje = um(doc("a"), imovel("a", "2027-02-01T16:00:00-03:00", { data_divergente: { ...outra, data: "2026-12-29" } }));
+  assert.equal(hoje.prazo.urgencia.nivel, "hoje");
+  // Leilão encerrado ou suspenso não herda a data do outro anúncio.
+  const suspenso = um(doc("a"), imovel("a", "2027-02-01T16:00:00-03:00", { status: "suspenso", data_divergente: outra }));
+  assert.equal(suspenso.prazo.divergente, null);
 });

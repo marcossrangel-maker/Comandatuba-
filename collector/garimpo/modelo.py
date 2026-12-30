@@ -51,6 +51,7 @@ MODALIDADE_ROTULO = {
 
 STATUS = ("aberto", "suspenso", "encerrado", "arrematado", "sem_lance", "cancelado", "removido")
 OCUPACAO = ("ocupado", "desocupado")  # None = não informado
+RAMOS = ("estadual", "trabalho", "federal")  # ramo da Justiça do leilão judicial; None = não informado
 
 # Sinais rápidos de atenção (nível 0), calculados a partir do texto do anúncio.
 # A explicação de cada um, com base legal, fica em garimpo/dd/regras.py.
@@ -58,6 +59,7 @@ SINAIS = (
     "fracao_ideal",          # venda de parte ideal / quota / percentual do imóvel
     "direitos_possessorios", # venda de posse ou de direitos, não da propriedade
     "nua_propriedade",       # usufruto reservado a terceiro
+    "maior_area",            # o lote é descrito como parte de área maior (a desmembrar)
     "ocupado",               # ocupação declarada
     "arrendamento",          # arrendamento ou parceria rural mencionados
     "area_abaixo_fmp",       # área menor que a fração mínima de parcelamento do município
@@ -65,7 +67,8 @@ SINAIS = (
     "debitos_arrematante",   # edital atribui débitos ao arrematante
     "passivo_ambiental",     # menção a embargo, autuação, APP ou reserva legal irregular
     "sem_georreferenciamento",
-    "penhoras_multiplas",
+    "indisponibilidade",     # indisponibilidade de bens mencionada
+    "penhoras_multiplas",    # várias penhoras (indisponibilidade tem sinal próprio)
     "recurso_pendente",      # recurso, embargos, agravo ou ação sobre o imóvel pendente
     "preco_vil_risco",       # lance mínimo abaixo de 50% da avaliação em leilão judicial
     "condominio_rural",      # lote em "condomínio" ou "loteamento" de chácaras (parcelamento a verificar)
@@ -159,12 +162,16 @@ class Imovel:
     area_ha: Optional[float] = None
     area_texto: Optional[str] = None      # como a fonte escreveu ("5 alqueires", "12,1 ha")
     area_construida_m2: Optional[float] = None
+    # True: o anúncio menciona construção (ou há área construída); False: nega expressamente.
+    tem_construcao: Optional[bool] = None
 
     # Leilão
     modalidade: str = "outro"             # um de MODALIDADES
     origem: Optional[str] = None          # comitente: vara/tribunal, banco, órgão
     leiloeiro: Optional[str] = None
     processo: Optional[str] = None        # número CNJ formatado
+    ramo: Optional[str] = None            # um de RAMOS; só em leilão judicial
+    tribunal: Optional[str] = None        # sigla ("TJSP", "TRT15", "TRF3"); só em leilão judicial
     avaliacao: Optional[float] = None
     pracas: list[Praca] = field(default_factory=list)
     lance_atual: Optional[float] = None   # maior lance já dado, quando a fonte mostra
@@ -198,6 +205,10 @@ class Imovel:
     desagio_pct: Optional[float] = None   # (1 - lance_min/avaliacao) * 100
     preco_ha: Optional[float] = None
     sinais: list[str] = field(default_factory=list)          # subconjunto de SINAIS
+    # {sinal: origem em até 200 caracteres}: trecho do anúncio, campo da fonte ou cálculo.
+    sinais_trechos: dict[str, str] = field(default_factory=dict)
+    # {"data", "fonte", "url", "lance_min"}: outro anúncio do mesmo imóvel com leilão antes.
+    data_divergente: Optional[dict] = None
     nota: Optional[int] = None                                # 0 a 100
     nota_fatores: list[dict] = field(default_factory=list)   # [{"fator":..., "pontos":..., "texto":...}]
 
@@ -208,7 +219,7 @@ class Imovel:
     def para_dict(self) -> dict:
         d = asdict(self)
         d.pop("categoria_fonte", None)
-        return {k: v for k, v in d.items() if v not in (None, [], "")}
+        return {k: v for k, v in d.items() if v not in (None, [], "", {})}
 
     @staticmethod
     def de_dict(d: dict) -> "Imovel":

@@ -91,6 +91,38 @@
   font-weight: 500;
 }
 
+/* ------------------------------------------------------------------ imóveis acompanhados (Catálogo e Novidades) */
+
+.acomp-selos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.acomp-pendencias,
+.acomp-data {
+  display: flex;
+  gap: 6px;
+  font-size: var(--t-13);
+  line-height: 1.4;
+}
+
+.acomp-pendencias {
+  color: var(--tinta);
+  font-weight: 600;
+}
+
+.acomp-data {
+  color: var(--atencao-texto);
+}
+
+.acomp-pendencias > .icone,
+.acomp-data > .icone {
+  flex: none;
+  margin-top: 1px;
+  color: var(--atencao);
+}
+
 /* ------------------------------------------------------------------ partida */
 
 .partida .aba-icone {

@@ -1,5 +1,5 @@
 /**
- * Catálogo no navegador: vazio, agenda, etapas, alertas, folha do item, checklist, remoção com desfazer,
+ * Catálogo no navegador: vazio, agenda, etapas, bloco "Precisa de decisão", avisos, pendências dos cartões, folha do item, checklist, remoção com desfazer,
  * exportação e dados fora do ar. Modos web e artefato, claro e escuro, 360 e 1280 px.
  * Rodar: node app/tests/e2e/catalogo.mjs        (imagens em app/tests/saida/catalogo-*.png)
  */
@@ -10,6 +10,7 @@ import { comNavegador } from "./apoio.mjs";
 const t = (nome) => `[data-teste="${nome}"]`;
 const ESTREITA = { width: 360, height: 740 };
 const LARGA = { width: 1280, height: 800 };
+const regras = JSON.parse(readFileSync(new URL("../../data/regras.json", import.meta.url), "utf8"));
 const analise = JSON.parse(readFileSync(new URL("../dados/dd-exemplo.json", import.meta.url), "utf8"));
 
 const item = (id, extra = {}) => ({
@@ -81,7 +82,7 @@ async function conferirTela(pagina, onde) {
     const cortados = [];
     for (const el of raiz.querySelectorAll("button, a[href], input, textarea")) {
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || el.matches(".catalogo-item-link")) continue;
+      if (r.width === 0 || el.matches(".catalogo-item-link, .termo")) continue; // .termo amplia o alvo com ::after
       const extra = el.matches(".chip, .segmentado-compacto *") ? 6 : el.matches("input") ? 2 : 0;
       if (r.height + extra < 43.5 || r.width < 40) pequenos.push(`${el.className || el.tagName} ${r.width}x${r.height}`);
       if (el.scrollWidth > el.clientWidth + 1 && !el.matches("textarea, input")) cortados.push(el.textContent.trim());
@@ -112,7 +113,7 @@ async function percorrer({ abrir }, modo, tema, tela) {
 
   await semear(pagina, modo, DOCUMENTOS);
   await pagina.waitForSelector(t("catalogo-item"));
-  await pagina.waitForFunction((s) => document.querySelectorAll(s).length === 3, t("catalogo-alerta"));
+  await pagina.waitForFunction((s) => document.querySelectorAll(s).length === 2, t("catalogo-alerta"));
 
   // Agenda pela praça calculada; o que saiu dos dados aparece pelo resumo.
   assert.deepEqual(await grupos(pagina), [
@@ -126,10 +127,21 @@ async function percorrer({ abrir }, modo, tema, tela) {
   assert.match(await pagina.locator(t("catalogo-total")).innerText(), /^9 imóveis$/);
   assert.match(await cartao(pagina, "ld-saiu").innerText(), /Chácara em Serra Negra[\s\S]*Fora dos dados atuais[\s\S]*R\$ 280 mil/);
   assert.match(await cartao(pagina, "demo-005").innerText(), /R\$ 290 mil[\s\S]*Definir/);
-  assert.match(await cartao(pagina, "demo-004").innerText(), /Abaixo do mínimo[\s\S]*Aprovado[\s\S]*Checklist 3\/\d+/);
+  assert.match(await cartao(pagina, "demo-004").innerText(), /Abaixo do mínimo[\s\S]*Aprovado[\s\S]*Checklist e anotações 3\/\d+/);
   assert.match(await cartao(pagina, "demo-007").innerText(), /Due diligence: risco alto/);
   assert.match(await cartao(pagina, "demo-009").innerText(), /Due diligence: pedida/);
-  assert.deepEqual(await alertas(pagina), ["sem_lance", "dd", "saiu"]);
+  assert.deepEqual(await alertas(pagina), ["dd", "saiu"]);
+
+  // Pendências e pontos de atenção no próprio cartão.
+  assert.match(await cartao(pagina, "demo-005").locator(t("pendencias")).innerText(), /\nSem lance máximo, checklist 0 de \d+/);
+  assert.match(await cartao(pagina, "demo-004").locator(t("pendencias")).innerText(), /\nMáximo abaixo do mínimo, checklist 3 de \d+/);
+  assert.ok((await pagina.locator(`${t("catalogo-item")} ${t("selos-de-alerta")}`).count()) > 0, "pontos de atenção nos cartões");
+
+  // "Precisa de decisão": só leilão em até 7 dias, do mais urgente para o menos, dizendo o que falta.
+  const decisao = (id) => pagina.locator(`${t("precisa-de-decisao")} ${t("decisao")}[data-id="${id}"]`);
+  assert.deepEqual(await pagina.locator(t("decisao")).evaluateAll((l) => l.map((e) => e.dataset.id)), ["demo-005", "demo-004"]);
+  assert.match(await decisao("demo-005").locator(t("decisao-falta")).innerText(), /Sem lance máximo, checklist 0 de/);
+  assert.match(await decisao("demo-004").locator(t("decisao-falta")).innerText(), /Máximo abaixo do mínimo/);
   await conferirTela(pagina, `${nome}: agenda`);
   await foto(`${nome}-2-agenda`);
   await pagina.evaluate(() => (document.getElementById("principal").scrollTop = 620));
@@ -141,17 +153,17 @@ async function percorrer({ abrir }, modo, tema, tela) {
   // Dispensar um alerta grava a marca e não volta.
   await pagina.locator(`${t("catalogo-alerta")}[data-tipo="saiu"] ${t("catalogo-alerta-dispensar")}`).click();
   await gravado(pagina, modo, "catalogo/ld-saiu", (d) => d.alertas_vistos?.saiu === "ausente", `${nome}: dispensar`);
-  assert.deepEqual(await alertas(pagina), ["sem_lance", "dd"]);
+  assert.deepEqual(await alertas(pagina), ["dd"]);
 
-  // O alerta de lance abre a folha já no campo; digitar e fechar salva.
-  await pagina.locator(`${t("catalogo-alerta")}[data-tipo="sem_lance"] ${t("catalogo-alerta-acao")}`).click();
+  // A linha sem lance máximo abre a folha já no campo; digitar e fechar salva.
+  await decisao("demo-005").locator(t("decisao-abrir")).click();
   await pagina.waitForFunction(() => document.activeElement?.id === "catalogo-lance-max");
   await pagina.keyboard.type("310000");
   assert.equal(await pagina.locator(t("catalogo-lance-max")).inputValue(), "310.000");
   await pagina.locator(t("folha-fechar")).click();
   await gravado(pagina, modo, "catalogo/demo-005", (d) => d.lance_max === 310000, `${nome}: lance máximo ao fechar`);
   assert.match(await cartao(pagina, "demo-005").innerText(), /R\$ 310 mil/);
-  assert.deepEqual(await alertas(pagina), ["dd"]);
+  assert.doesNotMatch(await decisao("demo-005").locator(t("decisao-falta")).innerText(), /lance máximo/i);
 
   // Folha do item: etapa, anotações que se salvam sozinhas, checklist com link e aviso.
   await cartao(pagina, "demo-005").locator(t("catalogo-etapa")).click();
@@ -166,8 +178,20 @@ async function percorrer({ abrir }, modo, tema, tela) {
   const conferencia = (id) => pagina.locator(`${t("catalogo-conferencia")}[data-id="${id}"]`);
   assert.equal(await conferencia("consolidacao").count(), 0, "item de outra modalidade");
   assert.equal(await conferencia("matricula_atualizada").locator(t("catalogo-url-nao-confirmada")).count(), 1);
+  assert.match(await conferencia("matricula_atualizada").locator(t("catalogo-url-nao-confirmada")).innerText(), /\.gov\.br ou \.jus\.br/);
   assert.equal(await conferencia("car").locator(t("catalogo-url-nao-confirmada")).count(), 0);
-  const link = conferencia("car").locator("a");
+  // Base e "Ver base legal" só onde o catálogo traz; a regra abre por cima e fechar volta à lista.
+  const naTela = await pagina.locator(t("catalogo-conferencia")).evaluateAll((l) => l.map((e) => e.dataset.id));
+  const comRegra = regras.checklist.filter((i) => naTela.includes(i.id) && regras.regras.some((r) => r.id === i.regra));
+  assert.equal(await pagina.locator(t("catalogo-base-legal")).count(), comRegra.length);
+  assert.equal(await pagina.locator(t("catalogo-base")).count(), regras.checklist.filter((i) => naTela.includes(i.id) && i.base).length);
+  assert.ok(comRegra.length > 0, "o catálogo liga itens a regras");
+  await pagina.locator(t("catalogo-base-legal")).first().click();
+  await pagina.waitForSelector(t("folha-regra"));
+  await foto(`${nome}-5b-base-legal`);
+  await pagina.keyboard.press("Escape");
+  await pagina.waitForSelector(t("folha-regra"), { state: "detached" });
+  const link = conferencia("car").locator(t("catalogo-consulta"));
   assert.equal(await link.getAttribute("href"), "https://www.car.gov.br/");
   assert.match(await link.getAttribute("rel"), /noopener/);
   await conferencia("edital").getByRole("checkbox").click();
@@ -178,11 +202,12 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await foto(`${nome}-6-checklist`);
   await pagina.locator(t("catalogo-pronto")).click();
   await pagina.waitForSelector(t("folha-catalogo-item"), { state: "detached" });
-  assert.match(await cartao(pagina, "demo-005").innerText(), /Em análise[\s\S]*Checklist 2\//);
+  assert.match(await cartao(pagina, "demo-005").innerText(), /Em análise[\s\S]*Checklist e anotações 2\//);
 
   // Checklist de quem tem análise: a folha abre na lista e mostra o que a análise apontou.
   await cartao(pagina, "demo-007").locator(t("catalogo-checklist")).click();
   await pagina.waitForFunction(() => document.activeElement?.classList.contains("catalogo-checklist-titulo"));
+  assert.ok(await pagina.locator(t("catalogo-notas")).isVisible(), "as anotações ficam à vista junto da lista");
   assert.match(await conferencia("ocupacao").innerText(), /Problema apontado na análise/);
   await conferirTela(pagina, `${nome}: checklist com análise`);
   await foto(`${nome}-7-checklist-analise`);
@@ -234,11 +259,12 @@ async function percorrer({ abrir }, modo, tema, tela) {
     assert.equal(arquivo.suggestedFilename(), "catalogo-garimpo-2026-12-29.csv");
     csv = readFileSync(await arquivo.path(), "utf8");
   }
+  await pagina.getByText("Planilha do catálogo salva: catalogo-garimpo-2026-12-29.csv").waitFor();
   assert.equal(csv.trim().split("\r\n").length, 10);
   assert.match(csv, /estrada municipal/);
   await pagina.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await pagina.locator(t("catalogo-copiar")).click();
-  await pagina.getByText("Resumo copiado").waitFor();
+  await pagina.getByText(/Resumo do catálogo copiado \(\d+ imóveis\)/).waitFor();
   assert.equal(await pagina.evaluate(() => navigator.clipboard.readText()), texto);
   await pagina.keyboard.press("Escape");
 

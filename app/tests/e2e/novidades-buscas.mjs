@@ -39,7 +39,7 @@ async function conferirTela(pagina, onde) {
       const c = el.getBoundingClientRect();
       if (c.width === 0) continue;
       // O link do título cobre a linha inteira com ::after; links dentro do relatório são texto corrido.
-      if (el.closest(".novidades-linha-titulo, .md")) continue;
+      if (el.closest(".novidades-linha-titulo, .md, .termo")) continue;
       const extra = el.classList.contains("chip") ? 6 : el.matches("input") ? 2 : 0;
       if (c.height + extra < 43.5 || c.width < 40) pequenos.push(`${el.className || el.tagName} ${c.width}x${c.height}`);
       if (el.scrollWidth > el.clientWidth + 1 && !el.matches("input")) cortados.push(el.textContent.trim().slice(0, 40));
@@ -113,6 +113,11 @@ async function fluxoBuscas({ abrir }, { modo, tema, tela, nome }) {
   assert.equal(await cartao("Casa de campo").locator(t("chave-ativa")).getAttribute("aria-checked"), "true");
   assert.ok(numeroEm(await cartao("Casa de campo").locator(t("ver-busca")).innerText()) > 0);
   assert.ok((await cartao("Casa de campo").locator(t("busca-novos")).count()) === 1);
+  if (tela.width >= 1080) {
+    // Tela larga: duas buscas e "Nova busca" lado a lado, na mesma linha da grade.
+    const topos = await pagina.locator(`${t("busca")}, ${t("nova-busca")}`).evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
+    assert.deepEqual(new Set(topos).size, 1, `${nome}: grade ${topos}`);
+  }
   await conferirTela(pagina, `${nome}: com buscas`);
   await foto(`nb-${nome}-2-lista`, { fullPage: false });
 
@@ -164,12 +169,10 @@ async function fluxoBuscas({ abrir }, { modo, tema, tela, nome }) {
   await pagina.waitForSelector(t("busca"));
   assert.match(await criterios.innerText(), /chácaras/);
 
-  // Editar e salvar pela própria folha de filtros: já abre no nome desta busca.
+  // Editar e salvar pela própria folha de filtros: grava nesta busca, sem perguntar o nome.
   await sitios.locator(t("editar-busca")).click();
   await pagina.locator(t("tipo-haras")).click();
-  await pagina.locator(t("salvar-busca-filtros")).click();
-  assert.equal(await pagina.locator(t("nome-busca")).inputValue(), "Sítios até R$ 800 mil");
-  await pagina.locator(t("confirmar-salvar-busca")).click();
+  await pagina.locator(t("salvar-alteracoes")).click();
   await semFolha(pagina);
   await pagina.waitForTimeout(400);
   assert.equal(await pagina.evaluate(() => location.hash), "#buscas");
@@ -242,6 +245,8 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   assert.match(await pagina.locator(t("desde")).innerText(), /7 dias/);
   assert.match(await pagina.locator(t("secao-novos")).locator("..").locator("..").innerText(), /Nenhuma busca ativa/);
   assert.equal(await pagina.locator(t("mudanca")).count(), 0);
+  assert.match(await pagina.locator(t("contador-proximos")).innerText(), /acompanhados com leilão em 14\sdias/);
+  assert.match(await pagina.locator(t("sem-acompanhados")).innerText(), /^Você ainda não acompanha nenhum imóvel\.$/, "sem relatório não há número geral");
   await conferirTela(pagina, `${nome}: vazio`);
   await foto(`nb-${nome}-1-vazio`);
 
@@ -268,7 +273,9 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   assert.match(await pagina.locator(`section${t("secao-novos")}`).innerText(), /Sem novidade em: Fazendas grandes/);
   const proximos = pagina.locator(`section${t("secao-proximos")} ${t("linha-imovel")}`);
   assert.deepEqual(await proximos.evaluateAll((l) => l.map((e) => e.dataset.id)), ["demo-004", "demo-001", "demo-007"]);
-  assert.match(await proximos.nth(0).innerText(), /Sem lance máximo/);
+  assert.equal(await pagina.locator(t("sem-acompanhados")).count(), 0);
+  assert.match(await proximos.nth(0).locator(t("pendencias")).innerText(), /Sem lance máximo, checklist 0 de \d+/);
+  assert.ok((await proximos.locator(t("selos-de-alerta")).count()) > 0, "pontos de atenção nas linhas");
   assert.match(await proximos.nth(1).innerText(), /Meu máximo/);
   const mudancas = pagina.locator(t("mudanca"));
   assert.match(await mudancas.nth(0).innerText(), /Preço caiu 60%/);
@@ -288,6 +295,15 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   await pagina.locator(t("relatorio")).nth(0).click();
   await pagina.waitForSelector(`${t("texto-relatorio")} .md`);
   assert.equal(await pagina.locator(`${t("texto-relatorio")} a[href^="https://"][rel*="noopener"]`).count() > 5, true);
+  // O resumo fica aberto; as outras seções abrem ao toque.
+  const secoes = pagina.locator(t("secao-relatorio"));
+  assert.match(await secoes.first().innerText(), /^Resumo/);
+  const recolhidas = pagina.locator(`details${t("secao-relatorio")}`);
+  assert.ok((await recolhidas.count()) > 0);
+  assert.equal(await pagina.locator(`details${t("secao-relatorio")}[open]`).count(), 0);
+  assert.match(await recolhidas.first().locator("summary").innerText(), /\d+ ite(m|ns)/);
+  await recolhidas.first().locator("summary").click();
+  assert.ok(await recolhidas.first().locator(".md").isVisible());
   await conferirTela(pagina, `${nome}: relatório`);
   await foto(`nb-${nome}-4-relatorio`);
   await pagina.locator(t("folha-fechar")).click();
@@ -319,6 +335,10 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   assert.equal(await contador("proximos"), 3, "leilão próximo não depende da visita");
   assert.equal(await pagina.locator(`${t("aba-novidades")} .aba-ponto`).count(), 0);
   assert.equal(await mudancas.count(), 3, "as mudanças vistas continuam na lista");
+  if (tela.width >= 1080) {
+    const x = async (id) => (await pagina.locator(`section${t(id)}`).boundingBox()).x;
+    assert.ok((await x("secao-proximos")) < (await x("secao-novos")), "sem achados novos, os leilões ficam à esquerda");
+  }
   await foto(`nb-${nome}-6-visto`);
   await pagina.locator(t("aviso-acao")).click();
   await pagina.waitForSelector(t("marcar-visto"));

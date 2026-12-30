@@ -11,6 +11,9 @@ Escolhas de interpretação:
   inicial. O relatório cujo período contém esse momento mostra os destaques dessa base e avisa
   que se trata da primeira coleta (``resumo.carga_inicial``); os relatórios seguintes só contam
   como novo o que surgiu depois.
+- A data que manda nas listas, nos alertas e nas contagens é a mais próxima entre a próxima praça
+  do registro principal e ``data_divergente.data`` (outro anúncio do mesmo imóvel com leilão antes).
+  Quando é a divergente, o texto diz isso. ``proxima_data`` segue sendo a do registro principal.
 - Lotes acompanhados na etapa ``descartado`` não aparecem. Na etapa ``arrematado`` continuam
   contados, mas não geram alerta nem entram nos próximos leilões.
 - Sem nenhuma busca salva ativa, vale o filtro padrão com o nome "Todos os rurais".
@@ -44,7 +47,9 @@ SINAL_ROTULO = {
     "debitos_arrematante": "débitos por conta do arrematante",
     "passivo_ambiental": "possível passivo ambiental",
     "sem_georreferenciamento": "sem georreferenciamento",
-    "penhoras_multiplas": "penhoras ou indisponibilidade",
+    "maior_area": "parte de área maior",
+    "indisponibilidade": "indisponibilidade de bens",
+    "penhoras_multiplas": "várias penhoras, hipoteca ou outros credores",
     "recurso_pendente": "recurso ou ação pendente",
     "preco_vil_risco": "lance abaixo de 50% da avaliação",
     "condominio_rural": "condomínio ou loteamento rural",
@@ -104,10 +109,11 @@ def _aberto(d: Mapping[str, Any], agora: datetime) -> bool:
 
 
 def _item(d: Mapping[str, Any], agora: datetime) -> dict:
-    from .filtros import desagio_pct, lance_vigente, proxima_praca
+    from .filtros import data_divergente, desagio_pct, lance_vigente, proxima_praca
 
     bruto = dict(d)
     praca = proxima_praca(bruto, agora) or {}
+    divergente = data_divergente(bruto, agora)
     return {
         "id": d.get("id"),
         "titulo": d.get("titulo"),
@@ -120,6 +126,8 @@ def _item(d: Mapping[str, Any], agora: datetime) -> dict:
         "desagio_pct": desagio_pct(bruto, agora),
         "proxima_data": praca.get("data"),
         "praca": praca.get("n"),
+        "data_divergente": divergente,
+        "data_alerta": divergente["data"] if divergente else praca.get("data"),
         "modalidade": d.get("modalidade"),
         "sinais": list(d.get("sinais") or []),
         "nota": d.get("nota"),
@@ -195,6 +203,20 @@ def _contagem(quando: datetime, agora: datetime) -> str:
     return f"em {dias} dias"
 
 
+def frase_data_divergente(item: Mapping[str, Any], com_link: bool = False) -> Optional[str]:
+    """O aviso de que outro anúncio do mesmo imóvel marca o leilão antes, ou ``None``."""
+    div = item.get("data_divergente")
+    antes = _instante(div.get("data")) if isinstance(div, Mapping) else None
+    principal = _instante(item.get("proxima_data"))
+    if antes is None or principal is None:
+        return None
+    fonte = _limpo(div.get("fonte")) or "outro site"
+    if com_link and str(div.get("url") or "").startswith(("https://", "http://")):
+        fonte = _link(fonte, div["url"])
+    return (f"outro anúncio do mesmo imóvel ({fonte}) indica leilão em {antes:%d/%m}, antes da data "
+            f"principal de {principal:%d/%m}: confira no site do leiloeiro")
+
+
 def _nome_praca(n: Any) -> str:
     if n == 0:
         return "encerramento"
@@ -263,12 +285,16 @@ def _alertas_do_catalogo(
                           "Verifique o resultado na fonte.")
             continue
         item = _item(d, agora)
-        quando = _instante(item["proxima_data"])
-        if quando and _ate(item["proxima_data"], agora, ALERTA_LEILAO_DIAS):
-            frase = (f"Leilão {_contagem(quando, agora)}: {titulo}{local}, "
-                     f"{_nome_praca(item['praca'])} em {_data_curta(quando)}")
-            if item["lance_min"] is not None:
-                frase += f", lance mínimo {_reais(item['lance_min'])}"
+        quando = _instante(item["data_alerta"])
+        if quando and _ate(item["data_alerta"], agora, ALERTA_LEILAO_DIAS):
+            divergencia = frase_data_divergente(item)
+            if divergencia:
+                frase = f"Leilão pode ser {_contagem(quando, agora)}: {titulo}{local}: {divergencia}"
+            else:
+                frase = (f"Leilão {_contagem(quando, agora)}: {titulo}{local}, "
+                         f"{_nome_praca(item['praca'])} em {_data_curta(quando)}")
+                if item["lance_min"] is not None:
+                    frase += f", lance mínimo {_reais(item['lance_min'])}"
             urgentes.append((quando, frase + "."))
         teto, lance = _numero(entrada.get("lance_max")), item["lance_min"]
         if teto and lance is not None and lance > teto:
@@ -372,10 +398,10 @@ def montar_relatorio(
     leiloes_7d = leiloes_14d = 0
     for d in abertos:
         item = _item(d, agora)
-        if not _ate(item["proxima_data"], agora, JANELA_PROXIMOS_DIAS):
+        if not _ate(item["data_alerta"], agora, JANELA_PROXIMOS_DIAS):
             continue
         leiloes_14d += 1
-        leiloes_7d += _ate(item["proxima_data"], agora, 7)
+        leiloes_7d += _ate(item["data_alerta"], agora, 7)
         ident = item["id"]
         entrada = seguidos.get(ident)
         acompanhado = entrada is not None and entrada.get("etapa") != "arrematado"
@@ -383,9 +409,9 @@ def montar_relatorio(
             continue
         item["acompanhado"] = acompanhado
         item["buscas"] = buscas_do_imovel.get(ident, [])
-        item["dias"] = _dias_corridos(_instante(item["proxima_data"]), agora)
+        item["dias"] = _dias_corridos(_instante(item["data_alerta"]), agora)
         proximos.append(item)
-    proximos.sort(key=lambda i: (not i["acompanhado"], _instante(i["proxima_data"]), str(i["id"])))
+    proximos.sort(key=lambda i: (not i["acompanhado"], _instante(i["data_alerta"]), str(i["id"])))
 
     fontes = meta.get("fontes") or []
     com_erro = [{"id": f.get("id"), "nome": f.get("nome") or f.get("id"), "erro": f.get("erro")}
@@ -425,8 +451,8 @@ def montar_relatorio(
             "leiloes_14d": leiloes_14d,
             "acompanhados": len(seguidos),
             "acompanhados_com_leilao_3d": sum(
-                _ate(i["proxima_data"], agora, ALERTA_LEILAO_DIAS) for i in com_leilao),
-            "acompanhados_com_leilao_7d": sum(_ate(i["proxima_data"], agora, 7) for i in com_leilao),
+                _ate(i["data_alerta"], agora, ALERTA_LEILAO_DIAS) for i in com_leilao),
+            "acompanhados_com_leilao_7d": sum(_ate(i["data_alerta"], agora, 7) for i in com_leilao),
             "acompanhados_com_leilao_14d": len(com_leilao),
             "fontes_com_erro": com_erro,
         },
@@ -473,6 +499,9 @@ def _linha_item(item: Mapping[str, Any], agora: datetime, prefixo: str = "") -> 
     if item.get("sinais"):
         linha += " Atenção: " + ", ".join(
             SINAL_ROTULO.get(s, _limpo(s)) for s in item["sinais"]) + "."
+    divergencia = frase_data_divergente(item, com_link=True)
+    if divergencia:
+        linha += f" Atenção à data: {divergencia}."
     return linha
 
 
@@ -516,6 +545,9 @@ def para_markdown(rel: dict) -> str:
         "# Relatório Garimpo Rural",
         "",
         f"Período: de {_data_curta(desde)} a {_data_curta(agora)} ({agora:%d/%m/%Y}).",
+        "",
+        f'Contagens de dias ("hoje", "amanhã", "em N dias") feitas a partir de {agora:%d/%m/%Y}. '
+        "O app conta a partir do dia em que é aberto.",
         "",
         "## Resumo",
         "",

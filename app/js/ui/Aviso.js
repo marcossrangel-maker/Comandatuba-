@@ -1,17 +1,28 @@
 /**
  * Avisos curtos na base da tela (região viva para leitores de tela). Somem sozinhos; os que têm
- * ação ("Desfazer") ficam um pouco mais.
+ * ação ("Desfazer") ficam um pouco mais. Trocar de tela tira todos (estado.js). Com uma folha aberta, ficam
+ * acima do rodapé dela (ui/Folha.js publica a posição em --aviso-base).
  */
-import { html, useEffect } from "../lib/preact-htm.js";
+import { html, useEffect, useRef } from "../lib/preact-htm.js";
 import { Icone } from "./icones.js";
 
+const DURACAO_MS = 5000;
+const DURACAO_COM_ACAO_MS = 8000;
+
 function Aviso({ aviso, aoDispensar }) {
+  const ref = useRef(null);
   useEffect(() => {
-    const relogio = setTimeout(() => aoDispensar(aviso.id), aviso.acao ? 7000 : 4000);
+    let relogio;
+    const encerrar = () => {
+      // Quem chegou ao aviso pelo teclado não o perde no meio do caminho.
+      if (ref.current?.querySelector(":focus-visible")) relogio = setTimeout(encerrar, 1000);
+      else aoDispensar(aviso.id);
+    };
+    relogio = setTimeout(encerrar, aviso.acao ? DURACAO_COM_ACAO_MS : DURACAO_MS);
     return () => clearTimeout(relogio);
   }, [aviso.id]);
 
-  return html`<div class="aviso" data-teste="aviso" data-tom=${aviso.tom}>
+  return html`<div class="aviso" data-teste="aviso" data-tom=${aviso.tom} ref=${ref}>
     <span class="aviso-texto">${aviso.texto}</span>
     ${aviso.acao
       ? html`<button

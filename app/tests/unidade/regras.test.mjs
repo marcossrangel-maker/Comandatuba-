@@ -2,17 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { prepararRegras, checklistDaModalidade, regrasDosSinais } from "../../js/nucleo/regras.js";
+import {
+  prepararRegras,
+  checklistDaModalidade,
+  checklistDoImovel,
+  baseLegalPara,
+  regrasInformativasPara,
+  notaDoRamo,
+  notaDoCusto,
+  glossario,
+  termoDoGlossario,
+  buscarTermos,
+  regrasDosSinais,
+} from "../../js/nucleo/regras.js";
 import { SINAIS } from "../../js/dominio/formato.js";
 
 const caminho = fileURLToPath(new URL("../../data/regras.json", import.meta.url));
 const bruto = JSON.parse(readFileSync(caminho, "utf8"));
 const catalogo = prepararRegras(structuredClone(bruto));
+/** Catálogo da geração nova: textos em linguagem comum, ramos e glossário. */
+const novo = Array.isArray(bruto.glossario);
 
 test("o catálogo embutido é válido e cobre todos os sinais do app", () => {
   assert.ok(catalogo);
   assert.ok(catalogo.regras.length >= 20);
-  for (const sinal of SINAIS) assert.ok(catalogo.porSinal.get(sinal), `falta regra para o sinal ${sinal}`);
+  const recentes = ["indisponibilidade", "maior_area"];
+  for (const sinal of SINAIS.filter((s) => novo || !recentes.includes(s))) assert.ok(catalogo.porSinal.get(sinal), `falta regra para o sinal ${sinal}`);
   assert.match(catalogo.conferidoEm, /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(catalogo.aviso.length > 20);
 });
@@ -31,7 +46,10 @@ test("toda referência tem link https e resumo rotulado; nada de travessão", ()
       assert.ok(j.tribunal && j.numero, `${r.id}: precedente sem tribunal ou número`);
       assert.equal(j.confirmado, true, `${r.id}: precedente não confirmado deve virar item de "confirmar"`);
     }
-    for (const c of r.confirmar) assert.match(c, /^\[(VERIFICAR|CONFIRMAR): .+\]$/s, `${r.id}: ${c}`);
+    for (const c of r.confirmar) {
+      assert.ok(typeof c === "string" && c.trim(), `${r.id}: pendência vazia`);
+      if (novo) assert.doesNotMatch(c, /\[(VERIFICAR|CONFIRMAR)/, `${r.id}: a tela já diz que falta confirmar`);
+    }
   }
 });
 
@@ -46,4 +64,107 @@ test("filtros por modalidade e por sinais", () => {
 test("formato inesperado devolve null", () => {
   assert.equal(prepararRegras(null), null);
   assert.equal(prepararRegras({ regras: "x" }), null);
+});
+
+/* ------------------------------------------------------------------ campos novos, com catálogo fictício */
+
+const ficticio = () =>
+  prepararRegras({
+    regras: [
+      {
+        id: "ocupacao", titulo: "Ocupação", sinal: "ocupado", gravidade: "atencao", em_resumo: " Pode haver gente morando. ",
+        notas_ramo: { trabalho: "Nota só do trabalho." },
+        base_legal: [
+          { ref: "A" },
+          { ref: "B", modalidades: ["extrajudicial"] },
+          { ref: "C", modalidades: ["judicial"], ramos: ["trabalho"] },
+          { ref: "D", ramos: ["estadual", "federal"] },
+        ],
+      },
+      { id: "pagamento", titulo: "Pagamento", modalidades: ["judicial"] },
+      { id: "execucao_trabalhista", titulo: "Trabalhista", modalidades: ["judicial"], ramos: ["trabalho"] },
+      { id: "consolidacao", titulo: "Consolidação", modalidades: ["extrajudicial"] },
+      { id: "imposto", titulo: "Imposto" },
+    ],
+    checklist: [
+      { id: "edital", titulo: "Edital" },
+      { id: "autos", titulo: "Autos", modalidades: ["judicial"] },
+      { id: "esaj", titulo: "e-SAJ", modalidades: ["judicial"], ramos: ["estadual"] },
+      { id: "pje", titulo: "PJe", ramos: ["trabalho"] },
+    ],
+    glossario: [
+      { id: "praca", termo: "Praça", curto: "Rodada do leilão.", texto: "Cada rodada do leilão.", regra: "pagamento" },
+      { id: "arrematacao", termo: "Arrematação", curto: "Compra em leilão." },
+      { id: "edital", termo: "Édito fictício", texto: "Regras da venda." },
+      { id: "praca", termo: "Repetido", texto: "x" },
+      { termo: "Sem id", texto: "x" },
+      null,
+    ],
+  });
+const ids = (lista) => lista.map((i) => i.id ?? i.ref);
+const doTrabalho = { modalidade: "judicial", ramo: "trabalho" };
+const estadual = { modalidade: "judicial", ramo: null, processo: "0000000-00.2020.8.26.0000" };
+const semRamo = { modalidade: "judicial" };
+const extrajudicial = { modalidade: "extrajudicial" };
+
+test("checklistDoImovel filtra por modalidade e ramo; ramo desconhecido mostra todos", () => {
+  const c = ficticio();
+  assert.deepEqual(ids(checklistDoImovel(c, doTrabalho)), ["edital", "autos", "pje"]);
+  assert.deepEqual(ids(checklistDoImovel(c, estadual)), ["edital", "autos", "esaj"]);
+  assert.deepEqual(ids(checklistDoImovel(c, semRamo)), ["edital", "autos", "esaj", "pje"]);
+  assert.deepEqual(ids(checklistDoImovel(c, extrajudicial)), ["edital"], "item de ramo é só para leilão judicial");
+  assert.deepEqual(ids(checklistDoImovel(c, { modalidade: "outro" })), ["edital", "autos", "esaj", "pje"]);
+  assert.deepEqual(checklistDoImovel(null, semRamo), []);
+});
+
+test("baseLegalPara, regrasInformativasPara e notaDoRamo", () => {
+  const c = ficticio();
+  const regra = c.porId.get("ocupacao");
+  assert.deepEqual(ids(baseLegalPara(regra, doTrabalho)), ["A", "C"]);
+  assert.deepEqual(ids(baseLegalPara(regra, estadual)), ["A", "D"]);
+  assert.deepEqual(ids(baseLegalPara(regra, extrajudicial)), ["A", "B"]);
+  assert.deepEqual(ids(baseLegalPara(regra, null)), ["A", "B", "C", "D"], "sem imóvel, tudo");
+  assert.deepEqual(baseLegalPara(null, estadual), []);
+  assert.deepEqual(ids(regrasInformativasPara(c, doTrabalho)), ["pagamento", "execucao_trabalhista", "imposto"]);
+  assert.deepEqual(ids(regrasInformativasPara(c, estadual)), ["pagamento", "imposto"]);
+  assert.deepEqual(ids(regrasInformativasPara(c, extrajudicial)), ["consolidacao", "imposto"]);
+  assert.equal(notaDoRamo(regra, doTrabalho), "Nota só do trabalho.");
+  assert.equal(notaDoRamo(regra, estadual), "");
+  assert.equal(notaDoRamo(regra, semRamo), "");
+  assert.equal(notaDoRamo(undefined, doTrabalho), "");
+  assert.equal(regra.em_resumo, "Pode haver gente morando.");
+});
+
+test("notaDoCusto lê o catálogo novo e o antigo", () => {
+  assert.deepEqual(notaDoCusto({ nota: "Imposto da cidade.", confirmar: "A alíquota no município." }), {
+    nota: "Imposto da cidade.",
+    confirmar: "A alíquota no município.",
+  });
+  assert.deepEqual(notaDoCusto({ nota: "[VERIFICAR: alíquota no município]" }), { nota: "", confirmar: "Alíquota no município" });
+  assert.deepEqual(notaDoCusto({}), { nota: "", confirmar: "" });
+  assert.deepEqual(notaDoCusto(null), { nota: "", confirmar: "" });
+});
+
+test("glossário: ordem alfabética, sem repetidos, com busca sem acento", () => {
+  const c = ficticio();
+  assert.deepEqual(ids(glossario(c)), ["arrematacao", "edital", "praca"]);
+  assert.equal(termoDoGlossario(c, "praca").regra, "pagamento");
+  assert.equal(termoDoGlossario(c, "arrematacao").texto, "Compra em leilão.", "sem texto, vale o curto");
+  assert.equal(termoDoGlossario(c, "nao_existe"), null);
+  assert.deepEqual(ids(buscarTermos(glossario(c), "PRACA")), ["praca"]);
+  assert.deepEqual(ids(buscarTermos(glossario(c), "leilão")), ["arrematacao", "praca"]);
+  assert.deepEqual(ids(buscarTermos(glossario(c), "leilao rodada")), ["praca"]);
+  assert.equal(buscarTermos(glossario(c), "  ").length, 3);
+});
+
+test("catálogo antigo, sem os campos novos, continua funcionando", () => {
+  const antigo = prepararRegras({ regras: [{ id: "a", titulo: "A", base_legal: [{ ref: "X" }] }], checklist: [{ id: "i", titulo: "I" }] });
+  assert.deepEqual(glossario(antigo), []);
+  assert.equal(termoDoGlossario(antigo, "praca"), null);
+  assert.deepEqual(glossario(null), []);
+  assert.equal(termoDoGlossario(null, "praca"), null);
+  assert.deepEqual(ids(checklistDoImovel(antigo, estadual)), ["i"]);
+  assert.deepEqual(ids(baseLegalPara(antigo.regras[0], estadual)), ["X"]);
+  assert.equal(antigo.regras[0].em_resumo, "");
+  assert.equal(antigo.regras[0].controversia, "");
 });

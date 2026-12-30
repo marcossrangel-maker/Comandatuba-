@@ -1,7 +1,7 @@
 /** Achados da análise: cartões que abrem, em grupos por gravidade. */
 import { html, useState } from "../../lib/preact-htm.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
-import { plural } from "../../dominio/formato.js";
+import { juntarValores, plural } from "../../dominio/formato.js";
 import { gravidadeInfo, ListaBaseLegal, ListaConfirmar, ListaJurisprudencia } from "../../ui/Referencias.js";
 import { Icone } from "../../ui/icones.js";
 import { Selo } from "../../ui/Selo.js";
@@ -44,7 +44,7 @@ function Bloco({ titulo, children }) {
   return html`<section class="dd-bloco"><h5 class="ref-subtitulo">${titulo}</h5>${children}</section>`;
 }
 
-function Achado({ achado, aberto, aoAlternar }) {
+function Achado({ achado, origem, aberto, aoAlternar }) {
   const g = gravidadeInfo(achado.gravidade);
   const evidencias = lista(achado.evidencias);
   const confirmar = lista(achado.confirmar).filter(ehTexto);
@@ -53,7 +53,7 @@ function Achado({ achado, aberto, aoAlternar }) {
   const cabeca = html`<span class=${`dd-achado-icone dd-tom-${g.tom}`}><${Icone} nome=${g.icone} tamanho=${20} /></span>
     <span class="dd-achado-texto">
       <span class="dd-achado-titulo">${achado.titulo}</span>
-      ${!aberto && ehTexto(achado.o_que_vimos) ? html`<span class="dd-achado-previa">${achado.o_que_vimos}</span>` : null}
+      ${!aberto && ehTexto(achado.o_que_vimos) ? html`<span class="dd-achado-previa">${juntarValores(achado.o_que_vimos)}</span>` : null}
       ${achado.controvertido || confirmar.length
         ? html`<span class="dd-achado-selos">
             ${confirmar.length ? html`<${Selo} tom="atencao">${confirmar.length} a confirmar<//>` : null}
@@ -63,14 +63,18 @@ function Achado({ achado, aberto, aoAlternar }) {
     </span>`;
   return html`<${Expansivel} classe="dd-achado" titulo=${cabeca} aberto=${aberto} aoAlternar=${aoAlternar}
     data-teste="achado" data-achado=${achado.id} data-gravidade=${achado.gravidade}>
-    ${ehTexto(achado.o_que_vimos) ? html`<${Bloco} titulo="O que vimos"><p class="ref-texto">${achado.o_que_vimos}</p><//>` : null}
+    ${ehTexto(achado.em_resumo) ? html`<${Bloco} titulo="Em resumo"><p class="ref-texto">${achado.em_resumo}</p><//>` : null}
+    ${ehTexto(achado.o_que_vimos) ? html`<${Bloco} titulo="O que vimos"><p class="ref-texto">${juntarValores(achado.o_que_vimos)}</p><//>` : null}
     <${Bloco} titulo="Evidências">
       ${evidencias.length
         ? html`<ul class="dd-evidencias">${evidencias.map((e, n) => html`<${Evidencia} key=${n} evidencia=${e} />`)}</ul>`
-        : html`<p class="ref-texto dd-ausente">A análise não indicou trecho nem fonte para este ponto.</p>`}
+        : html`<p class=${classes("ref-texto", !origem && "dd-ausente")} data-teste="achado-origem">
+            ${origem || "A análise não indicou trecho nem fonte para este ponto."}
+          </p>`}
     <//>
     ${ehTexto(achado.por_que_importa) ? html`<${Bloco} titulo="Por que importa"><p class="ref-texto">${achado.por_que_importa}</p><//>` : null}
     ${ehTexto(achado.o_que_fazer) ? html`<${Bloco} titulo="O que fazer"><p class="ref-texto">${achado.o_que_fazer}</p><//>` : null}
+    ${ehTexto(achado.controversia) ? html`<${Bloco} titulo="Pontos controvertidos"><p class="ref-texto">${achado.controversia}</p><//>` : null}
     ${confirmar.length ? html`<${Bloco} titulo="A confirmar antes de usar"><${ListaConfirmar} itens=${confirmar} /><//>` : null}
     ${base.length
       ? html`<${ListaQueAbre} titulo=${`Base legal (${base.length})`} teste="abrir-base-legal"><${ListaBaseLegal} itens=${base} /><//>`
@@ -82,8 +86,11 @@ function Achado({ achado, aberto, aoAlternar }) {
   <//>`;
 }
 
-/** @param {{grupos: {gravidade: string, itens: object[]}[]}} props resultado de agruparAchados */
-export function Achados({ grupos }) {
+/**
+ * @param {{grupos: {gravidade: string, itens: object[]}[], origemDe: (achado: object) => string}} props grupos: resultado de
+ *   agruparAchados; origemDe: procedência do achado que veio sem trecho
+ */
+export function Achados({ grupos, origemDe }) {
   const chaves = grupos.flatMap((g) => g.itens.map((a) => a.chave));
   const [abertos, definir] = useState(() => new Set());
   const todos = chaves.length > 0 && chaves.every((c) => abertos.has(c));
@@ -103,7 +110,7 @@ export function Achados({ grupos }) {
         <h3 class=${`dd-grupo-titulo dd-tom-${g.tom}`}>
           ${g.rotulo}<span class="dd-grupo-total" aria-label=${plural(itens.length, "achado", "achados")}>${itens.length}</span>
         </h3>
-        ${itens.map((a) => html`<${Achado} key=${a.chave} achado=${a} aberto=${abertos.has(a.chave)} aoAlternar=${() => alternar(a.chave)} />`)}
+        ${itens.map((a) => html`<${Achado} key=${a.chave} achado=${a} origem=${origemDe(a)} aberto=${abertos.has(a.chave)} aoAlternar=${() => alternar(a.chave)} />`)}
       </section>`;
     })}
   </div>`;

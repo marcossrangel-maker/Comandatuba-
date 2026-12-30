@@ -4,14 +4,21 @@ import {
   areaDoAnuncioAcrescenta,
   arquivoDoLeilao,
   buscaNoMapa,
+  construcaoDe,
   documentosAusentes,
   documentosDe,
   equivalentesDeArea,
   faltam,
+  faltamNoAnuncio,
   historicoDe,
+  justicaDe,
   linhaDoTempo,
+  nomeDoCartorio,
+  outraDataDe,
   pctDaAvaliacao,
+  procedenciaDoSinal,
   processoDoTjsp,
+  ruralAConfirmar,
   seloDoLeilao,
   textoDaMudanca,
   textoDoLeilao,
@@ -133,7 +140,7 @@ test("documentos: ordem de leitura, só https, e o que falta", () => {
     ],
   };
   assert.deepEqual(documentosDe(imovel).map((d) => [d.rotulo, d.titulo]), [["Edital", ""], ["Matrícula", ""]]);
-  assert.deepEqual(documentosAusentes(imovel), ["laudo de avaliação"]);
+  assert.deepEqual(documentosAusentes(imovel), [{ nome: "laudo de avaliação", termo: "" }]);
 });
 
 test("histórico: frases, ordem e entrada pela primeira vez", () => {
@@ -152,4 +159,64 @@ test("histórico: frases, ordem e entrada pela primeira vez", () => {
   );
   assert.deepEqual(lista.map((e) => e.quando), ["29/12/2026", "28/12/2026", "01/12/2026"]);
   assert.equal(lista[2].texto, "Entrou na lista");
+});
+
+test("construção: a área vale mais; sem ela, só o que o anúncio diz", () => {
+  assert.equal(construcaoDe({ area_construida_m2: 180, tem_construcao: true }).valor, "180 m²");
+  const tem = construcaoDe({ tem_construcao: true });
+  assert.equal(tem.valor + tem.apoio, "Tem casa ou construção, segundo o anúncio (área não informada)");
+  const nao = construcaoDe({ tem_construcao: false });
+  assert.equal(nao.valor + nao.apoio, "Sem construção, segundo o anúncio");
+  assert.equal(construcaoDe({}).valor, "");
+});
+
+test("rural a confirmar só com confiança baixa e conhecida", () => {
+  assert.equal(ruralAConfirmar({ confianca_rural: 0.4 }), true);
+  assert.equal(ruralAConfirmar({ confianca_rural: 0.6 }), false);
+  assert.equal(ruralAConfirmar({}), false);
+});
+
+test("o que falta no anúncio depende da modalidade", () => {
+  const nomes = (imovel) => faltamNoAnuncio(imovel).map((i) => i.nome);
+  assert.deepEqual(nomes({ modalidade: "judicial" }), ["avaliação", "matrícula", "número do processo", "leiloeiro", "edital"]);
+  assert.deepEqual(nomes({ modalidade: "venda_direta", avaliacao: 0 }), ["avaliação", "matrícula", "edital"]);
+  const completo = { modalidade: "extrajudicial", avaliacao: 1, matricula: "1", leiloeiro: "L", docs: [{ tipo: "edital", url: "https://a/e.pdf" }] };
+  assert.deepEqual(nomes(completo), []);
+  assert.deepEqual(nomes({ ...completo, matricula: "", docs: [...completo.docs, { tipo: "matricula", url: "https://a/m.pdf" }] }), []);
+});
+
+test("Justiça e tribunal, só no leilão judicial", () => {
+  assert.equal(justicaDe({ modalidade: "judicial", ramo: "trabalho", tribunal: "TRT15" }), "Justiça do Trabalho, TRT-15");
+  assert.equal(justicaDe({ modalidade: "judicial", ramo: "trabalho" }), "Justiça do Trabalho");
+  assert.equal(justicaDe({ modalidade: "judicial" }), "");
+});
+
+test("outra data: aviso com data, hora e site, só com o imóvel aberto e a data ainda por vir", () => {
+  const data_divergente = { data: "2026-12-31T10:00:00-03:00", fonte: "Outro site", url: "https://www.example.com/o", lance_min: null };
+  const imovel = { ...IMOVEL, data_divergente };
+  assert.deepEqual(outraDataDe(imovel, AGORA), { quando: "31/12/2026, às 10h", site: "Outro site", url: "https://www.example.com/o" });
+  assert.equal(outraDataDe({ ...imovel, status: "suspenso" }, AGORA), null);
+  assert.equal(outraDataDe(IMOVEL, AGORA), null);
+  assert.match(textoDoLeilao(imovel, null, null, outraDataDe(imovel, AGORA)), /outro anúncio deste imóvel indica 31\/12\/2026, às 10h \(Outro site\)/);
+});
+
+test("procedência: trecho entre aspas; frase da coleta como está", () => {
+  const imovel = { sinais_trechos: { fracao_ideal: "parte ideal de 50%", ocupado: "Campo de ocupação informado pela fonte: ocupado" } };
+  assert.equal(procedenciaDoSinal(imovel, "fracao_ideal"), 'Trecho do anúncio: "parte ideal de 50%"');
+  assert.equal(procedenciaDoSinal(imovel, "ocupado"), "Campo de ocupação informado pela fonte: ocupado");
+  assert.equal(procedenciaDoSinal(imovel, "usufruto"), "");
+});
+
+test("venda direta não tem praça: selo, linha do tempo e agenda falam em venda", () => {
+  const venda = { ...IMOVEL, modalidade: "venda_direta", pracas: [{ n: 1, data: "2027-01-03T14:00:00-03:00", lance_min: 750000 }] };
+  assert.equal(seloDoLeilao(venda, situacao(venda, AGORA)), "Venda direta");
+  assert.equal(linhaDoTempo(venda, AGORA)[0].rotulo, "Venda direta");
+  assert.match(textoDoLeilao(venda, venda.pracas[0], 750000), /^Venda direta, prazo informado no anúncio: /);
+});
+
+test("cartório por extenso", () => {
+  assert.equal(nomeDoCartorio("RI de Atibaia"), "Registro de Imóveis de Atibaia");
+  assert.equal(nomeDoCartorio("1º CRI de Campinas"), "1º Registro de Imóveis de Campinas");
+  assert.equal(nomeDoCartorio("Cartório de Itu"), "Cartório de Itu");
+  assert.equal(nomeDoCartorio(null), "");
 });

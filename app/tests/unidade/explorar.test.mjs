@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buscarMunicipios } from "../../js/ui/CampoMunicipios.js";
 import { juntarTermos } from "../../js/ui/CampoTermos.js";
+import { partesDoResumo } from "../../js/telas/explorar/resumo.js";
 import { saidasDoFiltro } from "../../js/telas/explorar/saidas.js";
 import { contar, filtroPadrao } from "../../js/dominio/filtros.js";
 
@@ -48,4 +49,14 @@ test("saídas da lista vazia: só critérios em uso, com o total que cada retira
   );
   for (const s of saidas) assert.equal(contar(imoveis, s.sem, AGORA), s.total);
   assert.deepEqual(saidasDoFiltro(imoveis, filtroPadrao(), AGORA), []);
+});
+
+test("resumo da barra: pedaços curtos, e nada no filtro padrão", () => {
+  assert.deepEqual(partesDoResumo(filtroPadrao()), []);
+  assert.deepEqual(partesDoResumo({ ...filtroPadrao(), tipos: ["sitio"], dist_max_km: 150, com_construcao: true }), [
+    "Sítios",
+    "até 150 km da capital",
+    "com casa",
+  ]);
+  assert.deepEqual(partesDoResumo({ ...filtroPadrao(), com_construcao: false }), ["sem construção"]);
 });

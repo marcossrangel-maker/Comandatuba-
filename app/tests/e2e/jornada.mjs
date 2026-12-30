@@ -32,6 +32,8 @@ function examinar() {
   const semNome = [];
   for (const el of raiz.querySelectorAll("button, a[href], input:not([type=file]), textarea, select")) {
     if (el.disabled || el.getClientRects().length === 0) continue;
+    // Dentro de uma parte recolhida o elemento ainda tem caixa, mas ninguém o vê nem o toca.
+    if (el.closest("details:not([open])")) continue;
     if (!(el.getAttribute("aria-label") || el.innerText?.trim() || el.labels?.length || el.getAttribute("aria-labelledby"))) semNome.push(nome(el));
     if (el.closest(".mapa-quadro")) continue; // bolhas vizinhas podem se tocar; mapa.mjs trata delas
     el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
@@ -44,10 +46,13 @@ function examinar() {
     const alvo = document.elementFromPoint(x, y);
     const dono = el.closest("label") ?? el;
     if (!alvo || !(dono.contains(alvo) || alvo.contains(el) && alvo.tagName === "LABEL")) cobertos.push(`${nome(el)} por ${alvo ? alvo.className?.baseVal ?? alvo.className : "nada"}`);
-    // Chips e segmentos compactos ampliam a área de toque com ::before.
+    // Chips e segmentos compactos ampliam a área de toque com ::before; as palavras do glossário, com ::after.
     const extra = el.closest(".chip, .segmentado-compacto") ? 6 : el.matches("input") ? 2 : 0;
+    const ampliada = el.matches(".termo") ? getComputedStyle(el, "::after") : null;
+    const largura = ampliada ? parseFloat(ampliada.width) : r.width;
+    const altura = ampliada ? parseFloat(ampliada.height) : r.height + extra;
     const semLimite = el.closest(".md, label") || el.classList.contains("cartao-link") || el.matches(".catalogo-item-link, .novidades-linha-titulo a");
-    if (!semLimite && (r.height + extra < 43.5 || r.width < 40)) pequenos.push(`${nome(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    if (!semLimite && !(altura >= 43.5 && largura >= 40)) pequenos.push(`${nome(el)} ${Math.round(largura)}x${Math.round(altura)}`);
   }
   for (const el of raiz.querySelectorAll("*")) {
     if ((el.scrollTop || el.scrollLeft) && !rolaveis.some(([r]) => r === el)) {
@@ -125,6 +130,9 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
   await pagina.waitForSelector('.vinheta[data-desenhada="sim"]');
   const total = await um("cartao").count();
   await conferir("explorar");
+  const fecharGlossario = await abrirFolha(um("entender-termos"), "folha-glossario");
+  await conferir("glossario");
+  await fecharGlossario();
   const fecharFiltros = await abrirFolha(um("pilula-busca"), "folha-filtros");
   await conferir("filtros");
   await fecharFiltros();
@@ -135,6 +143,8 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
   await um("aplicar-filtros").click();
   await semFolha();
   await pagina.waitForFunction(([s, n]) => document.querySelectorAll(s).length === n, [t("cartao"), previsto]);
+  // Logo depois da troca da lista, um toque no cartão é tomado como sobra do gesto anterior (explorar.js).
+  await pagina.waitForTimeout(450);
 
   /* Imóvel com pontos de atenção */
   const cartao = pagina.locator(`${t("cartao")}[data-id="${ID}"]`);
@@ -151,6 +161,9 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
   const regra = um("folha-regra");
   assert.ok((await regra.locator(`${t("base-legal")} a[href^="https://"][rel*="noopener"]`).count()) > 0, `${nome}: base legal sem link`);
   assert.match(await regra.innerText(), /\d{2}\/\d{2}\/\d{4}/, `${nome}: falta a data da conferência`);
+  // A base legal começa recolhida: abrir mostra as referências com o link à vista.
+  await regra.locator(`${t("abrir-base-legal-regra")} > summary, summary${t("abrir-base-legal-regra")}`).first().click();
+  assert.ok(await regra.locator(`${t("base-legal")} a[href^="https://"]`).first().isVisible(), `${nome}: a base legal não abriu`);
   await conferir("regra");
   await fecharRegra();
 
@@ -158,7 +171,10 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
   await um("acompanhar").click();
   await pagina.waitForSelector(t("etapa-atual"));
   const salvo = await gravado(`catalogo/${ID}`, (d) => d?.etapa === "interesse");
-  assert.equal(salvo.resumo.modalidade, "judicial");
+  assert.deepEqual([salvo.resumo.modalidade, salvo.resumo.ramo, salvo.resumo.tribunal], ["judicial", "estadual", "TJSP"]);
+  // O painel do acompanhamento surge na própria tela, com o que falta decidir.
+  await pagina.waitForSelector(t("acompanhamento"));
+  assert.match(await um("painel-etapa").innerText(), /Interesse/);
   await um("etapa-atual").click();
   await pagina.waitForSelector(t("folha-etapa"));
   await conferir("etapa");
@@ -209,6 +225,8 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
   await aba("catalogo");
   await pagina.waitForSelector(t("catalogo-item"));
   await conferir("catalogo");
+  // Sem o checklist conferido, o imóvel ainda pede decisão se o leilão estiver perto; aqui faltam 9 dias.
+  assert.equal(await um("precisa-de-decisao").count(), 0);
   const fecharItem = await abrirFolha(um("catalogo-checklist"), "folha-catalogo-item");
   await pagina.waitForSelector(t("catalogo-conferencia"));
   const marcas = um("catalogo-conferencia").getByRole("checkbox");
@@ -218,7 +236,7 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
   assert.match(await um("catalogo-progresso").innerText(), /^2 de \d+$/);
   await conferir("checklist");
   await fecharItem();
-  assert.match(await um("catalogo-checklist").innerText(), /Checklist 2\/\d+/);
+  assert.match(await um("catalogo-checklist").innerText(), /Checklist e anotações 2\/\d+/);
 
   /* Análise concluída, aberta pelo alerta do Catálogo */
   await definir(`dd/${ID}`, ANALISE);

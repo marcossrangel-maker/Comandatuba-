@@ -1,4 +1,5 @@
 /** Apoio da seção de due diligence: funções puras, sem DOM. */
+import { juntarNomes } from "./calculos.js";
 
 const PESO = { critico: 0, atencao: 1, info: 2 };
 
@@ -15,6 +16,29 @@ export function achadosPrincipais(achados, quantos = 3) {
     .slice(0, quantos)
     .map((r) => r.a);
   return { principais: riscos, outros: validos.length - riscos.length };
+}
+
+const NOME_DO_DOCUMENTO = {
+  edital: ["edital", "editais"],
+  matricula: ["matrícula", "matrículas"],
+  laudo: ["laudo de avaliação", "laudos de avaliação"],
+  certidao: ["certidão", "certidões"],
+  processo: ["peça do processo", "peças do processo"],
+};
+
+/** Documentos por tipo, com a contagem: "3 editais, matrícula e laudo de avaliação". "" sem documento. */
+export function documentosEmFrase(docs) {
+  const contagem = new Map();
+  for (const d of Array.isArray(docs) ? docs : []) {
+    const tipo = d && NOME_DO_DOCUMENTO[d.tipo] ? d.tipo : "outro";
+    contagem.set(tipo, (contagem.get(tipo) ?? 0) + 1);
+  }
+  return juntarNomes(
+    [...contagem].map(([tipo, n]) => {
+      const [um, varios] = NOME_DO_DOCUMENTO[tipo] ?? ["outro documento", "outros documentos"];
+      return n === 1 ? um : `${n} ${varios}`;
+    }),
+  );
 }
 
 /** Sugestão de tipo pelo nome do arquivo; a pessoa pode trocar. */

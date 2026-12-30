@@ -1,0 +1,74 @@
+[
+ {
+  "id": "end-trt2-consulta",
+  "tema": "Endereço da lista de verificação: consulta de processos do TRT da 2ª Região",
+  "afirmacao": "Página oficial de consulta processual do Tribunal Regional do Trabalho da 2ª Região (São Paulo).",
+  "dispositivo": "TRT da 2ª Região, serviço 'Consulta processual'",
+  "tipo": "endereco",
+  "status": "confirmado",
+  "fonte_url": "https://ww2.trt2.jus.br/servicos/consultas/consulta-processual",
+  "trecho": "",
+  "observacao": "Conferido em 30/12/2026: o endereço e o título da página foram exibidos pela busca na internet em resultado do próprio tribunal. A página não pôde ser aberta neste ambiente. O endereço direto da consulta do PJe (pje.trt2.jus.br/consultaprocessual) não foi confirmado e por isso não é usado.",
+  "controvertido": false
+ },
+ {
+  "id": "end-trt15-consulta",
+  "tema": "Endereço da lista de verificação: consulta de processos do TRT da 15ª Região",
+  "afirmacao": "Página oficial de consulta processual do Tribunal Regional do Trabalho da 15ª Região (Campinas).",
+  "dispositivo": "TRT da 15ª Região, serviço 'Consulta processual'",
+  "tipo": "endereco",
+  "status": "confirmado",
+  "fonte_url": "https://trt15.jus.br/servicos/consulta-processual",
+  "trecho": "",
+  "observacao": "Conferido em 30/12/2026: o endereço e o título da página foram exibidos pela busca na internet em resultado do próprio tribunal. A página não pôde ser aberta neste ambiente.",
+  "controvertido": false
+ },
+ {
+  "id": "end-trf3-consulta",
+  "tema": "Endereço da lista de verificação: consulta de processos da Justiça Federal da 3ª Região",
+  "afirmacao": "Página oficial da carta de serviços do TRF da 3ª Região com a consulta processual do 1º e do 2º graus, dos Juizados Especiais Federais e das Turmas Recursais de São Paulo e Mato Grosso do Sul, por número do processo, CPF ou nome.",
+  "dispositivo": "TRF da 3ª Região, carta de serviços, 'Consulta processual'",
+  "tipo": "endereco",
+  "status": "confirmado",
+  "fonte_url": "https://www.trf3.jus.br/carta-servicos/consulta-processual",
+  "trecho": "",
+  "observacao": "Conferido em 30/12/2026: o endereço e a descrição do serviço foram exibidos pela busca na internet em resultado do próprio tribunal. A página não pôde ser aberta neste ambiente. O endereço direto do PJe de 1º grau (pje1g.trf3.jus.br/pje/ConsultaPublica/listView.seam) apareceu em cartilha do tribunal sob o título dos Juizados e não foi confirmado como a consulta das varas: por isso não é usado.",
+  "controvertido": false
+ },
+ {
+  "id": "end-ccir-emissao",
+  "tema": "Endereço da lista de verificação: emissão do CCIR",
+  "afirmacao": "Página oficial do serviço 'Emitir o Certificado de Cadastro de Imóvel Rural (CCIR)' no portal gov.br.",
+  "dispositivo": "gov.br, serviço 'Emitir o Certificado de Cadastro de Imóvel Rural (CCIR)'",
+  "tipo": "endereco",
+  "status": "confirmado",
+  "fonte_url": "https://www.gov.br/pt-br/servicos/emitir-o-certificado-de-cadastro-de-imovel-rural-ccir",
+  "trecho": "",
+  "observacao": "Conferido em 30/12/2026: o endereço e o título do serviço foram exibidos pela busca na internet em resultado do portal gov.br. A página não pôde ser aberta neste ambiente. O endereço direto do sistema (sncr.serpro.gov.br/ccir/emissao), usado antes na lista, só apareceu em notícia de entidade do setor que cita o INCRA: foi trocado pela página do serviço, que leva ao sistema.",
+  "controvertido": false
+ },
+ {
+  "id": "end-ibama-embargos",
+  "tema": "Endereço da lista de verificação: autuações e embargos do Ibama",
+  "afirmacao": "Página oficial do serviço 'Consultar autuações ambientais e embargos' do Ibama no portal gov.br.",
+  "dispositivo": "gov.br, serviço 'Consultar autuações ambientais e embargos' (Ibama)",
+  "tipo": "endereco",
+  "status": "confirmado",
+  "fonte_url": "https://www.gov.br/pt-br/servicos/consultar-autuacoes-ambientais-e-embargos",
+  "trecho": "",
+  "observacao": "Conferido em 30/12/2026: o endereço e o título do serviço foram exibidos pela busca na internet em resultado do portal gov.br; página do Ibama exibida na mesma busca aponta a consulta pública de áreas embargadas em servicos.ibama.gov.br/ctf/publico/areasembargadas/. As páginas não puderam ser abertas neste ambiente. O endereço antigo da lista, com nome de arquivo no fim, não foi confirmado e foi trocado pela página do serviço.",
+  "controvertido": false
+ },
+ {
+  "id": "end-matricula-ridigital",
+  "tema": "Endereço da lista de verificação: pedido eletrônico de certidão de matrícula",
+  "afirmacao": "Portal do Operador Nacional do Registro Eletrônico de Imóveis (ONR) para pedido de certidão digital de matrícula.",
+  "dispositivo": "ONR, portal 'RI Digital' (antigo SAEC), serviço 'Certidão digital'",
+  "tipo": "endereco",
+  "status": "parcial",
+  "fonte_url": "https://ridigital.org.br/",
+  "trecho": "",
+  "observacao": "NÃO confirmado. A busca de 30/12/2026 exibiu manual do ONR (https://registradores.onr.org.br/Downloads/SAEC_CertidaoDigital.pdf) e notícias de 10/2024 segundo as quais o serviço passou a se chamar RI Digital, em ridigital.org.br (menu Serviços, Certidão digital), mas as fontes divergem entre os dois domínios (registradores.onr.org.br e ridigital.org.br) e nenhuma página pôde ser aberta neste ambiente. Na lista de verificação o endereço segue marcado como não confirmado.",
+  "controvertido": false
+ }
+]

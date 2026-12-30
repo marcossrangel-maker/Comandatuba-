@@ -4,9 +4,14 @@
  *
  * Toda informação jurídica mostrada pelo app sai daqui. As telas não escrevem texto jurídico próprio.
  * carregarRegras nunca lança erro: devolve null quando o arquivo não pôde ser lido, e a tela diz isso.
+ *
+ * Um catálogo antigo, sem os campos mais novos (em_resumo, controversia, ramos, notas_ramo, glossario),
+ * continua valendo: os textos ficam vazios e os filtros por ramo não tiram nada.
  */
 import { urlDoApp } from "./plataforma.js";
 import { useEffect, useState } from "../lib/preact-htm.js";
+import { ramoDe, tribunalDe } from "../dominio/imovel.js";
+import { semAcento, separarConfirmar, textoConfirmar } from "../dominio/formato.js";
 
 const LIMITE_MS = 20000;
 let promessa = null;
@@ -19,10 +24,23 @@ let carregado = null;
  * @property {Map<string, object>} porSinal regra por sinal do imóvel
  * @property {object[]} checklist itens de conferência antes do lance
  * @property {{aviso: string, itens: object[], parcelamento_judicial: object} | null} custos
+ * @property {{id: string, termo: string, curto: string, texto: string, regra: string | null}[]} glossario em ordem alfabética
+ * @property {Map<string, object>} porTermo termo do glossário por id
  * @property {{verificado: string, nao_verificado: string, fonte_oficial: string}} legenda
  * @property {string} aviso aviso geral a mostrar junto das referências
  * @property {string} conferidoEm data ISO da conferência das referências
  */
+
+const textoOuVazio = (v) => (typeof v === "string" ? v.trim() : "");
+const listaOuVazia = (v) => (Array.isArray(v) ? v : []);
+
+function prepararGlossario(bruto) {
+  const vistos = new Set();
+  return listaOuVazia(bruto)
+    .filter((t) => t && textoOuVazio(t.id) && textoOuVazio(t.termo) && (textoOuVazio(t.texto) || textoOuVazio(t.curto)) && !vistos.has(t.id) && vistos.add(t.id))
+    .map((t) => ({ id: t.id, termo: textoOuVazio(t.termo), curto: textoOuVazio(t.curto), texto: textoOuVazio(t.texto) || textoOuVazio(t.curto), regra: textoOuVazio(t.regra) || null }))
+    .sort((a, b) => a.termo.localeCompare(b.termo, "pt-BR"));
+}
 
 /** Monta os índices a partir do JSON bruto. Devolve null se o formato não for o esperado. */
 export function prepararRegras(bruto) {
@@ -31,18 +49,24 @@ export function prepararRegras(bruto) {
   const porId = new Map();
   const porSinal = new Map();
   for (const r of regras) {
-    r.base_legal = Array.isArray(r.base_legal) ? r.base_legal : [];
-    r.jurisprudencia = Array.isArray(r.jurisprudencia) ? r.jurisprudencia : [];
-    r.confirmar = Array.isArray(r.confirmar) ? r.confirmar : [];
-    r.modalidades = Array.isArray(r.modalidades) ? r.modalidades : [];
+    r.base_legal = listaOuVazia(r.base_legal);
+    r.jurisprudencia = listaOuVazia(r.jurisprudencia);
+    r.confirmar = listaOuVazia(r.confirmar);
+    r.modalidades = listaOuVazia(r.modalidades);
+    r.ramos = listaOuVazia(r.ramos);
+    r.em_resumo = textoOuVazio(r.em_resumo);
+    r.controversia = textoOuVazio(r.controversia);
     porId.set(r.id, r);
     if (typeof r.sinal === "string" && r.sinal) porSinal.set(r.sinal, r);
   }
   const custos = bruto.custos && Array.isArray(bruto.custos.itens) ? bruto.custos : null;
+  const glossario = prepararGlossario(bruto.glossario);
   return {
     regras,
     porId,
     porSinal,
+    glossario,
+    porTermo: new Map(glossario.map((t) => [t.id, t])),
     checklist: Array.isArray(bruto.checklist) ? bruto.checklist.filter((i) => i && typeof i.id === "string") : [],
     custos,
     legenda: bruto.legenda && typeof bruto.legenda === "object" ? bruto.legenda : {},
@@ -51,12 +75,107 @@ export function prepararRegras(bruto) {
   };
 }
 
-/** Itens da lista de conferência que se aplicam a uma modalidade. */
+/** Itens da lista de conferência que se aplicam a uma modalidade, sem olhar o ramo. Com o imóvel em mãos, use checklistDoImovel. */
 export function checklistDaModalidade(catalogo, modalidade) {
   if (!catalogo) return [];
   return catalogo.checklist.filter(
     (i) => !Array.isArray(i.modalidades) || !i.modalidades.length || !modalidade || i.modalidades.includes(modalidade),
   );
+}
+
+/**
+ * Diz se algo do catálogo (regra, item da lista de conferência ou referência) vale para um imóvel.
+ * - `modalidades`: vale quando a modalidade do imóvel está na lista, ou quando ela não é conhecida.
+ * - `ramos`: vale quando o leilão é judicial e do ramo listado, ou judicial de ramo desconhecido.
+ * Lista ausente ou vazia não restringe.
+ */
+function valePara(item, imovel) {
+  const modalidade = imovel?.modalidade && imovel.modalidade !== "outro" ? imovel.modalidade : null;
+  if (modalidade && listaOuVazia(item.modalidades).length && !item.modalidades.includes(modalidade)) return false;
+  if (listaOuVazia(item.ramos).length === 0 || !modalidade) return true;
+  if (modalidade !== "judicial") return false;
+  const ramo = ramoDe(imovel);
+  return ramo === null || item.ramos.includes(ramo);
+}
+
+/**
+ * Itens da lista de conferência que se aplicam a um imóvel: modalidade e, no leilão judicial, ramo da Justiça.
+ * @param {Catalogo | null} catalogo
+ * @param {{modalidade?: string, ramo?: string | null, processo?: string | null}} imovel
+ * @returns {object[]}
+ */
+export function checklistDoImovel(catalogo, imovel) {
+  if (!catalogo) return [];
+  // Com o tribunal conhecido, sai o item que aponta a consulta de OUTRO tribunal (campo `tribunal` do item).
+  const tribunal = tribunalDe(imovel);
+  return catalogo.checklist.filter((i) => valePara(i, imovel) && (!tribunal || !i.tribunal || i.tribunal === tribunal));
+}
+
+/**
+ * Referências legais de uma regra que se aplicam ao imóvel. Sem imóvel, todas.
+ * @returns {object[]}
+ */
+export function baseLegalPara(regra, imovel) {
+  const itens = listaOuVazia(regra?.base_legal);
+  return imovel ? itens.filter((b) => b && valePara(b, imovel)) : itens;
+}
+
+/**
+ * Precedentes de uma regra que se aplicam ao imóvel (mesma regra de modalidade e ramo da base legal). Sem imóvel, todos.
+ * @returns {object[]}
+ */
+export function jurisprudenciaPara(regra, imovel) {
+  const itens = listaOuVazia(regra?.jurisprudencia);
+  return imovel ? itens.filter((j) => j && valePara(j, imovel)) : itens;
+}
+
+/**
+ * Regras gerais (sem sinal: consolidação, intimações, pagamento, ITBI...) que valem para o imóvel,
+ * na ordem do catálogo.
+ * @returns {object[]}
+ */
+export function regrasInformativasPara(catalogo, imovel) {
+  return catalogo ? catalogo.regras.filter((r) => !r.sinal && valePara(r, imovel)) : [];
+}
+
+/**
+ * Parágrafo adicional de uma regra para o ramo da Justiça do leilão.
+ * @returns {string} "" quando não há nota ou o ramo não é conhecido
+ */
+export function notaDoRamo(regra, imovel) {
+  const ramo = ramoDe(imovel);
+  return ramo ? textoOuVazio(regra?.notas_ramo?.[ramo]) : "";
+}
+
+/**
+ * Nota de um item de custo e o que falta conferir. Aceita o catálogo antigo, em que a pendência vinha
+ * dentro da nota, entre colchetes.
+ * @param {{nota?: string, confirmar?: string}} item item de custos.itens
+ * @returns {{nota: string, confirmar: string}} "" em cada campo quando não há
+ */
+export function notaDoCusto(item) {
+  const partes = separarConfirmar(item?.nota);
+  return { nota: partes.texto, confirmar: textoConfirmar(item?.confirmar) || partes.confirmar.join(" ") };
+}
+
+/** Termos do glossário, em ordem alfabética ([] quando o catálogo não traz glossário). */
+export function glossario(catalogo) {
+  return catalogo?.glossario ?? [];
+}
+
+/** @returns {{id: string, termo: string, curto: string, texto: string, regra: string | null} | null} */
+export function termoDoGlossario(catalogo, id) {
+  return catalogo?.porTermo?.get(id) ?? null;
+}
+
+/** Busca simples no glossário: todas as palavras precisam aparecer no termo ou na explicação, sem acento nem caixa. */
+export function buscarTermos(lista, consulta) {
+  const palavras = semAcento(consulta).split(/\s+/).filter(Boolean);
+  if (palavras.length === 0) return lista;
+  return lista.filter((t) => {
+    const onde = semAcento(`${t.termo} ${t.curto} ${t.texto}`);
+    return palavras.every((p) => onde.includes(p));
+  });
 }
 
 /** Regras dos sinais de um imóvel, na ordem do catálogo (críticos primeiro). */

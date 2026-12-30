@@ -36,20 +36,21 @@ _ROTULOS = {"edital": "Edital", "matricula": "Matrícula", "laudo": "Laudo", "ou
 
 # sinais que cada tipo de documento pode gerar (os demais dependem de dados do imóvel)
 _SINAIS_DE_TEXTO = (
-    "fracao_ideal", "direitos_possessorios", "nua_propriedade", "arrendamento", "sem_matricula",
-    "debitos_arrematante", "passivo_ambiental", "sem_georreferenciamento", "penhoras_multiplas",
-    "recurso_pendente", "condominio_rural",
+    "fracao_ideal", "direitos_possessorios", "nua_propriedade", "maior_area", "arrendamento", "sem_matricula",
+    "debitos_arrematante", "passivo_ambiental", "sem_georreferenciamento", "indisponibilidade",
+    "penhoras_multiplas", "recurso_pendente", "condominio_rural",
 )
 _SINAIS_POR_TIPO = {
     "edital": _SINAIS_DE_TEXTO,
     "outro": _SINAIS_DE_TEXTO,
     "laudo": (
-        "fracao_ideal", "direitos_possessorios", "nua_propriedade", "arrendamento", "sem_matricula",
+        "fracao_ideal", "direitos_possessorios", "nua_propriedade", "maior_area", "arrendamento", "sem_matricula",
         "passivo_ambiental", "sem_georreferenciamento", "condominio_rural",
     ),
     "matricula": (
-        "fracao_ideal", "direitos_possessorios", "nua_propriedade", "arrendamento", "passivo_ambiental",
-        "sem_georreferenciamento", "penhoras_multiplas", "recurso_pendente", "condominio_rural",
+        "fracao_ideal", "direitos_possessorios", "nua_propriedade", "maior_area", "arrendamento",
+        "passivo_ambiental", "sem_georreferenciamento", "indisponibilidade", "penhoras_multiplas",
+        "recurso_pendente", "condominio_rural",
     ),
 }
 
@@ -250,7 +251,7 @@ def _intervalos_de_nomes(n: str, nomes: Iterable[str]) -> list[tuple[int, int]]:
 
 _RE_INICIO_DE_ITEM = re.compile(
     r"^\s*(?:[^\W\d_][\w ºª./()-]{0,45}:(?!\d)|(?:R|Av|AV)\s*[.\-]\s*\d|[•▪●\-\u2013\u2014]\s|\d{1,2}(?:\.\d{1,2})*\s*[.)\-\u2013]\s+[^\W\d_]|"
-    r"(?i:lote)\s+(?:n[º°o.]*\s*)?\d+\s*[-–:])"
+    r"(?i:lote)\s+(?:n[º°o.]*\s*)?\d+\s*[-\u2013:])"
 )
 _RE_PEDE_CONTINUACAO = re.compile(r"(?i)(?:\b(?:do|no|sob|o|pelo|na|da|ao|e|de|ato|registro|n[º°.])|,)\s*$")
 _ABREVIATURAS = _enr._ABREVIATURAS | frozenset(
@@ -1124,12 +1125,14 @@ def _padroes_do_sinal(sinal: str) -> tuple[re.Pattern[str], ...]:
                          _enr._RE_FRACAO_DECLARADA),
         "direitos_possessorios": (_enr._RE_DIREITOS, _enr._RE_CESSAO, _enr._RE_POSSE),
         "nua_propriedade": (_enr._RE_NUA, _enr._RE_USUFRUTO),
+        "maior_area": (_enr._RE_MAIOR_AREA,),
         "arrendamento": (_enr._RE_ARRENDAMENTO,),
         "sem_matricula": (_enr._RE_SEM_MATRICULA,),
         "debitos_arrematante": (_enr._RE_DEBITO,),
         "passivo_ambiental": (_enr._RE_AMBIENTAL, _enr._RE_ORGAO_AMBIENTAL),
         "sem_georreferenciamento": (_enr._RE_SEM_GEO,),
-        "penhoras_multiplas": (_enr._RE_PENHORA,),
+        "indisponibilidade": (_enr._RE_INDISPONIBILIDADE,),
+        "penhoras_multiplas": (_enr._RE_PENHORAS_DECLARADAS, _enr._RE_GRAVAME_DE_TERCEIRO, _enr._RE_PENHORA),
         "recurso_pendente": (_enr._RE_RECURSO, _enr._RE_ACAO),
         "condominio_rural": (_enr._RE_CONDOMINIO_CHACARAS, _enr._RE_LOTE_DE_LOTEAMENTO, _enr._RE_FRACAO_EM_CONDOMINIO),
     }.get(sinal, ())
@@ -1197,7 +1200,16 @@ def _julgar(sinal: str, frase: str, pos: int, tipo: str) -> Optional[str]:
             return "baixa"
     if tipo == "matricula" and sinal in ("fracao_ideal", "direitos_possessorios"):
         return "baixa"  # pode ser uma transmissão antiga, e não o que se vende agora
+    if tipo == "matricula" and sinal == "maior_area":
+        # "destacado de área maior" na matrícula conta a origem do imóvel, que já tem matrícula própria
+        m = _enr._RE_MAIOR_AREA.search(frase)
+        if m and _RE_ORIGEM_EM_AREA_MAIOR.match(m.group(0)):
+            return None
+        return "baixa"
     return "alta"
+
+
+_RE_ORIGEM_EM_AREA_MAIOR = re.compile(r"(?:destacad|desmembrad|extraid)[oa]s?\s+d[ea]\b")
 
 
 def _geo_declarado_ausente(frase: str) -> bool:
@@ -1235,6 +1247,8 @@ def _sinais(t: _Texto, ex: Extracao, sinais: Iterable[str]) -> None:
     for sinal in sinais:
         if sinal == "penhoras_multiplas":
             continue  # depende do conjunto dos ônus
+        if sinal == "indisponibilidade" and ex.tipo == "matricula":
+            continue  # na matrícula vale a lista de ônus em vigor, não a menção a ato já cancelado
         for frase in t.frases:
             original = t.orig[frase.ini:frase.fim]
             if not _detecta(sinal, frase.n, original):
@@ -1493,24 +1507,34 @@ _RE_OUTRAS_PENHORAS = re.compile(
 )
 
 
+def _indisponibilidade(ex: Extracao, onus: list[_Onus]) -> None:
+    """Indisponibilidade entre os ônus em vigor: sinal próprio, com o trecho do ônus como evidência."""
+    evidencias = list(dict.fromkeys(o.evidencia for o in onus if o.chave == "indisponibilidade"))
+    if evidencias:
+        _anotar_sinal(ex, "indisponibilidade", "alta", evidencias[:MAX_EVIDENCIAS])
+
+
 def _penhoras_multiplas(t: _Texto, ex: Extracao, onus: list[_Onus]) -> None:
-    """Outros credores sobre o imóvel: indisponibilidade, várias penhoras ou garantias somadas."""
-    gravames = {(o.chave, o.refs): o for o in onus
-                if o.chave in ("penhora", "hipoteca", "indisponibilidade", "arrolamento")}
+    """Outros credores sobre o imóvel: várias penhoras, hipoteca ou garantias somadas.
+
+    A indisponibilidade tem sinal próprio (:func:`_indisponibilidade`) e não entra nesta conta.
+    """
+    gravames = {(o.chave, o.refs): o for o in onus if o.chave in ("penhora", "hipoteca", "arrolamento")}
     lista = list(gravames.values())
-    indisponiveis = [o for o in lista if o.chave == "indisponibilidade"]
-    frases = [f.n for f in t.frases
+    frases = [f for f in t.frases
               if not (_RE_ONUS_DE_PRAXE.search(f.n) or _RE_VERIFICAR.search(f.n) or _RE_GENERICA.search(f.n))]
     declaradas = ex.tipo != "matricula" and (
-        _enr._penhoras_multiplas(frases)
-        or any(True for _ in _enr._afirmacoes(frases, _RE_OUTRAS_PENHORAS, lista=True)))
+        _enr._penhoras_multiplas([f.n for f in frases])
+        or any(True for _ in _enr._afirmacoes([f.n for f in frases], _RE_OUTRAS_PENHORAS, lista=True)))
     penhoras = [o for o in lista if o.chave == "penhora"]
-    evidencias = list(dict.fromkeys(o.evidencia for o in indisponiveis + lista))
+    hipotecas = [o for o in lista if o.chave == "hipoteca"]
+    evidencias = list(dict.fromkeys(o.evidencia for o in hipotecas + lista))
     if not evidencias and declaradas:
-        evidencias = [t.evidencia_da_frase(f, _ancora("penhoras_multiplas", f.n))
-                      for f in t.frases
-                      if _enr._RE_PENHORA.search(f.n) or _enr._RE_PALAVRA_INDISP.search(f.n)]
-    if indisponiveis or declaradas or len(penhoras) >= 3:
+        padroes = _padroes_do_sinal("penhoras_multiplas")
+        citam = [f for f in frases if any(p.search(f.n) for p in padroes)]
+        afirmam = [f for f in citam if _enr._penhoras_multiplas([f.n])]
+        evidencias = [t.evidencia_da_frase(f, _ancora("penhoras_multiplas", f.n)) for f in afirmam or citam]
+    if declaradas or hipotecas or len(penhoras) >= 3:
         _anotar_sinal(ex, "penhoras_multiplas", "alta", evidencias[:MAX_EVIDENCIAS])
     elif len([o for o in lista if o.refs]) >= 2:
         _anotar_sinal(ex, "penhoras_multiplas", "baixa", evidencias[:MAX_EVIDENCIAS])
@@ -1702,6 +1726,8 @@ def extrair(doc: DocumentoLido, tipo: str, *, titulo: Optional[str] = None, url:
 
     if tipo == "matricula":
         _sinais_da_matricula(t, ex, atos, onus)
+    if "indisponibilidade" in _SINAIS_POR_TIPO[tipo]:
+        _indisponibilidade(ex, onus)
     if "penhoras_multiplas" in _SINAIS_POR_TIPO[tipo]:
         _penhoras_multiplas(t, ex, onus)
     if tipo in ("edital", "outro"):

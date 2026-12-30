@@ -3,21 +3,20 @@ import { html, useEffect, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { baixarArquivo, podeBaixar } from "../../nucleo/arquivos.js";
-import { moeda } from "../../dominio/formato.js";
+import { moeda, separarConfirmar } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { copiarComAviso } from "../../ui/Copiar.js";
 import { Icone } from "../../ui/icones.js";
 import { Markdown } from "../../ui/Markdown.js";
+import { EtiquetaConfirmar } from "../../ui/Referencias.js";
 import { classes } from "../../ui/util.js";
 import { Expansivel } from "./Achados.js";
-import { textoDoMemorando } from "./analise.js";
+import { memorandoDaTela, textoDoMemorando } from "./analise.js";
 
-/** Destaca trechos entre colchetes ([VERIFICAR: ...], [CONFIRMAR: ...]) dentro de um texto comum. */
-export function TextoComMarcas({ texto }) {
-  return String(texto)
-    .split(/(\[(?:VERIFICAR|CONFIRMAR)[^\]]*\])/g)
-    .filter(Boolean)
-    .map((parte, n) => (/^\[(VERIFICAR|CONFIRMAR)/.test(parte) ? html`<mark class="dd-marca" key=${n}>${parte}</mark>` : parte));
+/** Texto da análise com as pendências marcadas ([CONFIRMAR: ...]) em frase limpa e etiqueta "A confirmar". */
+export function TextoComPendencias({ texto }) {
+  const partes = separarConfirmar(texto);
+  return html`${partes.texto}${partes.confirmar.map((frase) => html` <${EtiquetaConfirmar} key=${frase} texto=${frase} />`)}`;
 }
 
 export function Fontes({ fontes }) {
@@ -26,33 +25,42 @@ export function Fontes({ fontes }) {
       <${Icone} nome="alerta" tamanho=${20} /><span>A análise não registrou o que foi lido nem o que foi consultado.</span>
     </p>`;
   }
-  const faltaram = fontes.filter((f) => !f.feito).length;
+  const contar = (linhas) => linhas.reduce((soma, f) => soma + f.quantos, 0);
+  const faltaram = contar(fontes.filter((f) => !f.feito));
   return html`<p class=${classes("dd-fontes-resumo", faltaram > 0 && "dd-tom-atencao")} data-teste="resumo-fontes">
-      ${faltaram === 0 ? "Tudo o que a análise previa foi lido e consultado." : `Faltou ler ou consultar ${faltaram} de ${fontes.length}.`}
+      ${faltaram === 0 ? "Tudo o que a análise previa foi lido e consultado." : `Faltou ler ou consultar ${faltaram} de ${contar(fontes)}.`}
     </p>
     <ul class="dd-fontes">
       ${fontes.map((f, n) => {
-        const link = atributosLinkExterno(f.url);
+        const links = f.links.map((l) => ({ rotulo: l.rotulo, atributos: atributosLinkExterno(l.url) })).filter((l) => l.atributos);
         return html`<li key=${n} class=${classes("dd-fonte", !f.feito && "dd-fonte-falta")} data-teste=${f.feito ? "fonte-lida" : "fonte-faltou"}>
           <${Icone} nome=${f.feito ? "check" : "alerta"} tamanho=${20} />
           <div>
             <p class="dd-fonte-titulo">${f.titulo}</p>
             <p class="dd-fonte-detalhe">${f.detalhe}</p>
+            ${links.length > 1
+              ? html`<ul class="dd-fonte-links">
+                  ${links.map((l, i) => html`<li key=${i}><a class="ref-link" ...${l.atributos}>${l.rotulo}<${Icone} nome="link-externo" tamanho=${16} /></a></li>`)}
+                </ul>`
+              : null}
           </div>
-          ${link
-            ? html`<a class="botao-icone" ...${link} aria-label=${`Abrir ${f.titulo}`}><${Icone} nome="link-externo" tamanho=${20} /></a>`
+          ${links.length === 1
+            ? html`<a class="botao-icone" ...${links[0].atributos} aria-label=${`Abrir ${f.titulo}`}><${Icone} nome="link-externo" tamanho=${20} /></a>`
             : null}
         </li>`;
       })}
     </ul>`;
 }
 
-export function Fatos({ linhas }) {
-  return html`<dl class="dd-fatos" data-teste="fatos">
+/** @param {{linhas: object[], soAnuncio: boolean}} props soAnuncio: nenhum documento foi lido */
+export function Fatos({ linhas, soAnuncio }) {
+  return html`${soAnuncio ? html`<p class="dd-rodape">Tudo veio do anúncio, sem conferência em documento.</p>` : null}<dl class="dd-fatos" data-teste="fatos">
     ${linhas.map(
       (l) => html`<div key=${l.id} data-fato=${l.id}>
         <dt>${l.rotulo}</dt>
-        ${l.valores.map((v, n) => html`<dd key=${n}><${TextoComMarcas} texto=${v} /></dd>`)}
+        ${l.valores.length
+          ? l.valores.map((v, n) => html`<dd key=${n}><${TextoComPendencias} texto=${v} /></dd>`)
+          : html`<dd class="dd-ausente">Não informado</dd>`}
       </div>`,
     )}
   </dl>`;
@@ -66,7 +74,9 @@ export function Custos({ custos }) {
       </div>
       ${custos.itens.map(
         (i) => html`<div key=${i.chave}>
-          <dt>${i.titulo}${i.nota ? html`<span class="dd-custo-nota"><${TextoComMarcas} texto=${i.nota} /></span>` : null}</dt>
+          <dt>${i.titulo}${i.nota || i.confirmar
+            ? html`<span class="dd-custo-nota">${i.nota ? html`<span>${i.nota}</span> ` : null}<${EtiquetaConfirmar} texto=${i.confirmar} /></span>`
+            : null}</dt>
           <dd class=${i.valor === null ? "dd-ausente" : undefined}>${i.valor === null ? "A estimar" : moeda(i.valor)}</dd>
         </div>`,
       )}
@@ -105,7 +115,7 @@ export function Memorando({ doc, aberto, aoAlternar }) {
     </div>
     <${Expansivel} nivel="h3" titulo=${html`<span>${aberto ? "Recolher o memorando" : "Ler o memorando"}</span>`} aberto=${aberto}
       aoAlternar=${aoAlternar} data-teste="ler-memorando">
-      <${Markdown} texto=${doc.memorando_md} nivelInicial=${3} />
+      <${Markdown} texto=${memorandoDaTela(doc)} nivelInicial=${3} />
     <//>
   </div>`;
 }

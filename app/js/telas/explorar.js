@@ -23,7 +23,9 @@ import { GradeImoveis, EsqueletoGrade, ErroDosDados } from "../ui/GradeImoveis.j
 import { Icone } from "../ui/icones.js";
 import { Segmentado } from "../ui/Segmentado.js";
 import { FolhaMapaMunicipio } from "./explorar/mapa-folha.js";
+import { partesDoResumo } from "./explorar/resumo.js";
 import { saidasDoFiltro } from "./explorar/saidas.js";
+import { usarFaixaQueRola } from "./explorar/faixa.js";
 
 export const folhas = {
   filtros: FolhaFiltros,
@@ -42,7 +44,7 @@ const VISOES = [
 function PilulaDeBusca() {
   const { filtro, nomeMunicipio, acoes } = usarEstado();
   const quantos = contarCriterios(filtro);
-  const partes = descreverFiltro(filtro, { nomeMunicipio });
+  const partes = partesDoResumo(filtro, { nomeMunicipio });
   const [primeira, ...resto] = partes;
   return html`<button
     type="button"
@@ -53,10 +55,10 @@ function PilulaDeBusca() {
   >
     <${Icone} nome="busca" tamanho=${22} />
     <span class="explorar-pilula-texto">
-      <span class="explorar-pilula-titulo">${maiuscula(primeira) || "Onde, tipo, preço..."}</span>
+      <span class="explorar-pilula-titulo">${maiuscula(primeira) || "Cidade, palavra, tipo, preço"}</span>
       <span class="explorar-pilula-apoio">${partes.length
-        ? resto.join(" · ") || "Ver todos os filtros"
-        : "Todo o estado de São Paulo"}</span>
+        ? resto.map((parte, i) => html`${i ? " · " : ""}<span key=${parte}>${parte}</span>`)
+        : "Todo o estado de São Paulo"}${partes.length === 1 ? "Ver todos os filtros" : ""}</span>
     </span>
     <span class="explorar-pilula-filtros">
       <${Icone} nome="filtros" tamanho=${20} />
@@ -75,6 +77,7 @@ function BarraDeCategorias() {
   // Com vários tipos escolhidos nos filtros, cada categoria contida neles aparece marcada.
   const marcada = (c) => (c.tipos.length ? c.tipos.every((tipo) => filtro.tipos.includes(tipo)) : c.id === atual);
   const barra = useRef(null);
+  usarFaixaQueRola(barra);
 
   // A categoria escolhida fica à vista na faixa (a rolagem da página não se mexe).
   useEffect(() => {
@@ -87,20 +90,31 @@ function BarraDeCategorias() {
     }
   }, [filtro.tipos]);
 
-  return html`<div class="explorar-categorias" role="group" aria-label="Tipo de imóvel" ref=${barra}>
-    ${CATEGORIAS.map(
-      (c) => html`<button
-        type="button"
-        key=${c.id}
-        class="explorar-categoria"
-        aria-pressed=${marcada(c) ? "true" : "false"}
-        data-teste=${`categoria-${c.id}`}
-        onClick=${() => acoes.definirTipos(c.id === atual ? [] : c.tipos)}
-      >
-        <${Icone} nome=${c.icone} tamanho=${24} />
-        <span>${c.rotulo}</span>
-      </button>`,
-    )}
+  // Só para o dedo e o mouse: pelo teclado, o Tab já leva a cada tipo.
+  const avancar = () => {
+    const parado = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    barra.current.scrollBy({ left: barra.current.clientWidth / 2, behavior: parado ? "auto" : "smooth" });
+  };
+
+  return html`<div class="explorar-faixa">
+    <div class="explorar-categorias" role="group" aria-label="Tipo de imóvel" ref=${barra}>
+      ${CATEGORIAS.map(
+        (c) => html`<button
+          type="button"
+          key=${c.id}
+          class="explorar-categoria"
+          aria-pressed=${marcada(c) ? "true" : "false"}
+          data-teste=${`categoria-${c.id}`}
+          onClick=${() => acoes.definirTipos(c.id === atual ? [] : c.tipos)}
+        >
+          <${Icone} nome=${c.icone} tamanho=${24} />
+          <span>${c.rotulo}</span>
+        </button>`,
+      )}
+    </div>
+    <button type="button" class="explorar-mais" tabindex="-1" aria-label="Ver mais tipos" onClick=${avancar} data-teste="mais-tipos">
+      <${Icone} nome="seta-direita" tamanho=${20} />
+    </button>
   </div>`;
 }
 
@@ -108,10 +122,12 @@ function BarraDeCategorias() {
 
 function BuscasSalvas() {
   const { filtro, buscas, buscaAtivaId, acoes } = usarEstado();
+  const faixa = useRef(null);
+  usarFaixaQueRola(faixa);
   const jaSalva = buscas.some((b) => filtrosIguais(b, filtro));
   const podeSalvar = !filtroEhPadrao(filtro) && !jaSalva;
   if (!buscas.length && !podeSalvar) return null;
-  return html`<div class="explorar-buscas" role="group" aria-label="Buscas salvas">
+  return html`<div class="explorar-buscas" role="group" aria-label="Buscas salvas" ref=${faixa}>
     ${podeSalvar
       ? html`<${Chip}
           icone="marcador"
@@ -155,6 +171,23 @@ function BarraDeResultados() {
     </button>
     <${Segmentado} compacto=${true} rotulo="Modo de exibição" opcoes=${VISOES} valor=${visao} aoMudar=${acoes.definirVisao} data-teste="visao" />
   </div>`;
+}
+
+/** O que está na lista quando nenhum filtro foi escolhido, e o caminho para as palavras dos cartões. */
+function LinhaDeApoio() {
+  const { dados, resultados, filtro, buscaAtivaId, acoes } = usarEstado();
+  if (dados.fase !== "ok" || resultados.length === 0) return null;
+  const padrao = buscaAtivaId === null && filtroEhPadrao(filtro);
+  return html`<p class="explorar-apoio">
+    ${padrao
+      ? html`<span data-teste="filtro-padrao"
+          >Filtro padrão: todos os rurais, sem terrenos e sem leilões encerrados ou suspensos.${" "}</span
+        >`
+      : null}
+    <button type="button" class="explorar-entenda" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("glossario")} data-teste="entender-termos">
+      Entenda os termos
+    </button>
+  </p>`;
 }
 
 /** Lista vazia: diz o motivo e oferece as saídas que de fato trazem resultados. */
@@ -236,6 +269,28 @@ function Resultados() {
 
 /* ------------------------------------------------------------------ tela */
 
+/** Tempo depois de uma troca da lista em que um toque ainda é sobra do gesto anterior. */
+const ESPERA_DO_TOQUE_MS = 400;
+
+/**
+ * Toque duplo em um critério: o primeiro muda a lista e o segundo cairia no cartão que surgiu no mesmo lugar.
+ * Logo depois da troca, toques em cartões e no mapa não valem; o teclado (detail 0) continua valendo.
+ */
+function usarGuardaDeToque(filtro, ordenacao) {
+  const trocou = useRef({ filtro, ordenacao, em: -Infinity });
+  useLayoutEffect(() => {
+    const t = trocou.current;
+    if (t.filtro === filtro && t.ordenacao === ordenacao) return;
+    trocou.current = { filtro, ordenacao, em: performance.now() };
+  }, [filtro, ordenacao]);
+  return (evento) => {
+    if (evento.detail === 0 || performance.now() - trocou.current.em > ESPERA_DO_TOQUE_MS) return;
+    if (!evento.target.closest?.(".cartao, .mapa-quadro, .mapa-linha")) return;
+    evento.preventDefault();
+    evento.stopPropagation();
+  };
+}
+
 /** Mudou o filtro ou a ordem com a lista rolada: volta ao começo dos resultados, logo abaixo do topo fixo. */
 function usarVoltaAoComeco(marca, filtro, ordenacao) {
   const anterior = useRef({ filtro, ordenacao });
@@ -253,7 +308,10 @@ export default function TelaExplorar() {
   const { dados, filtro, ordenacao } = usarEstado();
   const marca = useRef(null);
   usarVoltaAoComeco(marca, filtro, ordenacao);
+  const guardarToque = usarGuardaDeToque(filtro, ordenacao);
   const atualizado = dataHoraBreve(dados.meta?.gerado_em);
+  // A chave por fase troca o invólucro quando os dados chegam: se ele ficasse, o navegador se ancoraria nele e
+  // somaria à rolagem restaurada a altura do que aparece acima da lista.
   return html`<header class="explorar-marca" ref=${marca}>
       <h1 class="explorar-nome">Garimpo Rural</h1>
       <p class="explorar-atualizado" data-teste="atualizado">
@@ -272,5 +330,6 @@ export default function TelaExplorar() {
       : null}
     <${BuscasSalvas} />
     <${BarraDeResultados} />
-    <${Resultados} />`;
+    <${LinhaDeApoio} />
+    <div key=${dados.fase} onClickCapture=${guardarToque}><${Resultados} /></div>`;
 }

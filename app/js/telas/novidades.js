@@ -19,7 +19,7 @@ import {
   DIAS_PROXIMOS,
   JANELA_SEM_VISITA,
   dataDoRelatorio,
-  faltaLanceMaximo,
+  geralDoRelatorio,
   leiloesProximos,
   mudancasDosAcompanhados,
   novosPorBusca,
@@ -29,6 +29,8 @@ import {
 } from "./novidades/calculo.js";
 import { FolhaNovos, FolhaRelatorio } from "./novidades/folhas.js";
 import { LinhaImovel } from "./novidades/linha.js";
+import { LinhaDePendencias, SelosDeAlerta } from "./catalogo/pecas.js";
+import { usarItens } from "./catalogo/usarItens.js";
 
 export const folhas = {
   "novidades-novos": FolhaNovos,
@@ -67,8 +69,8 @@ function VerTodos({ aberto, total, aoTocar }) {
 
 /* ------------------------------------------------------------------ alto da tela */
 
-/** Os três números respondem à pergunta principal; cada um leva à sua seção. */
-function Contadores({ itens }) {
+/** Os três números respondem à pergunta principal; cada um leva à sua seção. `nota`: linha abaixo deles. */
+function Contadores({ itens, nota }) {
   const ir = (alvo) => {
     const elemento = alvo.current;
     if (!elemento) return;
@@ -90,6 +92,7 @@ function Contadores({ itens }) {
         ${c.alerta ? html`<span class="novidades-contador-alerta">${c.alerta}</span>` : null}
       </button>`,
     )}
+    ${nota ? html`<p class="novidades-contadores-nota" data-teste="sem-acompanhados">${nota}</p>` : null}
   </div>`;
 }
 
@@ -153,29 +156,32 @@ function NovosNasBuscas({ calculo, alvo }) {
 
 function LeiloesProximos({ itens, alvo }) {
   const { agora, catalogo } = usarEstado();
+  const { itens: doCatalogo } = usarItens();
+  const porId = useMemo(() => new Map(doCatalogo.map((i) => [i.id, i])), [doCatalogo]);
   const [tudo, definirTudo] = useState(false);
   let corpo;
   if (catalogo.size === 0) {
     corpo = html`<${Nada} rotulo="Explorar imóveis" href=${hrefDe("explorar")}>
-      Você ainda não acompanha nenhum imóvel. Toque no coração de um anúncio para ver aqui o leilão e as mudanças dele.
+      Toque no coração de um anúncio para acompanhar o imóvel: o leilão, as mudanças e o que falta decidir aparecem aqui.
     <//>`;
   } else if (itens.length === 0) {
     corpo = html`<${Nada}>Nenhum leilão nos próximos ${DIAS_PROXIMOS} dias entre os que você acompanha.<//>`;
   } else {
     const visiveis = tudo ? itens : itens.slice(0, POR_LISTA);
     corpo = html`<ul class="novidades-linhas">
-        ${visiveis.map(({ imovel, item, situacao }) => {
-          const falta = faltaLanceMaximo({ item, situacao });
+        ${visiveis.map(({ imovel, item }) => {
+          const acompanhado = porId.get(imovel.id);
           const temMaximo = typeof item.lance_max === "number" && item.lance_max > 0;
           return html`<${LinhaImovel}
             key=${imovel.id}
             imovel=${imovel}
             agora=${agora}
             extra=${html`<p class="novidades-linha-etapa">
-              <span>${rotuloEtapa(item.etapa)}</span>
-              ${temMaximo ? html`<span>Meu máximo: ${moeda(item.lance_max, { compacto: true })}</span>` : null}
-              ${falta ? html`<${Selo} tom="atencao" icone="alerta">Sem lance máximo<//>` : null}
-            </p>`}
+                <span>${rotuloEtapa(item.etapa)}</span>
+                ${temMaximo ? html`<span>Meu máximo: ${moeda(item.lance_max, { compacto: true })}</span>` : null}
+              </p>
+              <${SelosDeAlerta} sinais=${imovel.sinais} />
+              <${LinhaDePendencias} pendencias=${acompanhado?.pendencias} />`}
           />`;
         })}
       </ul>
@@ -325,7 +331,11 @@ export default function TelaNovidades() {
     });
   };
 
-  const primeiro = proximos[0]?.situacao.urgencia;
+  // Quem não acompanha nada lê "0" sem saber por quê: a nota explica e dá o número geral do último relatório.
+  const nota = catalogo.size
+    ? ""
+    : ["Você ainda não acompanha nenhum imóvel.", geralDoRelatorio(lista, { exemplo: dados.meta?.exemplo === true })].filter(Boolean).join(" ");
+  const primeiro = proximos[0]?.prazo.urgencia;
   const contadores = [
     // Sem busca ativa, o número que interessa é o de todos os achados, o mesmo da aba.
     calculo.ativas
@@ -334,13 +344,22 @@ export default function TelaNovidades() {
     {
       id: "proximos",
       valor: proximos.length,
-      rotulo: `${proximos.length === 1 ? "leilão" : "leilões"} em ${DIAS_PROXIMOS}\u00a0dias`,
+      rotulo: `${proximos.length === 1 ? "acompanhado" : "acompanhados"} com leilão em ${DIAS_PROXIMOS}\u00a0dias`,
       alerta: primeiro && primeiro.dias <= 3 ? `${proximos.length > 1 ? "o 1º " : ""}${textoDaContagem(primeiro)}` : "",
       alvo: alvoProximos,
     },
     // Sem catálogo a seção de mudanças não existe: o toque leva à explicação sobre acompanhar imóveis.
     { id: "mudancas", valor: mudancas.recentes.length, rotulo: mudancas.recentes.length === 1 ? "mudança nos acompanhados" : "mudanças nos acompanhados", alvo: catalogo.size ? alvoMudancas : alvoProximos },
   ];
+
+  const secaoNovos = html`<${NovosNasBuscas} calculo=${calculo} alvo=${alvoNovos} />`;
+  const secaoProximos = html`<${LeiloesProximos} itens=${proximos} alvo=${alvoProximos} />`;
+  const secaoMudancas = html`<${Mudancas} ...${mudancas} alvo=${alvoMudancas} />`;
+  const secaoRelatorios = html`<${Relatorios} lista=${lista} sincronizada=${relatorios.sincronizada} />`;
+  // Sem achados para listar, o que tem data marcada vem primeiro (e à esquerda, em tela larga).
+  const colunas = calculo.grupos.length === 0 && proximos.length > 0
+    ? [[secaoProximos, secaoMudancas], [secaoNovos, secaoRelatorios]]
+    : [[secaoNovos], [secaoProximos, secaoMudancas, secaoRelatorios]];
 
   return html`<header class="topo-app">
       <h1 class="titulo-tela">Novidades</h1>
@@ -358,15 +377,10 @@ export default function TelaNovidades() {
     ${esperando ? html`<${Carregando} />` : null}
     ${dados.fase === "erro" ? html`<${ErroDosDados} />` : null}
     ${ok
-      ? html`<${Contadores} itens=${contadores} />
+      ? html`<${Contadores} itens=${contadores} nota=${nota} />
           <div class="novidades-colunas">
-            <${NovosNasBuscas} calculo=${calculo} alvo=${alvoNovos} />
-            <div class="novidades-coluna">
-              <${LeiloesProximos} itens=${proximos} alvo=${alvoProximos} />
-              <${Mudancas} ...${mudancas} alvo=${alvoMudancas} />
-              <${Relatorios} lista=${lista} sincronizada=${relatorios.sincronizada} />
-            </div>
+            ${colunas.map((secoes, n) => html`<div class="novidades-coluna" key=${n}>${secoes}</div>`)}
           </div>`
       : null}
-    ${dados.fase === "erro" ? html`<${Relatorios} lista=${lista} sincronizada=${relatorios.sincronizada} />` : null}`;
+    ${dados.fase === "erro" ? secaoRelatorios : null}`;
 }

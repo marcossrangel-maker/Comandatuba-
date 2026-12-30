@@ -33,7 +33,7 @@ import {
   filtrosIguais,
   CRITERIOS_ORDENACAO,
 } from "../dominio/filtros.js";
-import { ehNovo, paraIso, deIso, proximaPraca, lanceVigente } from "../dominio/imovel.js";
+import { ehNovo, paraIso, deIso, proximaPraca, lanceVigente, ramoDe, tribunalDe } from "../dominio/imovel.js";
 import { tituloCurto } from "../dominio/formato.js";
 
 const CHAVE_UI = "garimpo:ui";
@@ -102,6 +102,9 @@ function resumoDe(imovel, agora) {
     lance_min: lanceVigente(imovel, agora),
     proxima_data: proxima && proxima.data ? proxima.data : null,
     url: urlSegura(imovel.url),
+    // A lista "Antes do lance" depende da Justiça em que o processo corre.
+    ramo: ramoDe(imovel),
+    tribunal: tribunalDe(imovel),
   };
 }
 
@@ -178,7 +181,9 @@ function redutor(estado, acao) {
     case "visao":
       return { ...estado, visao: acao.visao };
     case "abrirFolha": {
-      if (estado.folhas.some((f) => f.nome === acao.nome)) return estado;
+      // Toque repetido não abre duas vezes. Mais abaixo na pilha a mesma folha pode existir (regra, glossário
+      // e outra regra, por exemplo).
+      if (estado.folhas[estado.folhas.length - 1]?.nome === acao.nome) return estado;
       const proximo = { ...estado, folhas: [...estado.folhas, { nome: acao.nome, dados: acao.dados ?? null }] };
       if (acao.nome === "filtros" && !estado.rascunho) proximo.rascunho = estado.filtro;
       return proximo;
@@ -186,7 +191,7 @@ function redutor(estado, acao) {
     case "fecharFolha": {
       if (estado.folhas.length === 0) return estado;
       const nome = acao.nome ?? estado.folhas[estado.folhas.length - 1].nome;
-      const indice = estado.folhas.findIndex((f) => f.nome === nome);
+      const indice = estado.folhas.map((f) => f.nome).lastIndexOf(nome);
       if (indice < 0) return estado;
       // Fecha a folha pedida e as que estavam por cima dela.
       const folhas = estado.folhas.slice(0, indice);
@@ -231,6 +236,8 @@ function redutor(estado, acao) {
     }
     case "dispensarAviso":
       return { ...estado, avisos: estado.avisos.filter((a) => a.id !== acao.id) };
+    case "dispensarAvisos":
+      return estado.avisos.length === 0 ? estado : { ...estado, avisos: [] };
     case "relogio":
       return acao.agora === estado.agora ? estado : { ...estado, agora: acao.agora };
     default:
@@ -270,6 +277,13 @@ export function ProvedorEstado({ inicial, children }) {
         return resposta;
       });
 
+    /** Entrada e saída do catálogo: o aviso novo substitui o anterior, para não cobrir a lista com dois. */
+    let ultimoDoCatalogo = null;
+    const avisarDoCatalogo = (texto, desfazer) => {
+      if (ultimoDoCatalogo !== null) despachar({ tipo: "dispensarAviso", id: ultimoDoCatalogo });
+      ultimoDoCatalogo = avisar(texto, { acao: { rotulo: "Desfazer", aoAcionar: () => void conferir(desfazer()) } });
+    };
+
     let carregando = null;
     const recarregarDados = () => {
       if (!carregando) {
@@ -297,18 +311,17 @@ export function ProvedorEstado({ inicial, children }) {
       dispensarAviso: (id) => despachar({ tipo: "dispensarAviso", id }),
 
       /**
-       * Coração do cartão: põe no catálogo (etapa "interesse") ou tira dele. Ao tirar, oferece desfazer.
-       * @param {object} imovel registro completo do imóvel
+       * Põe o imóvel no catálogo (etapa "interesse") ou tira dele. Ao tirar, oferece desfazer.
+       * @param {object} imovel registro completo do imóvel (para tirar, basta o id)
+       * @param {{avisaEntrada?: boolean}} [opcoes] avisaEntrada: também avisa ao pôr, para o coração dos cartões
        * @returns {boolean} true se passou a estar no catálogo
        */
-      alternarCatalogo(imovel) {
+      alternarCatalogo(imovel, { avisaEntrada = false } = {}) {
         const existente = ref.current.catalogo.get(imovel.id);
         if (existente) {
           const { id, ...dados } = existente;
           conferir(catalogo.remover(id));
-          avisar("Removido do catálogo", {
-            acao: { rotulo: "Desfazer", aoAcionar: () => void conferir(catalogo.gravar(id, { ...dados, id })) },
-          });
+          avisarDoCatalogo("Saiu do catálogo", () => catalogo.gravar(id, { ...dados, id }));
           return false;
         }
         const agora = paraIso(Date.now());
@@ -327,6 +340,7 @@ export function ProvedorEstado({ inicial, children }) {
         const capa = pecaValida(imovel.capa);
         if (capa) documento.capa = capa;
         conferir(catalogo.gravar(imovel.id, documento));
+        if (avisaEntrada) avisarDoCatalogo("Acompanhando: está no seu catálogo", () => catalogo.remover(imovel.id));
         return true;
       },
 
@@ -441,8 +455,11 @@ export function ProvedorEstado({ inicial, children }) {
     document.addEventListener("visibilitychange", aoMudarVisibilidade);
     window.addEventListener("pagehide", aoSair);
 
-    // Trocar de tela fecha qualquer folha aberta.
-    const pararRota = assinarRota(() => despachar({ tipo: "fecharFolhas" }));
+    // Trocar de tela fecha qualquer folha aberta e tira os avisos da tela anterior.
+    const pararRota = assinarRota(() => {
+      despachar({ tipo: "fecharFolhas" });
+      despachar({ tipo: "dispensarAvisos" });
+    });
 
     return () => {
       for (const parar of paradas) parar();

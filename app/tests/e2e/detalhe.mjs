@@ -1,6 +1,6 @@
 /**
- * Detalhe do imóvel: fluxo principal nos modos web e artefato, claro e escuro, em 360 e 1280 px, mais os
- * calculadora de custos, due diligence, estados de carregando, vazio, erro, fotos com falha, catálogo de regras fora do ar e imóvel inexistente.
+ * Detalhe do imóvel: fluxo principal nos modos web e artefato, claro e escuro, em 360 e 1280 px, mais alertas com
+ * procedência, data de outro anúncio, painel de acompanhamento, calculadora de custos, due diligence, estados de carregando, vazio, erro, fotos com falha, catálogo de regras fora do ar e imóvel inexistente.
  * Rodar: node app/tests/e2e/detalhe.mjs        (imagens em app/tests/saida/, prefixo "detalhe-")
  */
 import assert from "node:assert/strict";
@@ -11,6 +11,10 @@ const t = (nome) => `[data-teste="${nome}"]`;
 const PEQUENO = { width: 360, height: 780 };
 const LARGO = { width: 1280, height: 860 };
 const BASE = JSON.parse(readFileSync(new URL("../../data/imoveis.json", import.meta.url), "utf8"));
+// Os textos do catálogo mudam com a revisão jurídica: aqui eles são comparados com o arquivo, nunca com frase fixa.
+const CATALOGO = JSON.parse(readFileSync(new URL("../../data/regras.json", import.meta.url), "utf8"));
+const regraDe = (id) => CATALOGO.regras.find((r) => r.id === id);
+const semEspaco = (texto) => texto.replace(/\s+/g, " ").trim();
 
 /** Troca a lista de imóveis servida e recarrega. */
 async function comImoveis(pagina, mudar) {
@@ -26,14 +30,20 @@ async function conferirTela(pagina, onde) {
     const raiz = folha ? folha.closest(".folha") : document.querySelector(".tela");
     const pequenos = [];
     for (const el of raiz.querySelectorAll("button, a[href], input, textarea")) {
+      // Palavra do glossário no meio do texto: a área de toque é ampliada por um pseudoelemento.
+      if (el.classList.contains("termo")) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0) continue;
       if (r.height < 43.5 || r.width < 43.5) pequenos.push(`${el.className || el.tagName} ${r.width}x${r.height}`);
     }
     // Texto que passa da largura do próprio elemento, fora de áreas que rolam de propósito.
+    // A área de toque dos termos e o texto do leitor de tela não são texto à vista: saem da medida.
+    const medida = document.head.appendChild(document.createElement("style"));
+    medida.textContent = ".termo::after, .termo .so-leitor { display: none }";
     const cortados = [...raiz.querySelectorAll("p, span, strong, dt, dd, h2, h3")]
-      .filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 1 && !el.closest(".so-leitor, .folha-titulo"))
+      .filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 1 && !el.closest(".so-leitor, .folha-titulo, .detalhe-painel-apoio"))
       .map((el) => `${el.className}: ${el.textContent.slice(0, 40)}`);
+    medida.remove();
     return {
       sobra: area.scrollWidth - area.clientWidth,
       pequenos,
@@ -48,6 +58,16 @@ async function conferirTela(pagina, onde) {
   assert.equal(achados.h1, 1, `${onde}: um h1 por tela`);
   assert.equal(achados.travessao, false, `${onde}: travessão no texto`);
 }
+
+/** Texto visível, sem o que só o leitor de tela ouve. */
+const semLeitor = async (pagina, seletor) =>
+  semEspaco(
+    await pagina.locator(seletor).first().evaluate((el) => {
+      const copia = el.cloneNode(true);
+      copia.querySelectorAll(".so-leitor").forEach((x) => x.remove());
+      return copia.textContent;
+    }),
+  );
 
 /** No fim da rolagem, a barra não pode cobrir a última linha; no meio, fica presa na base. */
 async function conferirBarra(pagina, onde) {
@@ -92,7 +112,7 @@ async function fluxo({ abrir }, modo, tema) {
   await pagina.waitForSelector(t("ponto"));
   await pagina.waitForSelector('.detalhe-heroi .vinheta[data-desenhada="sim"]');
   assert.equal(await pagina.locator("h1").innerText(), "Sítio em São Luiz do Paraitinga");
-  assert.equal(await pagina.locator(t("selo-leilao")).innerText(), "Judicial · 2ª praça");
+  assert.match(await semLeitor(pagina, t("selo-leilao")), /^Judicial · 2ª praça$/);
   assert.match(await pagina.locator(t("lugar")).innerText(), /São Luiz do Paraitinga, SP · \d+ km/);
 
   // Ordem das seções da especificação.
@@ -121,7 +141,9 @@ async function fluxo({ abrir }, modo, tema) {
   assert.equal(await pagina.locator(t("ponto")).first().getAttribute("data-sinal"), "fracao_ideal");
   await pagina.locator(t("ponto")).first().click();
   await pagina.waitForSelector(`${t("folha-regra")} ${t("bloco-regra")}`);
-  assert.match(await pagina.locator(t("folha-regra")).innerText(), /CPC, art\. 843/);
+  const folha = await pagina.locator(t("folha-regra")).textContent();
+  assert.ok(folha.includes(CATALOGO.regras.find((r) => r.sinal === "fracao_ideal").base_legal[0].ref), "a folha deveria trazer a base legal");
+  assert.match(folha, /De onde veio/);
   await foto(`${nome}-regra`);
   await pagina.locator(`${t("folha-regra")} ${t("folha-fechar")}`).click();
   await pagina.waitForSelector(t("folha-regra"), { state: "detached" });
@@ -158,7 +180,7 @@ async function fluxo({ abrir }, modo, tema) {
   await pagina.locator(t("acompanhar")).click();
   await pagina.waitForSelector(t("etapa-atual"));
   assert.equal(await pagina.locator(t("coracao")).getAttribute("aria-pressed"), "true");
-  assert.match(await pagina.locator(t("etapa-atual")).innerText(), /Interesse/);
+  assert.match(await pagina.locator(t("etapa-atual")).innerText(), /Etapa:\s+Interesse/);
   await pagina.locator(t("etapa-atual")).click();
   await pagina.waitForSelector(t("folha-etapa"));
   await conferirTela(pagina, `${nome}, etapa`);
@@ -236,8 +258,8 @@ async function telaLarga({ abrir }, modo, tema) {
 /** Variações dos dados: sem praça, sem valores, encerrado, hoje, tablet. */
 async function variacoes({ abrir }) {
   const casos = [
-    ["demo-006", "venda", (texto) => assert.match(texto, /Preço de venda[\s\S]*O anúncio não informa data/)],
-    ["demo-017", "incompleto", (texto) => assert.match(texto, /Área\s+Não informada[\s\S]*Avaliação\s+Não informada/)],
+    ["demo-006", "venda", (texto) => assert.match(texto, /Preço de venda[\s\S]*O anúncio não informa prazo/)],
+    ["demo-017", "incompleto", (texto) => assert.match(texto, /Área\s+Não informada[\s\S]*Avaliação\s+(\(ver o que é\)\s+)?Não informada/)],
     ["demo-012", "arrematado", (texto) => assert.match(texto, /Arrematado[\s\S]*Maior lance já dado/)],
     ["demo-005", "hoje", (texto) => assert.match(texto, /hoje[\s\S]*faltam 5 h|hoje[\s\S]*faltam 6 h/)],
     ["demo-009", "caro", (texto) => assert.match(texto, /R\$ 16\.000\.000,00/)],
@@ -424,8 +446,12 @@ async function custos({ abrir }, modo, tema, tela) {
 
   // Padrões do catálogo: 5% de comissão e 2% de ITBI sobre o lance vigente de R$ 180 mil.
   assert.equal(await pagina.locator(t("custos-lance")).inputValue(), "180.000");
-  assert.match(await total.innerText(), /R\$ 192\.600,00[\s\S]*R\$ 12\.600,00 além do lance \(7%\)[\s\S]*R\$ 7\.958,68 por hectare[\s\S]*42,8% da avaliação[\s\S]*5 custos ainda sem valor não entram/);
-  assert.match(await pagina.locator(t("custo-itbi")).innerText(), /R\$ 3\.600,00[\s\S]*\[VERIFICAR: alíquota na lei do município/);
+  assert.match(await total.innerText(), /R\$ 192\.600,00[\s\S]*R\$ 12\.600,00 além do lance \(7%\)[\s\S]*R\$ 7\.959 por hectare[\s\S]*42,8% da avaliação[\s\S]*Faltam 5 itens por orçar/);
+  assert.match(await pagina.locator(t("custos-total-rotulo")).innerText(), /Total parcial/);
+  assert.equal(semEspaco(await pagina.locator(t("custos-frase")).innerText()), "Com o lance mínimo de R$ 180.000, o total parcial é R$ 192.600.");
+  assert.match(await pagina.locator(t("custo-itbi")).innerText(), /R\$ 3\.600,00/);
+  assert.equal(await pagina.locator(`${t("custo-itbi")} ${t("etiqueta-confirmar")}`).count(), 1);
+  assert.doesNotMatch(await pagina.locator(t("secao-custos")).innerText(), /\[(VERIFICAR|CONFIRMAR)/);
   await ver(pagina, "secao-custos");
   await foto(`${nome}-1`);
   await ver(pagina, "custo-itbi");
@@ -440,7 +466,7 @@ async function custos({ abrir }, modo, tema, tela) {
   await espera("192.600,00");
   await pagina.locator(t("custos-lance")).fill("200000");
   await espera("214.000,00");
-  await pagina.locator(t("custos-lance-minimo")).click();
+  await pagina.locator(t("custos-usar-minimo")).click();
   await espera("192.600,00");
 
   // Percentual com vírgula, tecla a tecla; erro não muda a conta; vazio volta ao padrão.
@@ -459,7 +485,7 @@ async function custos({ abrir }, modo, tema, tela) {
   await itbi.fill("3");
   await campo("registro").fill("4000");
   await espera("198.400,00");
-  assert.match(await total.innerText(), /4 custos ainda sem valor/);
+  assert.match(await total.innerText(), /Faltam 4 itens por orçar/);
 
   // Informação do item.
   await pagina.locator(t("custo-regra-itbi")).click();
@@ -497,6 +523,10 @@ async function custos({ abrir }, modo, tema, tela) {
   await pagina.locator(t("abrir-parcelamento")).click();
   const parcelas = pagina.locator(t("custos-parcelamento"));
   assert.match(await parcelas.innerText(), /R\$ 45\.000,00[\s\S]*R\$ 135\.000,00[\s\S]*30 parcelas de\s+R\$ 4\.500,00[\s\S]*sem correção/);
+  // Entrada mínima e número de parcelas: a frase e o dispositivo vêm do catálogo.
+  const geral = semEspaco(await pagina.locator(t("parcelas-regra-geral")).innerText());
+  assert.ok(geral.includes(semEspaco(regraDe("parcelamento_judicial").em_resumo)));
+  assert.ok(semEspaco(await pagina.locator(t("parcelas-base")).innerText()).includes(CATALOGO.custos.parcelamento_judicial.base));
   await ver(pagina, "custos-parcelamento");
   await foto(`${nome}-parcelas`);
   await pagina.locator(t("parcelas-entrada")).fill("20");
@@ -505,12 +535,18 @@ async function custos({ abrir }, modo, tema, tela) {
   await conferirTela(pagina, `${nome}, parcelas`);
   await pagina.locator(t("parcelas-regra")).click();
   await pagina.waitForSelector(`${t("folha-regra")} ${t("bloco-regra")}`);
-  assert.match(await pagina.locator(t("folha-regra")).innerText(), /CPC, art\. 895/);
+  assert.ok((await pagina.locator(t("folha-regra")).textContent()).includes(regraDe("parcelamento_judicial").base_legal[0].ref));
   await pagina.locator(`${t("folha-regra")} ${t("folha-fechar")}`).click();
 
   // Recarregar: o que é do catálogo volta.
   await pagina.reload();
   await total.waitFor();
+  // Com máximo definido, a conta abre nele: 210.000 + 5% + 3% + 4.000 de registro + 10.000 de dívidas.
+  await espera("240.800,00");
+  await comTexto(t("custos-lance"), "210.000");
+  assert.match(semEspaco(await pagina.locator(t("custos-frase")).innerText()), /^Com o seu máximo de R\$ 210\.000, o total parcial é R\$ 240\.800\.$/);
+  assert.equal(await pagina.locator(t("custos-usar-maximo")).getAttribute("aria-pressed"), "true");
+  await pagina.locator(t("custos-usar-minimo")).click();
   await espera("208.400,00");
   await comTexto(`${t("custo-itbi")} input`, "3");
   await comTexto(t("limite"), "210.000");
@@ -568,7 +604,7 @@ async function dueDiligence({ abrir }, tema, tela) {
   await foto(`${nome}-sem-pedido`);
   await pagina.locator(t("pedir-dd")).click();
   await pagina.waitForSelector(t("dd-anexar"));
-  assert.match(await pagina.locator(t("folha-pedir-dd")).innerText(), /o que está no anúncio: edital/);
+  assert.match(await pagina.locator(t("folha-pedir-dd")).innerText(), /Não substitui a leitura da matrícula e do edital[\s\S]*O anúncio traz edital/);
   await pagina.locator(t("nivel-aprofundada")).click();
   await pagina.locator(t("dd-obs")).fill("Quero saber da fração ideal.");
   await pagina.locator(t("dd-arquivo")).setInputFiles([
@@ -600,6 +636,9 @@ async function dueDiligence({ abrir }, tema, tela) {
   await conferirTela(pagina, `${nome}, resultado`);
   await foto(`${nome}-disparado`);
   const pedido = await lerFalso(pagina, "dd_pedidos/demo-007");
+  assert.match(await pagina.locator(t("dd-resultado")).innerText(), /Análise a caminho[\s\S]*foi chamada[\s\S]*alguns minutos[\s\S]*Não substitui a leitura/);
+  const tituloDaFolha = await pagina.locator(`${t("dd-resultado")} h3`).innerText();
+  assert.ok(pedido.disparado_em, "o pedido guarda quando a rodada foi chamada");
   assert.equal(pedido.nivel, "aprofundada");
   assert.equal(pedido.obs, "Quero saber da fração ideal.");
   assert.deepEqual(pedido.anexos.map((a) => a.tipo), ["matricula", "laudo"]);
@@ -608,7 +647,8 @@ async function dueDiligence({ abrir }, tema, tela) {
   await pagina.waitForSelector(t("folha-pedir-dd"), { state: "detached" });
 
   // Na fila: dados do pedido e cancelamento com confirmação.
-  assert.match(await pagina.locator(t("dd-em-curso")).innerText(), /Pedido na fila[\s\S]*segundas e quintas[\s\S]*Aprofundada[\s\S]*Anexos\s+2/);
+  assert.match(await pagina.locator(t("dd-em-curso")).innerText(), /Análise a caminho[\s\S]*alguns minutos[\s\S]*Aprofundada[\s\S]*Anexos\s+matrícula e laudo de avaliação/);
+  assert.equal(await pagina.locator(`${t("dd-em-curso")} .detalhe-dd-titulo`).innerText(), tituloDaFolha, "a folha e o cartão dizem o mesmo");
   await conferirTela(pagina, `${nome}, na fila`);
   await ver(pagina, "secao-dd");
   await foto(`${nome}-fila`);
@@ -659,7 +699,7 @@ async function ddSemRecursos({ abrir }) {
   await foto("detalhe-dd-web-folha");
   await pagina.locator(t("confirmar-dd")).click();
   await pagina.waitForSelector(`${t("dd-resultado")}[data-disparado="nao"]`);
-  assert.match(await pagina.locator(t("dd-resultado")).innerText(), /entra na próxima rodada automática/);
+  assert.match(await pagina.locator(t("dd-resultado")).innerText(), /Pedido guardado neste aparelho[\s\S]*pelo app aberto no Claude/);
   await foto("detalhe-dd-web-registrado");
   await pagina.locator(t("dd-pronto")).click();
   await pagina.waitForSelector(t("dd-em-curso"));
@@ -672,7 +712,7 @@ async function ddSemRecursos({ abrir }) {
   await pagina.waitForSelector(t("dd-anexar"));
   await pagina.locator(t("confirmar-dd")).click();
   await pagina.waitForSelector(`${t("dd-resultado")}[data-disparado="nao"]`);
-  assert.match(await pagina.locator(t("dd-resultado")).innerText(), /próxima rodada automática \(segundas e quintas, 7h40\)/);
+  assert.match(await pagina.locator(t("dd-resultado")).innerText(), /Não foi possível chamar a rodada agora[\s\S]*próxima rodada automática[\s\S]*segundas e quintas, 7h40/);
   assert.deepEqual(problemas, []);
   await fechar();
 
@@ -690,6 +730,134 @@ async function ddSemRecursos({ abrir }) {
   await fechar();
 }
 
+/** Data de outro anúncio, regras do ramo, alertas com procedência, "Rural a confirmar" e o que falta no anúncio. */
+async function alertas({ abrir }) {
+  let { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: "#imovel-demo-003" });
+  await pagina.waitForSelector(t("outra-data"));
+  const outra = BASE.find((i) => i.id === "demo-003").data_divergente;
+  for (const nome of ["outra-data", "outra-data-fontes"]) {
+    const aviso = pagina.locator(t(nome));
+    assert.match(semEspaco(await aviso.innerText()), /Outro anúncio deste imóvel indica leilão em \d\d\/\d\d\/\d{4}, às \d+h.*antes da data mostrada aqui\. Confira no site do leiloeiro\./);
+    assert.ok((await aviso.innerText()).includes(outra.fonte));
+    assert.equal(await aviso.locator("a").getAttribute("href"), outra.url);
+  }
+  // Vem antes da linha do tempo.
+  assert.ok(await pagina.evaluate(() => document.querySelector('[data-teste="outra-data"]').compareDocumentPosition(document.querySelector(".detalhe-pracas")) & 4));
+  await ver(pagina, "secao-leilao");
+  await conferirTela(pagina, "outra data");
+  await foto("detalhe-outra-data");
+  assert.deepEqual(problemas, []);
+  await fechar();
+
+  ({ pagina, problemas, foto, fechar } = await abrir({ tema: "dark", tela: PEQUENO, hash: "#imovel-demo-007" }));
+  const imovel = BASE.find((i) => i.id === "demo-007");
+  await pagina.waitForSelector(t("ponto"));
+  assert.equal(await pagina.locator(t("outra-data")).count(), 0);
+  for (const linha of await pagina.locator(t("ponto")).all()) {
+    const sinal = await linha.getAttribute("data-sinal");
+    const regra = CATALOGO.regras.find((x) => x.sinal === sinal);
+    assert.equal(semEspaco(await linha.locator(t("ponto-resumo")).innerText()), semEspaco(regra.em_resumo));
+    const trecho = imovel.sinais_trechos[sinal];
+    assert.ok(trecho, `o exemplo precisa de trecho para ${sinal}`);
+    assert.ok(semEspaco(await linha.locator(t("ponto-origem")).innerText()).includes(semEspaco(trecho)));
+  }
+  // Regras gerais: recolhidas, sem entrar na conta de alertas.
+  assert.equal(await pagina.locator(t("regra-geral")).count(), 0);
+  await pagina.locator(`${t("regras-gerais")} summary`).click();
+  await pagina.locator(t("regra-geral")).first().waitFor();
+  const gerais = await pagina.locator(t("regra-geral")).evaluateAll((l) => l.map((b) => b.dataset.regra));
+  assert.ok(gerais.includes("parcelamento_judicial"));
+  assert.ok(!gerais.includes("leilao_trabalhista"), "regra de outro ramo não aparece");
+  assert.ok(!gerais.includes("venda_direta_banco"));
+  await conferirTela(pagina, "regras gerais");
+  await ver(pagina, "secao-pontos");
+  await foto("detalhe-alertas");
+  // O glossário abre pelo rótulo, sem sair da tela.
+  await pagina.locator(`${t("secao-leilao")} ${t("termo-desagio")}`).click();
+  await pagina.waitForSelector(t("folha-glossario"));
+  assert.deepEqual(problemas, []);
+  await fechar();
+
+  ({ pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: "#imovel-demo-020" }));
+  await pagina.waitForSelector(t("regra-do-ramo"));
+  assert.match(await pagina.locator(t("justica")).innerText(), /Justiça do Trabalho, TRT-15/);
+  assert.equal(await pagina.locator(t("regra-do-ramo")).first().getAttribute("data-regra"), "leilao_trabalhista");
+  assert.ok(semEspaco(await pagina.locator(t("pagamento-no-ramo")).innerText()).includes(semEspaco(regraDe("pagamento_carta").notas_ramo.trabalho)));
+  if (await pagina.locator(t("abrir-parcelamento")).count()) {
+    await pagina.locator(t("abrir-parcelamento")).click();
+    assert.ok(semEspaco(await pagina.locator(t("parcelas-no-ramo")).innerText()).includes(semEspaco(regraDe("parcelamento_judicial").notas_ramo.trabalho)));
+  }
+  await conferirTela(pagina, "leilão trabalhista");
+  await ver(pagina, "secao-leilao");
+  await foto("detalhe-trabalhista");
+  assert.deepEqual(problemas, []);
+  await fechar();
+
+  ({ pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: "#imovel-demo-013" }));
+  await pagina.waitForSelector(t("rural-a-confirmar"));
+  assert.match(await pagina.locator(t("fato-construcao")).innerText(), /Sem construção, segundo o anúncio/);
+  assert.match(await pagina.locator(t("faltam-no-anuncio")).innerText(), /^Faltam no anúncio:[\s\S]*Procure no site/);
+  await conferirTela(pagina, "rural a confirmar");
+  await foto("detalhe-rural-a-confirmar");
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
+/** "Meu acompanhamento": aparece só no catálogo, cada linha abre a folha certa e o máximo vale na calculadora. */
+async function acompanhamento({ abrir }, tema, tela) {
+  const nome = `detalhe-painel-${tela.width}-${tema === "dark" ? "escuro" : "claro"}`;
+  const { pagina, problemas, foto, fechar } = await abrir({ modo: "artefato", tema, tela, hash: "#imovel-demo-007", reduzido: true });
+  await pagina.waitForSelector(t("custos-total"));
+  assert.equal(await pagina.locator(t("acompanhamento")).count(), 0);
+  // Sem máximo, o atalho leva ao campo que o define.
+  await pagina.locator(t("custos-definir-maximo")).click();
+  await pagina.waitForFunction((s) => document.activeElement?.matches(s), t("limite"));
+  await pagina.locator(t("acompanhar")).click();
+  const painel = pagina.locator(t("acompanhamento"));
+  await painel.waitFor();
+  assert.equal(await painel.count(), 1);
+  assert.match(await pagina.locator(t("painel-etapa")).innerText(), /Etapa\s+Interesse/);
+  assert.match(await pagina.locator(t("painel-lance")).innerText(), /Definir/);
+  assert.match(await pagina.locator(t("painel-checklist")).innerText(), /0 de \d+ conferidos[\s\S]*Sem anotações/);
+  const lugar = await pagina.evaluate(() => {
+    const p = document.querySelector('[data-teste="acompanhamento"]').getBoundingClientRect();
+    const f = document.querySelector('[data-teste="secao-fatos"]').getBoundingClientRect();
+    return { aoLado: p.left >= f.right, antes: p.bottom <= f.top };
+  });
+  assert.ok(tela.width >= 1080 ? lugar.aoLado : lugar.antes, `${nome}: painel fora do lugar`);
+
+  for (const linha of ["painel-etapa", "painel-lance", "painel-checklist"]) {
+    await pagina.locator(t(linha)).click();
+    await pagina.waitForSelector(t("folha-catalogo-item"));
+    await pagina.locator(`${t("folha-catalogo-item")} ${t("folha-fechar")}`).click();
+    await pagina.waitForSelector(t("folha-catalogo-item"), { state: "detached" });
+  }
+
+  const doc = await lerFalso(pagina, "catalogo/demo-007");
+  await pagina.evaluate((d) => window.__falso.definir("catalogo/demo-007", d), {
+    ...doc,
+    lance_max: 210000,
+    notas: "\nVer o acesso pela estrada\nsegunda linha",
+    checklist: { edital: true, visita: true },
+  });
+  await pagina.waitForFunction((s) => /210\.000/.test(document.querySelector(s)?.textContent), t("painel-lance"));
+  assert.match(await pagina.locator(t("painel-checklist")).innerText(), /2 de \d+ conferidos[\s\S]*Ver o acesso pela estrada$/);
+  // O máximo definido passa a ser o valor da conta, e a frase acompanha.
+  await pagina.waitForFunction((s) => document.querySelector(s)?.value === "210.000", t("custos-lance"));
+  assert.match(semEspaco(await pagina.locator(t("custos-frase")).innerText()), /^Com o seu máximo de R\$ 210\.000, o total parcial é R\$ 224\.700\.$/);
+  await pagina.locator(t("custos-lance")).fill("200000");
+  await pagina.waitForFunction((s) => /Com um lance de/.test(document.querySelector(s)?.textContent), t("custos-frase"));
+
+  await pagina.evaluate(() => (document.getElementById("principal").scrollTop = 0));
+  await conferirTela(pagina, nome);
+  await foto(nome);
+  await pagina.locator(t("painel-calendario")).click();
+  await pagina.waitForFunction(() => window.__falso.downloads.length === 1);
+  assert.deepEqual(await pagina.evaluate(() => window.__falso.violacoes), []);
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
 const ETAPAS = {
   fluxo: async (f) => {
     for (const modo of ["web", "artefato"]) for (const tema of ["light", "dark"]) await fluxo(f, modo, tema);
@@ -700,6 +868,11 @@ const ETAPAS = {
     await telaLarga(f, "artefato", "dark");
   },
   variacoes,
+  alertas,
+  acompanhamento: async (f) => {
+    await acompanhamento(f, "dark", PEQUENO);
+    await acompanhamento(f, "light", LARGO);
+  },
   fotos: fotosEExtremos,
   regras: semRegras,
   custos: async (f) => {

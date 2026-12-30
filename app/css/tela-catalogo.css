@@ -36,6 +36,119 @@
   flex: 1 1 220px;
 }
 
+/* ------------------------------------------------------------------ precisa de decisão */
+
+.tela-catalogo .catalogo-decisoes {
+  margin-bottom: 20px;
+  padding: 14px 0 4px;
+  border: 1px solid var(--atencao);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+  overflow: hidden;
+}
+
+.tela-catalogo .catalogo-decisoes-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 0 14px 10px;
+}
+
+.tela-catalogo .catalogo-decisoes-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--fonte-titulo);
+  font-size: var(--t-17);
+  font-weight: 700;
+}
+
+.tela-catalogo .catalogo-decisoes-titulo .icone {
+  color: var(--atencao);
+}
+
+.tela-catalogo .catalogo-decisoes-apoio {
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
+.tela-catalogo .catalogo-decisoes > .botao {
+  margin-left: 4px;
+}
+
+.tela-catalogo .catalogo-decisao {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--linha);
+  text-align: left;
+}
+
+.tela-catalogo .catalogo-decisao > .icone {
+  flex: none;
+  color: var(--tinta-2);
+}
+
+.tela-catalogo .catalogo-decisao:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (hover: hover) {
+  .tela-catalogo .catalogo-decisao:hover {
+    background: var(--superficie-2);
+  }
+}
+
+.tela-catalogo .catalogo-decisao-texto {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  font-size: var(--t-13);
+  line-height: 1.4;
+}
+
+.tela-catalogo .catalogo-decisao-titulo {
+  font-size: var(--t-15);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tela-catalogo .catalogo-decisao-data {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--tinta-2);
+}
+
+.tela-catalogo .catalogo-decisao-falta,
+.tela-catalogo .catalogo-decisao-data-outra {
+  color: var(--atencao-texto);
+  font-weight: 600;
+}
+
+.tela-catalogo .catalogo-decisao-data-outra {
+  font-weight: 500;
+}
+
+@media (min-width: 900px) {
+  .tela-catalogo .catalogo-decisao-texto {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 2px 16px;
+  }
+
+  .tela-catalogo .catalogo-decisao-data-outra {
+    grid-column: 1 / -1;
+  }
+}
+
 /* ------------------------------------------------------------------ alertas */
 
 .tela-catalogo .catalogo-alertas {
@@ -54,6 +167,21 @@
   border-radius: var(--raio-controle);
   background: var(--superficie-2);
   color: var(--tinta-2);
+}
+
+.tela-catalogo .acomp-selos {
+  margin-top: 3px;
+}
+
+.tela-catalogo .catalogo-item > .acomp-data,
+.tela-catalogo .catalogo-item > .acomp-pendencias {
+  padding: 0 14px 10px;
+}
+
+.tela-catalogo .catalogo-item > .acomp-pendencias {
+  margin: 0 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--linha);
 }
 
 .tela-catalogo .catalogo-alerta-critico {
@@ -337,8 +465,13 @@
   position: relative;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   border-top: 1px solid var(--linha);
+}
+
+.tela-catalogo .catalogo-pe-numero {
+  color: var(--tinta-2);
 }
 
 .tela-catalogo .catalogo-pe-botao {
@@ -431,8 +564,8 @@
   gap: 12px;
 }
 
-.catalogo-checklist-titulo {
-  scroll-margin-top: 20px;
+.catalogo-folha-notas {
+  scroll-margin-top: 0;
 }
 
 .catalogo-checklist-titulo:focus-visible {
@@ -502,8 +635,10 @@
   color: var(--tinta);
 }
 
-.catalogo-conferencia-alerta {
-  color: var(--atencao-texto);
+.catalogo-conferencia-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
 }
 
 /* ------------------------------------------------------------------ remover e exportar */
@@ -521,4 +656,16 @@
 .catalogo-exportar-texto {
   font-size: var(--t-13);
   white-space: pre-wrap;
+}
+
+/* Etapa e "Checklist e anotações" cabem na mesma linha em 360 px; etapas de nome longo ainda quebram */
+@media (max-width: 389px) {
+  .tela-catalogo .catalogo-pe-botao:first-child {
+    padding-right: 6px;
+  }
+
+  .tela-catalogo .catalogo-pe-botao:last-child {
+    padding-left: 6px;
+    padding-right: 10px;
+  }
 }

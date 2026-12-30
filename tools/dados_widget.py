@@ -16,7 +16,9 @@ O resultado tem só o que o widget desenha:
 - ``dias``: quantos leilões das buscas e do catálogo há em cada dia, do dia da coleta (horário de
   Brasília) até 14 dias depois. Conta todos, mesmo os que não couberam em ``itens``;
 - ``itens``: os próximos leilões (acompanhados primeiro, depois os das buscas), com data, tipo,
-  local ("Município · NNN km", a distância até a capital), lance e endereço do anúncio.
+  local ("Município · NNN km", a distância até a capital), lance e endereço do anúncio. Quando
+  outro anúncio do mesmo imóvel marca o leilão antes (``data_divergente``), a data, o endereço e o
+  lance (se houver) são os dele: avisar tarde é pior que avisar cedo.
 
 Limites: cada texto cabe no tamanho que a rotina do widget aceita (LIMITES, ou ``--limites``), a
 lista tem até 30 itens e o arquivo até 16 KB. Endereço que não é https, passa de 400 bytes ou é
@@ -125,7 +127,11 @@ def montar(relatorio: dict, hosts: set[str], agora: datetime, limites: dict | No
     dias = [0] * JANELA_DIAS
     itens = []
     for p in relatorio.get("proximos") or []:
-        quando = _instante(p.get("proxima_data")) if isinstance(p, dict) else None
+        if not isinstance(p, dict):
+            continue
+        outro = p.get("data_divergente") if isinstance(p.get("data_divergente"), dict) else {}
+        data = outro.get("data") or p.get("proxima_data")
+        quando = _instante(data)
         if quando is None or not p.get("municipio"):
             continue
         k = (quando.astimezone(BRT).date() - hoje).days
@@ -133,12 +139,12 @@ def montar(relatorio: dict, hosts: set[str], agora: datetime, limites: dict | No
             dias[k] += 1
         if len(itens) < MAX_ITENS:
             itens.append({
-                "quando": str(p["proxima_data"]),
+                "quando": str(data),
                 "tipo": cortar(TIPOS.get(p.get("tipo"), "Imóvel"), limites["tipo"]),
                 "local": local(p["municipio"], p.get("dist_capital_km"), limites["local"]),
-                "lance": cortar(dinheiro(p.get("lance_min")), limites["lance"]),
+                "lance": cortar(dinheiro(outro.get("lance_min") or p.get("lance_min")), limites["lance"]),
                 "seguido": bool(p.get("acompanhado")),
-                "link": link_permitido(p.get("url"), hosts),
+                "link": link_permitido(outro.get("url"), hosts) or link_permitido(p.get("url"), hosts),
             })
     dados = {
         "at": _utc(agora),

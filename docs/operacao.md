@@ -73,7 +73,7 @@ o resto são chamadas de ferramenta que só a sessão pode fazer.
 
 ```bash
 cd collector
-python -m garimpo fontes                      # fontes cadastradas e quais são experimentais
+python -m garimpo fontes                      # fontes cadastradas e a prioridade de cada uma
 python -m garimpo coletar --dados ../data     # coleta para a pasta local (fora do git)
 python -m garimpo validar --dados ../data
 python -m garimpo relatorio --dados ../data --dias 4
@@ -88,11 +88,18 @@ Para o resumo do widget a partir de um relatório: `tools/dados_widget.py --docu
 
 ## 4. Fontes
 
-Hoje a coleta usa três bases públicas hospedadas no GitHub (cópias mantidas por terceiros, que podem
-atrasar em relação aos sites oficiais). Os adaptadores que consultam diretamente os sites de leiloeiros,
-a Caixa e a PGFN existem como experimentais: só entram na rodada depois que a rede do ambiente liberar
-esses sites e a primeira consulta de cada um for conferida. Sempre confira data, valor e condições no
-edital e no site da fonte antes de qualquer decisão.
+Hoje a coleta usa três bases públicas hospedadas no GitHub: uma cópia da lista de imóveis da Caixa e duas
+bases que reúnem anúncios de vários leiloeiros e da PGFN. São cópias mantidas por terceiros, que podem
+atrasar ou divergir dos sites oficiais, e não foram conferidas contra eles. Não há adaptador que consulte
+diretamente os sites de leiloeiros, da Caixa ou da PGFN: o ambiente das rodadas só alcança o GitHub. Para
+criar esses adaptadores é preciso antes liberar os sites na rede do ambiente e conferir a primeira consulta
+de cada um.
+
+Pelo mesmo motivo, a due diligence das rodadas automáticas não consegue baixar editais, matrículas e
+laudos dos sites dos leiloeiros. O resultado diz quais documentos faltaram; anexando os arquivos ao pedido
+no aplicativo, eles são lidos na rodada seguinte.
+
+Sempre confira data, valor e condições no edital e no site da fonte antes de qualquer decisão.
 
 ## 5. Quando algo falha
 
@@ -103,3 +110,4 @@ edital e no site da fonte antes de qualquer decisão.
 | App mostra erro com "tentar de novo" | O banco não respondeu | Tentar de novo; o app nunca troca dados reais por fictícios. |
 | Rodada recusada por "coleta suspeita" | Uma fonte mudou de formato ou saiu do ar | Conferir `python -m garimpo coletar` à mão; `--forcar` só depois de entender a queda. |
 | Gravação recusada (versão) | O usuário mexeu no app durante a rodada | Nada: a próxima rodada refaz. |
+| Análise diz "não foi possível baixar o documento" | O site do leiloeiro não é alcançado pelo ambiente da rodada | Abrir o link, baixar o arquivo e anexar ao pedido no app; ou liberar o site na rede do ambiente. |

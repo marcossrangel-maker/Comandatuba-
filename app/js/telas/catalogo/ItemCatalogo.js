@@ -1,6 +1,6 @@
 /**
- * Item da lista do Catálogo. O corpo leva ao imóvel; "Meu máximo", a etapa e o checklist abrem a folha
- * do item já na parte certa.
+ * Item da lista do Catálogo. O corpo leva ao imóvel; "Meu máximo", a etapa e "Checklist e anotações" abrem a
+ * folha do item já na parte certa. Os pontos de atenção e as pendências ficam à vista no próprio cartão.
  */
 import { html, useState } from "../../lib/preact-htm.js";
 import { area, moeda, rotuloEtapa, rotuloModalidade } from "../../dominio/formato.js";
@@ -13,7 +13,8 @@ import { Imagem } from "../../ui/Imagem.js";
 import { MapaVinheta } from "../../ui/MapaVinheta.js";
 import { Selo } from "../../ui/Selo.js";
 import { classes } from "../../ui/util.js";
-import { textoDaData, textoDaDd, textoDaOrigem } from "./agenda.js";
+import { textoDaData, textoDaDd, textoDaOrigem, textoDaOutraData } from "./agenda.js";
+import { AvisoDeData, LinhaDePendencias, SelosDeAlerta } from "./pecas.js";
 
 /** Foto que pode ser mostrada neste ambiente; sem nenhuma, a vinheta do município. */
 export function Miniatura({ item }) {
@@ -57,10 +58,12 @@ export function ItemCatalogo({ item, acoes }) {
         ${meta.length ? html`<p class="catalogo-item-meta">${meta.join(" · ")}</p>` : null}
         <p class="catalogo-item-data">
           ${data ? html`<span>${data}</span>` : null}
-          <${Contagem} urgencia=${sit.urgencia} />
+          <${Contagem} urgencia=${item.prazo.urgencia} />
         </p>
+        <${SelosDeAlerta} sinais=${item.sinais} />
       </div>
     </div>
+    <${AvisoDeData} texto=${textoDaOutraData(item)} />
     ${origem
       ? html`<p class="catalogo-item-origem" data-teste="catalogo-origem"><${Icone} nome="info" tamanho=${16} /><span>${origem}</span></p>`
       : null}
@@ -80,12 +83,13 @@ export function ItemCatalogo({ item, acoes }) {
     ${item.dd.situacao !== "sem_pedido"
       ? html`<p class="catalogo-item-dd"><${SeloDd} dd=${item.dd} data-teste="catalogo-dd" /></p>`
       : null}
+    <${LinhaDePendencias} pendencias=${item.pendencias} />
     <div class="catalogo-item-pe">
       <button type="button" class="catalogo-pe-botao" aria-haspopup="dialog" onClick=${abrir("etapa")} data-teste="catalogo-etapa">
         <span class="so-leitor">Etapa: </span><span>${rotuloEtapa(item.etapa)}</span><${Icone} nome="seta-baixo" tamanho=${18} />
       </button>
       <button type="button" class="catalogo-pe-botao" aria-haspopup="dialog" onClick=${abrir("checklist")} data-teste="catalogo-checklist">
-        <span>Checklist ${checklist.total === null ? checklist.feitos : `${checklist.feitos}/${checklist.total}`}</span>
+        <span>Checklist e anotações <span class="catalogo-pe-numero">${checklist.total === null ? checklist.feitos : `${checklist.feitos}/${checklist.total}`}</span></span>
         <${Icone} nome="seta-direita" tamanho=${18} />
       </button>
     </div>

@@ -5,13 +5,14 @@ import {
   contagemDaAba,
   dataDoRelatorio,
   descreverMudanca,
-  faltaLanceMaximo,
+  geralDoRelatorio,
   leiloesProximos,
   mudancasDosAcompanhados,
   novosPorBusca,
   ordenarRelatorios,
   relatorioEhNovo,
   resumoDoRelatorio,
+  secoesDoRelatorio,
   textoSemTitulo,
 } from "../../js/telas/novidades/calculo.js";
 import { deIso } from "../../js/dominio/imovel.js";
@@ -56,9 +57,19 @@ test("leiloesProximos usa o relógio, o prazo e a etapa", () => {
   const catalogo = new Map([...porId.keys(), "inexistente"].map((id) => [id, { id, etapa: id === "fora" ? "descartado" : "interesse" }]));
   const r = leiloesProximos({ catalogo, porId, agora });
   assert.deepEqual(r.map((x) => x.imovel.id), ["hoje", "limite"]);
-  assert.equal(faltaLanceMaximo(r[0]), true);
-  assert.equal(faltaLanceMaximo({ ...r[0], item: { lance_max: 5 } }), false);
-  assert.equal(faltaLanceMaximo(r[1]), false, "só cobra perto da data");
+});
+
+test("leiloesProximos usa a data de outro anúncio do mesmo imóvel, quando é antes", () => {
+  const outra = { data: "2026-12-31T10:00:00-03:00", fonte: "Superbid", url: "https://www.superbid.net/x", lance_min: null };
+  const porId = new Map([
+    ["a", imovel("a", { pracas: [praca("2027-02-01T16:00:00-03:00")], data_divergente: outra })],
+    ["b", imovel("b", { pracas: [praca("2026-12-30T16:00:00-03:00")] })],
+  ]);
+  const catalogo = new Map([...porId.keys()].map((id) => [id, { id, etapa: "interesse" }]));
+  const r = leiloesProximos({ catalogo, porId, agora });
+  assert.deepEqual(r.map((x) => [x.imovel.id, x.prazo.urgencia.dias]), [["b", 1], ["a", 2]]);
+  assert.equal(r[1].prazo.divergente.fonte, "Superbid");
+  assert.equal(r[1].situacao.urgencia.dias, 34, "a situação do anúncio principal não muda");
 });
 
 test("contagemDaAba soma os contadores do alto da tela", () => {
@@ -129,4 +140,37 @@ test("relatórios: ordem, data, resumo e texto", () => {
   assert.equal(textoSemTitulo("# Relatório\n\nPeríodo\n\n## Resumo"), "Período\n\n## Resumo");
   assert.equal(textoSemTitulo("## Resumo\n# x"), "## Resumo\n# x");
   assert.equal(textoSemTitulo(undefined), "");
+});
+
+test("número geral do relatório mais recente, para quem não acompanha nada", () => {
+  const lista = [
+    { id: "2026-12-29", exemplo: true, resumo: { leiloes_14d: 10 } },
+    { id: "2026-12-25", resumo: { leiloes_14d: 31 } },
+  ];
+  assert.equal(geralDoRelatorio(lista), "Entre todos os imóveis abertos, são 31 leilões em 14 dias (relatório de sex, 25 dez).");
+  assert.match(geralDoRelatorio(lista, { exemplo: true }), /10 leilões/);
+  assert.equal(geralDoRelatorio([{ id: "2026-12-25", resumo: {} }]), "", "número ausente não é suposto");
+  assert.equal(geralDoRelatorio([]), "");
+});
+
+test("seções do relatório: resumo aberto, contagem de itens e fecho à vista", () => {
+  const texto = [
+    "Período: 7 dias", "", "## Resumo", "", "- a", "- b", "", "## Alertas", "", "Nenhum alerta no período.", "",
+    "## Destaques", "", "### Busca (18)", "", "- um", "- dois", "- Mais 16 imóveis nesta busca no app.", "",
+    "## Mudanças", "", "- preço", "", "Confira no edital", "antes de decidir.",
+  ].join("\n");
+  const r = secoesDoRelatorio(texto);
+  assert.equal(r.abertura, "Período: 7 dias");
+  assert.deepEqual(r.secoes.map((s) => [s.titulo, s.itens, s.aberta, s.breve]), [
+    ["Resumo", 2, true, false],
+    ["Alertas", 0, false, true],
+    ["Destaques", 18, false, false],
+    ["Mudanças", 1, false, false],
+  ]);
+  assert.match(r.secoes[2].texto, /### Busca/);
+  assert.equal(r.fecho, "Confira no edital\nantes de decidir.");
+  assert.ok(!r.secoes[3].texto.includes("Confira"));
+  const semSecoes = secoesDoRelatorio("Só um texto.");
+  assert.deepEqual([semSecoes.abertura, semSecoes.secoes, semSecoes.fecho], ["Só um texto.", [], ""]);
+  assert.deepEqual(secoesDoRelatorio(undefined).secoes, []);
 });

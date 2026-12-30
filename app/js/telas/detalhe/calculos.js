@@ -2,30 +2,67 @@
  * Cálculos e textos da tela de detalhe: funções puras, sem DOM, testadas em tests/unidade/detalhe.test.mjs.
  * Dado ausente vira "" ou null: quem desenha decide o que dizer.
  */
-import { deIso, instante, partesIso, situacao, pracasDe } from "../../dominio/imovel.js";
 import {
+  dataDivergente,
+  deIso,
+  instante,
+  partesIso,
+  pracasDe,
+  ramoDe,
+  situacao,
+  temConstrucao,
+  trechoDoSinal,
+  tribunalDe,
+} from "../../dominio/imovel.js";
+import {
+  areaConstruida,
   dataCurta,
+  dataHoraBreve,
   dataLonga,
   dataNumerica,
+  maiuscula,
   moeda,
   numero,
+  rotuloDaData,
+  rotuloDoEvento,
   rotuloModalidade,
   rotuloPraca,
+  rotuloRamo,
   rotuloStatus,
+  rotuloTribunal,
   tituloCurto,
-  maiuscula,
 } from "../../dominio/formato.js";
 import { eventoIcs } from "../../nucleo/arquivos.js";
 
 /** Alqueire paulista em hectares. */
 export const ALQUEIRE_PAULISTA_HA = 2.42;
 
+/** Abaixo disto a coleta não tem segurança de que o imóvel é rural. */
+const CONFIANCA_RURAL_MINIMA = 0.6;
+
 const finito = (v) => typeof v === "number" && Number.isFinite(v);
+const texto = (v) => (typeof v === "string" ? v.trim() : "");
+
+/** "edital", "edital e matrícula", "edital, matrícula e laudo". */
+export function juntarNomes(nomes) {
+  return nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}` : nomes[0] ?? "";
+}
+
+/** Reais sem centavos quando eles são zero: "R$ 900.000", "R$ 1.234,50". */
+export function reais(valor) {
+  return moeda(valor).replace(/,00$/, "");
+}
+
+/** Data e hora em números: "31/12/2026, às 10h". Sem hora no anúncio, só a data. */
+export function dataEHora(iso) {
+  const hora = dataHoraBreve(iso).split(" às ")[1];
+  return [dataNumerica(iso), hora ? `às ${hora}` : ""].filter(Boolean).join(", ");
+}
 
 /** Número sem zeros sobrando depois da vírgula. */
 export function enxuto(valor, casas) {
-  const texto = numero(valor, casas);
-  return texto.includes(",") ? texto.replace(/0+$/, "").replace(/,$/, "") : texto;
+  const escrito = numero(valor, casas);
+  return escrito.includes(",") ? escrito.replace(/0+$/, "").replace(/,$/, "") : escrito;
 }
 
 /**
@@ -38,8 +75,8 @@ export function equivalentesDeArea(ha) {
   if (!finito(ha) || !(ha > 0)) return null;
   const alqueires = ha / ALQUEIRE_PAULISTA_HA;
   const casas = alqueires < 10 ? 2 : 1;
-  const plural = alqueires >= 1.995 ? "alqueires paulistas" : "alqueire paulista";
-  const emAlqueires = Number(alqueires.toFixed(casas)) > 0 ? `${enxuto(alqueires, casas)} ${plural}` : "";
+  const unidade = alqueires >= 1.995 ? "alqueires paulistas" : "alqueire paulista";
+  const emAlqueires = Number(alqueires.toFixed(casas)) > 0 ? `${enxuto(alqueires, casas)} ${unidade}` : "";
   if (ha < 1) {
     return {
       valor: `${numero(Math.round(ha * 10000), 0)} m²`,
@@ -82,7 +119,7 @@ export function faltam(iso, agora) {
 /**
  * Praças em ordem de data (as sem data vão para o fim, por número), com a situação de cada uma.
  * Só há uma "proxima" quando o imóvel está aberto.
- * @returns {{chave: string, rotulo: string, iso: string | null, lance: number | null, pct: string,
+ * @returns {{chave: string, praca: object, rotulo: string, iso: string | null, lance: number | null, pct: string,
  *   estado: "passada" | "proxima" | "futura" | "sem_data"}[]}
  */
 export function linhaDoTempo(imovel, agora) {
@@ -100,7 +137,8 @@ export function linhaDoTempo(imovel, agora) {
       const lance = finito(praca.lance_min) ? praca.lance_min : null;
       return {
         chave: `${i}-${praca.n ?? ""}`,
-        rotulo: rotuloPraca(praca.n) || "Leilão",
+        praca,
+        rotulo: rotuloDoEvento(imovel, praca),
         iso: quando === null ? null : praca.data,
         lance,
         pct: pctDaAvaliacao(lance, imovel.avaliacao),
@@ -114,12 +152,117 @@ export function rotuloDoLance(imovel) {
   return imovel?.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo";
 }
 
-/** "Judicial · 2ª praça": selo do herói. Fora do estado aberto, mostra a situação. */
+const TERMO_DA_MODALIDADE = {
+  judicial: "leilao_judicial",
+  extrajudicial: "leilao_extrajudicial",
+  venda_direta: "venda_direta",
+  licitacao: "licitacao",
+};
+
+/** Termo do glossário que explica a modalidade ("" quando não há). */
+export function termoDaModalidade(modalidade) {
+  return TERMO_DA_MODALIDADE[modalidade] ?? "";
+}
+
+/** Termo do glossário para o nome de um evento: a praça, ou a modalidade quando não há praça. */
+export function termoDoEvento(imovel, praca) {
+  if (imovel?.modalidade === "venda_direta") return "venda_direta";
+  return rotuloPraca(praca?.n) ? "praca" : termoDaModalidade(imovel?.modalidade);
+}
+
+/**
+ * Partes do selo do herói: modalidade e praça ("Judicial", "2ª praça"). Fora do estado aberto, a situação
+ * entra no lugar da praça. Venda direta não tem praça.
+ * @returns {{texto: string, termo: string}[]}
+ */
+export function partesDoSelo(imovel, s) {
+  const conhecida = Boolean(imovel.modalidade && imovel.modalidade !== "outro");
+  const curto = conhecida ? maiuscula(rotuloModalidade(imovel.modalidade, { curto: true })) : "";
+  const praca = imovel.modalidade === "venda_direta" ? "" : rotuloPraca(s.praca?.n);
+  return [
+    { texto: curto, termo: termoDaModalidade(imovel.modalidade) },
+    s.status === "aberto" ? { texto: praca, termo: "praca" } : { texto: rotuloStatus(s.status), termo: "" },
+  ].filter((p) => p.texto);
+}
+
+/** "Judicial · 2ª praça". */
 export function seloDoLeilao(imovel, s) {
-  const curto = imovel.modalidade && imovel.modalidade !== "outro" ? rotuloModalidade(imovel.modalidade, { curto: true }) : "";
-  const modalidade = maiuscula(curto);
-  const praca = s.status === "aberto" ? rotuloPraca(s.praca?.n) : rotuloStatus(s.status);
-  return [modalidade, praca].filter(Boolean).join(" · ");
+  return partesDoSelo(imovel, s)
+    .map((p) => p.texto)
+    .join(" · ");
+}
+
+/** "Justiça do Trabalho, TRT-15"; "" fora do leilão judicial ou sem ramo conhecido. */
+export function justicaDe(imovel) {
+  return [rotuloRamo(ramoDe(imovel)), rotuloTribunal(tribunalDe(imovel))].filter(Boolean).join(", ");
+}
+
+/**
+ * Data anterior em outro anúncio do mesmo imóvel, só enquanto ele está aberto.
+ * @returns {{quando: string, site: string, url: string} | null}
+ */
+export function outraDataDe(imovel, agora) {
+  if (situacao(imovel, agora).status !== "aberto") return null;
+  const outra = dataDivergente(imovel, agora);
+  if (!outra) return null;
+  const url = texto(outra.url);
+  return { quando: dataEHora(outra.data), site: texto(outra.fonte) || dominioDe(url) || "outro site", url };
+}
+
+/**
+ * Casa ou construção, com o que o anúncio informa.
+ * @returns {{rotulo: string, valor: string, apoio: string}} valor "" quando o anúncio não diz
+ */
+export function construcaoDe(imovel) {
+  const metros = areaConstruida(imovel.area_construida_m2);
+  if (metros) return { rotulo: "Área construída", valor: metros, apoio: "" };
+  const tem = temConstrucao(imovel);
+  const rotulo = "Casa ou construção";
+  if (tem === true) return { rotulo, valor: "Tem casa ou construção", apoio: ", segundo o anúncio (área não informada)" };
+  if (tem === false) return { rotulo, valor: "Sem construção", apoio: ", segundo o anúncio" };
+  return { rotulo, valor: "", apoio: "" };
+}
+
+/** Cartório por extenso: "RI de Atibaia" vira "Registro de Imóveis de Atibaia". */
+export function nomeDoCartorio(nome) {
+  return texto(nome).replace(/^((?:\d+[ºo°]\s*)?)(?:C?RI)\b/, "$1Registro de Imóveis");
+}
+
+/** A coleta não tem segurança de que o imóvel é rural? */
+export function ruralAConfirmar(imovel) {
+  return finito(imovel.confianca_rural) && imovel.confianca_rural < CONFIANCA_RURAL_MINIMA;
+}
+
+/**
+ * O que costuma decidir um lance e não veio no anúncio, na ordem de leitura.
+ * @returns {{nome: string, termo: string}[]}
+ */
+export function faltamNoAnuncio(imovel) {
+  const docs = new Set(documentosDe(imovel).map((d) => d.tipo));
+  const venda = imovel.modalidade === "venda_direta";
+  return [
+    { nome: "avaliação", termo: "avaliacao", falta: !(finito(imovel.avaliacao) && imovel.avaliacao > 0) },
+    { nome: "matrícula", termo: "matricula", falta: !texto(imovel.matricula) && !docs.has("matricula") },
+    { nome: "número do processo", termo: "", falta: imovel.modalidade === "judicial" && !texto(imovel.processo) },
+    { nome: "leiloeiro", termo: "", falta: !venda && !texto(imovel.leiloeiro) },
+    { nome: "edital", termo: "edital", falta: !docs.has("edital") },
+  ]
+    .filter((i) => i.falta)
+    .map(({ nome, termo }) => ({ nome, termo }));
+}
+
+/** Frases que a coleta escreve quando o sinal não vem de um trecho do texto. */
+const RE_FRASE_DA_COLETA =
+  /^(Campo de ocupação informado|Lance mínimo de R\$|Área de .{1,20} ha, abaixo da fração|Sinal registrado em coleta anterior|Alertas da fonte:)/;
+
+/**
+ * De onde veio um ponto de atenção: trecho do anúncio, entre aspas, ou a frase da própria coleta.
+ * @returns {string} "" quando a coleta não registrou a origem
+ */
+export function procedenciaDoSinal(imovel, sinal) {
+  const trecho = trechoDoSinal(imovel, sinal);
+  if (!trecho || RE_FRASE_DA_COLETA.test(trecho)) return trecho;
+  return `Trecho do anúncio: "${trecho}"`;
 }
 
 /** "Atibaia, SP · 49 km de São Paulo · Macro Metropolitana Paulista", sem as partes ausentes. */
@@ -130,17 +273,24 @@ export function lugarDe(imovel, distancia) {
 
 /** Título do compromisso e do texto copiado: "Leilão, 2ª praça: Sítio em Atibaia". */
 function tituloDoEvento(imovel, praca) {
+  const nome = tituloCurto(imovel);
+  if (imovel.modalidade === "venda_direta") return `Venda direta, ${rotuloDaData(imovel).toLowerCase()}: ${nome}`;
+  const evento = imovel.modalidade === "licitacao" ? "Licitação" : "Leilão";
   const rotulo = rotuloPraca(praca?.n);
-  return `Leilão${rotulo ? `, ${rotulo}` : ""}: ${tituloCurto(imovel)}`;
+  return `${evento}${rotulo ? `, ${rotulo.toLowerCase()}` : ""}: ${nome}`;
 }
 
-/** Texto para colar na agenda ou em uma mensagem. */
-export function textoDoLeilao(imovel, praca, lance) {
+/**
+ * Texto para colar na agenda ou em uma mensagem.
+ * @param {{quando: string, site: string} | null} [outra] resultado de outraDataDe: vai junto como aviso
+ */
+export function textoDoLeilao(imovel, praca, lance, outra = null) {
   const partes = partesIso(praca?.data);
   const linhas = [tituloDoEvento(imovel, praca)];
   if (partes) {
     linhas.push(`${dataLonga(praca.data)}${partes.temHora ? " (horário de Brasília)" : " (horário não informado no anúncio)"}`);
   }
+  if (outra) linhas.push(`Atenção: outro anúncio deste imóvel indica ${outra.quando} (${outra.site}). Confira a data.`);
   if (finito(lance)) linhas.push(`${rotuloDoLance(imovel)}: ${moeda(lance)}`);
   if (finito(imovel.avaliacao)) linhas.push(`Avaliação: ${moeda(imovel.avaliacao)}`);
   if (imovel.processo) linhas.push(`Processo: ${imovel.processo}`);
@@ -155,7 +305,7 @@ export function textoDoLeilao(imovel, praca, lance) {
 export function arquivoDoLeilao(imovel, praca, lance, agora) {
   const partes = partesIso(praca?.data);
   if (!partes) return null;
-  const [, ...descricao] = textoDoLeilao(imovel, praca, lance).split("\n");
+  const [, ...descricao] = textoDoLeilao(imovel, praca, lance, outraDataDe(imovel, agora)).split("\n");
   const dois = (n) => String(n).padStart(2, "0");
   const conteudo = eventoIcs({
     id: imovel.id,
@@ -167,7 +317,7 @@ export function arquivoDoLeilao(imovel, praca, lance, agora) {
     agoraMs: instante(agora),
   });
   if (!conteudo) return null;
-  return { nome: `leilao-${imovel.id}.ics`, conteudo, tipo: "text/calendar;charset=utf-8" };
+  return { nome: `${imovel.modalidade === "venda_direta" ? "prazo" : "leilao"}-${imovel.id}.ics`, conteudo, tipo: "text/calendar;charset=utf-8" };
 }
 
 /** Número CNJ da Justiça estadual de São Paulo (segmento 8, tribunal 26). */
@@ -214,7 +364,10 @@ export function documentosDe(imovel) {
     .sort((a, b) => posicao(a.tipo) - posicao(b.tipo));
 }
 
-/** Documentos essenciais que o anúncio não trouxe, em palavras. */
+/**
+ * Documentos essenciais que o anúncio não trouxe, em palavras.
+ * @returns {{nome: string, termo: string}[]}
+ */
 export function documentosAusentes(imovel) {
   const tem = new Set(documentosDe(imovel).map((d) => d.tipo));
   return [
@@ -223,7 +376,7 @@ export function documentosAusentes(imovel) {
     ["laudo", "laudo de avaliação"],
   ]
     .filter(([tipo]) => !tem.has(tipo))
-    .map(([, nome]) => nome);
+    .map(([tipo, nome]) => ({ nome, termo: tipo === "laudo" ? "" : tipo }));
 }
 
 /** Domínio de um endereço, para dizer aonde o link leva. */
@@ -252,9 +405,9 @@ export function textoDaMudanca(m) {
   if (m.tipo === "data") {
     const de = dataCurta(m.de);
     const para = dataCurta(m.para);
-    if (de && para) return `Data do leilão mudou de ${de} para ${para}`;
-    if (para) return `Nova data de leilão: ${para}`;
-    return de ? `Data de ${de} foi retirada` : "Datas do leilão mudaram";
+    if (de && para) return `Data mudou de ${de} para ${para}`;
+    if (para) return `Nova data: ${para}`;
+    return de ? `Data de ${de} foi retirada` : "As datas mudaram";
   }
   if (m.tipo === "status") {
     const para = typeof m.para === "string" ? rotuloStatus(m.para).toLowerCase() : "";

@@ -10,9 +10,10 @@ import { Botao } from "../../ui/Botao.js";
 import { copiarComAviso } from "../../ui/Copiar.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { Folha } from "../../ui/Folha.js";
+import { Icone } from "../../ui/icones.js";
 import { Markdown } from "../../ui/Markdown.js";
 import { Selo } from "../../ui/Selo.js";
-import { dataDoRelatorio, novosPorBusca, textoSemTitulo } from "./calculo.js";
+import { dataDoRelatorio, novosPorBusca, secoesDoRelatorio, textoSemTitulo } from "./calculo.js";
 import { LinhaImovel } from "./linha.js";
 
 /** dados: {buscaId} ou {buscaId: null} para os novos que não combinam com nenhuma busca ativa. */
@@ -46,17 +47,39 @@ export function FolhaNovos({ dados, aoFechar, inerte }) {
   <//>`;
 }
 
+/** Seção do relatório: o resumo e as de uma frase só ficam à vista; as outras abrem ao toque. */
+function SecaoDoRelatorio({ secao }) {
+  if (secao.aberta || secao.breve) {
+    return html`<section class="novidades-rel-secao" data-teste="secao-relatorio">
+      <h3>${secao.titulo}</h3>
+      <${Markdown} texto=${secao.texto} />
+    </section>`;
+  }
+  return html`<details class="novidades-rel-recolhida" data-teste="secao-relatorio">
+    <summary>
+      <h3>${secao.titulo}</h3>
+      ${secao.itens ? html`<span class="novidades-rel-total">${plural(secao.itens, "item", "itens")}</span>` : null}
+      <${Icone} nome="seta-baixo" tamanho=${20} />
+    </summary>
+    <${Markdown} texto=${secao.texto} />
+  </details>`;
+}
+
 export function FolhaRelatorio({ dados, aoFechar, inerte }) {
   const { acoes } = usarEstado();
   const { doc, sincronizada } = usarDocumento("relatorios", dados?.id);
   const texto = textoSemTitulo(doc?.texto);
-  const copiar = () => copiarComAviso(acoes, doc.texto, "Relatório copiado", "Copiar relatório");
+  const partes = useMemo(() => secoesDoRelatorio(texto), [texto]);
+  const copiar = () => copiarComAviso(acoes, doc.texto, `Relatório de ${dataDoRelatorio(doc).split(" · ")[0]} copiado`, "Copiar relatório");
 
   let corpo;
   if (texto) {
     corpo = html`<div class="novidades-relatorio" data-teste="texto-relatorio">
       ${doc.exemplo === true ? html`<p class="novidades-relatorio-topo"><${Selo} tom="ouro-suave">Demonstração<//></p>` : null}
-      <${Markdown} texto=${texto} />
+      ${partes.abertura ? html`<${Markdown} texto=${partes.abertura} />` : null}
+      ${partes.secoes.map((secao, n) => html`<${SecaoDoRelatorio} key=${n} secao=${secao} />`)}
+      ${partes.fecho ? html`<${Markdown} texto=${partes.fecho} />` : null}
+      <${Botao} variante="fantasma" tamanho="pequeno" icone="info" classe="novidades-rel-glossario" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("glossario")} data-teste="relatorio-glossario">O que significam os termos<//>
     </div>`;
   } else if (doc) corpo = html`<p>Este relatório foi gravado sem texto.</p>`;
   else if (sincronizada) corpo = html`<p>Este relatório não existe mais.</p>`;

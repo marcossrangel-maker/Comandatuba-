@@ -224,11 +224,15 @@ def aviso_de_leilao(rel: dict) -> dict | None:
     nomes = []
     for p in perto[:3]:
         quando = "hoje" if p["dias"] <= 0 else "amanhã" if p["dias"] == 1 else f"em {p['dias']} dias"
+        if p.get("data_divergente"):  # a data que aciona o aviso é a do outro anúncio
+            quando += ", data de outro anúncio do mesmo imóvel"
         nomes.append(f"{p.get('municipio') or 'lote'} ({quando})")
     resto = f" e mais {len(perto) - 3}" if len(perto) > 3 else ""
+    confira = (" Há data diferente entre os anúncios: confira no site do leiloeiro."
+               if any(p.get("data_divergente") for p in perto) else "")
     return {"titulo": "Garimpo Rural: leilão próximo",
             "texto": _plural(len(perto), "lote que você acompanha tem", "lotes que você acompanha têm")
-            + " leilão em até 3 dias: " + ", ".join(nomes) + resto + "."}
+            + " leilão em até 3 dias: " + ", ".join(nomes) + resto + "." + confira}
 
 
 _NOME_DA_MUDANCA = {"preco": "preço", "data": "data", "status": "situação", "removido": "saiu do site",

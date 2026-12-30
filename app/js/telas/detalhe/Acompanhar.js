@@ -32,7 +32,8 @@ export function Barra({ imovel, situacao: s }) {
           onClick=${() => acoes.abrirFolha("etapa", { id: imovel.id })}
           data-teste="etapa-atual"
         >
-          <span class="so-leitor">Mudar a etapa: </span>${rotuloEtapa(item.etapa)}<${Icone} nome="seta-baixo" tamanho=${18} />
+          <span class="detalhe-barra-etapa-texto"><span class="detalhe-barra-etapa-rotulo">Etapa: </span>${rotuloEtapa(item.etapa)}</span
+          ><span class="so-leitor"> (mudar)</span><${Icone} nome="seta-baixo" tamanho=${18} />
         <//>`
       : html`<${Botao} onClick=${() => alternarAcompanhamento(estado, imovel)} data-teste="acompanhar">Acompanhar<//>`}
   </div>`;

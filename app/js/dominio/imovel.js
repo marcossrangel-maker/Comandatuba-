@@ -339,3 +339,108 @@ export function situacao(imovel, agora) {
     urgencia: u,
   };
 }
+
+/* ------------------------------------------------------------------ construção */
+
+/**
+ * Há casa, galpão ou outra construção? Regra 8 do contrato, a mesma do filtro `com_construcao`.
+ * @param {{area_construida_m2?: number | null, tem_construcao?: boolean | null} | null | undefined} imovel
+ * @returns {boolean | null} true: o anúncio informa construção (ou a área dela); false: o anúncio nega;
+ *   null: o anúncio não diz
+ */
+export function temConstrucao(imovel) {
+  if (!imovel) return null;
+  const construida = numero(imovel.area_construida_m2);
+  if ((construida !== null && construida > 0) || imovel.tem_construcao === true) return true;
+  return imovel.tem_construcao === false ? false : null;
+}
+
+/* ------------------------------------------------------------------ data em outro anúncio */
+
+/**
+ * Data diferente em outro anúncio do mesmo imóvel, só enquanto ela interessa: ainda não passou e cai em
+ * dia de calendário (Brasília) anterior ao da próxima praça do registro principal.
+ * @returns {{data: string, fonte?: string, url?: string, lance_min?: number | null} | null} o próprio
+ *   `data_divergente` do registro. O endereço ainda precisa passar por atributosLinkExterno.
+ */
+export function dataDivergente(imovel, agora) {
+  const outra = imovel ? imovel.data_divergente : null;
+  if (!outra || typeof outra !== "object") return null;
+  const partes = partesIso(outra.data);
+  if (partes === null) return null;
+  const t = instante(agora);
+  // Sem horário, a data vale até o fim do dia.
+  const passou = partes.temHora ? partes.instante < t : diaDeBrasilia(partes.instante) < diaDeBrasilia(t);
+  if (passou) return null;
+  const praca = proximaPraca(imovel, t);
+  const daPraca = praca ? deIso(praca.data) : null;
+  if (daPraca === null || diaDeBrasilia(partes.instante) >= diaDeBrasilia(daPraca)) return null;
+  return outra;
+}
+
+/**
+ * A data mais próxima entre a próxima praça e a de outro anúncio, dizendo de onde ela vem.
+ * @returns {{iso: string, quando: number, origem: "praca" | "divergente", praca: object | null,
+ *            divergente: object | null} | null} null quando não há data futura conhecida
+ */
+export function proximaDataEfetiva(imovel, agora) {
+  const t = instante(agora);
+  const praca = proximaPraca(imovel, t);
+  const divergente = dataDivergente(imovel, t);
+  if (divergente) return { iso: divergente.data, quando: deIso(divergente.data), origem: "divergente", praca, divergente };
+  const quando = praca ? deIso(praca.data) : null;
+  if (quando === null) return null;
+  return { iso: praca.data, quando, origem: "praca", praca, divergente: null };
+}
+
+/* ------------------------------------------------------------------ ramo da Justiça e tribunal */
+
+export const RAMOS = ["estadual", "trabalho", "federal"];
+
+const RAMO_POR_DIGITO = { 8: "estadual", 5: "trabalho", 4: "federal" };
+const RE_CNJ = /(?:^|\D)\d{7}-?\d{2}\.?\d{4}\.?(\d)\.?(\d{2})\.?\d{4}(?!\d)/;
+
+/** Ramo e tribunal escritos no número do processo (padrão CNJ: NNNNNNN-DD.AAAA.J.TR.OOOO). */
+function doNumeroCnj(processo) {
+  const m = typeof processo === "string" ? RE_CNJ.exec(processo) : null;
+  if (!m) return { ramo: null, tribunal: null };
+  const ramo = RAMO_POR_DIGITO[m[1]] ?? null;
+  const regiao = Number(m[2]);
+  let tribunal = null;
+  if (ramo === "estadual" && regiao === 26) tribunal = "TJSP";
+  else if (ramo === "trabalho" && regiao >= 1 && regiao <= 24) tribunal = `TRT${regiao}`;
+  else if (ramo === "federal" && regiao >= 1 && regiao <= 6) tribunal = `TRF${regiao}`;
+  return { ramo, tribunal };
+}
+
+/**
+ * Ramo da Justiça que conduz o leilão judicial. Vale o campo `ramo`; sem ele, o número do processo.
+ * @returns {"estadual" | "trabalho" | "federal" | null} null quando não é judicial ou não há indício
+ */
+export function ramoDe(imovel) {
+  if (!imovel || imovel.modalidade !== "judicial") return null;
+  if (RAMOS.includes(imovel.ramo)) return imovel.ramo;
+  return doNumeroCnj(imovel.processo).ramo;
+}
+
+/**
+ * Sigla do tribunal do leilão judicial, como no contrato: "TJSP", "TRT15", "TRF3".
+ * @returns {string | null}
+ */
+export function tribunalDe(imovel) {
+  if (!imovel || imovel.modalidade !== "judicial") return null;
+  if (typeof imovel.tribunal === "string" && imovel.tribunal.trim()) return imovel.tribunal.trim().toUpperCase();
+  return doNumeroCnj(imovel.processo).tribunal;
+}
+
+/* ------------------------------------------------------------------ origem de um sinal */
+
+/**
+ * De onde veio um ponto de atenção: trecho do anúncio, campo da fonte ou conta feita na coleta.
+ * @returns {string} "" quando a coleta não registrou a origem
+ */
+export function trechoDoSinal(imovel, sinal) {
+  const trechos = imovel ? imovel.sinais_trechos : null;
+  const trecho = trechos && typeof trechos === "object" ? trechos[sinal] : null;
+  return typeof trecho === "string" ? trecho.trim() : "";
+}

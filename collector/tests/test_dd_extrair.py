@@ -140,8 +140,10 @@ def test_judicial_com_fracao_ideal_e_ocupacao():
     ]
     assert f["onus"] == ["Hipoteca (R.5)", "Penhora (R.7, a deste processo)", "Indisponibilidade (Av.8)"]
     assert "sub-rogam" in f["debitos"]
-    assert ex.sinais == {"fracao_ideal", "ocupado", "penhoras_multiplas"}
+    # a hipoteca acende "outros credores"; a indisponibilidade tem sinal próprio
+    assert ex.sinais == {"fracao_ideal", "ocupado", "penhoras_multiplas", "indisponibilidade"}
     assert set(ex.certeza_sinais.values()) == {"alta"}
+    assert "indisponibilidade" in ex.evidencias_sinais["indisponibilidade"][0].trecho.lower()
     assert "Parte ideal correspondente a 50%" in ex.evidencias_sinais["fracao_ideal"][0].trecho
 
 
@@ -201,7 +203,8 @@ def test_venda_direta_de_banco():
     assert f["onus"] == ["Penhora", "Indisponibilidade"]
     assert "georreferenciado" not in f  # passar a providência ao comprador não prova que falta
     assert ex.certeza_sinais["sem_georreferenciamento"] == "baixa"
-    assert ex.certeza_sinais["penhoras_multiplas"] == "alta"
+    assert ex.certeza_sinais["indisponibilidade"] == "alta"
+    assert "penhoras_multiplas" not in ex.sinais  # uma penhora e uma indisponibilidade não são "outros credores"
     assert "debitos_arrematante" not in ex.sinais or ex.certeza_sinais["debitos_arrematante"] == "baixa"
 
 
@@ -300,7 +303,9 @@ def test_matricula_considera_cancelamentos_e_retificacao():
     # o usufruto e a hipoteca foram cancelados
     assert "nua_propriedade" not in ex.sinais
     assert ex.certeza_sinais["fracao_ideal"] == "alta"
-    assert ex.certeza_sinais["penhoras_multiplas"] == "alta"
+    assert ex.certeza_sinais["indisponibilidade"] == "alta"
+    assert ex.evidencias_sinais["indisponibilidade"][0].trecho.startswith("Av.7")
+    assert "penhoras_multiplas" not in ex.sinais  # a hipoteca foi cancelada e só há uma penhora
     # o processo da penhora não é apresentado como o do leilão, e a matrícula não nomeia partes
     assert not {"processo", "exequente", "executado", "ocupacao"} & set(f)
     despejo = conferir_formato(ex)
@@ -364,7 +369,7 @@ def test_se_reflexivo_nao_e_condicao():
 ])
 def test_indisponibilidade_de_outra_coisa_nao_e_gravame(frase):
     ex = ler("EDITAL DE LEILÃO. Lance ao arrematante. " + frase, "edital")
-    assert "onus" not in ex.fatos and "penhoras_multiplas" not in ex.sinais
+    assert "onus" not in ex.fatos and not {"penhoras_multiplas", "indisponibilidade"} & ex.sinais
 
 
 def test_acao_sobre_o_imovel_na_matricula():
@@ -519,3 +524,80 @@ def test_outras_penhoras_declaradas_no_edital(frase, afirma):
 def test_natureza_em_frase_propria_depois_do_numero_do_processo():
     texto = _CABECA_DE_EDITAL + f"Processo nº {cnj(1004218)}. Cumprimento de sentença. Lote único."
     assert ler(texto, "edital").fatos["natureza"] == "Cumprimento de sentença"
+
+
+# --------------------------------------------------------------------------- #
+# Sinais novos: indisponibilidade e lote que é parte de área maior
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("frase, afirma", [
+    ("Consta indisponibilidade de bens averbada na matrícula do imóvel.", True),
+    ("Há ordem de indisponibilidade sobre o imóvel, oriunda de outro processo.", True),
+    ("Não consta indisponibilidade de bens sobre o imóvel.", False),
+    ("A indisponibilidade averbada na Av.4 foi cancelada.", False),
+    ("Cabe ao interessado verificar a existência de indisponibilidade de bens.", False),
+])
+def test_indisponibilidade_no_edital(frase, afirma):
+    ex = ler(_CABECA_DE_EDITAL + frase, "edital")
+    assert ("indisponibilidade" in ex.sinais) is afirma
+    assert "penhoras_multiplas" not in ex.sinais
+    if afirma:
+        assert ex.certeza_sinais["indisponibilidade"] == "alta"
+        conferir_formato(ex)
+
+
+def test_indisponibilidade_cancelada_na_matricula_nao_acende_o_sinal():
+    texto = ("REGISTRO DE IMÓVEIS DE ITU. MATRÍCULA Nº 4.321 - LIVRO 2.\n"
+             "IMÓVEL: Sítio com área de 10 hectares.\n"
+             "Av.1/4.321 - Em 02/02/2020. INDISPONIBILIDADE de bens.\n"
+             "Av.2/4.321 - Em 03/03/2022. Averba-se o cancelamento da indisponibilidade objeto da Av.1.\n")
+    assert "indisponibilidade" not in ler(texto, "matricula").sinais
+    em_vigor = ler(texto.replace("Av.2/4.321 - Em 03/03/2022. Averba-se o cancelamento da indisponibilidade objeto da Av.1.\n", ""),
+                   "matricula")
+    assert em_vigor.certeza_sinais["indisponibilidade"] == "alta"
+    assert em_vigor.fatos["onus"] == ["Indisponibilidade (Av.1)"]
+
+
+@pytest.mark.parametrize("frase, afirma", [
+    ("Consta hipoteca registrada em favor do Banco Exemplo S.A.", True),
+    ("Constam três penhoras averbadas na matrícula.", True),
+    ("Ficam intimados os credores hipotecários, se houver.", False),
+])
+def test_hipoteca_e_varias_penhoras_sao_outros_credores(frase, afirma):
+    ex = ler(_CABECA_DE_EDITAL + frase, "edital")
+    assert ("penhoras_multiplas" in ex.sinais) is afirma
+    assert "indisponibilidade" not in ex.sinais
+
+
+@pytest.mark.parametrize("frase, afirma", [
+    ("O lote corresponde a uma área de 2 hectares a ser desmembrada da matrícula.", True),
+    ("Gleba de 3 hectares situada dentro de uma área maior, sem matrícula própria.", True),
+    ("O imóvel não faz parte de área maior.", False),
+    ("Terreno ideal para desmembramento futuro, a critério do comprador.", False),
+])
+def test_lote_em_area_maior_no_edital(frase, afirma):
+    ex = ler(_CABECA_DE_EDITAL + frase, "edital")
+    assert ("maior_area" in ex.sinais) is afirma
+    if afirma:
+        assert ex.certeza_sinais["maior_area"] == "alta"
+        conferir_formato(ex)
+
+
+def test_origem_em_area_maior_na_matricula_nao_e_pendencia():
+    base = ("REGISTRO DE IMÓVEIS DE ITU. MATRÍCULA Nº 4.321 - LIVRO 2.\n"
+            "IMÓVEL: Sítio com área de 10 hectares, {descricao}.\n"
+            "R.1/4.321 - COMPRA E VENDA.\n")
+    # a matrícula que conta a própria origem já é a prova do desmembramento
+    assert "maior_area" not in ler(base.format(descricao="destacado de maior área da Fazenda Fictícia"), "matricula").sinais
+    # desmembramento ainda por fazer: pode indicar, e pede conferência
+    pendente = ler(base.format(descricao="com parte de 2 hectares pendente de desmembramento"), "matricula")
+    assert pendente.certeza_sinais["maior_area"] == "baixa"
+
+
+def test_tipos_de_documento_cobrem_os_sinais_novos():
+    from garimpo.dd.extrair import _SINAIS_POR_TIPO
+    from garimpo.modelo import SINAIS
+    for tipo in ("edital", "outro", "matricula"):
+        assert {"indisponibilidade", "maior_area"} <= set(_SINAIS_POR_TIPO[tipo])
+    assert "maior_area" in _SINAIS_POR_TIPO["laudo"] and "indisponibilidade" not in _SINAIS_POR_TIPO["laudo"]
+    assert all(set(sinais) <= set(SINAIS) for sinais in _SINAIS_POR_TIPO.values())

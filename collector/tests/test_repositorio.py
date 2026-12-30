@@ -465,3 +465,33 @@ def test_relacionados_usam_os_ids_definitivos_da_base(tmp_path):
     base_ = base_por_id(tmp_path)
     assert base_["a-1"].relacionados == ["a-2"] and base_["a-2"].relacionados == ["a-1"]
     assert base_["a-3"].relacionados == []
+
+
+def test_meta_explica_a_diferenca_entre_lidos_unicos_e_abertos(tmp_path):
+    a, b = FonteFalsa("a", 10), FonteFalsa("b", 20)
+    a.anuncios = [anuncio("a", 1, matricula="7"), anuncio("a", 2, matricula="8", pracas=((20, 50000.0),))]
+    b.anuncios = [anuncio("b", 1, matricula="7")]  # o mesmo imóvel do primeiro, em outro site
+    rodar(tmp_path, [a, b], INICIO)
+    meta = json.loads((tmp_path / "meta.json").read_text("utf-8"))
+    assert meta["contagem"] == {"lidos": 3, "unicos": 2, "fora": 0, "anteriores": 0}
+    assert meta["total"] == 2 and sum(f["itens"] for f in meta["fontes"]) == 3
+
+    a.anuncios = a.anuncios[:1]  # o segundo sai do site: continua na base, mas não veio desta vez
+    rodar(tmp_path, [a, b], INICIO + timedelta(days=1))
+    meta = json.loads((tmp_path / "meta.json").read_text("utf-8"))
+    c = meta["contagem"]
+    assert (c["lidos"], c["unicos"], c["anteriores"]) == (2, 1, 1)
+    assert meta["total"] == c["unicos"] - c["fora"] + c["anteriores"]
+
+
+def test_campos_novos_passam_pela_fusao_para_a_base(tmp_path):
+    a, b = FonteFalsa("a", 10), FonteFalsa("b", 20)
+    a.anuncios = [anuncio("a", 1, matricula="7", modalidade="judicial", origem="Vara do Trabalho de Atibaia")]
+    b.anuncios = [anuncio("b", 1, matricula="7", pracas=((5, 100000.0),),
+                          descricao="Sítio com casa. Consta indisponibilidade na matrícula.")]
+    resultado = executar_coleta([a, b], ClienteFalso(), INICIO)
+    consolidar(tmp_path, resultado, INICIO)
+    (registro,) = json.loads((tmp_path / "imoveis.json").read_text("utf-8"))
+    assert registro["tem_construcao"] is True and registro["ramo"] == "trabalho"
+    assert registro["data_divergente"]["url"] == "https://b.test/1"
+    assert set(registro["sinais_trechos"]) == set(registro["sinais"])

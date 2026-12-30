@@ -17,6 +17,7 @@ import {
   juntarBolhas,
   limitarEscala,
   limitarVista,
+  lugarDaBolha,
   nivelDaEscala,
   nomeDaBolha,
   nomesSemColisao,
@@ -80,14 +81,17 @@ test("nenhum imóvel some ao juntar bolhas, e as que ficam guardam 44 px entre s
   assert.ok(juntarBolhas(maisPrimeiro, 0.33).length < juntarBolhas(maisPrimeiro, 2).length);
 });
 
-test("juntar não altera os pontos recebidos e dá nome curto ao conjunto", () => {
+test("juntar não altera os pontos recebidos; o conjunto mostra a contagem, e um município só, o nome", () => {
   const a = { ibge: 1, nome: "Atibaia", quantidade: 3, x: 10, y: 10 };
   const b = { ibge: 2, nome: "Jarinu", quantidade: 1, x: 12, y: 10 };
   const [junta, ...resto] = juntarBolhas([a, b], 1);
   assert.equal(resto.length, 0);
   assert.equal(a.quantidade, 3);
   assert.equal(junta.quantidade, 4);
-  assert.equal(nomeDaBolha(junta), "Atibaia +1");
+  assert.equal(nomeDaBolha(junta), "4 imóveis");
+  assert.equal(lugarDaBolha(junta), "Atibaia e mais 1 município");
+  const [sozinha] = juntarBolhas([a], 1);
+  assert.deepEqual([nomeDaBolha(sozinha), lugarDaBolha(sozinha)], ["Atibaia", "Atibaia"]);
   assert.equal(juntarBolhas([a, b], 40).length, 2);
 });
 

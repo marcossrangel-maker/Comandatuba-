@@ -18,6 +18,12 @@ import {
   ehNovo,
   urgencia,
   situacao,
+  temConstrucao,
+  dataDivergente,
+  proximaDataEfetiva,
+  ramoDe,
+  tribunalDe,
+  trechoDoSinal,
 } from "../../js/dominio/imovel.js";
 
 const AGORA = "2026-12-29T10:00:00-03:00";
@@ -299,4 +305,90 @@ test("situacao reúne praça, lance, deságio, preço por hectare e urgência", 
   assert.equal(s.status, "aberto");
   assert.equal(s.urgencia.nivel, "semana");
   assert.equal(s.urgencia.dias, 5);
+});
+
+/* ------------------------------------------------------------------ campos novos do contrato */
+
+test("temConstrucao: área construída ou menção valem true; negação expressa, false; silêncio, null", () => {
+  assert.equal(temConstrucao({ area_construida_m2: 180 }), true);
+  assert.equal(temConstrucao({ tem_construcao: true }), true);
+  assert.equal(temConstrucao({ area_construida_m2: 180, tem_construcao: false }), true, "a área construída vence");
+  assert.equal(temConstrucao({ tem_construcao: false }), false);
+  assert.equal(temConstrucao({ area_construida_m2: 0, tem_construcao: false }), false);
+  for (const semNada of [{}, { tem_construcao: null }, { area_construida_m2: 0 }, { area_construida_m2: "180" }, { tem_construcao: "sim" }, null]) {
+    assert.equal(temConstrucao(semNada), null, JSON.stringify(semNada));
+  }
+});
+
+const comDivergente = (data, praca = "2027-01-20T14:00:00-03:00") => ({
+  modalidade: "judicial",
+  status: "aberto",
+  pracas: [{ n: 1, data: praca, lance_min: 500000 }],
+  data_divergente: { data, fonte: "Site Fictício", url: "https://exemplo.test/lote", lance_min: null },
+});
+
+test("dataDivergente só vale enquanto é futura e cai em dia anterior ao da próxima praça", () => {
+  const imovel = comDivergente("2027-01-12T10:00:00-03:00");
+  assert.equal(dataDivergente(imovel, AGORA), imovel.data_divergente, "devolve o próprio objeto");
+  assert.equal(dataDivergente(imovel, "2027-01-12T10:00:01-03:00"), null, "já passou");
+  assert.equal(dataDivergente(comDivergente("2027-01-20T09:00:00-03:00"), AGORA), null, "mesmo dia da praça");
+  assert.equal(dataDivergente(comDivergente("2027-01-21T09:00:00-03:00"), AGORA), null, "depois da praça");
+  assert.equal(
+    dataDivergente(comDivergente("2027-01-20T01:00:00Z"), AGORA)?.fonte,
+    "Site Fictício",
+    "o dia é o de Brasília: 1h em UTC ainda é dia 19",
+  );
+  assert.ok(dataDivergente(comDivergente("2026-12-29"), AGORA), "data de hoje sem horário vale até o fim do dia");
+  assert.equal(dataDivergente(comDivergente("2026-12-28"), AGORA), null);
+  assert.equal(dataDivergente(comDivergente("2027-01-12T10:00:00-03:00", null), AGORA), null, "sem data de praça para comparar");
+  for (const ruim of [null, undefined, {}, { data_divergente: null }, { data_divergente: "2027-01-12" }, comDivergente("lixo")]) {
+    assert.equal(dataDivergente(ruim, AGORA), null);
+  }
+});
+
+test("proximaDataEfetiva diz qual data vem antes e de onde ela é", () => {
+  const outra = proximaDataEfetiva(comDivergente("2027-01-12T10:00:00-03:00"), AGORA);
+  assert.equal(outra.origem, "divergente");
+  assert.equal(outra.iso, "2027-01-12T10:00:00-03:00");
+  assert.equal(outra.quando, deIso(outra.iso));
+  assert.equal(outra.praca.n, 1);
+  assert.equal(outra.divergente.fonte, "Site Fictício");
+  const praca = proximaDataEfetiva(comDivergente("2027-01-12T10:00:00-03:00"), "2027-01-13T00:00:00-03:00");
+  assert.deepEqual([praca.origem, praca.iso, praca.divergente], ["praca", "2027-01-20T14:00:00-03:00", null]);
+  assert.equal(proximaDataEfetiva({ pracas: [{ n: 1, data: null }] }, AGORA), null);
+  assert.equal(proximaDataEfetiva({}, AGORA), null);
+});
+
+test("ramoDe e tribunalDe: campo do contrato, depois o número CNJ, só em leilão judicial", () => {
+  const judicial = (resto) => ({ modalidade: "judicial", ...resto });
+  assert.equal(ramoDe(judicial({ ramo: "trabalho" })), "trabalho");
+  assert.equal(tribunalDe(judicial({ tribunal: "TRT15" })), "TRT15");
+  // Números fictícios, só para exercitar o formato NNNNNNN-DD.AAAA.J.TR.OOOO.
+  for (const [processo, ramo, tribunal] of [
+    ["0000000-00.2020.8.26.0000", "estadual", "TJSP"],
+    ["0000000-00.2020.5.02.0000", "trabalho", "TRT2"],
+    ["Processo 0000000-00.2020.5.15.0000", "trabalho", "TRT15"],
+    ["00000000020204030000", "federal", "TRF3"],
+    ["0000000-00.2020.8.13.0000", "estadual", null],
+    ["0000000-00.2020.6.26.0000", null, null],
+    ["100000000-00.2020.8.26.0000", null, null],
+    ["123/2020", null, null],
+  ]) {
+    assert.equal(ramoDe(judicial({ processo })), ramo, processo);
+    assert.equal(tribunalDe(judicial({ processo })), tribunal, processo);
+  }
+  assert.equal(ramoDe(judicial({ ramo: "militar" })), null);
+  assert.equal(ramoDe({ modalidade: "extrajudicial", ramo: "federal" }), null);
+  assert.equal(tribunalDe({ modalidade: "venda_direta", tribunal: "TRF3" }), null);
+  assert.equal(ramoDe(null), null);
+});
+
+test("trechoDoSinal devolve a origem registrada na coleta, ou vazio", () => {
+  const imovel = { sinais_trechos: { ocupado: " Campo de ocupação informado pela fonte: ocupado ", outro: 3 } };
+  assert.equal(trechoDoSinal(imovel, "ocupado"), "Campo de ocupação informado pela fonte: ocupado");
+  assert.equal(trechoDoSinal(imovel, "outro"), "");
+  assert.equal(trechoDoSinal(imovel, "fracao_ideal"), "");
+  assert.equal(trechoDoSinal(imovel, "toString"), "");
+  assert.equal(trechoDoSinal({}, "ocupado"), "");
+  assert.equal(trechoDoSinal(null, "ocupado"), "");
 });

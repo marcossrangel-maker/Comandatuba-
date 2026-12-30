@@ -10,6 +10,7 @@ import {
   desagioPct,
   precoHa,
   pracasDe,
+  temConstrucao,
   deIso,
   instante,
 } from "./imovel.js";
@@ -236,11 +237,8 @@ export function criarPredicado(filtro, agora) {
       if (informada && imovel.ocupacao !== "desocupado") return false;
     }
 
-    if (f.com_construcao !== null) {
-      const construida = numeroOuNulo(imovel.area_construida_m2);
-      const tem = construida !== null && construida > 0;
-      if (tem !== f.com_construcao) return false;
-    }
+    // Anúncio que não diz se há construção conta como "não tem" (contrato, seção 2, mesma regra do coletor).
+    if (f.com_construcao !== null && (temConstrucao(imovel) === true) !== f.com_construcao) return false;
 
     if (f.excluir_sinais.length > 0 && Array.isArray(imovel.sinais)) {
       for (const sinal of imovel.sinais) if (f.excluir_sinais.includes(sinal)) return false;
@@ -480,7 +478,7 @@ export function descreverFiltro(filtro, opcoes = {}) {
   }
   if (f.ocupacao === "desocupado") partes.push("desocupado");
   else if (f.ocupacao === "nao_ocupado") partes.push("sem ocupação declarada");
-  if (f.com_construcao === true) partes.push("com construção");
+  if (f.com_construcao === true) partes.push("com casa ou construção");
   else if (f.com_construcao === false) partes.push("sem construção");
   if (f.nota_min !== null) partes.push(`nota ${f.nota_min} ou mais`);
   if (f.excluir_sinais.length === 1) {

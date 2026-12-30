@@ -66,7 +66,7 @@ Não crie outro `<div class="tela">`. A chave da tela é a rota: abrir outro im�
 
 | Campo | Conteúdo |
 |---|---|
-| `dados` | `{fase: "carregando" ou "ok" ou "erro", imoveis, porId: Map, meta, mudancas, origem, descartados, erro}`. `pracas`, `sinais`, `fotos`, `docs`, `outras_fontes` e `nota_fatores` são sempre listas; os demais campos podem faltar. |
+| `dados` | `{fase: "carregando" ou "ok" ou "erro", imoveis, porId: Map, meta, mudancas, origem, descartados, erro}`. `pracas`, `sinais`, `fotos`, `docs`, `outras_fontes` e `nota_fatores` são sempre listas e `sinais_trechos` é sempre objeto; os demais campos podem faltar. |
 | `resultados` | imóveis já filtrados por `filtro` e ordenados por `ordenacao` |
 | `filtro`, `buscaAtivaId`, `ordenacao`, `visao` | filtro em uso, id da busca salva aplicada (ou null), critério, `"lista"` ou `"mapa"` |
 | `rascunho` | filtro em edição na folha chamada `"filtros"` (null com ela fechada) |
@@ -82,15 +82,15 @@ Não crie outro `<div class="tela">`. A chave da tela é a rota: abrir outro im�
 
 | Ação | Efeito |
 |---|---|
-| `alternarCatalogo(imovel) -> boolean` | coração: põe com etapa `interesse` ou tira, com "Desfazer" |
+| `alternarCatalogo(imovel, {avisaEntrada?}) -> boolean` | põe com etapa `interesse` ou tira ("Saiu do catálogo", com "Desfazer"). `avisaEntrada` também avisa ao pôr: é o que o coração dos cartões usa, por `ui/usarAcompanhar.js`. O aviso novo do catálogo substitui o anterior. O resumo guardado inclui `ramo` e `tribunal`, para o checklist seguir certo se o imóvel sair dos dados |
 | `atualizarCatalogo(id, parcial)`, `removerDoCatalogo(id)` | muda etapa, notas, lance_max, checklist (mescla só o primeiro nível) |
 | `definirFiltro(filtro, buscaAtivaId?)`, `limparFiltro()`, `definirTipos(tipos)` | filtro em uso |
 | `definirOrdenacao(id)`, `definirVisao("lista" ou "mapa")` | ordenação (vai para a config) e modo de exibição |
-| `abrirFolha(nome, dados?)`, `fecharFolha(nome?)`, `fecharFolhas()` | `dados` precisa ser serializável em JSON |
+| `abrirFolha(nome, dados?)`, `fecharFolha(nome?)`, `fecharFolhas()` | `dados` precisa ser serializável em JSON. A folha que já está no topo não abre de novo; mais abaixo na pilha ela pode repetir (glossário, regra, glossário) |
 | `editarRascunho(parcial)`, `limparRascunho()`, `aplicarRascunho()` | folha `"filtros"`: ela nasce com cópia do filtro em uso; aplicar fecha a folha |
 | `salvarBusca({nome, notificar, filtro})`, `atualizarBusca(id, parcial)`, `removerBusca(id)`, `aplicarBusca(id)` | mesmo nome atualiza a busca existente; aplicar a que já está ativa volta ao padrão |
 | `configurar(parcial)`, `marcarVisto()` | configuração; zera os selos "Novo" |
-| `avisar(texto, {tom?, acao?: {rotulo, aoAcionar}})`, `dispensarAviso(id)` | aviso curto na base |
+| `avisar(texto, {tom?, acao?: {rotulo, aoAcionar}})`, `dispensarAviso(id)` | aviso curto na base: some em 5 s, ou em 8 s quando tem ação, e ao trocar de rota. Para avisar e navegar no mesmo gesto, navegue primeiro |
 | `guardarCampo(chave, valor)` | rascunho de campo que sobrevive à recarga de versão; `undefined` apaga |
 | `recarregarDados()` | busca de novo os arquivos do coletor |
 
@@ -127,7 +127,7 @@ Regras: grave só em resposta a uma ação da pessoa (nunca ao desenhar, em rel�
 - `aplicarTema("auto" | "claro" | "escuro")`, `ponteAndroid.disponivel()`, `ponteAndroid.salvarEstado(objeto)`, `ponteAndroid.salvaArquivos()`, `ponteAndroid.salvarArquivo(nome, conteudo, tipo)`.
 
 `js/nucleo/rotas.js`
-- `navegar(destino, {substituir?})`, `voltar(padrao = "explorar")`, `hrefDe(nome, id?) -> "#nome-id"`, `usarRota() -> {nome, id, hash}`, `rotaAtual()`, `interpretar(hash)`, `assinarRota(fn)`, `aoSairDaRota(fn)`, `abaDeOrigem()`, `rolagem`, `rolagemAoEntrar()`, `ROTAS_SIMPLES`, `ROTAS_COM_ID`.
+- `navegar(destino, {substituir?})`, `voltar(padrao = "explorar")`, `hrefDe(nome, id?) -> "#nome-id"`, `usarRota() -> {nome, id, hash}`, `rotaAtual()`, `interpretar(hash)`, `assinarRota(fn)`, `aoSairDaRota(fn)`, `definirGuardaDeVolta(fn)` (só `ui/Folha.js` usa), `abaDeOrigem()`, `rolagem`, `rolagemAoEntrar()`, `ROTAS_SIMPLES`, `ROTAS_COM_ID`.
 - A rolagem é guardada e devolvida pela casca: as telas não cuidam disso.
 
 `js/nucleo/dados.js`: `carregarDados({fonteRemota?})`, `normalizarImovel(bruto)`, `dadosVazios()`. As telas usam `usarEstado().dados`.
@@ -142,12 +142,20 @@ Outros módulos do núcleo (a assinatura completa está no alto de cada arquivo)
 
 | Arquivo | Para quê |
 |---|---|
-| `regras.js` | catálogo jurídico de `data/regras.json`: `usarRegras() -> {fase, catalogo}`, `carregarRegras()`, `regrasDosSinais`, `checklistDaModalidade`. Texto jurídico só sai daqui ou do documento da análise |
-| `dd.js` | pedido e resultado da due diligence: `pedirDd(imovel, opcoes)`, `cancelarPedido(id)`, `situacaoDd`, `semaforoInfo` |
-| `rotina.js` | rodada automática: `rotinaDisponivel(tipo)`, `dispararRotina(tipo)` (só quando `config/rotina` existe), `fraseDaProximaRodada` |
+| `regras.js` | catálogo jurídico de `data/regras.json` (ver abaixo). Texto jurídico só sai daqui ou do documento da análise |
+| `dd.js` | pedido e resultado da due diligence: `pedirDd(imovel, opcoes)`, `cancelarPedido(id)`, `situacaoDd`, `semaforoInfo`. `estadoDoPedido(...)` é a única fonte do que se diz de um pedido em curso (folha, cartão e tela da análise). `pedirDd` grava `disparado_em` (data ISO) em `dd_pedidos/<id>` quando a rodada pôde ser chamada na hora |
+| `rotina.js` | rodada automática: `rotinaDisponivel(tipo)`, `dispararRotina(tipo)` (só quando `config/rotina` existe), `fraseDaProximaRodada`, `textoDaAgenda(agenda)` e `previsaoDaRodada(agora, agenda)` (`""` se a agenda não for diária). O horário da rodada diária está em `HORA_DA_RODADA`: mudou o agendamento, mude ali |
 | `arquivos.js` | `podeBaixar()`, `baixarArquivo(...)`, `montarCsv`, `eventoIcs({..., diaInteiro?})` ("AAAAMMDD" quando a praça não tem horário) |
 | `colecoes.js` | `usarColecao(nome)` e `usarDocumento(nome, id)`: use estes hooks para `dd`, `dd_pedidos` e `relatorios` |
 | `dados-banco.js` | leitura da coleta a partir do banco privado (`dados/*`): `lerColecaoDeDados(db, {limiteMs})`, `montarColeta(documentos)`, `capaDoImovel(capas, id)`. Usado por `dados.js` |
+
+`js/nucleo/regras.js` (tudo aceita catálogo null ou antigo, sem os campos novos)
+- `usarRegras() -> {fase, catalogo}` (hook), `carregarRegras() -> Promise<catalogo | null>`, `prepararRegras(bruto)`.
+- O catálogo pronto tem `regras`, `porId`, `porSinal`, `checklist`, `custos`, `glossario`, `porTermo`, `legenda`, `aviso`, `conferidoEm`. Cada regra tem sempre `em_resumo` e `controversia` como texto (`""` quando falta) e `ramos`, `modalidades`, `base_legal`, `jurisprudencia` e `confirmar` como listas.
+- Para um imóvel: `checklistDoImovel(catalogo, imovel)`, `baseLegalPara(regra, imovel)`, `regrasInformativasPara(catalogo, imovel)` (regras sem sinal), `notaDoRamo(regra, imovel) -> string`. O que tem `modalidades` só vale para elas; o que tem `ramos` só vale para leilão judicial, do ramo listado ou de ramo desconhecido. Modalidade ausente ou "outro" não tira nada.
+- `regrasDosSinais(catalogo, sinais)`, `checklistDaModalidade(catalogo, modalidade)` (não olha o ramo).
+- `notaDoCusto(item) -> {nota, confirmar}`: separa a explicação do que falta conferir, também no catálogo antigo.
+- `glossario(catalogo) -> termos em ordem alfabética`, `termoDoGlossario(catalogo, id) -> termo | null`, `buscarTermos(lista, texto)`.
 
 ## 5. Domínio (funções puras, testadas)
 
@@ -155,6 +163,10 @@ Outros módulos do núcleo (a assinatura completa está no alto de cada arquivo)
 - `situacao(imovel, agora) -> {praca, quando, lance, desagio, precoHa, status, urgencia}`: calcula tudo de uma vez, prefira esta.
 - `proximaPraca`, `lanceVigente`, `desagioPct`, `precoHa`, `statusEfetivo`, `urgencia -> {nivel, dias, status, praca}`: todas `(imovel, agora)`. `nivel`: encerrado, sem_data, hoje, amanha, semana, normal.
 - `ehNovo(imovel, vistoAte, {quandoNovo?, agora?, janelaDias?})`, `pracasDe(imovel)`.
+- `temConstrucao(imovel) -> true | false | null` (null: o anúncio não diz). É a regra do filtro `com_construcao`, a mesma do coletor.
+- `dataDivergente(imovel, agora) -> data_divergente | null`: outro anúncio do mesmo imóvel com data ainda futura, em dia anterior ao da próxima praça. `proximaDataEfetiva(imovel, agora) -> {iso, quando, origem: "praca" | "divergente", praca, divergente} | null`: a mais próxima das duas. Nenhuma olha o status: confira `situacao().status` antes de mostrar.
+- `ramoDe(imovel) -> "estadual" | "trabalho" | "federal" | null` e `tribunalDe(imovel) -> "TJSP" | "TRT15" | ... | null`: só em leilão judicial; sem os campos do contrato, valem os dígitos do número CNJ. `RAMOS` lista os ramos.
+- `trechoDoSinal(imovel, sinal) -> string`: de onde veio o ponto de atenção (`""` quando a coleta não registrou).
 - Datas: `paraIso(quando?)`, `deIso(texto) -> ms | null`, `partesIso(texto)`, `instante(agora)`, `diaDeBrasilia(ms)`; `arredondarMeioPar(x)`.
 - `lance_min`, `desagio_pct`, `preco_ha` e `proxima_data` do registro são fotografias da coleta: não mostre, calcule.
 
@@ -165,9 +177,14 @@ Outros módulos do núcleo (a assinatura completa está no alto de cada arquivo)
 
 `js/dominio/formato.js` (dado ausente vira `""`: a tela decide o que dizer)
 - Valores: `moeda(v, {compacto?})`, `area(ha)`, `areaConstruida(m2)`, `percentualDesagio(d)`, `distancia(km)`, `numero(v, casas?)`, `plural(n, singular, plural)`.
+- `precoPorArea(valor, areaHa) -> {valor, unidade, preco, rotulo, texto, curto} | null`: por m² abaixo de 1 ha, por hectare nos demais casos ("R$ 160,59 por m²"). Use no lugar de escrever "por hectare" na tela.
+- `rotuloNota(nota) -> "Nota 88 de 100"`. `juntarValores(texto)`: não deixa "R$" separado do número na quebra de linha (só para desenhar; não use em texto copiado).
+- Pendências: `textoConfirmar(texto)` tira os marcadores "[CONFIRMAR: ...]" e "[VERIFICAR: ...]" e devolve a frase limpa; `separarConfirmar(texto) -> {texto, confirmar: string[]}`.
 - Datas: `dataCurta(iso, {comAno?})`, `dataLonga(iso)`, `dataHoraBreve(iso)`, `dataNumerica(iso)`, `contagem(iso, agora)`.
-- Rótulos: `tituloCurto(imovel)`, `rotuloTipo`, `rotuloTipoPlural`, `iconeDoTipo`, `rotuloModalidade(m, {curto?})`, `rotuloStatus`, `rotuloPraca(n)`, `rotuloSinal(s) -> {rotulo, curto, explicacao}`, `sinaisOrdenados(lista)`, `rotuloOrdenacao(id, {curto?})`, `rotuloEtapa(e)`, `semAcento(texto)`, `maiuscula(texto)`.
+- Rótulos: `tituloCurto(imovel)`, `rotuloTipo`, `rotuloTipoPlural`, `iconeDoTipo`, `rotuloModalidade(m, {curto?})`, `rotuloStatus`, `rotuloPraca(n)`, `rotuloDoEvento(imovel, praca)` ("2ª praça", "Venda direta", "Licitação", "Leilão": prefira este a `rotuloPraca`), `rotuloDaData(imovel)` ("Data do leilão" ou "Prazo informado no anúncio"), `rotuloRamo(ramo)`, `rotuloTribunal(sigla, {extenso?})` ("TRT-15"), `rotuloSinal(s) -> {rotulo, curto, explicacao}`, `sinaisOrdenados(lista)`, `rotuloOrdenacao(id, {curto?})`, `rotuloEtapa(e)`, `semAcento(texto)`, `maiuscula(texto)`.
 - Listas: `TIPOS`, `MODALIDADES`, `SINAIS`, `SINAIS_INFO`, `ORDENACOES`, `ETAPAS`.
+
+`js/dominio/fontes.js`: `nomeDaFonte({id, nome}) -> {nome, origem}`, o nome comum de cada fonte da coleta. Não mostre `meta.fontes[].nome` direto.
 
 `js/dominio/custos.js`: a conta de quanto custa de verdade (itens e percentuais vêm de `regras.json`; nada de alíquota no código).
 
@@ -185,7 +202,9 @@ Propriedades não listadas (`onClick`, `data-teste`, `aria-*`) seguem para o ele
 | `Interruptor.js` | `Interruptor {rotulo, ajuda, ligado, aoMudar}`; `Marcacao {rotulo, ajuda, marcado, aoMudar}` |
 | `Folha.js` | `Folha {titulo, aoFechar, acao, rodape, cheia, inerte, idTeste}`; `usarVoltarFechaFolhas` (só a casca usa) |
 | `TopoTela.js` | `TopoTela {titulo, voltarPara = "explorar", acoes}`: cabeçalho fixo das telas internas, contém o h1 |
-| `CartaoImovel.js` | `CartaoImovel {imovel, agora, novo, salvo, aoAlternarSalvo, ordem}` |
+| `CartaoImovel.js` | `CartaoImovel {imovel, agora, novo, salvo, aoAlternarSalvo, ordem, filtroDePreco}` (`filtroDePreco`: há limite de preço no filtro, e o cartão diz "Sem preço informado") |
+| `cartao-etiquetas.js` | contas puras do cartão: linha de dados, evento, desconto em duas larguras, "Outro anúncio: 31/12" e etiquetas. "Com casa" só quando o anúncio fala em casa, sede ou residência; nos demais, "Com construção". No máximo dois alertas à vista e "+N" |
+| `usarAcompanhar.js` | `usarAcompanhar() -> (imovel) => void`: o coração dos cartões e da lista do mapa |
 | `GradeImoveis.js` | `GradeImoveis {imoveis}` (já ligada ao estado); `EsqueletoGrade {quantidade}`; `ErroDosDados {}` |
 | `MapaVinheta.js` | `MapaVinheta {ibge, km, pequeno, classe}`: 16:10, desenha ao chegar perto da área visível |
 | `Contagem.js` | `Contagem {urgencia}` ou `{imovel, agora}`; `textoDaContagem(u)` |
@@ -197,13 +216,26 @@ Propriedades não listadas (`onClick`, `data-teste`, `aria-*`) seguem para o ele
 | `CampoTermos.js` | `CampoTermos {rotulo, marcador, termos, aoMudar, idTeste}`: palavras viram chips; `juntarTermos(termos, texto)` (pura) |
 | `FolhaFiltros.js`, `FolhaOrdenar.js`, `FolhaSalvarBusca.js` | folhas `"filtros"`, `"ordenar"` e `"salvar-busca"`, declaradas pela tela Explorar (ver seção 10) |
 | `Copiar.js` | `copiarComAviso(acoes, texto, confirmacao, titulo?)`: copia ou abre a folha `"copiar"` com o texto selecionado |
-| `Referencias.js` | regra do catálogo na tela: `FolhaRegra` (folha `"regra"`), `BlocoRegra`, `ListaBaseLegal`, `ListaJurisprudencia`, `ListaConfirmar` (o que está entre colchetes, em destaque), `SeloGravidade` e `AvisoCatalogo` (data da conferência) |
+| `Referencias.js` | regra do catálogo na tela: `FolhaRegra` (folha `"regra"`), `BlocoRegra {regra, catalogo, origem, imovel, semTitulo}`, `ListaBaseLegal`, `ListaJurisprudencia`, `ListaConfirmar {itens}` (limpa os marcadores), `EtiquetaConfirmar {texto}` (etiqueta "A confirmar" e a frase, para notas de custo e checklist), `SeloGravidade` e `AvisoCatalogo` (data da conferência) |
+| `Glossario.js` | `Termo {id, classe}`: palavra no texto que abre a explicação; `FolhaGlossario` (folha `"glossario"`) |
 | `Markdown.js` | `Markdown {texto}`: subconjunto de Markdown desenhado como elementos, sem HTML |
 | `Imagem.js` | `Imagem {imagem, classe, alt, preguicosa, aoFalhar}`: foto comum em `<img>` ou peça de folha recortada em SVG (classe `imagem-peca`), preenchendo o espaço como `object-fit: cover` |
 | `usarCampoAutomatico.js` | hook de campo que se grava sozinho (anotações, lance máximo) |
 | `util.js` | `memo(Componente)`, `usarId(prefixo, fixo?)`, `classes(...nomes)` |
 
 Ícones: busca, filtros, coracao, coracao-cheio, mapa, lista, casa-campo, cerca, trator, cavalo, arvore, gleba, martelo, calendario, relogio, alerta, escudo, documento, link-externo, compartilhar, voltar, fechar, mais, check, sino, ajustes, catalogo, novidades, explorar, ordenar, localizacao, regua, cifrao, seta-direita, seta-baixo, seta-esquerda, marcador, rumo, info, atualizar, lixeira, editar, copiar, baixar, menos, enquadrar.
+
+**Regra e glossário.** A ordem de leitura do `BlocoRegra` é: gravidade e controvérsia, "Em resumo", "De onde veio", "O que é", "Por que importa", "O que fazer", nota do ramo, "A confirmar antes de usar" e, recolhidas com a contagem, base legal e jurisprudência.
+
+```js
+acoes.abrirFolha("regra", { sinal: "ocupado", imovel: imovel.id });   // filtra a base legal e mostra o trecho do anúncio
+acoes.abrirFolha("regra", { id: "itbi_registro" });                   // sem imóvel: tudo, sem procedência
+acoes.abrirFolha("glossario", { termo: "praca" });                    // já no termo; sem dados, abre a lista
+html`Leilão em <${Termo} id="praca">2ª praça<//>`                     // não use dentro de link ou de outro botão
+html`${nota} <${EtiquetaConfirmar} texto=${confirmar} />`             // com {nota, confirmar} = notaDoCusto(item)
+```
+
+Sem glossário no catálogo, `Termo` é texto simples. Os ids dos termos estão em `glossario` de `data/regras.json`.
 
 `js/lib/preact-htm.js` exporta `h, html, render, Component, createContext, useState, useReducer, useEffect, useLayoutEffect, useRef, useImperativeHandle, useMemo, useCallback, useContext, useErrorBoundary`.
 
@@ -227,7 +259,7 @@ Cores sempre por token: os dois temas saem de graça. `tokens.test.mjs` confere 
 
 1. **Estados**: trate `dados.fase` carregando (esqueleto), erro (`ErroDosDados`) e lista vazia (`EstadoVazio` com uma saída). Id que não existe: "Imóvel não encontrado", com caminho de volta. Dado ausente aparece como ausente, nunca com valor suposto.
 2. **Rotas**: links com `href=${hrefDe(...)}`. Só `#nome` simples. Nunca dê a um elemento um `id` igual a uma rota (`catalogo`, `ajustes`...): o navegador rolaria até ele.
-3. **Folhas**: sempre por `acoes.abrirFolha` e pela exportação `folhas`. Trocar de rota fecha todas. Esc, véu e botão voltar já funcionam.
+3. **Folhas**: sempre por `acoes.abrirFolha` e pela exportação `folhas`. Trocar de rota fecha todas. Esc, véu e botão voltar já funcionam: cada um fecha só a folha de cima. Cada folha aberta tem uma entrada no histórico, com o mesmo endereço (`ui/Folha.js`); não chame `history` nas telas.
 4. **Conteúdo de dados nunca é HTML**: nada de `innerHTML` nem `dangerouslySetInnerHTML` com dados. Links externos só com `atributosLinkExterno(url)`; se vier null, não mostre o link.
 5. **Fotos**: não decida na tela o que pode aparecer. Use `imagensExibiveis(imovel)` (de `nucleo/imagens.js`) com o componente `Imagem` e trate `aoFalhar`, voltando para `MapaVinheta`. A lista traz primeiro a capa guardada no artefato (`imovel.capa`, peça de uma folha) e depois as fotos do anúncio: item que não começa por `https://` é relativo a `data/` (`fotos/x.webp`); item `https://` só aparece fora do artefato.
 11. **Novidade**: quem decide é `estado.novos` (`ehNovo` com `visto_ate` e `meta.base_em`). O que veio com a primeira coleta nunca leva o selo "Novo".
@@ -247,6 +279,7 @@ node app/tests/e2e/jornada.mjs                  uso completo, 390 e 1280 px, doi
 node app/tests/e2e/casca.mjs                    navegação, recarga de versão, dados fora do ar
 node app/tests/e2e/fumaca.mjs                   Explorar completo: filtros, busca salva, coração, volta
 node app/tests/e2e/folhas.mjs                   mecanismo de folhas e tela com erro
+node app/tests/e2e/pecas.mjs                    folha de regra, glossário e avisos, com catálogo fictício
 node app/tests/e2e/mapa.mjs [etapa]             mapa: bolhas, gestos, 600 imóveis, folha do município
 node app/tests/e2e/detalhe.mjs                  imóvel, regras, custos, pedido de due diligence
 node app/tests/e2e/catalogo.mjs                 agenda, etapas, alertas, checklist, exportação
@@ -269,20 +302,31 @@ node app/tests/servidor.mjs 4173                abre em http://127.0.0.1:4173/
 
 - **Mapa**: `visao === "mapa"` carrega `telas/explorar-mapa.js` sob demanda (se não vier, aviso com saída para a lista). Peças em `telas/explorar/`: `mapa-quadro.js` (SVG, bolhas, botões), `mapa-gestos.js` (arrastar, pinça, roda), `mapa-calculo.js` (contas puras) e `mapa-folha.js` (folha do município). Bolhas próximas se juntam, com anel e "+N"; a lista "Por município", abaixo ou ao lado, é o caminho por teclado e leitor de tela.
 - **Folhas de qualquer tela**: `acoes.abrirFolha("filtros")` edita e aplica o filtro em uso. `acoes.abrirFolha("salvar-busca")` salva o rascunho, se a folha de filtros estiver aberta, ou o filtro em uso.
-- **Editar uma busca salva**: a tela Buscas abre a folha `"filtros"` sem sair do lugar e trata o fechamento em `telas/buscas/edicao.js`. Em "Salvar busca", um atalho oferece atualizar a busca ativa.
+- **Folha "Buscar e filtrar"**: começa por Cidade e Palavras, sem abrir o teclado sozinha. `explorar/resumo.js` encurta as partes do filtro para a pílula de busca; `explorar/faixa.js` marca de que lado uma faixa horizontal tem mais itens.
+- **Guarda de toque**: por 400 ms depois de a lista mudar (filtro ou ordem), toques em cartões e no mapa são ignorados, porque seriam sobra do gesto anterior; o teclado não é afetado. Em teste de navegador, espere 450 ms antes de tocar num cartão.
+- **Editar uma busca salva**: a tela Buscas abre a folha `"filtros"` sem sair do lugar, com o título "Editar: nome da busca" e o botão "Salvar alterações" (`salvar-alteracoes`), que grava na própria busca. Ver os imóveis sem salvar leva à pergunta da folha `"buscas-confirmar"`. O fechamento é tratado em `telas/buscas/edicao.js`. Em "Salvar busca", um atalho oferece atualizar a busca ativa.
 - **Mudança de lugar durante o toque**: campos que mudam a altura da folha ao perder o foco (sugestões, chips de termos) esperam 300 ms. Sem isso o botão tocado sai do lugar e o toque se perde. Siga o mesmo cuidado em campos novos.
 - **Rolagem**: mudar filtro ou ordem com a lista rolada leva ao começo dos resultados. Filtro trocado em outra tela faz Explorar abrir do começo.
 
-## 11. Folhas registradas
+## 11. Telas Imóvel, Análise e Catálogo
+
+- **Imóvel** (`telas/detalhe/`): `Painel.js` ("Meu acompanhamento", abaixo do título no celular e na coluna direita em tela larga), `OutraData.js` (aviso de data anterior em outro anúncio), `Termos.js` (rótulos com glossário), `usarEstadoDoPedido.js` (estado do pedido de due diligence com o relógio e a agenda), `usarLembrete.js` (arquivo de calendário) e `usarMidia.js`. Venda direta não tem praça em nenhuma tela.
+- **Pendência jurídica**: na tela, frase limpa com `EtiquetaConfirmar`; no memorando exportado ou copiado, "[CONFIRMAR: frase]".
+- **Catálogo** (`telas/catalogo/`): `pendencias.js` (contas puras: o que falta decidir, prazo que manda na agenda e frases) e `pecas.js` (etiquetas de alerta e linha de pendências, também usadas em Novidades, classes `.acomp-*` em `telas.css`). O bloco "Precisa de decisão" reúne os acompanhados com data em até 7 dias.
+- `itensDoChecklist(regras, imovel, analise)` recebe o imóvel (ou `item.referencia`), não a modalidade: a lista depende do ramo e do tribunal.
+- O CSV do Catálogo traz as colunas "Pontos de atenção" e "Data em outro anúncio".
+
+## 12. Folhas registradas
 
 | Registrada em | Nomes |
 |---|---|
+| `main.js` (gerais) | `glossario` (`{termo?}`) |
 | `explorar.js` | `filtros`, `ordenar`, `salvar-busca`, `mapa-municipio` |
-| `detalhe.js` | `regra` (`{id}` ou `{sinal}`), `etapa`, `pedir-dd`, `copiar` (`{titulo, texto}`); todas podem ser abertas por outras telas |
+| `detalhe.js` | `regra` (`{id}` ou `{sinal}`, mais `imovel?` (id ou registro) e `origem?` (texto)), `etapa`, `pedir-dd`, `copiar` (`{titulo, texto}`); todas podem ser abertas por outras telas |
 | `catalogo.js` | `catalogo-item` (`{id, foco?}`), `catalogo-remover`, `catalogo-exportar` |
 | `novidades.js` | `novidades-novos`, `novidades-relatorio` |
 | `buscas.js` | `buscas-mais`, `buscas-renomear`, `buscas-excluir`, `buscas-confirmar` |
 | `ajustes.js` | `ajustes-restaurar` |
 | `dd.js` | `dd-cancelar` |
 
-Com uma folha aberta os avisos sobem para o alto (ou vão para o canto em tela larga), para não cobrir os botões dela.
+Com uma folha aberta os avisos ficam acima do rodapé dela (ou acima da própria folha, quando ela é baixa; no canto, em tela larga). A folha de cima mede o lugar e o publica em `--aviso-base`. Enquanto há aviso, a folha `cheia` ganha espaço no fim, para que o último controle possa ser rolado para fora de baixo dele.

@@ -8,6 +8,7 @@ import { dataHoraBreve, dataNumerica, plural } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { copiarComAviso } from "../../ui/Copiar.js";
 import { Folha } from "../../ui/Folha.js";
+import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { compararCopia, gravarEmBlocos, lerCopia, montarCopia } from "./copia.js";
@@ -24,15 +25,17 @@ export function MeusDados() {
   }, []);
 
   const copia = () => montarCopia({ buscas, catalogo: catalogo.values(), config, agora: Date.now() });
-  const copiar = () => copiarComAviso(acoes, copia(), "Dados copiados. Guarde o texto em um lugar seguro.", "Copiar meus dados");
+  const oQueVai = () => `${plural(catalogo.size, "imóvel acompanhado", "imóveis acompanhados")} e ${plural(buscas.length, "busca salva", "buscas salvas")}`;
+  const copiar = () => copiarComAviso(acoes, copia(), `Copiado: ${oQueVai()}. Guarde em lugar seguro.`, "Copiar meus dados");
   const baixar = async () => {
+    const nome = `garimpo-rural-${paraIso(Date.now()).slice(0, 10)}.json`;
     const r = await baixarArquivo({
-      nome: `garimpo-rural-${paraIso(Date.now()).slice(0, 10)}.json`,
+      nome,
       conteudo: copia(),
       tipo: "application/json",
     });
-    if (r === "salvo") acoes.avisar("Cópia baixada", { tom: "ok" });
-    else acoes.avisar(r === "recusado" ? "O arquivo não foi salvo." : "Não dá para baixar aqui. Use Copiar meus dados.", { tom: "erro" });
+    if (r === "salvo") acoes.avisar(`Cópia dos seus dados salva: ${nome}`, { tom: "ok" });
+    else acoes.avisar(r === "recusado" ? "A cópia dos seus dados não foi salva." : "Não dá para baixar aqui. Use Copiar meus dados.", { tom: "erro" });
   };
 
   return html`<div class="ajustes-cartao" data-teste="meus-dados">
@@ -41,7 +44,7 @@ export function MeusDados() {
         ? html`<strong>${plural(catalogo.size, "imóvel acompanhado", "imóveis acompanhados")}</strong> e <strong>${plural(buscas.length, "busca salva", "buscas salvas")}</strong>.`
         : "Conectando ao seu banco de dados..."}
     </p>
-    <p class="ajustes-apoio">A cópia leva buscas, catálogo (com etapas, anotações e checklist), perfil e aparência. Pedidos e análises de due diligence não entram.</p>
+    <p class="ajustes-apoio">A cópia leva buscas, catálogo (com etapas, anotações e checklist), perfil e aparência. Pedidos e análises de <${Termo} id="due_diligence">due diligence<//> não entram.</p>
     <div class="ajustes-botoes">
       <${Botao} variante="secundario" icone="copiar" onClick=${copiar} disabled=${!banco.pronto} data-teste="copiar-dados">Copiar meus dados<//>
       ${baixavel ? html`<${Botao} variante="secundario" icone="baixar" onClick=${baixar} disabled=${!banco.pronto} data-teste="baixar-dados">Baixar arquivo<//>` : null}
@@ -129,7 +132,7 @@ export function FolhaRestaurar({ aoFechar, inerte }) {
     // O rascunho do perfil, se houver, esconderia o que acabou de ser restaurado.
     if (copia.config.perfil) acoes.guardarCampo("ajustes-perfil", undefined);
     aoFechar();
-    acoes.avisar("Dados restaurados", { tom: "ok" });
+    acoes.avisar(`Restaurados: ${plural(copia.catalogo.length, "imóvel", "imóveis")} e ${plural(copia.buscas.length, "busca", "buscas")}`, { tom: "ok" });
   };
 
   const rodape = copia

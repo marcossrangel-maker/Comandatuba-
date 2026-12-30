@@ -17,6 +17,9 @@ Detalhes que o contrato não fixa e que seguem o app:
   ``incluir_incompletos``, inclusive o encerrado (que só chega a essa regra com
   ``incluir_encerrados``);
 - critério de ordenação desconhecido vale como ``relevancia``.
+
+:func:`data_divergente` não é filtro: compara as datas dos outros anúncios do mesmo imóvel com a
+próxima praça (usada pelo coletor, pelo relatório e pelo widget).
 """
 from __future__ import annotations
 
@@ -26,7 +29,8 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any, Optional, Union
 
-from .modelo import BRT, Imovel, de_iso
+from .deduplicar import nome_do_site
+from .modelo import BRT, Imovel, de_iso, iso
 
 __all__ = [
     "OCUPACOES_FILTRO",
@@ -37,6 +41,7 @@ __all__ = [
     "lance_vigente",
     "desagio_pct",
     "preco_ha",
+    "data_divergente",
     "passa",
     "ordenar",
 ]
@@ -288,6 +293,33 @@ def preco_ha(imovel: ImovelOuDict, agora: datetime) -> Optional[float]:
     return lance / area
 
 
+def data_divergente(imovel: ImovelOuDict, agora: datetime) -> Optional[dict]:
+    """Outro anúncio do mesmo imóvel com leilão antes da próxima praça do registro principal.
+
+    Vale a data futura mais próxima em ``outras_fontes`` cujo dia de calendário (horário de
+    Brasília) seja anterior ao da próxima praça. Sem próxima praça com data, não há o que comparar.
+    """
+    dados = _como_dict(imovel)
+    agora = _com_fuso(agora)
+    principal = _quando_proxima(dados, agora)
+    if principal is None:
+        return None
+    outras = dados.get("outras_fontes")
+    achados: list[tuple[datetime, str, Optional[float]]] = []
+    for outra in outras if isinstance(outras, (list, tuple)) else ():
+        if not isinstance(outra, Mapping):
+            continue
+        quando, url = _data(outra.get("proxima_data")), outra.get("url")
+        if quando is None or not isinstance(url, str) or not url or quando < agora:
+            continue
+        if quando.astimezone(BRT).date() < principal.astimezone(BRT).date():
+            achados.append((quando, url, _numero(outra.get("lance_min"))))
+    if not achados:
+        return None
+    quando, url, lance = min(achados, key=lambda a: a[:2])
+    return {"data": iso(quando), "fonte": nome_do_site(url), "url": url, "lance_min": lance}
+
+
 # --------------------------------------------------------------------------- #
 # Seção 2: busca salva
 # --------------------------------------------------------------------------- #
@@ -395,7 +427,8 @@ def passa(imovel: ImovelOuDict, filtro: Optional[Mapping[str, Any]], agora: date
         return False
     if f["com_construcao"] is not None:
         construida = _numero(dados.get("area_construida_m2"))
-        if (construida is not None and construida > 0) != f["com_construcao"]:
+        tem = (construida is not None and construida > 0) or dados.get("tem_construcao") is True
+        if tem != f["com_construcao"]:
             return False
 
     sinais = dados.get("sinais")

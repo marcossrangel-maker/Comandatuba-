@@ -148,6 +148,19 @@ export default function TelaBuscas() {
   // Lista vazia antes da resposta do banco não prova que não há buscas: nada de sugerir ainda.
   const indefinido = !banco.pronto && buscas.length === 0;
 
+  // Com buscas salvas é o último quadro da grade; sem nenhuma, vem depois das sugestões.
+  const novaBusca = html`<${Botao}
+    key="nova"
+    variante=${buscas.length ? "secundario" : "primario"}
+    icone="filtros"
+    largo=${true}
+    classe=${classes("buscas-nova", buscas.length > 0 && "buscas-nova-quadro")}
+    aria-haspopup="dialog"
+    onClick=${() => editar(null)}
+    data-teste="nova-busca"
+    >${buscas.length ? "Nova busca" : "Criar do zero"}<//
+  >`;
+
   let conteudo;
   if (indefinido && banco.desatualizado) {
     conteudo = html`<${EstadoVazio}
@@ -166,21 +179,13 @@ export default function TelaBuscas() {
             </p>
             <div class="buscas-lista">
               ${buscas.map((busca) => html`<${CartaoBusca} key=${busca.id} busca=${busca} contagem=${contagens.get(busca.id)} aoEditar=${editar} />`)}
+              ${novaBusca}
             </div>`
         : html`<div class="buscas-inicio" data-teste="buscas-vazio">
             <p>Uma busca salva guarda seus critérios, separa os achados novos e entra nos relatórios.</p>
           </div>`}
       ${pendentes.length ? html`<${Sugestoes} itens=${pendentes} contagens=${contagens} primeira=${buscas.length === 0} />` : null}
-      <${Botao}
-        variante=${buscas.length ? "secundario" : "primario"}
-        icone="filtros"
-        largo=${true}
-        classe="buscas-nova"
-        aria-haspopup="dialog"
-        onClick=${() => editar(null)}
-        data-teste="nova-busca"
-        >${buscas.length ? "Nova busca" : "Criar do zero"}<//
-      >`;
+      ${buscas.length ? null : novaBusca}`;
   }
 
   return html`<${TopoTela} titulo="Buscas salvas" voltarPara="ajustes" />

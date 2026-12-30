@@ -55,7 +55,10 @@ def estimar_custos(
     catalogo: Any,
     valores: Optional[Mapping[str, Any]] = None,
 ) -> Optional[dict]:
-    """``{"base", "itens": [{"id", "titulo", "valor", "nota"}], "total"}``.
+    """``{"base", "itens": [{"id", "titulo", "valor", "nota", "confirmar"?}], "total"}``.
+
+    ``nota`` é o texto simples do catálogo; ``confirmar``, quando o catálogo traz, diz o que o
+    usuário ainda precisa conferir (a tela mostra com a etiqueta "A confirmar").
 
     Como no app, devolve ``None`` quando o lance não é um número positivo. ``valores`` traz o
     que se sabe de cada item: percentual para itens ``pct_lance``, reais para os demais.
@@ -71,12 +74,16 @@ def estimar_custos(
             bruto = item.get("padrao") if _numero_valido(item.get("padrao")) else 0
         valor = (lance * bruto) / 100 if item.get("tipo") == "pct_lance" else bruto
         nota = item.get("nota")
-        linhas.append({
+        linha = {
             "id": item["id"],
             "titulo": item.get("titulo", ""),
             "valor": centavos(valor),
             "nota": nota if isinstance(nota, str) else "",
-        })
+        }
+        confirmar = item.get("confirmar")
+        if isinstance(confirmar, str) and confirmar.strip():
+            linha["confirmar"] = confirmar
+        linhas.append(linha)
     adicionais = 0.0
     for linha in linhas:
         adicionais += linha["valor"]

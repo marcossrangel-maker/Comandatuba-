@@ -1,9 +1,8 @@
 /** Seção "Due diligence": explicação e pedido, andamento, erro ou resumo da análise concluída. */
-import { html, useEffect, useState } from "../../lib/preact-htm.js";
+import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { usarDocumento } from "../../nucleo/colecoes.js";
-import { NIVEIS_DD, semaforoInfo, situacaoDd } from "../../nucleo/dd.js";
-import { configDaRotina } from "../../nucleo/rotina.js";
+import { ALCANCE_DD, DICA_DE_ANEXO, NIVEIS_DD, semaforoInfo, situacaoDd } from "../../nucleo/dd.js";
 import { hrefDe } from "../../nucleo/rotas.js";
 import { dataHoraBreve, dataNumerica } from "../../dominio/formato.js";
 import { SeloGravidade } from "../../ui/Referencias.js";
@@ -11,57 +10,47 @@ import { Botao } from "../../ui/Botao.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { Icone } from "../../ui/icones.js";
 import { Selo } from "../../ui/Selo.js";
-import { achadosPrincipais } from "./dd-calculo.js";
+import { Termo } from "../../ui/Glossario.js";
+import { achadosPrincipais, documentosEmFrase } from "./dd-calculo.js";
 import { Secao } from "./Secao.js";
+import { usarEstadoDoPedido } from "./usarEstadoDoPedido.js";
 
 const texto = (v) => (typeof v === "string" ? v.trim() : "");
 const rotuloNivel = (nivel) => NIVEIS_DD.find((n) => n.id === (nivel ?? "automatica"))?.rotulo ?? "Não informado";
 
-/** Agenda das rodadas automáticas, "" enquanto não se sabe. */
-function usarAgenda() {
-  const [agenda, definir] = useState("");
-  useEffect(() => {
-    let vivo = true;
-    configDaRotina().then((c) => vivo && definir(texto(c?.agenda)));
-    return () => {
-      vivo = false;
-    };
-  }, []);
-  return agenda;
-}
-
 function SemPedido({ aoPedir }) {
-  return html`<p>
-      A análise lê o anúncio, o edital, a matrícula e o laudo disponíveis e aponta os riscos, cada um com trecho, fonte e base legal.
-    </p>
-    <p class="texto-apoio">Não substitui a leitura do edital, da matrícula atualizada e dos autos, nem a visita ao imóvel.</p>
+  return html`<p data-teste="dd-alcance">${ALCANCE_DD}</p>
+    <p class="texto-apoio">${DICA_DE_ANEXO} Também não substitui a leitura dos autos nem a visita ao imóvel.</p>
     <${Botao} variante="secundario" icone="escudo" largo onClick=${aoPedir} data-teste="pedir-dd">Pedir due diligence<//>`;
 }
 
-/** Pedido na fila ou em processamento. */
+/** Pedido na fila ou em processamento: mesmo título e mesmo texto da folha do pedido. */
 function EmCurso({ pedido, situacao }) {
   const { acoes } = usarEstado();
-  const agenda = usarAgenda();
+  const estado = usarEstadoDoPedido(pedido);
   const andamento = situacao === "em_andamento";
-  const anexos = Array.isArray(pedido.anexos) ? pedido.anexos.length : 0;
-  return html`<div class="detalhe-dd-cartao" data-teste="dd-em-curso">
+  const anexos = Array.isArray(pedido.anexos) ? pedido.anexos : [];
+  const tem = (tipo) => anexos.some((a) => a?.tipo === tipo);
+  return html`<div class="detalhe-dd-cartao" data-teste="dd-em-curso" data-estado=${estado.situacao}>
     <p class="detalhe-dd-titulo">
-      <${Icone} nome=${andamento ? "atualizar" : "relogio"} tamanho=${22} />
-      <span>${andamento ? "Análise em andamento" : "Pedido na fila"}</span>
+      <${Icone} nome=${andamento || estado.situacao === "chamada" ? "atualizar" : "relogio"} tamanho=${22} />
+      <span>${estado.titulo}</span>
     </p>
-    <p class="texto-apoio">
-      ${andamento ? "A leitura dos documentos já começou. O resultado aparece aqui." : `Aguarda o processamento. ${agenda ? `Rodadas automáticas: ${agenda}.` : ""}`}
-    </p>
+    <p>${estado.texto}</p>
+    <p class="texto-apoio">${ALCANCE_DD}${tem("edital") && tem("matricula") ? "" : ` ${DICA_DE_ANEXO}`}</p>
     <dl class="detalhe-linhas">
       <div class="detalhe-linha"><dt>Pedido em</dt><dd>${dataHoraBreve(pedido.pedido_em) || html`<span class="detalhe-ausente">Não informado</span>`}</dd></div>
       <div class="detalhe-linha"><dt>Nível</dt><dd>${rotuloNivel(pedido.nivel)}</dd></div>
-      ${anexos ? html`<div class="detalhe-linha"><dt>Anexos</dt><dd>${anexos}</dd></div>` : null}
+      <div class="detalhe-linha"><dt>Anexos</dt><dd>${documentosEmFrase(anexos) || "Nenhum"}</dd></div>
     </dl>
     ${andamento
       ? null
-      : html`<${Botao} variante="fantasma" classe="detalhe-dd-cancelar" onClick=${() => acoes.abrirFolha("dd-cancelar", { id: pedido.id })} data-teste="cancelar-dd">
-          Cancelar pedido
-        <//>`}
+      : html`<div class="detalhe-acoes">
+          ${estado.situacao === "local"
+            ? null
+            : html`<${Botao} variante="secundario" tamanho="pequeno" icone="mais" onClick=${() => acoes.abrirFolha("pedir-dd", { id: pedido.id, nivel: pedido.nivel })} data-teste="dd-anexar-mais">Anexar documentos<//>`}
+          <${Botao} variante="fantasma" tamanho="pequeno" onClick=${() => acoes.abrirFolha("dd-cancelar", { id: pedido.id })} data-teste="cancelar-dd">Cancelar pedido<//>
+        </div>`}
   </div>`;
 }
 
@@ -102,8 +91,8 @@ function Concluida({ id, doc, anterior }) {
           )}
         </ul>`
       : null}
-    ${outros ? html`<p class="texto-apoio">${outros === 1 ? "Há mais 1 achado" : `Há mais ${outros} achados`} na análise completa.</p>` : null}
-    <${Botao} largo href=${hrefDe("dd", id)} onClick=${marcarLida} data-teste="ver-dd">Ver análise completa<//>
+    ${outros ? html`<p class="texto-apoio">${outros === 1 ? "Há mais 1 achado" : `Há mais ${outros} achados`} na análise.</p>` : null}
+    <${Botao} largo href=${hrefDe("dd", id)} onClick=${marcarLida} data-teste="ver-dd">Ver a análise<//>
   </div>`;
 }
 
@@ -127,7 +116,7 @@ export function SecaoDd({ imovel }) {
       <${Botao} variante="secundario" onClick=${pedir}>Pedir nova análise<//>`;
   }
 
-  return html`<${Secao} titulo="Due diligence" nome="dd">
+  return html`<${Secao} titulo=${html`<${Termo} id="due_diligence">Due diligence<//>`} nome="dd">
     ${conteudo ?? null}
     ${doc ? html`<${Concluida} id=${imovel.id} doc=${doc} anterior=${situacao !== "concluida"} />` : null}
   <//>`;

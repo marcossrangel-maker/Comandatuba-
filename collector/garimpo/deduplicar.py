@@ -89,6 +89,31 @@ def site_da_url(url: Optional[str]) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+_NOMES_DE_SITE = {
+    "venda-imoveis.caixa.gov.br": "Caixa",
+    "comprei.pgfn.gov.br": "Comprei (PGFN)",
+    "superbid.net": "Superbid",
+    "megaleiloes.com.br": "Mega Leilões",
+    "leiloesjudiciais.com.br": "Leilões Judiciais",
+    "grupolance.com.br": "Grupo Lance",
+    "portalzuk.com.br": "Portal Zuk",
+    "leilaovip.com.br": "Leilão VIP",
+    "d1lance.com.br": "D1Lance",
+    "frazaoleiloes.com.br": "Frazão Leilões",
+    "sodresantoro.com.br": "Sodré Santoro",
+    "kwara.com.br": "Kwara",
+}
+
+
+def nome_do_site(url: Optional[str]) -> str:
+    """Nome legível do site de um anúncio; para site fora da lista, o próprio endereço (host)."""
+    host = site_da_url(url)
+    for dominio, nome in _NOMES_DE_SITE.items():
+        if host == dominio or host.endswith(f".{dominio}"):
+            return nome
+    return host or "site não informado"
+
+
 def site_do_anuncio(imovel: Imovel) -> str:
     """Site em que o anúncio está publicado; sem URL, o próprio adaptador."""
     return site_da_url(imovel.url) or f"fonte:{imovel.fonte}"
@@ -439,7 +464,9 @@ _BLOCOS = (
     ("nota", ("nota", "nota_fatores")),
 )
 _NUNCA = {"id", "fonte", "url", "outras_fontes", "relacionados", "fotos", "docs", "sinais",
-          "desagio_pct", "preco_ha"}
+          "sinais_trechos", "tem_construcao", "data_divergente", "desagio_pct", "preco_ha"}
+# Campos calculados a partir dos outros: não contam para escolher o registro principal.
+_DERIVADOS = {"tem_construcao", "ramo", "tribunal", "sinais_trechos", "data_divergente"}
 
 
 def _vazio(valor) -> bool:
@@ -522,6 +549,13 @@ def fundir_campos(base: Imovel, outros: Iterable[Imovel]) -> Imovel:
             base.nota = menor.nota
             base.nota_fatores = copy.deepcopy(menor.nota_fatores)
     base.sinais = sorted(todos, key=lambda s: (SINAIS.index(s) if s in SINAIS else len(SINAIS), s))
+    for doador in outros:  # o trecho do principal tem preferência
+        for sinal, trecho in doador.sinais_trechos.items():
+            base.sinais_trechos.setdefault(sinal, trecho)
+
+    # Construção mencionada em qualquer anúncio vale; a negação só se ninguém menciona.
+    construcao = [r.tem_construcao for r in [base] + outros]
+    base.tem_construcao = True if True in construcao else False if False in construcao else None
 
     if (base.lance_min, base.avaliacao, base.area_ha) != antes:
         if base.lance_min is not None and base.avaliacao and base.avaliacao > 0:
@@ -561,7 +595,7 @@ def _fundir(grupo: list[Imovel]) -> Imovel:
 
 
 def _completude(imovel: Imovel) -> int:
-    return sum(not _vazio(getattr(imovel, f.name)) for f in fields(Imovel))
+    return sum(not _vazio(getattr(imovel, f.name)) for f in fields(Imovel) if f.name not in _DERIVADOS)
 
 
 def deduplicar(imoveis: list[Imovel], prioridades: dict[str, int]) -> list[Imovel]:

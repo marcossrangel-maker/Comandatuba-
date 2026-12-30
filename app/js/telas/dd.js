@@ -1,12 +1,12 @@
 /**
- * Análise completa de um imóvel (#dd-<id>): resultado da due diligence (dd/<id>) e situação do pedido
+ * Análise do imóvel (#dd-<id>): resultado da due diligence (dd/<id>) e situação do pedido
  * (dd_pedidos/<id>). Só mostra o que está no documento; nada jurídico é escrito aqui.
  * O imóvel pode já ter saído dos dados: a análise continua legível, com o resumo guardado no pedido.
  */
 import { html, useRef, useState } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
 import { usarDocumento } from "../nucleo/colecoes.js";
-import { cancelarPedido, NIVEIS_DD, semaforoInfo, situacaoDd } from "../nucleo/dd.js";
+import { ALCANCE_DD, cancelarPedido, DICA_DE_ANEXO, NIVEIS_DD, semaforoInfo, situacaoDd } from "../nucleo/dd.js";
 import { usarRegras } from "../nucleo/regras.js";
 import { hrefDe } from "../nucleo/rotas.js";
 import { atributosLinkExterno } from "../nucleo/plataforma.js";
@@ -20,17 +20,22 @@ import { Folha } from "../ui/Folha.js";
 import { Icone } from "../ui/icones.js";
 import { Selo } from "../ui/Selo.js";
 import { TopoTela } from "../ui/TopoTela.js";
+import { usarEstadoDoPedido } from "./detalhe/usarEstadoDoPedido.js";
 import { Achados } from "./dd/Achados.js";
 import { Checklist } from "./dd/Checklist.js";
 import { Custos, Fatos, Fontes, Memorando } from "./dd/Partes.js";
 import {
   agruparAchados,
+  analiseLimitada,
   analiseValida,
   ehTexto,
-  fontesDaAnalise,
+  fatosDaAnalise,
+  fatosSoDoAnuncio,
+  fontesAgrupadas,
+  limitesAgrupados,
   linhasDeCusto,
-  linhasDeFatos,
   lista,
+  procedenciaDoAchado,
   totalAConfirmar,
 } from "./dd/analise.js";
 
@@ -55,27 +60,26 @@ function FolhaCancelar({ dados, aoFechar, inerte }) {
   <//>`;
 }
 
-function textoDoPedido(pedido, situacao) {
+function dataDoPedido(pedido) {
   const quando = dataHoraBreve(pedido.pedido_em);
-  const pedida = quando ? `Pedida em ${quando}` : "Pedida em data não informada";
-  if (situacao === "em_andamento") return `${pedida}. A leitura dos documentos já começou.`;
-  return `${pedida}. Aguarda o processamento.`;
+  return quando ? `Pedida em ${quando}.` : "Pedida em data não informada.";
 }
 
 /** Faixa no alto da análise antiga enquanto uma nova está a caminho, ou quando a nova falhou. */
 function FaixaDoPedido({ pedido, situacao }) {
   const { acoes } = usarEstado();
+  const estado = usarEstadoDoPedido(pedido);
   if (situacao === "erro") {
     return html`<div class="dd-faixa dd-faixa-erro" role="status" data-teste="faixa-pedido">
       <${Icone} nome="alerta" tamanho=${20} />
       <p><strong>A nova análise falhou.</strong> ${ehTexto(pedido.erro_msg) ? pedido.erro_msg : "O motivo não foi informado."} Abaixo está a anterior.</p>
     </div>`;
   }
-  if (situacao !== "pendente" && situacao !== "em_andamento") return null;
+  if (!estado) return null;
   return html`<div class="dd-faixa" role="status" data-teste="faixa-pedido">
     <${Icone} nome="relogio" tamanho=${20} />
     <div>
-      <p><strong>Nova análise a caminho</strong> (${rotuloNivel(pedido.nivel ?? "automatica").toLowerCase()}). ${textoDoPedido(pedido, situacao)}</p>
+      <p><strong>Nova análise a caminho</strong> (${rotuloNivel(pedido.nivel ?? "automatica").toLowerCase()}). ${dataDoPedido(pedido)} ${estado.texto}</p>
       ${situacao === "pendente"
         ? html`<${Botao} variante="fantasma" classe="dd-cancelar" onClick=${() => acoes.abrirFolha("dd-cancelar", { id: pedido.id })} data-teste="cancelar-pedido">Cancelar pedido<//>`
         : null}
@@ -87,13 +91,14 @@ function FaixaDoPedido({ pedido, situacao }) {
 
 function SemAnalise({ id, imovel, pedido, situacao }) {
   const { dados, acoes } = usarEstado();
+  const estado = usarEstadoDoPedido(pedido);
   const pedir = () => acoes.abrirFolha("pedir-dd", { id, nivel: pedido?.nivel ?? "automatica" });
 
-  if (situacao === "pendente" || situacao === "em_andamento") {
+  if (estado) {
     return html`<${EstadoVazio}
-      icone="relogio"
-      titulo=${situacao === "pendente" ? "Análise na fila" : "Análise em andamento"}
-      texto=${textoDoPedido(pedido, situacao)}
+      icone=${estado.situacao === "chamada" || estado.situacao === "andamento" ? "atualizar" : "relogio"}
+      titulo=${estado.titulo}
+      texto=${`${dataDoPedido(pedido)} ${estado.texto}`}
       data-teste="dd-pedido"
     >
       <dl class="dd-pedido">
@@ -101,6 +106,7 @@ function SemAnalise({ id, imovel, pedido, situacao }) {
         ${lista(pedido.anexos).length ? html`<div><dt>Anexos</dt><dd>${lista(pedido.anexos).map((a) => a.nome).filter(ehTexto).join(", ")}</dd></div>` : null}
         ${ehTexto(pedido.obs) ? html`<div><dt>Suas observações</dt><dd>${pedido.obs}</dd></div>` : null}
       </dl>
+      <p class="dd-rodape">${ALCANCE_DD}</p>
       ${situacao === "pendente"
         ? html`<${Botao} variante="fantasma" onClick=${() => acoes.abrirFolha("dd-cancelar", { id })} data-teste="cancelar-pedido">Cancelar pedido<//>`
         : null}
@@ -128,7 +134,7 @@ function SemAnalise({ id, imovel, pedido, situacao }) {
     return html`<${EstadoVazio}
       icone="escudo"
       titulo="Este imóvel ainda não foi analisado"
-      texto="A análise lê o anúncio e os documentos disponíveis e aponta riscos, com trecho, fonte e base legal de cada um."
+      texto=${`${ALCANCE_DD} ${DICA_DE_ANEXO}`}
       acao=${{ rotulo: "Pedir análise", icone: "escudo", aoAcionar: pedir }}
       data-teste="dd-vazio"
     />`;
@@ -168,6 +174,26 @@ function Secao({ titulo, referencia, children, ...resto }) {
   </section>`;
 }
 
+/** Aviso de que edital ou matrícula ficaram de fora, com o caminho para anexar e refazer. */
+function AnaliseLimitada({ doc, aoRefazer }) {
+  const limitada = analiseLimitada(doc);
+  if (!limitada) return null;
+  const { titulo, nomes, verbo, soAnuncio } = limitada;
+  const inicio = soAnuncio ? `${nomes.charAt(0).toUpperCase()}${nomes.slice(1)} ${verbo}. O que está abaixo vem só do texto do anúncio. ` : "";
+  return html`<div class="dd-limitada" data-teste="analise-limitada">
+    <${Icone} nome="alerta" tamanho=${22} />
+    <div>
+      <h2 class="dd-limitada-titulo">${titulo}</h2>
+      <p>
+        ${inicio}Baixe ${nomes} no site do leiloeiro ou no cartório${aoRefazer ? " e anexe ao novo pedido: a análise é refeita com os documentos." : "."}
+      </p>
+      ${aoRefazer
+        ? html`<${Botao} variante="secundario" tamanho="pequeno" icone="mais" onClick=${aoRefazer} data-teste="anexar-e-refazer">Anexar documentos e refazer<//>`
+        : null}
+    </div>
+  </div>`;
+}
+
 function Analise({ id, doc, imovel, pedido, situacao }) {
   const { dados, acoes } = usarEstado();
   const { catalogo: regras } = usarRegras();
@@ -178,9 +204,9 @@ function Analise({ id, doc, imovel, pedido, situacao }) {
   const grupos = agruparAchados(doc.achados);
   const totalAchados = grupos.reduce((soma, g) => soma + g.itens.length, 0);
   const aConfirmar = totalAConfirmar(doc.achados);
-  const fatos = linhasDeFatos(doc.fatos);
+  const fatos = fatosDaAnalise(doc, imovel);
   const custos = linhasDeCusto(doc.custos);
-  const limites = lista(doc.limites).filter(ehTexto);
+  const limites = limitesAgrupados(doc);
   const temMemorando = ehTexto(doc.memorando_md);
   const aprofundada = doc.nivel === "aprofundada";
   const naFila = situacao === "pendente" || situacao === "em_andamento";
@@ -223,19 +249,21 @@ function Analise({ id, doc, imovel, pedido, situacao }) {
       </p>
     </section>
 
+    <${AnaliseLimitada} doc=${doc} aoRefazer=${imovel && !naFila ? () => pedir(aprofundada ? "aprofundada" : "automatica") : null} />
+
     <nav class="dd-atalhos" aria-label="Partes da análise">
       ${atalhos.map(([nome, rotulo]) => html`<${Chip} key=${nome} onClick=${() => irPara(nome)} data-teste=${`ir-${nome}`}>${rotulo}<//>`)}
     </nav>
 
-    <${Secao} titulo="O que foi lido e consultado"><${Fontes} fontes=${fontesDaAnalise(doc)} /><//>
+    <${Secao} titulo="O que foi lido e consultado"><${Fontes} fontes=${fontesAgrupadas(doc)} /><//>
 
     <${Secao} titulo="Achados" referencia=${marco("achados")} data-teste="secao-achados">
       ${totalAchados
-        ? html`<${Achados} grupos=${grupos} />${regras ? html`<${AvisoCatalogo} catalogo=${regras} />` : null}`
+        ? html`<${Achados} grupos=${grupos} origemDe=${(a) => procedenciaDoAchado(a, imovel, regras)} />${regras ? html`<${AvisoCatalogo} catalogo=${regras} />` : null}`
         : html`<p class="dd-ausente" data-teste="sem-achados">Nenhum achado registrado. Isso não quer dizer que não há risco: confira acima o que ficou sem ler.</p>`}
     <//>
 
-    ${fatos.length ? html`<${Secao} titulo="Fatos apurados" referencia=${marco("fatos")}><${Fatos} linhas=${fatos} /><//>` : null}
+    ${fatos.length ? html`<${Secao} titulo="Fatos apurados" referencia=${marco("fatos")}><${Fatos} linhas=${fatos} soAnuncio=${fatosSoDoAnuncio(doc)} /><//>` : null}
 
     <${Secao} titulo="Checklist antes do lance" referencia=${marco("checklist")} data-teste="secao-checklist">
       <${Checklist} id=${id} checklist=${doc.checklist} imovel=${imovel} />
@@ -312,7 +340,7 @@ export default function TelaDd({ id }) {
 
   const resumo = pedido?.resumo?.titulo ? pedido.resumo : catalogo.get(id)?.resumo;
   const mostrarImovel = imovel || valida || pedido;
-  return html`<${TopoTela} titulo="Análise completa" voltarPara=${`imovel-${id}`} />
+  return html`<${TopoTela} titulo="Análise do imóvel" voltarPara=${`imovel-${id}`} />
     ${mostrarImovel ? html`<${LinhaDoImovel} id=${id} imovel=${imovel} resumo=${resumo} temAnalise=${valida} />` : null}
     ${corpo}`;
 }

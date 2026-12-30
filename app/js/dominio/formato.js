@@ -88,6 +88,11 @@ export function moeda(valor, opcoes = {}) {
   return `${sinal}R$ ${numero(Math.abs(valor), 2)}`;
 }
 
+/** Texto com valores em reais que não se partem entre "R$" e o número no fim da linha. Só para desenhar. */
+export function juntarValores(texto) {
+  return typeof texto === "string" ? texto.replace(/R\$ (?=\d)/g, "R$\u00a0") : "";
+}
+
 /**
  * Área em hectares: "12,1 ha", "242 ha". Abaixo de 1 ha mostra em metros quadrados: "5.000 m²".
  * @param {number | null | undefined} ha
@@ -108,6 +113,35 @@ export function area(ha) {
 export function areaConstruida(m2) {
   if (!finito(m2) || !(m2 > 0)) return "";
   return `${numero(Math.round(m2), 0)} m²`;
+}
+
+/**
+ * Preço por área na unidade que ajuda a comparar: por metro quadrado quando a área é menor que 1 hectare,
+ * por hectare nos demais casos.
+ * @param {number | null | undefined} valor em reais
+ * @param {number | null | undefined} areaHa
+ * @returns {{valor: number, unidade: "m2" | "ha", preco: string, rotulo: string, texto: string, curto: string} | null}
+ *   preco: "R$ 160,59"; rotulo: "Preço por m²"; texto: "R$ 160,59 por m²"; curto: "R$ 160,59/m²".
+ *   null quando falta valor ou área
+ */
+export function precoPorArea(valor, areaHa) {
+  if (!finito(valor) || valor < 0 || !finito(areaHa) || !(areaHa > 0)) return null;
+  const emMetros = areaHa < 1;
+  const v = emMetros ? valor / (areaHa * 10000) : valor / areaHa;
+  const preco = `R$ ${numero(v, v < 1000 ? 2 : 0)}`;
+  return {
+    valor: v,
+    unidade: emMetros ? "m2" : "ha",
+    preco,
+    rotulo: emMetros ? "Preço por m²" : "Preço por hectare",
+    texto: `${preco} por ${emMetros ? "m²" : "hectare"}`,
+    curto: `${preco}/${emMetros ? "m²" : "ha"}`,
+  };
+}
+
+/** Nota de 0 a 100 com a escala junto: "Nota 88 de 100". "" quando não há nota. */
+export function rotuloNota(nota) {
+  return finito(nota) ? `Nota ${Math.round(nota)} de 100` : "";
 }
 
 /** Primeira letra maiúscula, para começar uma linha com um rótulo minúsculo. */
@@ -252,6 +286,68 @@ export function semAcento(texto) {
     .toLowerCase();
 }
 
+/* ------------------------------------------------------------------ pendências "a confirmar" */
+
+const RE_MARCADOR = /\[\s*(?:a\s+)?(?:verificar|confirmar)\s*(?::\s*|(?=\]))/gi;
+
+/**
+ * Separa o texto comum das pendências marcadas com "[VERIFICAR: ...]" ou "[CONFIRMAR: ...]".
+ * @param {unknown} texto
+ * @returns {{texto: string, marcado: boolean}[]} trechos na ordem, já sem colchetes nem marcador
+ */
+function trechosMarcados(texto) {
+  if (typeof texto !== "string") return [];
+  const partes = [];
+  let resto = 0;
+  let m;
+  RE_MARCADOR.lastIndex = 0;
+  while ((m = RE_MARCADOR.exec(texto)) !== null) {
+    partes.push({ texto: texto.slice(resto, m.index), marcado: false });
+    // Acha o colchete que fecha, contando os que se abrem dentro da frase.
+    let nivel = 1;
+    let fim = RE_MARCADOR.lastIndex;
+    for (; fim < texto.length; fim += 1) {
+      if (texto[fim] === "[") nivel += 1;
+      else if (texto[fim] === "]" && --nivel === 0) break;
+    }
+    partes.push({ texto: texto.slice(RE_MARCADOR.lastIndex, fim), marcado: true });
+    resto = Math.min(fim + 1, texto.length);
+    RE_MARCADOR.lastIndex = resto;
+  }
+  partes.push({ texto: texto.slice(resto), marcado: false });
+  return partes.filter((p) => p.texto.trim());
+}
+
+const arrumarEspacos = (texto) => texto.replace(/\s+/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
+
+/**
+ * Frase limpa de uma pendência: tira os marcadores "[VERIFICAR: ...]" e "[CONFIRMAR: ...]" e mantém o
+ * conteúdo. "[VERIFICAR: alíquota do município]" vira "Alíquota do município".
+ * @param {unknown} texto
+ * @returns {string} "" quando não há texto
+ */
+export function textoConfirmar(texto) {
+  let saida = "";
+  for (const parte of trechosMarcados(texto)) {
+    const comecaFrase = !saida.trim() || /[.!?]\s*$/.test(saida);
+    saida += parte.marcado && comecaFrase ? maiuscula(parte.texto.trimStart()) : parte.texto;
+  }
+  return arrumarEspacos(saida);
+}
+
+/**
+ * Separa uma nota que mistura texto comum e pendências marcadas (catálogo antigo).
+ * @param {unknown} texto
+ * @returns {{texto: string, confirmar: string[]}} texto sem as pendências; pendências em frases limpas
+ */
+export function separarConfirmar(texto) {
+  const partes = trechosMarcados(texto);
+  return {
+    texto: arrumarEspacos(partes.filter((p) => !p.marcado).map((p) => p.texto).join(" ")),
+    confirmar: partes.filter((p) => p.marcado).map((p) => maiuscula(arrumarEspacos(p.texto))),
+  };
+}
+
 /* ------------------------------------------------------------------ rótulos */
 
 export const TIPOS = ["fazenda", "sitio", "chacara", "haras", "gleba", "area_rural", "terreno"];
@@ -328,6 +424,53 @@ export function rotuloPraca(n) {
 }
 
 /**
+ * Nome do evento de um imóvel. Venda direta não tem praça: "Venda direta". Nas demais modalidades vale o
+ * número da praça ("2ª praça") e, sem ele, "Licitação" ou "Leilão".
+ * @param {{modalidade?: string} | null | undefined} imovel
+ * @param {{n?: number | null} | null | undefined} [praca] normalmente a próxima praça
+ * @returns {string}
+ */
+export function rotuloDoEvento(imovel, praca) {
+  const modalidade = imovel ? imovel.modalidade : null;
+  if (modalidade === "venda_direta") return "Venda direta";
+  return rotuloPraca(praca ? praca.n : null) || (modalidade === "licitacao" ? "Licitação" : "Leilão");
+}
+
+/**
+ * O que a data do evento significa: na venda direta é um prazo informado no anúncio, não um leilão marcado.
+ * @returns {string} "Prazo informado no anúncio", "Data da licitação" ou "Data do leilão"
+ */
+export function rotuloDaData(imovel) {
+  if (imovel?.modalidade === "venda_direta") return "Prazo informado no anúncio";
+  return imovel?.modalidade === "licitacao" ? "Data da licitação" : "Data do leilão";
+}
+
+const RAMO_ROTULO = { estadual: "Justiça Estadual", trabalho: "Justiça do Trabalho", federal: "Justiça Federal" };
+
+/** @returns {string} "Justiça do Trabalho"... ("" quando o ramo não é conhecido) */
+export function rotuloRamo(ramo) {
+  return RAMO_ROTULO[ramo] ?? "";
+}
+
+/**
+ * Sigla legível de um tribunal: "TRT15" vira "TRT-15"; "TJSP" fica como está.
+ * @param {string | null | undefined} sigla
+ * @param {{extenso?: boolean}} [opcoes] extenso: "Tribunal Regional do Trabalho da 15ª Região"
+ * @returns {string} "" quando não há tribunal
+ */
+export function rotuloTribunal(sigla, opcoes = {}) {
+  if (typeof sigla !== "string" || !sigla.trim()) return "";
+  const limpa = sigla.trim().toUpperCase();
+  const regional = /^(TRT|TRF)-?(\d{1,2})$/.exec(limpa);
+  if (regional) {
+    const regiao = Number(regional[2]);
+    if (!opcoes.extenso) return `${regional[1]}-${regiao}`;
+    return `Tribunal Regional ${regional[1] === "TRT" ? "do Trabalho" : "Federal"} da ${regiao}ª Região`;
+  }
+  return opcoes.extenso && limpa === "TJSP" ? "Tribunal de Justiça do Estado de São Paulo" : limpa;
+}
+
+/**
  * Sinais rápidos de atenção, na ordem de modelo.SINAIS (que é a ordem de prioridade nos cartões).
  * rotulo: nome completo; curto: cabe em um chip; explicacao: uma linha, sem citar lei.
  */
@@ -346,6 +489,11 @@ export const SINAIS_INFO = {
     rotulo: "Nua-propriedade",
     curto: "Nua-propriedade",
     explicacao: "Há usufruto em favor de outra pessoa, que mantém o direito de usar o imóvel.",
+  },
+  maior_area: {
+    rotulo: "Parte de área maior",
+    curto: "Em área maior",
+    explicacao: "O lote é parte de uma área maior e pode ainda não ter matrícula só dele.",
   },
   ocupado: {
     rotulo: "Ocupado",
@@ -382,10 +530,15 @@ export const SINAIS_INFO = {
     curto: "Sem georref.",
     explicacao: "O anúncio não indica georreferenciamento do imóvel.",
   },
+  indisponibilidade: {
+    rotulo: "Indisponibilidade de bens",
+    curto: "Indisponibilidade",
+    explicacao: "O anúncio menciona ordem que impede o dono de vender ou transferir o imóvel.",
+  },
   penhoras_multiplas: {
     rotulo: "Várias penhoras",
     curto: "Várias penhoras",
-    explicacao: "Há menção a mais de uma penhora sobre o imóvel.",
+    explicacao: "Há menção a mais de uma penhora, a hipoteca ou a outros credores do imóvel.",
   },
   recurso_pendente: {
     rotulo: "Recurso pendente",

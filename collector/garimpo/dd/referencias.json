@@ -1,6 +1,6 @@
 {
  "versao": 1,
- "conferido_em": "2026-12-29",
+ "conferido_em": "2026-12-30",
  "aviso": "Resumos para triagem, não transcrições da lei. Cada referência traz o link da fonte. Legislação e jurisprudência mudam: confira a redação vigente e o inteiro teor antes de usar.",
  "referencias": [
   {
@@ -133,7 +133,8 @@
    "verificado": true,
    "controvertido": true,
    "fonte_oficial": true,
-   "obs": "Contra quem a garantia pode ser exercida na arrematação judicial é ponto discutido."
+   "obs": "Contra quem a garantia pode ser exercida na arrematação judicial é ponto discutido.",
+   "controversia": "Discute-se contra quem a garantia pode ser exercida na arrematação judicial (exequente ou executado) e com que extensão."
   },
   {
    "id": "cc-504",
@@ -208,6 +209,70 @@
    "obs": "Conteúdo citado de memória: conferir larguras e hipóteses no texto oficial."
   },
   {
+   "id": "clt-769",
+   "tipo": "lei",
+   "tema": "Processo do trabalho: direito processual comum como fonte subsidiária",
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Conteúdo descrito de forma coincidente pelas mesmas fontes de clt-889. A redação literal não foi exibida pela ferramenta.",
+   "conferencia": "busca",
+   "ref": "CLT (Decreto-Lei 5.452/1943), art. 769",
+   "nota": "Resumo: nos casos omissos, o direito processual comum é fonte subsidiária do direito processual do trabalho, exceto naquilo em que for incompatível com as normas da CLT."
+  },
+  {
+   "id": "clt-888",
+   "tipo": "lei",
+   "tema": "Leilão na Justiça do Trabalho: edital, maior lance, sinal e prazo de pagamento",
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente (a rede só permitiu a ferramenta de busca). O que a busca exibiu: § 1º reproduzido por LegJur (https://www.legjur.com/legislacao/art/DCL_00054521943-888), Modelo Inicial (https://modeloinicial.com.br/lei/CLT/consolidacao-leis-trabalho/art-888) e juridico.ai; § 2º (sinal de 20%) no resumo do LegJur; § 4º (24 horas, perda do sinal, retorno à praça) em comentário da Aurum (https://www.aurum.com.br/blog/clt-comentado/art-885-a-889-a-clt), que se refere ao 'sinal de que trata o § 2º'; § 3º citado em doutrina; antecedência de 20 dias do caput confirmada em provimento do TRT da 7ª Região que cita o art. 888 (https://www.trt7.jus.br/files/atos_normativos/provimentos/2008/Prov%2016-2008.pdf). A redação literal do caput não foi exibida por inteiro (a parte que trata do prazo, contado da avaliação, para a arrematação não foi conferida e não é afirmada). Um dos sites numera os parágrafos de forma diferente: conferir a numeração no texto oficial antes de citar.",
+   "conferencia": "busca",
+   "ref": "CLT (Decreto-Lei 5.452/1943), art. 888, caput e §§ 1º a 4º (redação da Lei 5.584/1970)",
+   "nota": "Resumo: na execução trabalhista a arrematação é anunciada por edital com antecedência de 20 dias (caput); os bens são vendidos pelo maior lance, e o exequente tem preferência para a adjudicação (§ 1º); o arrematante garante o lance com sinal de 20% do valor (§ 2º); sem licitante e sem pedido de adjudicação, os bens podem ser vendidos por leiloeiro nomeado pelo juiz (§ 3º); se o arrematante ou seu fiador não pagar o preço em 24 horas, perde o sinal em benefício da execução e os bens voltam à praça (§ 4º)."
+  },
+  {
+   "id": "clt-889",
+   "tipo": "lei",
+   "tema": "Execução trabalhista: aplicação subsidiária da Lei de Execuções Fiscais",
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Conteúdo descrito de forma coincidente por várias fontes exibidas na busca (LegJur, que registra redação original sem alterações; artigos hospedados em bdjur.stj.jus.br; artigo do TRT da 7ª Região; jus.com.br). A redação literal não foi exibida pela ferramenta. A referência à Lei 6.830/1980 como a lei atual dos executivos fiscais é leitura corrente nas fontes, não texto do artigo.",
+   "conferencia": "busca",
+   "ref": "CLT (Decreto-Lei 5.452/1943), art. 889",
+   "nota": "Resumo: aos trâmites e incidentes da execução trabalhista aplicam-se, no que não contrariarem a CLT, os preceitos que regem a cobrança judicial da dívida ativa da Fazenda Pública Federal (hoje, a Lei 6.830/1980)."
+  },
+  {
+   "id": "clt-897-a",
+   "tipo": "lei",
+   "tema": "Execução trabalhista: recurso próprio (agravo de petição)",
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Conteúdo exibido de forma coincidente por juridico.ai, Modelo Inicial, LegJur e LegalCloud. Comentários registram que o prazo é contado em dias úteis (CLT, art. 775), ponto não conferido no texto oficial. Quais decisões da execução admitem agravo de petição imediato é matéria discutida na Justiça do Trabalho: o catálogo afirma apenas que este é o recurso próprio da execução e o prazo.",
+   "conferencia": "busca",
+   "ref": "CLT (Decreto-Lei 5.452/1943), art. 897, alínea \"a\" e § 1º (redação da Lei 8.432/1992)",
+   "nota": "Resumo: das decisões do juiz nas execuções trabalhistas cabe agravo de petição, no prazo de 8 dias; o recurso só é recebido se o agravante delimitar, de forma justificada, as matérias e os valores impugnados (§ 1º)."
+  },
+  {
+   "id": "cnj-cnn-320g-indisponibilidade",
+   "tipo": "norma_administrativa",
+   "tema": "Indisponibilidade de bens: cancelamento na arrematação (CNIB)",
+   "url": "https://atos.cnj.jus.br/atos/detalhar/5897",
+   "verificado": false,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "NÃO conferido no texto oficial: a página do CNJ não pôde ser aberta neste ambiente e a busca (30/12/2026) só exibiu comentários (escritórios de advocacia, CNB/SP e Migalhas) sobre o art. 320-G, sem a redação literal. Segundo o Migalhas, o Provimento 188/2024 revogou o Provimento CNJ 39/2014. O art. 16 do provimento revogado, reproduzido no item 413 das Normas de Serviço da Corregedoria de São Paulo em parecer do TJSP exibido na busca, dizia que as indisponibilidades averbadas não impedem o registro da alienação judicial quando ela vem do juízo que decretou a indisponibilidade ou quando o título judicial consigna a prevalência da alienação sobre a restrição de outro juízo. Há ainda crítica doutrinária a dispositivo do Provimento 188/2024 sobre títulos já prenotados (art. 320-I, § 3º), depois ajustado pelo CNJ segundo as mesmas fontes: não conferido. Pista não conferida de jurisprudência: fonte secundária (https://portaldori.com.br/2017/05/29/stj-recurso-especial-civil-e-processual-civil-acao-civil-publica-indisponibilidade-de-bens-integralidade-do-patrimonio-execucao-expropriaca/) indexa acórdão da 3ª Turma do STJ de 2017 segundo o qual a indisponibilidade não impede a adjudicação do bem em outra execução; o acórdão não foi aberto no site do STJ e por isso não entra como jurisprudência. Verificação independente de 30/12/2026: a busca exibiu trecho do art. 320-G a partir de registrodeimoveis.org.br e atos.cnj.jus.br (páginas não abertas), com o verbo \"deverá\" e os emolumentos por conta do interessado; segundo a mesma busca, o Provimento CNJ 217, de 09/03/2026, alterou o art. 320-I, § 2º. Pista de jurisprudência vista em Migalhas e no Portal do RI: STJ, 3ª Turma, REsp 1.493.067/RJ, Rel. Min. Nancy Andrighi, j. 21/03/2017, DJe 24/03/2017 (adjudicação em outra execução); inteiro teor não aberto.",
+   "ref": "Código Nacional de Normas do Foro Extrajudicial do CNJ (Provimento 149/2023), arts. 320-A a 320-N, em especial o art. 320-G, incluídos pelo Provimento CNJ 188, de 04/12/2024",
+   "nota": "Resumo: segundo trecho exibido em busca, na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). Há notícia de alteração parcial dessas regras pelo Provimento CNJ 217/2026: confira a redação compilada no site do CNJ."
+  },
+  {
    "id": "cnj-prov-195-2025",
    "tipo": "norma_administrativa",
    "tema": "CNJ: Provimento 195/2025 (IERI-e, SIG-RI, dados rurais na matrícula)",
@@ -232,6 +297,19 @@
    "nota": "Resumo: além da comissão fixada pelo magistrado, de no mínimo 5% sobre o valor da arrematação e a cargo do arrematante, o leiloeiro tem direito ao ressarcimento de despesas de remoção, guarda e conservação dos bens, comprovadas documentalmente (resumo). O § 4º admite deduzir a comissão do produto da arrematação quando o lance superar o crédito do exequente."
   },
   {
+   "id": "cpc-15",
+   "tipo": "lei",
+   "tema": "CPC: aplicação supletiva e subsidiária ao processo do trabalho",
+   "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Texto literal citado em estudo publicado pelo TSE exibido na busca.",
+   "conferencia": "busca",
+   "ref": "CPC (Lei 13.105/2015), art. 15",
+   "nota": "Resumo: na ausência de normas que regulem processos eleitorais, trabalhistas ou administrativos, as disposições do CPC são aplicadas a eles de forma supletiva e subsidiária."
+  },
+  {
    "id": "cpc-675",
    "tipo": "lei",
    "tema": "Prazo dos embargos de terceiro",
@@ -241,7 +319,8 @@
    "fonte_oficial": true,
    "obs": "Caput confirmado por vlex.com.br, projuris.com.br e acórdão do TJCE indexado no legjur.com. Nuance relevante para o arrematante: o STJ admite, excepcionalmente, que o prazo de 5 dias corra da turbação ou do esbulho (por exemplo, da imissão na posse) quando o terceiro não teve ciência da execução, de modo que possuidores e compromissários sem registro podem embargar depois da carta; e o prazo de 15 dias do art. 792, § 4º, não é preclusivo (Migalhas). O parágrafo único (intimação pessoal do terceiro identificado) não foi exibido: memória.",
    "ref": "CPC, art. 675, caput e parágrafo único",
-   "nota": "Resumo: os embargos de terceiro podem ser opostos a qualquer tempo no processo de conhecimento, enquanto não transitada em julgado a sentença, e, no cumprimento de sentença ou na execução, até 5 dias depois da adjudicação, da alienação por iniciativa particular ou da arrematação, mas sempre antes da assinatura da respectiva carta."
+   "nota": "Resumo: os embargos de terceiro podem ser opostos a qualquer tempo no processo de conhecimento, enquanto não transitada em julgado a sentença, e, no cumprimento de sentença ou na execução, até 5 dias depois da adjudicação, da alienação por iniciativa particular ou da arrematação, mas sempre antes da assinatura da respectiva carta.",
+   "controversia": "O STJ admite, por exceção, contar os 5 dias da turbação ou do esbulho quando o terceiro não sabia da execução: possuidores e compradores sem registro podem embargar depois da carta."
   },
   {
    "id": "cpc-804",
@@ -337,7 +416,8 @@
    "fonte_oficial": true,
    "obs": "Texto literal em modeloinicial.com.br, legjur.com e aurum.com.br. O percentual é disputado: ver stj-comissao-leiloeiro-piso-5 (5% como piso) e tjsp-irdr-comissao-leiloeiro (IRDR de 2026 sobre ressarcimento da comissão ao arrematante).",
    "ref": "CPC, art. 884, parágrafo único",
-   "nota": "Resumo: o leiloeiro tem direito de receber do arrematante a comissão estabelecida em lei ou arbitrada pelo juiz."
+   "nota": "Resumo: o leiloeiro tem direito de receber do arrematante a comissão estabelecida em lei ou arbitrada pelo juiz.",
+   "controversia": "Discute-se o percentual devido (há leitura de que 5% é piso) e o ressarcimento da comissão ao arrematante quando a arrematação é desfeita."
   },
   {
    "id": "cpc-886",
@@ -397,7 +477,8 @@
    "fonte_oficial": true,
    "obs": "Caput em modeloinicial.com.br; parágrafo único (mínimo do edital ou 50% da avaliação) em coluna do Migalhas (https://www.migalhas.com.br/coluna/jurisprudencia-do-cpc/347149/art-891-do-cpc-e-preco-vil) e em acórdãos do TRF3. Nuance: há precedentes que admitem arrematação abaixo de 50% por peculiaridades do caso e outros que reconhecem preço vil acima de 50% quando o laudo está defasado (Migalhas, 'Preço vil e laudo defasado: o STJ além dos 50%'). O STJ também vem aplicando o parâmetro de 50% a leilões extrajudiciais da Lei 9.514/1997.",
    "ref": "CPC, art. 891, caput e parágrafo único",
-   "nota": "Resumo: não se aceita lance por preço vil: o inferior ao mínimo estipulado pelo juiz e constante do edital ou, não fixado preço mínimo, o inferior a 50% do valor da avaliação."
+   "nota": "Resumo: não se aceita lance por preço vil: o inferior ao mínimo estipulado pelo juiz e constante do edital ou, não fixado preço mínimo, o inferior a 50% do valor da avaliação.",
+   "controversia": "O limite de 50% não é absoluto: há decisões que aceitam lance menor pelas peculiaridades do caso e outras que reconhecem preço vil acima de 50% quando o laudo está defasado."
   },
   {
    "id": "cpc-892",
@@ -601,7 +682,8 @@
    "fonte_oficial": true,
    "obs": "Texto reproduzido em fontes oficiais exibidas na busca: STJ, CC 171.782/SP (https://scon.stj.jus.br/SCON/GetInteiroTeorDoAcordao?num_registro=202000937469) e Cadernos Jurídicos da EPM/TJSP (https://www.tjsp.jus.br/download/EPM/Publicacoes/CadernosJuridicos/tf7.pdf?d=6). Aplicação controvertida para débitos condominiais quando o edital os atribui ao arrematante ou quando ele tinha ciência inequívoca (ver stj-condominio-edital); para tributos, ver stj-tema-1134. O dispositivo não se aplica a arrematações regidas pelo CPC/1973 (STJ noticiado).",
    "ref": "CPC, art. 908, § 1º",
-   "nota": "Resumo: na adjudicação ou alienação, os créditos que recaem sobre o bem, inclusive os de natureza propter rem, sub-rogam-se sobre o preço, observada a ordem de preferência."
+   "nota": "Resumo: na adjudicação ou alienação, os créditos que recaem sobre o bem, inclusive os de natureza propter rem, sub-rogam-se sobre o preço, observada a ordem de preferência.",
+   "controversia": "Discute-se se a sub-rogação no preço vale para dívida de condomínio quando o edital a atribui ao arrematante ou quando ele sabia da dívida."
   },
   {
    "id": "csm-sp-geo-tempus-regit-actum",
@@ -616,7 +698,8 @@
    "orgao": "Conselho Superior da Magistratura",
    "numero": "Apelação Cível 1036685-67.2024.8.26.0577, Rel. Desa. Silvia Rocha",
    "data": "2026",
-   "tese": "Resumo: o Conselho Superior da Magistratura de SP manteve a exigência de georreferenciamento para títulos de imóvel rural (formal de partilha, sobrepartilha) apresentados a registro antes da publicação do Decreto 12.689/2025, aplicando o princípio tempus regit actum: a qualificação registral segue a norma vigente na data da prenotação."
+   "tese": "Resumo: o Conselho Superior da Magistratura de SP manteve a exigência de georreferenciamento para títulos de imóvel rural (formal de partilha, sobrepartilha) apresentados a registro antes da publicação do Decreto 12.689/2025, aplicando o princípio tempus regit actum: a qualificação registral segue a norma vigente na data da prenotação.",
+   "controversia": "A decisão trata de títulos apresentados antes do decreto; não foi localizado acórdão do CSM-SP sobre título apresentado depois de 21/10/2025."
   },
   {
    "id": "ctn-130",
@@ -631,6 +714,19 @@
    "obs": "Vale para ITR e IPTU. Não alcança, por si, dívidas não tributárias (condomínio, associação)."
   },
   {
+   "id": "ctn-185a",
+   "tipo": "lei",
+   "tema": "Indisponibilidade de bens decretada em execução fiscal",
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Conteúdo exibido em fragmentos da página do Planalto da Lei Complementar 118/2005 (https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp118.htm) e descrito de forma coincidente em jus.com.br e em boletim do IRIB. É só uma das origens possíveis da indisponibilidade: há outras (ações de improbidade, falência, ordens administrativas), não pesquisadas.",
+   "conferencia": "busca",
+   "ref": "CTN (Lei 5.172/1966), art. 185-A, caput (incluído pela Lei Complementar 118/2005)",
+   "nota": "Resumo: se o devedor tributário, citado, não paga nem apresenta bens à penhora no prazo legal e não são encontrados bens penhoráveis, o juiz determina a indisponibilidade de seus bens e direitos e comunica a decisão, de preferência por meio eletrônico, aos órgãos que fazem registros de transferência de bens, em especial ao registro de imóveis."
+  },
+  {
    "id": "dec12689-2025-prazo-unico-2029",
    "tipo": "norma_administrativa",
    "tema": "Prorrogação do georreferenciamento: prazo único em 21/10/2029",
@@ -640,7 +736,8 @@
    "fonte_oficial": true,
    "obs": "Trecho literal: registro de alterações na página da Câmara dos Deputados. Data de 21/10/2029 confirmada por Planalto (resumo da busca), IRIB (Nota Técnica CPRI 03/2025), Machado Meyer, Mattos Filho, Mayer Brown e Baker McKenzie; uma fonte isolada fala em 21/11/2029 e outra em 2028 (descartar). Vigência imediata na publicação. Leitura controvertida: (a) IRIB (NT CPRI 03/2025, não vinculante), CNB/SP e parte da doutrina sustentam que só a certificação no INCRA foi adiada e que o registrador pode continuar exigindo descrição georreferenciada quando a matrícula não tiver elementos mínimos de especialidade; (b) outros leem o texto como adiamento do próprio georreferenciamento. Há ainda a liminar de 07/05/2026 que suspende parcialmente o decreto (ver jfma-acao-popular-liminar-2026) e a posição do CSM-SP sobre títulos prenotados antes do decreto (ver csm-sp-geo-tempus-regit-actum).",
    "ref": "Decreto 12.689, de 21/10/2025 (altera o caput e o § 2º do art. 10 do Decreto 4.449/2002; art. 2º revoga os incisos I a VII e o § 3º)",
-   "nota": "Resumo: o Decreto 12.689, de 21/10/2025, deu nova redação ao art. 10 do Decreto 4.449/2002: a identificação georreferenciada do art. 176, §§ 3º e 4º, da LRP passa a ser exigida nos casos de desmembramento, parcelamento, remembramento e em qualquer situação de transferência de imóvel rural somente a partir de 21 de outubro de 2029, para todos os imóveis, independentemente da área. Revogou os incisos I a VII e o § 3º do art. 10."
+   "nota": "Resumo: o Decreto 12.689, de 21/10/2025, deu nova redação ao art. 10 do Decreto 4.449/2002: a identificação georreferenciada do art. 176, §§ 3º e 4º, da LRP passa a ser exigida nos casos de desmembramento, parcelamento, remembramento e em qualquer situação de transferência de imóvel rural somente a partir de 21 de outubro de 2029, para todos os imóveis, independentemente da área. Revogou os incisos I a VII e o § 3º do art. 10.",
+   "controversia": "Discute-se se o decreto adiou só a certificação no INCRA ou toda a exigência de descrição georreferenciada; há liminar que suspende parte dele."
   },
   {
    "id": "dec21981-24-pu",
@@ -724,7 +821,8 @@
    "verificado": true,
    "controvertido": true,
    "fonte_oficial": true,
-   "obs": "A aplicação à arrematação judicial é controvertida."
+   "obs": "A aplicação à arrematação judicial é controvertida.",
+   "controversia": "Discute-se se a regra vale para a arrematação judicial."
   },
   {
    "id": "fgts-imovel-rural",
@@ -775,7 +873,60 @@
    "orgao": "3ª Vara Federal Cível",
    "numero": "Ação Popular 1086967-47.2025.4.01.3700 (decisão liminar)",
    "data": "2026-05-07",
-   "tese": "Resumo: em 07/05/2026 a 3ª Vara Federal Cível da Seção Judiciária do Maranhão deferiu em parte a tutela de urgência na Ação Popular 1086967-47.2025.4.01.3700 e suspendeu os efeitos do Decreto 12.689/2025 quanto aos imóveis cujos prazos já estavam vencidos antes de sua edição, preservando provisoriamente o decreto para imóveis com área inferior a 101 hectares. Efeito prático noticiado: a certificação INCRA/SIGEF voltou a ser exigida para imóveis de cerca de 100 ha ou mais; para os menores vale 21/10/2029."
+   "tese": "Resumo: em 07/05/2026 a 3ª Vara Federal Cível da Seção Judiciária do Maranhão deferiu em parte a tutela de urgência na Ação Popular 1086967-47.2025.4.01.3700 e suspendeu os efeitos do Decreto 12.689/2025 quanto aos imóveis cujos prazos já estavam vencidos antes de sua edição, preservando provisoriamente o decreto para imóveis com área inferior a 101 hectares. Efeito prático noticiado: a certificação INCRA/SIGEF voltou a ser exigida para imóveis de cerca de 100 ha ou mais; para os menores vale 21/10/2029.",
+   "controversia": "Decisão provisória, sujeita a recurso; as fontes divergem sobre o limite de área (100 ou 101 hectares) e sobre o alcance nacional."
+  },
+  {
+   "id": "lef-1",
+   "tipo": "lei",
+   "tema": "Execução fiscal: lei aplicável",
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Texto oficial (Planalto e Câmara) exibido no resultado da busca. Alcança também execuções fiscais de Estados e Municípios, que correm na Justiça Estadual.",
+   "conferencia": "busca",
+   "ref": "Lei 6.830/1980 (Lei de Execuções Fiscais), art. 1º",
+   "nota": "Resumo: a execução judicial para cobrança da dívida ativa da União, dos Estados, do Distrito Federal, dos Municípios e das respectivas autarquias é regida pela Lei 6.830/1980 e, subsidiariamente, pelo CPC."
+  },
+  {
+   "id": "lef-22-par1",
+   "tipo": "lei",
+   "tema": "Execução fiscal: prazo entre o edital e o leilão",
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 pelo verificador independente, em reprodução exibida por busca na internet (juridico.ai, que cita o Planalto); a página do Planalto não pôde ser aberta neste ambiente. O § 2º (intimação pessoal do representante da Fazenda) não é afirmado no catálogo.",
+   "conferencia": "busca",
+   "ref": "Lei 6.830/1980, art. 22, § 1º",
+   "nota": "Resumo: na execução fiscal, o prazo entre a publicação do edital e o leilão não pode ser superior a 30 nem inferior a 10 dias."
+  },
+  {
+   "id": "lef-23",
+   "tipo": "lei",
+   "tema": "Execução fiscal: leilão público e despesas a cargo do arrematante",
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Caput citado em enunciado da ENFAM exibido na busca; § 2º descrito em notícia do TRF da 3ª Região e em juridico.ai. O § 1º não foi exibido e não é citado.",
+   "conferencia": "busca",
+   "ref": "Lei 6.830/1980, art. 23, caput e § 2º",
+   "nota": "Resumo: na execução fiscal, a alienação de quaisquer bens penhorados é feita em leilão público (caput); cabe ao arrematante o pagamento da comissão do leiloeiro e das demais despesas indicadas no edital (§ 2º)."
+  },
+  {
+   "id": "lef-24-II-b",
+   "tipo": "lei",
+   "tema": "Execução fiscal: adjudicação pela Fazenda depois do leilão",
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Conteúdo das alíneas exibido de forma coincidente em sites de legislação anotada; ata de leilão da Justiça Federal de São Paulo de 2024 cita 'art. 24, II, alínea b'. O parágrafo único (depósito da diferença em 30 dias quando a avaliação ou a melhor oferta superar o crédito) apareceu só em resumo e não é afirmado no catálogo. Efeito prático para o arrematante: em execução fiscal, a arrematação pode ser superada pela adjudicação da Fazenda nos 30 dias seguintes ao leilão.",
+   "conferencia": "busca",
+   "ref": "Lei 6.830/1980, art. 24, II, alíneas \"a\" e \"b\"",
+   "nota": "Resumo: findo o leilão, a Fazenda Pública pode adjudicar os bens penhorados: se não houver licitante, pelo preço da avaliação (alínea \"a\"); havendo licitantes, com preferência, em igualdade de condições com a melhor oferta, no prazo de 30 dias (alínea \"b\")."
   },
   {
    "id": "lei14711-9-hipoteca",
@@ -872,6 +1023,18 @@
    "controvertido": false,
    "fonte_oficial": true,
    "obs": "Citado de memória: conferir no texto oficial."
+  },
+  {
+   "id": "lei8212-98",
+   "tipo": "lei",
+   "tema": "Execução fiscal da União: segundo leilão e parcelamento da arrematação",
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm",
+   "verificado": false,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "NÃO conferido no texto oficial: dispositivo apontado pelo verificador independente em 30/12/2026 a partir de edital da Justiça Federal de São Paulo e de reprodução do § 11, exibidos em busca na internet; a página do Planalto não pôde ser aberta neste ambiente. A regulamentação do parcelamento pela Procuradoria da Fazenda Nacional (Portaria PGFN/MF 1.026/2024; segundo o edital, entrada de 25% e até 60 prestações) também não foi aberta.",
+   "ref": "Lei 8.212/1991, art. 98, incisos I e II e §§ 1º e 11",
+   "nota": "Resumo: nas execuções fiscais da dívida ativa (regra estendida à Dívida Ativa da União pelo § 11), o primeiro leilão sai pelo maior lance, não inferior à avaliação, e o segundo por qualquer valor, exceto o vil (incisos I e II); o juiz pode autorizar, a requerimento do credor, o parcelamento do valor da arrematação (§ 1º)."
   },
   {
    "id": "lei9393-21-itr-cinco-exercicios",
@@ -1015,7 +1178,8 @@
    "fonte_oficial": true,
    "obs": "Trecho literal veio do LegJur (https://www.legjur.com/legislacao/art/lei_00095141997-27); a segunda parte (faculdade de aceitar pelo menos metade da avaliação, a exclusivo critério do credor) foi descrita em resultados da Câmara, do Planalto e da Agência Câmara (https://www.camara.leg.br/noticias/1004156-NOVO-MARCO-LEGAL-TAMBEM-ALTERA-REGRAS-SOBRE-LEILAO-DE-IMOVEL-DADO-COMO-GARANTIA). A redação anterior não tinha a alternativa da metade da avaliação. Interação com a vedação de preço vil: ver stj-resp-2096465 (controvertido).",
    "ref": "Lei 9.514/1997, art. 27, § 2º (redação dada pela Lei 14.711/2023)",
-   "nota": "Resumo: no segundo leilão aceita-se o maior lance, desde que igual ou superior ao valor integral da dívida garantida, das despesas (inclusive emolumentos), dos prêmios de seguro, dos encargos legais (inclusive tributos) e das contribuições condominiais; se não houver lance que alcance esse valor, o credor fiduciário pode, a seu exclusivo critério, aceitar lance correspondente a pelo menos metade do valor de avaliação do bem."
+   "nota": "Resumo: no segundo leilão aceita-se o maior lance, desde que igual ou superior ao valor integral da dívida garantida, das despesas (inclusive emolumentos), dos prêmios de seguro, dos encargos legais (inclusive tributos) e das contribuições condominiais; se não houver lance que alcance esse valor, o credor fiduciário pode, a seu exclusivo critério, aceitar lance correspondente a pelo menos metade do valor de avaliação do bem.",
+   "controversia": "Discute-se como o piso da dívida convive com a vedação de preço vil (metade da avaliação) no segundo leilão."
   },
   {
    "id": "lei9514-27-par2a",
@@ -1027,7 +1191,8 @@
    "fonte_oficial": true,
    "obs": "Trecho literal de site de legislação anotada (LegJur), com a nota de que a Lei 14.711/2023 deu nova redação ao § 2º-A; conteúdo também descrito em resultado do texto consolidado da Câmara. A lei fala em comunicação por correspondência, mas o STJ segue exigindo ciência efetiva (\"intimação pessoal\") em vários julgados: ver stj-leilao-intimacao-pessoal. É o principal ponto de anulação de leilão extrajudicial: exigir do banco ou leiloeiro a prova da comunicação (AR, e-mail, certidão).",
    "ref": "Lei 9.514/1997, art. 27, § 2º-A (incluído pela Lei 13.465/2017; redação atual da Lei 14.711/2023)",
-   "nota": "Resumo: para os fins dos §§ 1º e 2º, as datas, os horários e os locais dos leilões são comunicados ao devedor e, se houver, ao terceiro fiduciante, por correspondência dirigida aos endereços constantes do contrato, inclusive ao endereço eletrônico."
+   "nota": "Resumo: para os fins dos §§ 1º e 2º, as datas, os horários e os locais dos leilões são comunicados ao devedor e, se houver, ao terceiro fiduciante, por correspondência dirigida aos endereços constantes do contrato, inclusive ao endereço eletrônico.",
+   "controversia": "A lei fala em comunicação por correspondência, mas o STJ segue exigindo ciência efetiva do devedor em vários julgados."
   },
   {
    "id": "lei9514-27-par2b",
@@ -1135,7 +1300,8 @@
    "fonte_oficial": true,
    "obs": "Alcance discutido: parte da doutrina e decisões de corregedorias (ex.: TJRO, 2024) restringem a dispensa às hipóteses dos §§ 3º e 4º e mantêm a anuência na retificação do art. 213, II. A Recomendação CNJ 41/2019, que uniformizava a leitura, foi REVOGADA pela Recomendação CN-CNJ 56, de 15/04/2026 (DJe 16/04/2026), porque a matéria passou a ser regulada pelo art. 440-AX do Código Nacional de Normas, incluído pelo Provimento CNJ 195/2025 (https://atos.cnj.jus.br/atos/detalhar/6335). Em SP, Comunicado CG 90/2026.",
    "ref": "Lei 6.015/1973, art. 176, § 13 (incluído pela Lei 13.838/2019, publicada em 05/06/2019)",
-   "nota": "Resumo: para a identificação georreferenciada dos §§ 3º e 4º do art. 176 é dispensada a anuência dos confrontantes, bastando a declaração do requerente de que respeitou os limites e as confrontações."
+   "nota": "Resumo: para a identificação georreferenciada dos §§ 3º e 4º do art. 176 é dispensada a anuência dos confrontantes, bastando a declaração do requerente de que respeitou os limites e as confrontações.",
+   "controversia": "Discute-se o alcance da dispensa de anuência dos confrontantes: parte da doutrina e decisões de corregedorias a limitam aos casos dos §§ 3º e 4º e mantêm a anuência na retificação de área."
   },
   {
    "id": "lrp-176-par3-memorial-georreferenciado",
@@ -1195,7 +1361,21 @@
    "fonte_oficial": true,
    "obs": "O trecho literal é do Decreto 5.570/2005 (compilação LegJur, https://www.legjur.com/legislacao/htm/dec_00055702005; Planalto: https://planalto.gov.br/ccivil_03/_ato2004-2006/2005/decreto/d5570.htm). A inclusão do § 3º pela Lei 10.267/2001 foi confirmada pela Câmara e pela LegJur. Uma das buscas indicou que o Decreto 12.689/2025 revogou em parte dispositivo do Decreto 5.570/2005: não foi possível confirmar se a regra para ações ajuizadas após 2005 (exigência imediata, de memória: art. 2º, I) foi mantida. Para leilão judicial: a regra é dirigida ao processo, mas na prática muitas execuções penhoram e alienam o imóvel com a descrição da matrícula, sem memorial georreferenciado; o risco aparece no registro da carta.",
    "ref": "Lei 6.015/1973, art. 225, § 3º (incluído pela Lei 10.267/2001); regulamentado pelo Decreto 5.570/2005, art. 2º",
-   "nota": "Resumo: nos autos judiciais que versem sobre imóveis rurais, a localização, os limites e as confrontações devem ser obtidos a partir de memorial descritivo assinado por profissional habilitado, com ART, com coordenadas georreferenciadas ao Sistema Geodésico Brasileiro; isenção de custos até quatro módulos fiscais."
+   "nota": "Resumo: nos autos judiciais que versem sobre imóveis rurais, a localização, os limites e as confrontações devem ser obtidos a partir de memorial descritivo assinado por profissional habilitado, com ART, com coordenadas georreferenciadas ao Sistema Geodésico Brasileiro; isenção de custos até quatro módulos fiscais.",
+   "controversia": "Na prática, muitas execuções penhoram e vendem o imóvel com a descrição da matrícula, sem memorial georreferenciado; não foi confirmado se o Decreto 12.689/2025 alterou a regra para ações posteriores a 2005."
+  },
+  {
+   "id": "lrp-247",
+   "tipo": "lei",
+   "tema": "Indisponibilidade de bens: averbação na matrícula",
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Redação reproduzida de forma coincidente por sites de legislação anotada (LegJur, Modelo Inicial, entre outros) e em coluna do Migalhas. O artigo só trata da averbação: não diz quais são os efeitos da indisponibilidade sobre a arrematação.",
+   "conferencia": "busca",
+   "ref": "Lei 6.015/1973, art. 247",
+   "nota": "Resumo: a declaração de indisponibilidade de bens é averbada na matrícula do imóvel, na forma prevista em lei."
   },
   {
    "id": "stf-adi-7600-7601-7608",
@@ -1270,7 +1450,8 @@
    "orgao": "3ª e 4ª Turmas",
    "numero": "AgInt no AREsp 1.109.712 (4ª Turma, Rel. Min. Luis Felipe Salomão, 2017) e REsp 1.447.687 (3ª Turma)",
    "data": "",
-   "tese": "Resumo: o STJ tem entendimento reiterado de que, nos contratos regidos pela Lei 9.514/1997, é necessária a intimação pessoal do devedor sobre a data do leilão extrajudicial, ainda que ele já tenha sido intimado para purgar a mora; a falta dessa ciência leva, em regra, à nulidade do leilão. Há divergência sobre execuções anteriores à Lei 13.465/2017 e sobre o que basta como prova de ciência depois do § 2º-A."
+   "tese": "Resumo: o STJ tem entendimento reiterado de que, nos contratos regidos pela Lei 9.514/1997, é necessária a intimação pessoal do devedor sobre a data do leilão extrajudicial, ainda que ele já tenha sido intimado para purgar a mora; a falta dessa ciência leva, em regra, à nulidade do leilão. Há divergência sobre execuções anteriores à Lei 13.465/2017 e sobre o que basta como prova de ciência depois do § 2º-A.",
+   "controversia": "Há divergência entre a 3ª e a 4ª Turmas sobre execuções anteriores à Lei 13.465/2017 e sobre o que basta como prova de ciência do devedor."
   },
   {
    "id": "stj-remicao-ate-auto",
@@ -1345,7 +1526,8 @@
    "orgao": "3ª Turma",
    "numero": "REsp 2.096.465/SP, Rel. Min. Ricardo Villas Bôas Cueva",
    "data": "2024-05-14",
-   "tese": "Resumo: a Terceira Turma do STJ decidiu que a vedação de arrematação por preço vil (menos de 50% da avaliação) se aplica ao segundo leilão da Lei 9.514/1997, mesmo antes da Lei 14.711/2023 e ainda que o lance supere o valor da dívida."
+   "tese": "Resumo: a Terceira Turma do STJ decidiu que a vedação de arrematação por preço vil (menos de 50% da avaliação) se aplica ao segundo leilão da Lei 9.514/1997, mesmo antes da Lei 14.711/2023 e ainda que o lance supere o valor da dívida.",
+   "controversia": "É precedente de Turma, criticado em doutrina porque a lei fixa a dívida como referência do segundo leilão."
   },
   {
    "id": "stj-resp-2167979",
@@ -1360,7 +1542,40 @@
    "orgao": "3ª Turma",
    "numero": "REsp 2.167.979/PB, Rel. Min. Nancy Andrighi",
    "data": "2025-09-09",
-   "tese": "Resumo: a descrição do imóvel no edital do leilão extrajudicial não está atrelada à descrição do contrato de alienação fiduciária e deve refletir a situação atual do bem; edital que descreve só o terreno quando já há construção, levando a preço vil, autoriza a anulação do leilão."
+   "tese": "Resumo: a descrição do imóvel no edital do leilão extrajudicial não está atrelada à descrição do contrato de alienação fiduciária e deve refletir a situação atual do bem; edital que descreve só o terreno quando já há construção, levando a preço vil, autoriza a anulação do leilão.",
+   "controversia": "A pesquisa não confirmou se há tema repetitivo sobre o que o edital do leilão extrajudicial precisa informar (afetação noticiada em 2024)."
+  },
+  {
+   "id": "stj-sumula-121",
+   "tipo": "jurisprudencia",
+   "tema": "Execução fiscal: intimação pessoal do devedor sobre o leilão",
+   "url": "https://stj.jus.br/publicacaoinstitucional/index.php/sumstj/article/download/5423/5547",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet, que exibiu o enunciado em páginas oficiais do STJ (consulta de súmulas em scon.stj.jus.br e o arquivo da Revista de Súmulas no endereço acima); as páginas não puderam ser abertas diretamente neste ambiente. Súmula anterior ao CPC de 2015: não foi pesquisado como o STJ a aplica hoje diante das formas de intimação do art. 889 do CPC.",
+   "conferencia": "busca",
+   "tribunal": "STJ",
+   "orgao": "1ª Seção",
+   "numero": "Súmula 121",
+   "data": "1994-11-29",
+   "tese": "Resumo: na execução fiscal o devedor deverá ser intimado, pessoalmente, do dia e hora da realização do leilão."
+  },
+  {
+   "id": "stj-sumula-128",
+   "tipo": "jurisprudencia",
+   "tema": "Execução fiscal: segundo leilão",
+   "url": "https://stj.jus.br/publicacaoinstitucional/index.php/sumstj/article/download/5445/5568",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet, que exibiu o enunciado em páginas oficiais do STJ (consulta de súmulas em scon.stj.jus.br e o arquivo da Revista de Súmulas no endereço acima); as páginas não puderam ser abertas diretamente neste ambiente. A súmula trata da necessidade do segundo leilão; não fixa o lance mínimo do segundo leilão.",
+   "conferencia": "busca",
+   "tribunal": "STJ",
+   "orgao": "1ª Seção",
+   "numero": "Súmula 128",
+   "data": "1995-03-14",
+   "tese": "Resumo: na execução fiscal haverá segundo leilão, se no primeiro não houver lanço superior à avaliação."
   },
   {
    "id": "stj-sumula-623",
@@ -1390,7 +1605,7 @@
    "verificado": true,
    "controvertido": false,
    "fonte_oficial": false,
-   "obs": "Fontes secundárias coincidentes (IRIB, Migalhas, Dizer o Direito). A modulação dos efeitos não foi conferida."
+   "obs": "Fontes secundárias coincidentes (IRIB, Migalhas, Dizer o Direito). Modulação dos efeitos vista em notícia do STJ de 30/10/2024 exibida em busca (página não aberta): a tese vale para editais divulgados depois da publicação da ata do julgamento, ressalvados processos e pedidos pendentes. A data de publicação da ata não foi conferida."
   },
   {
    "id": "stj-tema-1204",
@@ -1421,6 +1636,19 @@
    "numero": "Tema Repetitivo 1.288 (REsp 2.126.726/SP, Rel. Min. Ricardo Villas Bôas Cueva)",
    "data": "2025-12-10",
    "tese": "Resumo: (a) antes da vigência da Lei 13.465/2017, se a propriedade já estava consolidada e a mora foi purgada nos termos do art. 34 do Decreto-Lei 70/1966 (ato jurídico perfeito), desfaz-se a consolidação e retoma-se o contrato; (b) a partir da vigência da Lei 13.465/2017, consolidada a propriedade e não purgada a mora até então, o devedor não pode mais purgá-la para restabelecer o contrato, restando-lhe apenas o direito de preferência do art. 27, § 2º-B. O marco é a data da consolidação e da purgação, não a data do contrato."
+  },
+  {
+   "id": "tst-in39-3-XX",
+   "tipo": "norma_administrativa",
+   "tema": "TST: artigos do CPC aplicáveis ao processo do trabalho (parcelamento do lance)",
+   "url": "https://juslaboris.tst.jus.br/handle/20.500.12178/81692",
+   "verificado": true,
+   "controvertido": false,
+   "fonte_oficial": true,
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do TST não pôde ser aberta neste ambiente. O inciso XX (art. 895, pagamento parcelado do lanço), entre o XIX (art. 854) e o XXI (art. 916), foi exibido em cópia da instrução hospedada pelo Conjur (https://www.conjur.com.br/wp-content/uploads/2023/09/instrucao-normativa-tst-aplicacao-cpc.pdf) e no vLex. A instrução foi alterada depois de 2016 (a busca cita a Resolução 218/2017 e a Instrução Normativa 41/2018) e o repositório do TST indica versão vigente de 27/11/2024: NÃO foi conferido se o inciso XX continua em vigor com a mesma redação. O art. 891 do CPC (preço vil) não foi visto na lista do art. 3º: não se afirma que esteja lá. Notícias de TRTs exibidas na busca mostram decisões nos dois sentidos sobre lance vil em leilão trabalhista, sem número de processo conferido.",
+   "conferencia": "busca",
+   "ref": "TST, Instrução Normativa 39/2016 (Resolução 203, de 15/03/2016), art. 3º, XX",
+   "nota": "Resumo: a Instrução Normativa 39/2016 do TST, no texto aprovado em 2016, inclui o art. 895 do CPC (pagamento parcelado do lance) entre os dispositivos aplicáveis ao processo do trabalho, em face de omissão e compatibilidade (art. 3º, inciso XX)."
   }
  ]
 }

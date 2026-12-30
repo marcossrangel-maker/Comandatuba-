@@ -3,7 +3,9 @@
 O resultado é o da seção 4 de ``docs/due-diligence.md``. Três regras governam este módulo:
 
 * texto jurídico vem sempre do catálogo, copiado sem alteração; aqui só se escrevem frases
-  factuais ("O edital menciona...");
+  factuais ("O edital menciona..."). Das referências da regra, o achado leva as que valem
+  para a modalidade da venda e, no leilão judicial, para o ramo da Justiça (estadual, do
+  trabalho ou federal); o parágrafo do ramo (``notas_ramo``) vem depois do texto da regra;
 * o que não foi lido ou consultado aparece em ``documentos``, ``consultas`` e ``limites`` e
   impede o semáforo verde;
 * na dúvida, o risco continua no resultado, marcado como "a confirmar".
@@ -22,7 +24,7 @@ from typing import Any, Iterable, Optional, TypedDict
 from .. import enriquecer as _enr
 from ..modelo import BRT, SINAIS, Praca, de_iso, formatar_cnj, iso
 from ..texto import cnj_valido
-from .catalogo import Catalogo, checklist_da_modalidade, regras_da_modalidade
+from .catalogo import RAMOS, Catalogo, checklist_do_imovel, nota_do_ramo, referencias_para, regras_da_modalidade
 from .custos import estimar_custos, itens_de_custo
 from .datajud import BASE as BASE_DATAJUD
 from .datajud import CATEGORIAS_DE_ATENCAO, Consulta, descrever_movimento, nao_consultada
@@ -63,6 +65,7 @@ _CAMPOS_DE_FATOS = (
     "area_origem", "avaliacao", "avaliacao_data", "lance_minimo_pct", "comissao_pct", "parcelamento", "ocupacao",
     "onus", "debitos", "car", "ccir", "cib", "georreferenciado",
 )
+_NOME_DO_RAMO = {"estadual": "Justiça Estadual", "trabalho": "Justiça do Trabalho", "federal": "Justiça Federal"}
 _NOME_DO_CAMPO = {
     "matricula": "matrícula", "cartorio": "cartório", "area_ha": "área", "avaliacao": "avaliação",
     "processo": "número do processo", "ocupacao": "ocupação", "car": "CAR", "ccir": "CCIR", "cib": "CIB",
@@ -80,7 +83,9 @@ _MENCAO = {
     "debitos_arrematante": "débitos por conta de quem arrematar",
     "passivo_ambiental": "embargo, autuação ou outra pendência ambiental",
     "sem_georreferenciamento": "falta de georreferenciamento ou providência a cargo do comprador",
-    "penhoras_multiplas": "outras penhoras, hipotecas ou indisponibilidades",
+    "indisponibilidade": "indisponibilidade de bens",
+    "maior_area": "lote que é parte de uma área maior, ainda não desmembrada",
+    "penhoras_multiplas": "outras penhoras, hipoteca ou outros credores",
     "recurso_pendente": "recurso, embargos ou ação pendente",
     "condominio_rural": "lote em condomínio ou loteamento de chácaras",
     "preco_vil_risco": "lance mínimo abaixo da metade da avaliação",
@@ -97,6 +102,8 @@ _EM_POUCAS_PALAVRAS = {
     "sem_georreferenciamento": "georreferenciamento pendente",
     "passivo_ambiental": "passivo ambiental",
     "debitos_arrematante": "dívidas atribuídas ao arrematante",
+    "indisponibilidade": "indisponibilidade de bens",
+    "maior_area": "lote que é parte de área maior",
     "penhoras_multiplas": "outros gravames",
     "recurso_pendente": "ação ou recurso pendente",
     "preco_vil_risco": "lance abaixo da metade da avaliação",
@@ -170,6 +177,24 @@ def _ha(valor: float) -> str:
 def _dia(texto: str) -> str:
     ano, mes, dia = texto[:10].split("-")
     return f"{dia}/{mes}/{ano}"
+
+
+NAO_BAIXADO = "não foi possível baixar o documento nesta rodada"
+COMO_ANEXAR = "Abra o link, baixe o arquivo e anexe ao pedido para que ele seja lido"
+
+
+def motivo_de_download(razao: str) -> str:
+    """Motivo do documento que não pôde ser baixado: o que houve e o que a pessoa pode fazer."""
+    return f"{NAO_BAIXADO} ({razao}). {COMO_ANEXAR}"
+
+
+def _linha_dos_nao_baixados(motivo: str, rotulos: list[str]) -> str:
+    """Uma linha só para os documentos que deixaram de ser baixados pelo mesmo motivo."""
+    if len(rotulos) == 1:
+        return f"{rotulos[0]}: {motivo}."
+    plural = (motivo.replace(NAO_BAIXADO, "não foi possível baixar os documentos nesta rodada")
+              .replace(COMO_ANEXAR, "Abra cada link, baixe o arquivo e anexe ao pedido para que seja lido"))
+    return f"{_lista(rotulos)}: {plural}."
 
 
 def _lista(itens: list[str]) -> str:
@@ -400,6 +425,21 @@ def _modalidade(imovel: dict, j: _Juncao) -> tuple[str, bool]:
     return "outro", False
 
 
+def _ramo(imovel: dict, j: _Juncao, modalidade: str) -> tuple[Optional[str], Optional[str]]:
+    """``(ramo, tribunal)`` do leilão judicial: o campo ``ramo`` do anúncio ou, sem ele, o número CNJ.
+
+    Fora do leilão judicial, ou sem indício seguro, ``(None, None)``: quem lê mostra tudo.
+    """
+    if modalidade != "judicial":
+        return None, None
+    pelo_numero = _enr.justica_do_leilao(j.fatos.get("processo") or imovel.get("processo"), None)
+    ramo = imovel.get("ramo")
+    if ramo not in RAMOS:
+        return pelo_numero
+    tribunal = _texto(imovel.get("tribunal")) or (pelo_numero[1] if pelo_numero[0] == ramo else None)
+    return ramo, tribunal or None
+
+
 # --------------------------------------------------------------------------- #
 # Sinais
 # --------------------------------------------------------------------------- #
@@ -521,7 +561,22 @@ def _achado_da_regra(catalogo: Catalogo, regra: dict, titulo: str, o_que_vimos: 
         "o_que_fazer": regra["o_que_fazer"],
         "confirmar": copy.deepcopy(regra["confirmar"]),
         "controvertido": bool(regra.get("controvertido")),
+        "em_resumo": _texto(regra.get("em_resumo")),
+        "controversia": _texto(regra.get("controversia")) or None,
     })
+
+
+def _ajustar_ao_leilao(achado: dict, catalogo: Catalogo, modalidade: str, ramo: Optional[str]) -> None:
+    """Deixa no achado só as referências da modalidade e do ramo e junta o parágrafo do ramo."""
+    regra = catalogo.por_id.get(achado["id"])
+    if not regra:
+        return
+    base, precedentes = referencias_para(regra, modalidade if modalidade in _MODALIDADES else None, ramo)
+    achado["base_legal"] = copy.deepcopy(base)
+    achado["jurisprudencia"] = copy.deepcopy(precedentes)
+    nota = nota_do_ramo(regra, modalidade, ramo)
+    if nota:
+        achado["por_que_importa"] = f"{regra['por_que_importa']} {nota}"
 
 
 _EXTRAS = ("divergencia_matricula", "divergencia_processo", "datajud_movimentos", "divergencia_area",
@@ -537,6 +592,7 @@ def _achado_factual(catalogo: Catalogo, ident: str, gravidade: str, titulo: str,
         "id": ident, "gravidade": gravidade, "titulo": titulo, "o_que_vimos": o_que_vimos,
         "evidencias": (evidencias or [])[:MAX_EVIDENCIAS], "por_que_importa": "", "base_legal": [],
         "jurisprudencia": [], "o_que_fazer": "", "confirmar": [], "controvertido": False,
+        "em_resumo": "", "controversia": None,
     })
 
 
@@ -566,7 +622,7 @@ def _achado_de_sinal(catalogo: Catalogo, sinal: str, anotacoes: list[_Sinal], j:
         verbo = "mencionam" if plural else "menciona"
         frase = f"{sujeito} {verbo} {_MENCAO[sinal]}." if origens else ""
     else:
-        titulo = f"A confirmar: {regra['titulo']}"
+        titulo = f"A confirmar: {regra['titulo'][:1].lower()}{regra['titulo'][1:]}"
         verbo = "têm trechos que podem" if plural else "tem trecho que pode"
         frase = f"{sujeito} {verbo} indicar {_MENCAO[sinal]}: confira no documento." if origens else ""
 
@@ -591,6 +647,10 @@ def _achado_de_sinal(catalogo: Catalogo, sinal: str, anotacoes: list[_Sinal], j:
             titulo = f"Lance mínimo em {_pct(pct)} da avaliação"
     elif sinal == "penhoras_multiplas" and j.fatos.get("onus"):
         frase = f"{frase} Ônus identificados: {_lista(j.fatos['onus'][:6])}.".strip()
+    elif sinal == "indisponibilidade":
+        averbadas = [o for o in j.fatos.get("onus") or [] if o.lower().startswith("indisponibilidade")]
+        if averbadas:
+            frase = f"{frase} Ônus identificados: {_lista(averbadas[:6])}.".strip()
     elif sinal == "sem_matricula" and not origens:
         titulo = "Matrícula não identificada"
 
@@ -603,7 +663,8 @@ def _achado_de_sinal(catalogo: Catalogo, sinal: str, anotacoes: list[_Sinal], j:
     return _achado_da_regra(catalogo, regra, titulo, frase, _intercalar(anotacoes))
 
 
-def _achados_gerais(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc]) -> list[_Achado]:
+def _achados_gerais(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc],
+                    ramo: Optional[str] = None) -> list[_Achado]:
     """Regras sem sinal que um fato aciona."""
     saida: list[_Achado] = []
     aplicaveis = {r["id"] for r in regras_da_modalidade(catalogo, modalidade)}
@@ -643,6 +704,8 @@ def _achados_gerais(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[
         tipo = "venda direta" if modalidade == "venda_direta" else "licitação"
         incluir("venda_direta_banco", f"O imóvel é oferecido em {tipo}.")
     if modalidade == "judicial":
+        if ramo == "trabalho":
+            incluir("leilao_trabalhista", "O leilão é da Justiça do Trabalho.")
         incluir("intimacoes_judicial", "O leilão é judicial. As intimações não foram conferidas: os autos não foram lidos.")
         incluir("pagamento_carta", "O leilão é judicial.")
         incluir("quem_pode_lancar", "O leilão é judicial.")
@@ -784,8 +847,13 @@ def _achado_do_datajud(catalogo: Catalogo, consulta: Consulta) -> list[_Achado]:
 # Lista de conferência, custos, limites e parecer
 # --------------------------------------------------------------------------- #
 
+# itens da lista que pedem o número do processo
+_ITENS_DO_PROCESSO = ("tribunal_processo", "autos_processo", "autos_eproc", "recursos_2grau", "autos_trt2",
+                      "autos_trt15", "recursos_trt", "autos_trf3")
+
+
 def _checklist(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc], sinais: dict,
-               matricula_divergente: bool) -> list[dict]:
+               matricula_divergente: bool, ramo: Optional[str] = None, tribunal: Optional[str] = None) -> list[dict]:
     def lidos(base: str) -> list[_Doc]:
         return [d for d in docs if d.base == base and d.lido]
 
@@ -794,7 +862,7 @@ def _checklist(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc]
 
     fatos = j.fatos
     saida = []
-    for item in checklist_da_modalidade(catalogo, modalidade):
+    for item in checklist_do_imovel(catalogo, modalidade, ramo, tribunal):
         ident = item["id"]
         estado, notas = "pendente", []
         if ident == "edital":
@@ -838,7 +906,11 @@ def _checklist(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc]
             notas.append("Há menção a pendência ambiental.")
         elif ident == "consolidacao" and any("consolidada" in o for o in fatos.get("onus", [])):
             notas.append("A matrícula lida registra a consolidação; falta a prova das intimações.")
-        elif ident in ("autos_processo", "autos_eproc", "recursos_2grau") and fatos.get("processo"):
+        elif ident in _ITENS_DO_PROCESSO and fatos.get("processo"):
+            if ident == "tribunal_processo" and ramo:
+                estado = "feito"
+                notas.append(f"Justiça identificada pelo número do processo ou pelo anúncio: {_NOME_DO_RAMO[ramo]}"
+                             f"{f' ({tribunal})' if tribunal else ''}.")
             notas.append(f"Processo: {fatos['processo']}.")
         elif ident == "car" and fatos.get("car"):
             notas.append(f"CAR citado: {fatos['car']}.")
@@ -853,6 +925,9 @@ def _checklist(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc]
         if _https(item.get("url")):
             novo["url"] = item["url"]
             novo["url_confirmada"] = item.get("url_confirmada") is True
+        for campo in ("regra", "base"):  # onde está a base legal do que o item afirma
+            if _texto(item.get(campo)):
+                novo[campo] = item[campo]
         saida.append(novo)
     return saida
 
@@ -875,7 +950,8 @@ def _custos(catalogo: Catalogo, modalidade: str, lance: Optional[float], j: _Jun
     custos = estimar_custos(lance, modalidade, catalogo, valores) if modalidade != "outro" else None
     if custos is None:
         base = lance or 0
-        itens = [{"id": i["id"], "titulo": i.get("titulo", ""), "valor": 0, "nota": i.get("nota", "")}
+        itens = [{"id": i["id"], "titulo": i.get("titulo", ""), "valor": 0, "nota": i.get("nota", ""),
+                  **({"confirmar": i["confirmar"]} if _texto(i.get("confirmar")) else {})}
                  for i in itens_de_custo(catalogo, modalidade)]
         return {"base": base, "itens": itens, "total": base}
     return custos
@@ -920,7 +996,7 @@ def _faltas(docs: list[_Doc], consulta: Consulta) -> list[str]:
 
 def _limites(imovel: dict, docs: list[_Doc], consulta: Consulta, j: _Juncao, catalogo: Catalogo,
              modalidade: str, inferida: bool, lance: Optional[float], encerrado: bool,
-             pedido: Optional[dict]) -> list[str]:
+             pedido: Optional[dict], ramo: Optional[str] = None) -> list[str]:
     limites = [
         "Análise automática por regras: não leu os autos do processo, não pesquisou jurisprudência além do "
         "catálogo e não visitou o imóvel.",
@@ -932,12 +1008,21 @@ def _limites(imovel: dict, docs: list[_Doc], consulta: Consulta, j: _Juncao, cat
     for essencial, nome in (("edital", "Edital não fornecido"), ("matricula", "Matrícula não fornecida")):
         if not any(d.base == essencial for d in docs):
             limites.append(f"{nome}: o que só consta desse documento ficou de fora.")
+    nao_baixados: dict[str, list[str]] = {}
     for d in docs:
         if not d.lido:
-            limites.append(f"Não foi possível ler o documento \"{d.rotulo}\": {d.motivo.rstrip('.')}.")
+            motivo = d.motivo.rstrip(".")
+            if motivo.startswith(NAO_BAIXADO):  # os que falharam pelo mesmo motivo saem juntos, numa linha
+                if motivo not in nao_baixados:
+                    limites.append(motivo)  # guarda o lugar da linha do grupo, preenchida abaixo
+                nao_baixados.setdefault(motivo, []).append(d.rotulo)
+            else:
+                limites.append(f"Não foi possível ler o documento \"{d.rotulo}\": {motivo}.")
         elif d.parcial:
             limites.append(f"{d.rotulo} lido só em parte.")
         limites += [f"{d.rotulo}: {aviso}" for aviso in d.avisos]
+    for motivo, rotulos in nao_baixados.items():
+        limites[limites.index(motivo)] = _linha_dos_nao_baixados(motivo, rotulos)
     if not consulta.feita:
         limites.append(f"Processo não consultado no DataJud: {consulta.motivo.rstrip('.')}.")
     elif consulta.segredo:
@@ -957,6 +1042,9 @@ def _limites(imovel: dict, docs: list[_Doc], consulta: Consulta, j: _Juncao, cat
         limites.append("Modalidade da venda não identificada: os custos adicionais não foram estimados.")
     elif inferida:
         limites.append("A modalidade do leilão foi deduzida do edital, porque o anúncio não a informa.")
+    if modalidade == "judicial" and not ramo:
+        limites.append("Não foi possível identificar se o leilão é da Justiça Estadual, do Trabalho ou Federal: a "
+                       "lista de verificação traz as consultas dos três ramos.")
     if not lance:
         limites.append("Lance mínimo não informado: os custos não foram calculados.")
     if encerrado:
@@ -1041,7 +1129,8 @@ def _parecer(semaforo: str, achados: list[dict], docs: list[_Doc], consulta: Con
 # --------------------------------------------------------------------------- #
 
 # textos copiados do catálogo: não passam por limpeza nenhuma
-_DO_CATALOGO = frozenset({"base_legal", "jurisprudencia", "confirmar", "por_que_importa", "o_que_fazer"})
+_DO_CATALOGO = frozenset({"base_legal", "jurisprudencia", "confirmar", "por_que_importa", "o_que_fazer",
+                          "em_resumo", "controversia", "base"})
 
 
 def _padroes_de_nomes(extracoes: list[Extracao]) -> list[re.Pattern[str]]:
@@ -1157,11 +1246,12 @@ def analisar(
     j = _juntar(do_anuncio, docs)
     _onus(docs, j)
     modalidade, inferida = _modalidade(imovel, j)
+    ramo, tribunal = _ramo(imovel, j, modalidade)
     sinais, notas = _sinais(imovel, docs, anuncio, j, modalidade)
 
     lista = [_achado_de_sinal(catalogo, s, sinais[s], j, imovel, modalidade, notas)
              for s in SINAIS if s in sinais and s in catalogo.por_sinal]
-    lista += _achados_gerais(catalogo, modalidade, j, docs)
+    lista += _achados_gerais(catalogo, modalidade, j, docs, ramo)
     divergencias = _divergencias(catalogo, imovel, j, docs, notas)
     matricula_divergente = any(a.dados["id"] == "divergencia_matricula" for a in divergencias)
     lista += divergencias
@@ -1169,6 +1259,8 @@ def analisar(
     lista += _achado_do_datajud(catalogo, consulta)
     lista.sort(key=lambda a: (_GRAVIDADES.index(a.dados["gravidade"]), a.ordem))
     achados = [a.dados for a in lista]
+    for achado in achados:
+        _ajustar_ao_leilao(achado, catalogo, modalidade, ramo)
 
     faltas = _faltas(docs, consulta)
     descricao = _texto(imovel.get("descricao"))
@@ -1195,11 +1287,12 @@ def analisar(
         "parecer": _parecer(semaforo, achados, docs, consulta, faltas, encerrado),
         "fatos": fatos,
         "achados": achados,
-        "checklist": _checklist(catalogo, modalidade, j, docs, sinais, matricula_divergente),
+        "checklist": _checklist(catalogo, modalidade, j, docs, sinais, matricula_divergente, ramo, tribunal),
         "documentos": _documentos(docs),
         "consultas": [consulta.para_dict()],
         "custos": _custos(catalogo, modalidade, lance, j),
-        "limites": _limites(imovel, docs, consulta, j, catalogo, modalidade, inferida, lance, encerrado, pedido),
+        "limites": _limites(imovel, docs, consulta, j, catalogo, modalidade, inferida, lance, encerrado, pedido,
+                            ramo),
         "data_corte": corte,
     }
     extracoes = [d.extracao for d in docs if d.extracao] + ([anuncio] if anuncio else [])

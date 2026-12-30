@@ -1,23 +1,26 @@
 /**
- * Folha do item do catálogo: etapa, lance máximo, anotações e a lista "Antes do lance". Tudo se salva sozinho.
+ * Folha do item do catálogo: etapa, lance máximo, anotações e o checklist antes do lance. Tudo se salva sozinho.
  * Abra com acoes.abrirFolha("catalogo-item", { id, foco }), foco: "etapa" | "lance" | "checklist" (opcional).
+ * "checklist" abre com as anotações e a lista à vista.
  */
 import { html, useEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { hrefDe } from "../../nucleo/rotas.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
-import { ETAPAS, moeda, rotuloEtapa } from "../../dominio/formato.js";
+import { ETAPAS, moeda, rotuloEtapa, rotuloModalidade, rotuloPraca, rotuloSinal } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { Campo } from "../../ui/Campo.js";
 import { Chip } from "../../ui/Chip.js";
 import { Contagem } from "../../ui/Contagem.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { Folha } from "../../ui/Folha.js";
+import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { Marcacao } from "../../ui/Interruptor.js";
 import { AvisoCatalogo } from "../../ui/Referencias.js";
 import { Selo } from "../../ui/Selo.js";
-import { itensDoChecklist, progresso, textoDaData, textoDaOrigem } from "./agenda.js";
+import { itensDoChecklist, progresso, textoDaData, textoDaLista, textoDaOrigem, textoDaOutraData } from "./agenda.js";
+import { AvisoDeData } from "./pecas.js";
 import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
 import { usarItens } from "./usarItens.js";
 
@@ -28,6 +31,23 @@ const ESTADO_NA_ANALISE = {
   feito: { rotulo: "Conferido na análise", tom: "ok", icone: "check" },
   problema: { rotulo: "Problema apontado na análise", tom: "critico", icone: "alerta" },
   nao_aplicavel: { rotulo: "Não se aplica, segundo a análise", tom: "contorno", icone: "info" },
+};
+
+/** O que cada etapa quer dizer no app. */
+const SOBRE_A_ETAPA = {
+  interesse: "Chamou a atenção e ainda não foi estudado.",
+  analise: "Em estudo: documentos, visita e contas em andamento.",
+  aprovado: "Estudo feito: dá para dar lance até o seu máximo.",
+  lance_dado: "Você já deu lance e acompanha o resultado.",
+  arrematado: "Seu lance venceu: não aparece mais entre as decisões.",
+  descartado: "Fora da disputa: fica guardado no fim da lista.",
+};
+
+const TERMO_DA_MODALIDADE = {
+  judicial: "leilao_judicial",
+  extrajudicial: "leilao_extrajudicial",
+  venda_direta: "venda_direta",
+  licitacao: "licitacao",
 };
 
 /** Há algo que se perderia ao remover: nesse caso a remoção pede confirmação. */
@@ -115,7 +135,7 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
       const alvo = raiz.current?.querySelector(foco === "lance" ? "#catalogo-lance-max" : ".catalogo-checklist-titulo");
       if (!alvo) return;
       alvo.focus({ preventScroll: true });
-      if (foco === "checklist") alvo.scrollIntoView({ block: "start" });
+      if (foco === "checklist") raiz.current.querySelector(".catalogo-folha-notas")?.scrollIntoView({ block: "start" });
     }, 80);
     return () => clearTimeout(relogio);
   }, []);
@@ -127,18 +147,24 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
     ? `${rotuloMinimo}${item.origem === "resumo" ? " da última coleta" : ""}: ${minimo}.${abaixo ? " Seu limite está abaixo." : ""}`
     : `${rotuloMinimo} não informado.`;
   const site = atributosLinkExterno(item.url);
+  const outroAnuncio = atributosLinkExterno(item.prazo.divergente?.url);
   const data = textoDaData(item);
   const origem = textoDaOrigem(item);
 
   return html`<div class="catalogo-folha" ref=${raiz}>
     <section class="catalogo-folha-resumo">
-      <p class="catalogo-folha-data">${data ? html`<span>${data}</span>` : null}<${Contagem} urgencia=${sit.urgencia} /></p>
+      <p class="catalogo-folha-data">${data ? html`<span>${data}</span>` : null}<${Contagem} urgencia=${item.prazo.urgencia} /></p>
+      <${Evento} item=${item} />
+      <${AvisoDeData} texto=${textoDaOutraData(item)} />
       ${origem ? html`<p class="catalogo-folha-apoio">${origem}</p>` : null}
       <p class="catalogo-folha-links">
         <a class="catalogo-folha-link" href=${hrefDe("imovel", item.id)} data-teste="catalogo-ver-imovel">Ver o imóvel<${Icone} nome="seta-direita" tamanho=${18} /></a>
         ${site ? html`<a class="catalogo-folha-link" ...${site}>Site do leilão<${Icone} nome="link-externo" tamanho=${16} /></a>` : null}
+        ${outroAnuncio ? html`<a class="catalogo-folha-link" ...${outroAnuncio} data-teste="catalogo-outro-anuncio">Ver o outro anúncio<${Icone} nome="link-externo" tamanho=${16} /></a>` : null}
       </p>
     </section>
+
+    <${Atencao} item=${item} />
 
     <section class="catalogo-folha-secao">
       <h3 class="titulo-secao" id="catalogo-rotulo-etapa">Etapa</h3>
@@ -155,10 +181,11 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
           >`,
         )}
       </div>
+      <p class="catalogo-folha-apoio" data-teste="catalogo-sobre-etapa">${SOBRE_A_ETAPA[item.etapa]}</p>
     </section>
 
     <section class="catalogo-folha-secao">
-      <h3 class="titulo-secao">Limite e anotações</h3>
+      <h3 class="titulo-secao">Limite</h3>
       <${Campo}
         id="catalogo-lance-max"
         rotulo="Meu lance máximo"
@@ -169,32 +196,65 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
         ajuda=${ajudaLance}
         data-teste="catalogo-lance-max"
       />
-      <div class="campo">
-        <label class="campo-rotulo" for="catalogo-campo-notas">Anotações</label>
-        <textarea
-          id="catalogo-campo-notas"
-          class="campo-area"
-          rows="4"
-          maxlength=${LIMITE_NOTAS}
-          value=${notas.valor}
-          onInput=${(e) => notas.mudar(e.target.value)}
-          onBlur=${notas.salvar}
-          data-teste="catalogo-notas"
-        />
-      </div>
+    </section>
+
+    <section class="catalogo-folha-secao catalogo-folha-notas">
+      <h3 class="titulo-secao"><label for="catalogo-campo-notas">Anotações</label></h3>
+      <textarea
+        id="catalogo-campo-notas"
+        class="campo-area"
+        rows="3"
+        maxlength=${LIMITE_NOTAS}
+        value=${notas.valor}
+        placeholder="Visita, conversas, dúvidas para o leiloeiro..."
+        onInput=${(e) => notas.mudar(e.target.value)}
+        onBlur=${notas.salvar}
+        data-teste="catalogo-notas"
+      />
     </section>
 
     <${Checklist} item=${item} regras=${regras} analise=${analise} aoMarcar=${(checklist) => gravarJa({ checklist })} />
   </div>`;
 }
 
+/** "Leilão judicial, 2ª praça", com a explicação de cada termo a um toque. */
+function Evento({ item }) {
+  const termo = TERMO_DA_MODALIDADE[item.modalidade];
+  if (!termo) return null;
+  // Com a data de outro anúncio, a praça deste não descreve a data mostrada.
+  // Venda direta não tem praça, mesmo quando a fonte numera a data.
+  const temPraca = item.modalidade !== "venda_direta" && item.sit.status === "aberto" && !item.prazo.divergente;
+  const praca = temPraca ? rotuloPraca(item.sit.praca?.n) : "";
+  return html`<p class="catalogo-folha-apoio">
+    <${Termo} id=${termo}>${rotuloModalidade(item.modalidade)}<//>${praca ? html`, <${Termo} id="praca">${praca.toLowerCase()}<//>` : null}
+  </p>`;
+}
+
+/** Pontos de atenção do anúncio: cada um abre a explicação e a base legal. */
+function Atencao({ item }) {
+  const { acoes } = usarEstado();
+  if (!item.sinais.length) return null;
+  return html`<section class="catalogo-folha-secao" data-teste="catalogo-atencao">
+    <h3 class="titulo-secao">Pontos de atenção</h3>
+    <div class="chips">
+      ${item.sinais.map(
+        (sinal) => html`<${Chip} key=${sinal} icone="alerta" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("regra", { sinal, imovel: item.id })} data-teste=${`atencao-${sinal}`}
+          >${rotuloSinal(sinal).curto}<//
+        >`,
+      )}
+    </div>
+  </section>`;
+}
+
 function Checklist({ item, regras, analise, aoMarcar }) {
+  const { acoes } = usarEstado();
   const marcas = item.doc.checklist ?? {};
-  const itens = itensDoChecklist(regras.catalogo, item.modalidade, analise);
+  const itens = itensDoChecklist(regras.catalogo, item.referencia, analise);
+  const criterio = textoDaLista(item.referencia);
   const { feitos, total } = progresso(itens, marcas);
   return html`<section class="catalogo-folha-secao" data-teste="catalogo-lista-antes">
     <div class="catalogo-checklist-topo">
-      <h3 class="titulo-secao catalogo-checklist-titulo" tabindex="-1">Antes do lance</h3>
+      <h3 class="titulo-secao catalogo-checklist-titulo" tabindex="-1">Checklist antes do lance</h3>
       ${total ? html`<span class="catalogo-checklist-total" data-teste="catalogo-progresso">${feitos} de ${total}</span>` : null}
     </div>
     ${total ? html`<div class="catalogo-barra" aria-hidden="true"><span style=${{ width: `${(feitos / total) * 100}%` }} /></div>` : null}
@@ -205,14 +265,15 @@ function Checklist({ item, regras, analise, aoMarcar }) {
           <span>Não foi possível carregar a lista de conferência. Suas marcações continuam guardadas. Feche e abra de novo para tentar outra vez.</span>
         </p>`
       : null}
-    ${itens.length && !item.modalidade
-      ? html`<p class="catalogo-folha-apoio">Modalidade do leilão não informada: a lista mostra todos os itens.</p>`
-      : null}
+    ${itens.length && criterio ? html`<p class="catalogo-folha-apoio" data-teste="catalogo-criterio-lista">${criterio}</p>` : null}
     <ul class="catalogo-checklist">
       ${itens.map(
         (i) => html`<${Conferencia}
           key=${i.id}
           item=${i}
+          aoVerBase=${regras.catalogo?.porId.has(i.regra)
+            ? () => acoes.abrirFolha("regra", { id: i.regra, imovel: item.imovel ? item.id : item.referencia })
+            : null}
           marcado=${marcas[i.id] === true}
           aoMudar=${(v) => aoMarcar({ ...marcas, [i.id]: v })}
         />`,
@@ -223,7 +284,7 @@ function Checklist({ item, regras, analise, aoMarcar }) {
 }
 
 /** Um item de conferência. Marcado, mostra só o título: sobra à vista o que falta fazer. */
-function Conferencia({ item, marcado, aoMudar }) {
+function Conferencia({ item, marcado, aoMudar, aoVerBase }) {
   const link = atributosLinkExterno(item.url);
   const daAnalise = ESTADO_NA_ANALISE[item.estado];
   return html`<li class="catalogo-conferencia" data-teste="catalogo-conferencia" data-id=${item.id}>
@@ -237,12 +298,23 @@ function Conferencia({ item, marcado, aoMudar }) {
             ? null
             : html`${item.onde ? html`<p><span class="catalogo-conferencia-rotulo">Onde: </span>${item.onde}</p>` : null}
                 ${item.precisa ? html`<p><span class="catalogo-conferencia-rotulo">Tenha em mãos: </span>${item.precisa}</p>` : null}
-                ${link
-                  ? html`<a class="catalogo-folha-link" ...${link}>Abrir a consulta<span class="so-leitor">: ${item.titulo}</span><${Icone} nome="link-externo" tamanho=${16} /></a>`
+                ${item.base
+                  ? html`<p data-teste="catalogo-base"><span class="catalogo-conferencia-rotulo">Dispositivo: </span>${item.base}</p>`
                   : null}
                 ${link && item.url_confirmada === false
-                  ? html`<p class="catalogo-conferencia-alerta" data-teste="catalogo-url-nao-confirmada">
-                      Endereço ainda não conferido: veja se é o site oficial antes de informar dados.
+                  ? html`<p data-teste="catalogo-url-nao-confirmada">
+                      O link abaixo leva a <strong>${new URL(link.href).hostname}</strong>. Antes de informar dados, veja no navegador se o endereço é do próprio órgão
+                      (termina em .gov.br ou .jus.br) ou do operador oficial dos cartórios.
+                    </p>`
+                  : null}
+                ${link || aoVerBase
+                  ? html`<p class="catalogo-conferencia-links">
+                      ${link
+                        ? html`<a class="catalogo-folha-link" ...${link} data-teste="catalogo-consulta">Abrir a consulta<span class="so-leitor">: ${item.titulo}</span><${Icone} nome="link-externo" tamanho=${16} /></a>`
+                        : null}
+                      ${aoVerBase
+                        ? html`<button type="button" class="catalogo-folha-link" aria-haspopup="dialog" onClick=${aoVerBase} data-teste="catalogo-base-legal">Ver base legal<span class="so-leitor">: ${item.titulo}</span></button>`
+                        : null}
                     </p>`
                   : null}`}
         </div>`}

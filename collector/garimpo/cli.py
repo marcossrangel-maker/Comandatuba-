@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from . import modelo
-from .modelo import BRT, MODALIDADES, OCUPACAO, SINAIS, STATUS, TIPOS, de_iso
+from .enriquecer import TRECHO_MAX
+from .modelo import BRT, MODALIDADES, OCUPACAO, RAMOS, SINAIS, STATUS, TIPOS, de_iso
 
 SUCESSO, FALHA, USO = 0, 1, 2
 
@@ -25,6 +26,7 @@ LIMITE_FEED_BYTES = 400 * 1024
 DIAS_PADRAO_RELATORIO = 7
 
 _RE_ID = re.compile(r"[a-z0-9-]+")
+_RE_TRIBUNAL = re.compile(r"TJ[A-Z]{2}|TJDFT|TRT\d{1,2}|TRF\d")
 _RE_DATA_SIMPLES = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TIPOS_DE_DOC = ("edital", "matricula", "laudo", "certidao", "processo", "outro")
 _TIPOS_DE_MUDANCA = ("novo", "preco", "data", "status", "removido", "voltou")
@@ -421,6 +423,39 @@ def _validar_imovel(d: dict, municipios_sp: dict[int, str]) -> list[str]:
     ):
         problemas.append("docs com tipo desconhecido ou sem url")
     problemas += _validar_pracas(d.get("pracas", []))
+    problemas += _validar_apurados(d, sinais if isinstance(sinais, list) else [])
+    return problemas
+
+
+def _validar_apurados(d: dict, sinais: list) -> list[str]:
+    """Campos apurados pelo coletor: construção, justiça, origem dos sinais e data divergente."""
+    problemas = []
+    if d.get("tem_construcao") not in (None, True, False):
+        problemas.append(f"tem_construcao precisa ser true, false ou null: {d['tem_construcao']!r}")
+    ramo, tribunal = d.get("ramo"), d.get("tribunal")
+    if ramo is not None and ramo not in RAMOS:
+        problemas.append(f"ramo inválido: {ramo!r}")
+    if tribunal is not None and not (isinstance(tribunal, str) and _RE_TRIBUNAL.fullmatch(tribunal)):
+        problemas.append(f"tribunal inválido: {tribunal!r}")
+    if (ramo or tribunal) and d.get("modalidade") != "judicial":
+        problemas.append("ramo e tribunal só valem para leilão judicial")
+
+    trechos = d.get("sinais_trechos", {})
+    if not isinstance(trechos, dict) or any(
+        s not in sinais or not isinstance(t, str) or not 0 < len(t) <= TRECHO_MAX for s, t in trechos.items()
+    ):
+        problemas.append(f"sinais_trechos precisa ter, por sinal presente, um texto de até {TRECHO_MAX} caracteres")
+
+    divergente = d.get("data_divergente")
+    if divergente is not None and not (
+        isinstance(divergente, dict)
+        and _iso_com_fuso(divergente.get("data")) is not None
+        and isinstance(divergente.get("fonte"), str) and divergente["fonte"]
+        and str(divergente.get("url")).startswith(("https://", "http://"))
+        and (divergente.get("lance_min") is None
+             or _eh_numero(divergente["lance_min"]) and divergente["lance_min"] > 0)
+    ):
+        problemas.append(f"data_divergente fora do formato {{data, fonte, url, lance_min}}: {divergente!r}")
     return problemas
 
 
@@ -629,9 +664,11 @@ def _documento_local(tipo: str, origem: str) -> dict:
 
 def _documento_remoto(tipo: str, url: str, cliente: Any) -> dict:
     """``cliente`` é ``None`` sem rede. Falha de download vira documento não lido, com o motivo."""
+    from .dd.motor import motivo_de_download
+
     entrada = {"tipo": tipo, "url": url, "lido": None, "obs": ""}
     if cliente is None:
-        entrada["obs"] = "download não feito (--sem-rede)"
+        entrada["obs"] = motivo_de_download("sem acesso à internet")
         return entrada
     from .rede import ErroDeRede
 
@@ -640,7 +677,7 @@ def _documento_remoto(tipo: str, url: str, cliente: Any) -> dict:
     except ErroDeRede as erro:
         motivo = _MOTIVOS_DE_DOWNLOAD.get(erro.motivo, "falha de rede")
         status = f", HTTP {erro.status}" if erro.status is not None else ""
-        entrada["obs"] = f"o download falhou: {motivo}{status}"
+        entrada["obs"] = motivo_de_download(f"{motivo}{status}")
         return entrada
     entrada["lido"] = _documento_de_bytes(dados, False)
     return entrada
@@ -707,7 +744,7 @@ def _dd(args: argparse.Namespace) -> int:
     documentos = _documentos_da_analise(imovel, pedidos, cliente)
     numero = numero_do_processo(imovel, documentos)
     if args.sem_rede:
-        motivo = "sem acesso de rede (--sem-rede)" if numero else "sem número de processo para consultar"
+        motivo = "sem acesso à internet nesta rodada" if numero else "sem número de processo para consultar"
         consulta = nao_consultada(motivo, numero)
     else:
         consulta = consultar_processo(numero, cliente_datajud, agora=agora)

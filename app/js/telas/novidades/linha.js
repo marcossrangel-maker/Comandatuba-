@@ -10,6 +10,8 @@ import { situacao } from "../../dominio/imovel.js";
 import { area, dataCurta, distancia, moeda, percentualDesagio, tituloCurto } from "../../dominio/formato.js";
 import { Contagem } from "../../ui/Contagem.js";
 import { MapaVinheta } from "../../ui/MapaVinheta.js";
+import { AvisoDeData } from "../catalogo/pecas.js";
+import { prazoDe, textoDaDivergencia } from "../catalogo/pendencias.js";
 
 function Miniatura({ imovel }) {
   const [falhas, definirFalhas] = useState(0);
@@ -25,13 +27,14 @@ function Miniatura({ imovel }) {
  * @param {object} props
  * @param {object} props.imovel registro completo
  * @param {number} props.agora
- * @param {any} [props.extra] conteúdo abaixo dos dados (etapa, selo...)
+ * @param {any} [props.extra] conteúdo abaixo dos dados (etapa, alertas, pendências...)
  */
 export function LinhaImovel({ imovel, agora, extra }) {
   const s = situacao(imovel, agora);
   const meta = [area(imovel.area_ha), distancia(imovel.dist_capital_km)].filter(Boolean).join(" · ");
   const semData = s.praca ? "Data a confirmar" : "Sem data marcada";
-  const quando = s.quando !== null ? dataCurta(s.praca.data) : s.status === "aberto" ? semData : "";
+  const prazo = prazoDe(imovel, s, agora);
+  const quando = prazo.iso ? dataCurta(prazo.iso) : s.status === "aberto" ? semData : "";
   return html`<li class="novidades-linha" data-teste="linha-imovel" data-id=${imovel.id}>
     <${Miniatura} imovel=${imovel} />
     <div class="novidades-linha-texto">
@@ -47,8 +50,9 @@ export function LinhaImovel({ imovel, agora, extra }) {
       </p>
       <p class="novidades-linha-data">
         ${quando ? html`<span>${quando}</span>` : null}
-        <${Contagem} urgencia=${s.urgencia} />
+        <${Contagem} urgencia=${prazo.urgencia} />
       </p>
+      <${AvisoDeData} texto=${textoDaDivergencia(prazo, s.quando === null ? null : s.praca.data)} />
       ${extra}
     </div>
   </li>`;

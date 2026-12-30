@@ -1,6 +1,7 @@
 /**
  * Tela de detalhe de um imóvel (rota #imovel-<id>): fotos ou mapa, fatos, leilão, nota, pontos de atenção,
- * custos, due diligence, documentos, descrição e histórico, com a barra de lance sempre à vista.
+ * custos, due diligence, documentos, descrição e histórico, com a barra de lance sempre à vista. Para imóvel do
+ * catálogo, "Meu acompanhamento" vem logo abaixo do título ou, em tela larga, na coluna da direita.
  * Cada seção fica em telas/detalhe/; os cálculos e textos puros, em telas/detalhe/calculos.js.
  */
 import { html, useRef, useState } from "../lib/preact-htm.js";
@@ -14,8 +15,9 @@ import { copiarComAviso, FolhaCopiar } from "../ui/Copiar.js";
 import { Esqueleto } from "../ui/Esqueleto.js";
 import { Icone } from "../ui/icones.js";
 import { FolhaRegra } from "../ui/Referencias.js";
+import { Selo } from "../ui/Selo.js";
 import { classes } from "../ui/util.js";
-import { lugarDe } from "./detalhe/calculos.js";
+import { lugarDe, ruralAConfirmar } from "./detalhe/calculos.js";
 import { Heroi } from "./detalhe/Heroi.js";
 import { Fatos } from "./detalhe/Fatos.js";
 import { Leilao } from "./detalhe/Leilao.js";
@@ -26,6 +28,8 @@ import { SecaoDd } from "./detalhe/dd.js";
 import { FolhaPedirDd } from "./detalhe/FolhaPedirDd.js";
 import { Descricao, Documentos, Historico, OutrasFontes } from "./detalhe/Documentos.js";
 import { Barra, FolhaEtapa } from "./detalhe/Acompanhar.js";
+import { Painel } from "./detalhe/Painel.js";
+import { COLUNA_AO_LADO, usarMidia } from "./detalhe/usarMidia.js";
 import { Ausente } from "./detalhe/Ausente.js";
 
 /** regra, pedir-dd e copiar também são abertas por outras telas. */
@@ -51,6 +55,7 @@ export default function TelaDetalhe({ id }) {
   const { dados, catalogo, novos, agora, acoes } = estado;
   const [tentativa, definirTentativa] = useState(0);
   const pontos = useRef(null);
+  const aoLado = usarMidia(COLUNA_AO_LADO);
   const imovel = dados.porId.get(id);
 
   if (!imovel) {
@@ -97,12 +102,19 @@ export default function TelaDetalhe({ id }) {
         <header class="detalhe-cabeca">
           <h2 class=${classes("detalhe-titulo", titulo.length > 80 && "detalhe-titulo-longo")} data-teste="titulo">${titulo}</h2>
           ${lugar ? html`<p class="detalhe-lugar" data-teste="lugar">${lugar}</p>` : null}
+          ${ruralAConfirmar(imovel)
+            ? html`<p class="detalhe-rural" data-teste="rural-a-confirmar">
+                <${Selo} tom="atencao">Rural a confirmar<//>
+                <span>O anúncio não deixa claro que o imóvel é rural. Confira a matrícula e o cadastro antes de seguir.</span>
+              </p>`
+            : null}
           ${dados.meta?.exemplo === true
             ? html`<p class="faixa faixa-ouro">
                 <${Icone} nome="info" tamanho=${18} /><span>Dados de demonstração: este imóvel é fictício.</span>
               </p>`
             : null}
           <${ResumoDosPontos} imovel=${imovel} aoTocar=${irAosPontos} key=${`resumo-${tentativa}`} />
+          ${aoLado ? null : html`<${Painel} imovel=${imovel} situacao=${s} agora=${agora} />`}
         </header>
         <${Fatos} imovel=${imovel} situacao=${s} />
         <${Leilao} imovel=${imovel} situacao=${s} agora=${agora} />
@@ -117,6 +129,9 @@ export default function TelaDetalhe({ id }) {
         <${Historico} id=${imovel.id} primeiraVez=${imovel.primeira_vez} />
         <${OutrasFontes} imovel=${imovel} />
       </div>
-      <${Barra} imovel=${imovel} situacao=${s} />
+      <div class="detalhe-lateral">
+        <${Barra} imovel=${imovel} situacao=${s} />
+        ${aoLado ? html`<${Painel} imovel=${imovel} situacao=${s} agora=${agora} />` : null}
+      </div>
     </div>`;
 }

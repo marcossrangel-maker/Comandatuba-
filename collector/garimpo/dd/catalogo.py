@@ -1,8 +1,14 @@
 """Leitura do catálogo de regras da due diligence (``regras.json``).
 
 O catálogo é a única fonte dos textos jurídicos. Este módulo só lê, confere a estrutura e
-filtra por modalidade: nada é reescrito. Cada chamada de :func:`carregar_catalogo` devolve
-objetos novos, para que quem usa possa copiar e alterar sem contaminar outra análise.
+filtra por modalidade de venda e por ramo da Justiça: nada é reescrito. Cada chamada de
+:func:`carregar_catalogo` devolve objetos novos, para que quem usa possa copiar e alterar sem
+contaminar outra análise.
+
+Campos opcionais do catálogo (seção 5 de ``docs/due-diligence.md``): ``em_resumo``,
+``controversia``, ``ramos`` e ``notas_ramo`` nas regras; ``modalidades`` e ``ramos`` em cada
+referência; ``ramos``, ``tribunal``, ``regra`` e ``base`` nos itens da lista; ``glossario``.
+Catálogo antigo, sem eles, continua válido.
 """
 from __future__ import annotations
 
@@ -17,11 +23,19 @@ __all__ = [
     "carregar_catalogo",
     "regras_da_modalidade",
     "checklist_da_modalidade",
+    "RAMOS",
+    "vale_para",
+    "regras_do_imovel",
+    "checklist_do_imovel",
+    "referencias_para",
+    "nota_do_ramo",
+    "pendencia_em_markdown",
 ]
 
 ARQUIVO_REGRAS = Path(__file__).with_name("regras.json")
 
 _MODALIDADES_CONHECIDAS = ("judicial", "extrajudicial", "venda_direta", "licitacao")
+RAMOS = ("estadual", "trabalho", "federal")  # ramo da Justiça do leilão judicial
 
 
 @dataclass
@@ -33,6 +47,7 @@ class Catalogo:
     por_sinal: dict[str, dict] = field(default_factory=dict)
     checklist: list[dict] = field(default_factory=list)
     custos: dict = field(default_factory=dict)
+    glossario: list[dict] = field(default_factory=list)
     conferido_em: str = ""
     aviso: str = ""
 
@@ -78,6 +93,11 @@ def carregar_catalogo(caminho: Optional[Union[str, Path]] = None) -> Catalogo:
     for item in checklist:
         _exigir(isinstance(item, dict) and bool(item.get("id")) and bool(item.get("titulo")),
                 "item de conferência sem id ou título")
+    glossario = dados.get("glossario", [])
+    _exigir(isinstance(glossario, list), "o glossário precisa ser uma lista")
+    for termo in glossario:
+        _exigir(isinstance(termo, dict) and bool(termo.get("id")) and bool(termo.get("termo")),
+                "termo do glossário sem id ou nome")
 
     return Catalogo(
         regras=regras,
@@ -85,6 +105,7 @@ def carregar_catalogo(caminho: Optional[Union[str, Path]] = None) -> Catalogo:
         por_sinal=por_sinal,
         checklist=checklist,
         custos=custos,
+        glossario=glossario,
         conferido_em=str(dados.get("conferido_em") or ""),
         aviso=str(dados.get("aviso") or ""),
     )
@@ -112,3 +133,70 @@ def regras_da_modalidade(catalogo: Catalogo, modalidade: Optional[str]) -> list[
 def checklist_da_modalidade(catalogo: Catalogo, modalidade: Optional[str]) -> list[dict]:
     """Itens de conferência aplicáveis (mesma regra de :func:`regras_da_modalidade`)."""
     return [i for i in catalogo.checklist if _aplica(i, modalidade)]
+
+
+# --------------------------------------------------------------------------- #
+# Modalidade e ramo da Justiça
+# --------------------------------------------------------------------------- #
+
+def vale_para(item: dict, modalidade: Optional[str], ramo: Optional[str] = None) -> bool:
+    """O item (regra, referência ou item da lista) vale para a venda desta modalidade e deste ramo?
+
+    ``ramos`` só restringe o leilão judicial: item com ``ramos`` não vale para leilão
+    extrajudicial, venda direta ou licitação; no judicial sem ramo conhecido, vale (na dúvida,
+    mostra-se tudo); com ramo conhecido, vale se o ramo está na lista.
+    """
+    if not _aplica(item, modalidade):
+        return False
+    ramos = item.get("ramos") or []
+    if not ramos:
+        return True
+    if modalidade in _MODALIDADES_CONHECIDAS and modalidade != "judicial":
+        return False
+    return ramo not in RAMOS or ramo in ramos
+
+
+def regras_do_imovel(catalogo: Catalogo, modalidade: Optional[str], ramo: Optional[str] = None) -> list[dict]:
+    """Regras aplicáveis à modalidade e, no leilão judicial, ao ramo da Justiça."""
+    return [r for r in catalogo.regras if vale_para(r, modalidade, ramo)]
+
+
+def checklist_do_imovel(catalogo: Catalogo, modalidade: Optional[str], ramo: Optional[str] = None,
+                        tribunal: Optional[str] = None) -> list[dict]:
+    """Itens de conferência da modalidade e do ramo. Sem ramo conhecido, aparecem todos.
+
+    Com o tribunal conhecido (``"TJSP"``, ``"TRT2"``, ``"TRT15"``, ``"TRF3"``...), sai o item
+    que aponta a consulta de OUTRO tribunal (campo ``tribunal`` do item).
+    """
+    return [i for i in catalogo.checklist
+            if vale_para(i, modalidade, ramo) and (not tribunal or i.get("tribunal") in (None, "", tribunal))]
+
+
+def referencias_para(regra: dict, modalidade: Optional[str], ramo: Optional[str] = None) -> tuple[list[dict], list[dict]]:
+    """``(base_legal, jurisprudencia)`` da regra, só com o que vale para a modalidade e o ramo.
+
+    Devolve os próprios objetos do catálogo, na ordem do catálogo: copie antes de alterar.
+    """
+    return ([b for b in regra.get("base_legal", []) if vale_para(b, modalidade, ramo)],
+            [j for j in regra.get("jurisprudencia", []) if vale_para(j, modalidade, ramo)])
+
+
+def nota_do_ramo(regra: dict, modalidade: Optional[str], ramo: Optional[str]) -> str:
+    """Parágrafo adicional da regra para o leilão judicial daquele ramo (``""`` se não houver)."""
+    notas = regra.get("notas_ramo")
+    if modalidade != "judicial" or ramo not in RAMOS or not isinstance(notas, dict):
+        return ""
+    nota = notas.get(ramo)
+    return nota if isinstance(nota, str) else ""
+
+
+def pendencia_em_markdown(frase: str) -> str:
+    """Pendência do catálogo (frase simples) no formato do relatório em Markdown: ``[CONFIRMAR: frase]``.
+
+    Na tela a frase aparece como está, sob o título "A confirmar antes de usar". No relatório
+    para o advogado, cada pendência vai entre colchetes para não ser lida como afirmação.
+    """
+    texto = " ".join(str(frase).split())
+    if texto.startswith("[") and texto.endswith("]"):
+        return texto  # catálogo antigo: já veio marcado
+    return f"[CONFIRMAR: {texto}]"

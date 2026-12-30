@@ -49,6 +49,7 @@
 }
 
 .tela-dd .dd-secao {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
@@ -148,6 +149,10 @@
 .tela-dd .dd-parecer-data {
   font-size: var(--t-13);
   color: var(--tinta-2);
+}
+
+.tela-dd .dd-numero {
+  white-space: nowrap;
 }
 
 .tela-dd .dd-atalhos {

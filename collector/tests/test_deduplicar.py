@@ -8,6 +8,7 @@ from garimpo.modelo import Documento, Imovel, Praca
 
 PRIORIDADES = {"oficial": 10, "agregador": 80, "outro": 60}
 PROCESSO = "1000000-00.2025.8.26.0100"
+OUTRO_PROCESSO = "2000000-00.2025.8.26.0100"
 DATA = "2027-02-10T14:00:00-03:00"
 
 
@@ -197,10 +198,10 @@ def test_praca_sem_data_recebe_a_data_do_outro_anuncio_com_o_mesmo_valor():
 
 # ----- mesma fonte e mesma matrícula ------------------------------------------
 
-def test_mesma_fonte_so_se_une_pela_url():
-    a = im("oficial", "1", matricula="555", processo=PROCESSO, area_ha=10.0, avaliacao=500000.0,
+def test_mesma_fonte_nao_se_une_por_semelhanca():
+    a = im("oficial", "1", processo=PROCESSO, area_ha=10.0, avaliacao=500000.0,
            pracas=praca(), proxima_data=DATA)
-    b = im("oficial", "2", matricula="555", processo=PROCESSO, area_ha=10.0, avaliacao=500000.0,
+    b = im("oficial", "2", processo=PROCESSO, area_ha=10.0, avaliacao=500000.0,
            pracas=praca(), proxima_data=DATA)
     assert ids(deduplicar([a, b], PRIORIDADES)) == ["oficial-1", "oficial-2"]
     mesma_url = im("oficial", "2", url="https://OFICIAL.test/lote/1/")
@@ -263,21 +264,24 @@ def test_matricula_entre_sites_exige_valores_compativeis(a, b, sem_processo, mes
         assert len(deduplicar(par, PRIORIDADES)) == (1 if funde else 2), processo
 
 
-def test_mesma_matricula_em_processos_diferentes_sao_vendas_diferentes():
-    dados = dict(matricula="555", area_ha=10.0, lance_min=100.0, pracas=praca(), proxima_data=DATA)
-    par = [im("oficial", processo=PROCESSO, **dados),
-           im("agregador", processo="2000000-00.2025.8.26.0100", **dados)]
+def test_mesma_matricula_em_processos_e_datas_diferentes_sao_vendas_diferentes():
+    dados = dict(matricula="555", area_ha=10.0, lance_min=100.0)
+    outra = "2027-03-10T14:00:00-03:00"
+    par = [im("oficial", processo=PROCESSO, pracas=praca(), proxima_data=DATA, **dados),
+           im("agregador", processo=OUTRO_PROCESSO, pracas=praca(outra), proxima_data=outra, **dados)]
     saida = deduplicar(par, PRIORIDADES)
     assert ids(saida) == ["agregador-1", "oficial-1"]
     # continuam separados, mas um aponta para o outro
     assert [i.relacionados for i in saida] == [["oficial-1"], ["agregador-1"]]
 
 
-def test_regras_fracas_nao_resgatam_matricula_com_valores_incompativeis():
-    dados = dict(matricula="555", area_ha=10.0, proxima_data=DATA)
-    par = [im("oficial", lance_min=100.0, pracas=praca(lance=100.0), **dados),
-           im("agregador", lance_min=70.0, pracas=praca(lance=70.0), **dados)]
-    assert len(deduplicar(par, PRIORIDADES)) == 2
+def test_matricula_com_valores_incompativeis_so_se_une_no_mesmo_dia():
+    a = im("oficial", lance_min=100.0, pracas=praca(lance=100.0), matricula="555", area_ha=10.0, proxima_data=DATA)
+    dados = dict(lance_min=70.0, matricula="555", area_ha=10.0)
+    sem_data = im("agregador", pracas=praca(None, 70.0), **dados)
+    assert len(deduplicar([a, sem_data], PRIORIDADES)) == 2
+    no_mesmo_dia = im("agregador", pracas=praca(lance=70.0), proxima_data=DATA, **dados)
+    assert len(deduplicar([a, no_mesmo_dia], PRIORIDADES)) == 1  # regra h
 
 
 def test_compatibilidade_vale_para_o_grupo_inteiro():
@@ -347,7 +351,7 @@ def test_site_do_anuncio_e_o_host_sem_www():
 def _replica(n, fonte="agregador", **kw):
     """Anúncios do site rede.test recebidos por um agregador."""
     base = dict(url=f"https://www.rede.test/lote/{n}", titulo="Sítio c/ 13,91 hectares",
-                processo=PROCESSO, matricula="10.355", area_ha=13.911, avaliacao=15000000.0,
+                processo=PROCESSO, matricula="10.901", area_ha=13.911, avaliacao=15000000.0,
                 lance_min=4500000.0, pracas=praca(lance=4500000.0), proxima_data=DATA)
     base.update(kw)
     return im(fonte, str(n), **base)
@@ -362,18 +366,27 @@ def test_replicas_no_mesmo_site_viram_um_cartao():
 
 @pytest.mark.parametrize("mudanca", [
     dict(titulo="Sítio c/ 13,91 hectares - Lote 2"),          # o mesmo agregador deu outro título
-    dict(lance_min=4500000.01),
-    dict(pracas=praca(lance=4000000.0)),
     dict(pracas=praca(data="2027-02-11T14:00:00-03:00", lance=4500000.0)),
-    dict(avaliacao=14000000.0),
     dict(area_ha=14.2),
     dict(area_ha=None),
     dict(matricula="10.356"),
-    dict(processo="2000000-00.2025.8.26.0100"),
     dict(ibge=3550308),
 ])
-def test_no_mesmo_site_qualquer_diferenca_mantem_os_lotes_separados(mudanca):
+def test_no_mesmo_site_a_diferenca_no_imovel_ou_na_data_separa_os_lotes(mudanca):
     assert len(deduplicar([_replica(1), _replica(2, **mudanca)], PRIORIDADES)) == 2
+
+
+@pytest.mark.parametrize("mudanca", [
+    dict(lance_min=4500000.01),
+    dict(pracas=praca(lance=4000000.0)),
+    dict(avaliacao=14000000.0),
+    dict(processo="2000000-00.2025.8.26.0100"),
+])
+def test_no_mesmo_site_sem_matricula_o_preco_ou_o_processo_ainda_separam(mudanca):
+    """A regra h só vale com a matrícula: sem ela, qualquer diferença mantém os lotes separados."""
+    assert len(deduplicar([_replica(1), _replica(2, **mudanca)], PRIORIDADES)) == 1
+    a, b = _replica(1, matricula=None), _replica(2, matricula=None, **mudanca)
+    assert len(deduplicar([a, b], PRIORIDADES)) == 2
 
 
 def test_replica_vista_por_agregadores_diferentes_precisa_da_area():
@@ -396,9 +409,9 @@ def test_mesmo_site_com_preco_diferente_e_outra_venda_mesmo_com_a_mesma_matricul
 def test_mesmo_processo_e_matricula_em_sites_diferentes_com_valores_diferentes():
     """Caso real: réplicas numa rede, 1ª praça em outro site e venda direta num terceiro."""
     replicas = [_replica(n) for n in range(1, 5)]
-    primeira_praca = im("oficial", processo=PROCESSO, matricula="10355", avaliacao=15000000.0,
+    primeira_praca = im("oficial", processo=PROCESSO, matricula="10901", avaliacao=15000000.0,
                         lance_min=15000000.0, pracas=praca(lance=15000000.0))
-    terceiro = im("outro", processo=PROCESSO, matricula="10355", area_ha=13.9, lance_min=4500000.0)
+    terceiro = im("outro", processo=PROCESSO, matricula="10901", area_ha=13.9, lance_min=4500000.0)
     portal = im("portal", area_ha=13.911)  # linha de portal sem preço nem matrícula
     todos = replicas + [primeira_praca, terceiro, portal]
     for ordem in (todos, todos[::-1]):
@@ -448,10 +461,10 @@ def test_url_citada_que_tambem_e_anuncio_do_grupo_aparece_uma_vez():
 
 
 def test_relacionados_ligam_registros_da_mesma_matricula_no_municipio():
-    a = im("oficial", "1", matricula="13.086", lance_min=100.0)
-    b = im("oficial", "2", matricula="13086", lance_min=200.0)
-    outro_municipio = im("agregador", "3", matricula="13086", ibge=3550308, lance_min=300.0)
-    outro_cartorio = im("outro", "4", matricula="13086", cartorio="2º RI", lance_min=400.0)
+    a = im("oficial", "1", matricula="13.901", lance_min=100.0)
+    b = im("oficial", "2", matricula="13901", lance_min=200.0)
+    outro_municipio = im("agregador", "3", matricula="13901", ibge=3550308, lance_min=300.0)
+    outro_cartorio = im("outro", "4", matricula="13901", cartorio="2º RI", lance_min=400.0)
     a.cartorio = b.cartorio = "1º RI"
     sem = im("portal", "5")
     saida = {i.id: i for i in deduplicar([a, b, outro_municipio, outro_cartorio, sem], PRIORIDADES)}
@@ -460,3 +473,126 @@ def test_relacionados_ligam_registros_da_mesma_matricula_no_municipio():
     assert saida["agregador-3"].relacionados == [] and saida["outro-4"].relacionados == []
     assert saida["portal-5"].relacionados == []
     assert "relacionados" not in saida["portal-5"].para_dict()
+
+
+# ----- regra h: o mesmo imóvel em lotes de processos diferentes ---------------
+
+def _lote(n, fonte="agregador", **kw):
+    """Lote de um leilão em que cada imóvel aparece duas vezes, uma por execução."""
+    base = dict(url=f"https://www.rede.test/lote/{n}", titulo="Sítio com 7,2050 hectares",
+                descricao=f"Os lotes 01 e 02 são iguais. Sítio com 7,2050 hectares, situado em Atibaia/SP. (Proc. {n}).",
+                matricula="4.321", area_ha=7.205, avaliacao=500000.0, lance_min=400000.0,
+                processo=PROCESSO, pracas=praca(lance=400000.0), proxima_data=DATA)
+    base.update(kw)
+    return im(fonte, str(n), **base)
+
+
+def _par(**segundo):
+    dados = dict(processo=OUTRO_PROCESSO, lance_min=395000.0, avaliacao=493750.0, pracas=praca(lance=395000.0))
+    dados.update(segundo)
+    return [_lote(1), _lote(2, **dados)]
+
+
+def test_regra_h_reune_o_mesmo_imovel_de_dois_processos_no_mesmo_site():
+    for ordem in (_par(), _par()[::-1]):
+        (unido,) = deduplicar(ordem, PRIORIDADES)
+        assert (unido.id, unido.processo, unido.lance_min) == ("agregador-1", PROCESSO, 400000.0)
+        assert unido.outras_fontes == [{
+            "fonte": "agregador", "url": "https://www.rede.test/lote/2", "id": "agregador-2",
+            "lance_min": 395000.0, "proxima_data": DATA, "processo": OUTRO_PROCESSO}]
+        assert unido.relacionados == []
+
+
+@pytest.mark.parametrize("mudanca", [
+    dict(matricula=None),
+    dict(matricula="4.322"),
+    dict(area_ha=None),
+    dict(area_ha=7.3),                                                       # 1,3% de diferença
+    dict(pracas=praca("2027-02-11T14:00:00-03:00"), proxima_data="2027-02-11T14:00:00-03:00"),
+    dict(pracas=praca(None), proxima_data=None),
+    dict(status="cancelado"),
+    dict(ibge=3525201),                                                      # outro município, sem cartório
+    dict(cartorio="2º RI de Atibaia"),
+    dict(avaliacao=250000.0),                                                # metade: deve ser uma parte
+    dict(titulo="Parte ideal de 50% - Sítio com 7,2050 hectares"),
+    dict(sinais=["fracao_ideal"]),
+    dict(sinais=["nua_propriedade"]),
+    dict(titulo="Sítio com 7,2050 hectares - Gleba B"),
+])
+def test_regra_h_na_duvida_nao_reune(mudanca):
+    par = _par(**mudanca)
+    if "cartorio" in mudanca:
+        par[0].cartorio = "1º RI de Atibaia"
+    assert len(deduplicar(par, PRIORIDADES)) == 2
+
+
+def test_regra_h_vale_com_o_mesmo_cartorio_em_municipios_diferentes():
+    par = _par(ibge=3525201, municipio="Jarinu", cartorio="RI de Atibaia")
+    par[0].cartorio = "Cartório de Registro de Imóveis de Atibaia"
+    assert len(deduplicar(par, PRIORIDADES)) == 1
+    par[1].cartorio = "RI de Jundiaí"
+    assert len(deduplicar(par, PRIORIDADES)) == 2
+
+
+@pytest.mark.parametrize("primeiro, segundo, iguais", [
+    ("Parte ideal de 50% do sítio", "Parte ideal de 50% do sítio", True),
+    ("Parte ideal de 50% do sítio", "Parte ideal de 25% do sítio", False),
+    ("Fração ideal de 1/3 do sítio", "Fração ideal de 1/6 do sítio", False),
+    ("Direitos, 33,333% do sítio", "Direitos, 25% do sítio", False),
+    # o mesmo percentual, de donos diferentes
+    ("Parte ideal de 50% do sítio, de Fulano", "Parte ideal de 50% do sítio, de Beltrano", False),
+])
+def test_regra_h_entre_partes_ideais(primeiro, segundo, iguais):
+    par = _par(descricao=f"{segundo}. (Proc. {OUTRO_PROCESSO})", sinais=["fracao_ideal"])
+    par[0].descricao, par[0].sinais = f"{primeiro}. (Proc. {PROCESSO})", ["fracao_ideal"]
+    assert len(deduplicar(par, PRIORIDADES)) == (1 if iguais else 2)
+
+
+@pytest.mark.parametrize("primeiro, segundo", [("Gleba A", "Gleba B"), ("Quinhão 1", "Quinhão 2"), ('gleba "a"', "gleba")])
+def test_regra_h_nao_junta_porcoes_da_mesma_matricula(primeiro, segundo):
+    par = _par(titulo=f"{segundo} com 7,2050 hectares")
+    par[0].titulo = f"{primeiro} com 7,2050 hectares"
+    assert len(deduplicar(par, PRIORIDADES)) == 2
+
+
+def test_regra_h_leva_junto_a_copia_de_outro_site_e_respeita_a_parte_ideal():
+    copia = im("outro", titulo="Sítio em Atibaia", processo=PROCESSO, matricula="4321", area_ha=7.2,
+               lance_min=400000.0, pracas=praca(lance=400000.0), proxima_data=DATA)
+    (unido,) = deduplicar(_par() + [copia], PRIORIDADES)
+    assert unido.id == "outro-1" and len(unido.outras_fontes) == 2
+    # a cópia não diz que é parte ideal: não pode servir de ponte para o lote que vende o todo
+    parte, todo = _par()
+    parte.descricao, parte.sinais = "Parte ideal de 50% do sítio.", ["fracao_ideal"]
+    todo.lance_min, todo.pracas, todo.avaliacao = 800000.0, praca(lance=800000.0), 800000.0
+    for registro in deduplicar([parte, todo, copia], PRIORIDADES):
+        grupo = {registro.id} | {o["id"] for o in registro.outras_fontes}
+        assert not {"agregador-1", "agregador-2"} <= grupo
+
+
+def test_quem_ja_era_principal_na_base_continua():
+    par = _par(leiloeiro="Leiloeiro Exemplo", car="SP-1")  # o segundo ficou mais completo
+    assert ids(deduplicar(par, PRIORIDADES)) == ["agregador-2"]
+    assert ids(deduplicar(par, PRIORIDADES, {"agregador-1"})) == ["agregador-1"]
+    # a prioridade da fonte continua mandando
+    oficial = im("oficial", matricula="4.321")
+    assert ids(deduplicar([oficial, _lote(1)], PRIORIDADES, {"agregador-1"})) == ["oficial-1"]
+
+
+def test_municipio_do_grupo_e_o_que_o_texto_liga_ao_imovel():
+    texto = "Sítio com 7,2050 hectares, situado na Fazenda Boa Vista, Jarinu/SP. CRI n.º 4.321 de Atibaia/SP."
+    na_comarca = dict(descricao=texto, cartorio="RI de Atibaia", lat=-23.1, lon=-46.5, geo_precisao="municipio",
+                      dist_capital_km=50)
+    no_lugar = dict(na_comarca, ibge=3525201, municipio="Jarinu", lat=-23.1, lon=-46.7, dist_capital_km=52)
+    a, b = _lote(1, **na_comarca), _lote(2, processo=OUTRO_PROCESSO, **no_lugar)
+    (unido,) = deduplicar([a, b], PRIORIDADES)
+    assert (unido.id, unido.municipio, unido.ibge, unido.lon, unido.dist_capital_km) == (
+        "agregador-1", "Jarinu", 3525201, -46.7, 52)
+    # coordenada mais precisa que a do município não se perde
+    a.geo_precisao, a.lon = "imovel", -46.61
+    (unido,) = deduplicar([a, b], PRIORIDADES)
+    assert unido.municipio == "Jarinu" and unido.lon == -46.61
+    # os textos não dizem, ou se contradizem: fica o do principal
+    for outro_texto in ("Sítio em leilão.", "Sítio situado em Jarinu/SP e localizado em Atibaia/SP."):
+        a.descricao = b.descricao = outro_texto
+        (unido,) = deduplicar([a, b], PRIORIDADES)
+        assert unido.municipio == "Atibaia"

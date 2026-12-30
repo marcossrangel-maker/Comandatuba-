@@ -1,13 +1,14 @@
 /**
  * Avisos curtos na base da tela (região viva para leitores de tela). Somem sozinhos; os que têm
- * ação ("Desfazer") ficam um pouco mais. Trocar de tela tira todos (estado.js). Com uma folha aberta, ficam
- * acima do rodapé dela (ui/Folha.js publica a posição em --aviso-base).
+ * ação ("Desfazer") ficam um pouco mais. Trocar de tela tira todos e abrir uma folha tira os que não têm ação
+ * (estado.js). Com uma folha aberta, ficam acima dela ou logo abaixo do cabeçalho, em um espaço que a folha abre
+ * para eles (ui/Folha.js), sem cobrir nenhuma opção.
  */
-import { html, useEffect, useRef } from "../lib/preact-htm.js";
+import { html, useEffect, useLayoutEffect, useRef } from "../lib/preact-htm.js";
 import { Icone } from "./icones.js";
 
-const DURACAO_MS = 5000;
-const DURACAO_COM_ACAO_MS = 8000;
+const DURACAO_MS = 4000;
+const DURACAO_COM_ACAO_MS = 7000;
 
 function Aviso({ aviso, aoDispensar }) {
   const ref = useRef(null);
@@ -49,7 +50,12 @@ function Aviso({ aviso, aoDispensar }) {
  * @param {(id: number) => void} props.aoDispensar
  */
 export function Avisos({ avisos, aoDispensar }) {
-  return html`<div class="avisos" role="status" aria-live="polite">
+  const ref = useRef(null);
+  // A folha aberta reserva exatamente esta altura (css/componentes.css).
+  useLayoutEffect(() => {
+    if (avisos.length) document.documentElement.style.setProperty("--avisos-altura", `${ref.current.offsetHeight}px`);
+  }, [avisos]);
+  return html`<div class="avisos" role="status" aria-live="polite" ref=${ref}>
     ${avisos.map((aviso) => html`<${Aviso} key=${aviso.id} aviso=${aviso} aoDispensar=${aoDispensar} />`)}
   </div>`;
 }

@@ -34,7 +34,7 @@ export function Perfil() {
   };
 
   return html`<form class="ajustes-cartao" onSubmit=${salvar} data-teste="perfil">
-    <p class="ajustes-apoio">Guarda o que você procura. A nota de triagem ainda não leva o perfil em conta, e ele não esconde imóveis: para limitar a lista, use os filtros. Campo vazio não limita.</p>
+    <p class="ajustes-apoio">Guarda o que você procura. Na folha de filtros, o botão Usar meu perfil preenche preço, distância e área com estes valores e, se você prefere casa pronta, pede imóveis com construção. O perfil não muda a nota de triagem.</p>
     <div class="ajustes-campos">
       <${Campo} rotulo="Orçamento máximo" tipo="dinheiro" valor=${rascunho.orcamento_max} aoMudar=${mudar("orcamento_max")} marcador="Sem limite" data-teste="perfil-orcamento" />
       <${Campo} rotulo="Distância máxima de São Paulo" tipo="numero" sufixo="km" valor=${rascunho.dist_max_km} aoMudar=${mudar("dist_max_km")} marcador="Sem limite" data-teste="perfil-distancia" />

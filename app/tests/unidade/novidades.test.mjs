@@ -11,6 +11,7 @@ import {
   novosPorBusca,
   ordenarRelatorios,
   relatorioEhNovo,
+  relatorioNaoLido,
   resumoDoRelatorio,
   secoesDoRelatorio,
   textoSemTitulo,
@@ -173,4 +174,12 @@ test("seções do relatório: resumo aberto, contagem de itens e fecho à vista"
   const semSecoes = secoesDoRelatorio("Só um texto.");
   assert.deepEqual([semSecoes.abertura, semSecoes.secoes, semSecoes.fecho], ["Só um texto.", [], ""]);
   assert.deepEqual(secoesDoRelatorio(undefined).secoes, []);
+});
+
+test("relatório não lido: recente, ainda não aberto e não de demonstração", () => {
+  const r = { id: "2026-12-29", gerado_em: "2026-12-29T07:40:00-03:00" };
+  assert.equal(relatorioNaoLido(r, {}, agora), true);
+  assert.equal(relatorioNaoLido(r, { relatorios_lidos: ["2026-12-29"] }, agora), false);
+  assert.equal(relatorioNaoLido(r, { visto_ate: "2026-12-29T08:00:00-03:00" }, agora), false);
+  assert.equal(relatorioNaoLido({ ...r, exemplo: true }, {}, agora), false);
 });

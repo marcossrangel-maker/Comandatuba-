@@ -6,13 +6,14 @@
  * dados vale o `resumo` guardado no catálogo, lido pelas mesmas funções e marcado com `origem: "resumo"`.
  * `prazo` é a data que manda na agenda: pode vir de outro anúncio do mesmo imóvel (ver pendencias.js).
  */
-import { deIso, partesIso, ramoDe, situacao, tribunalDe } from "../../dominio/imovel.js";
+import { comProcessoInformado, deIso, partesIso, ramoDe, situacao, tribunalDe } from "../../dominio/imovel.js";
 import {
   area,
   dataCurta,
   dataNumerica,
   ETAPAS,
   moeda,
+  ORIGEM_INFORMADA,
   rotuloEtapa,
   rotuloDoEvento,
   rotuloModalidade,
@@ -26,7 +27,8 @@ import {
 } from "../../dominio/formato.js";
 import { checklistDoImovel } from "../../nucleo/regras.js";
 import { semaforoInfo, situacaoDd } from "../../nucleo/dd.js";
-import { pendenciasDe, prazoDe, textoDaDivergencia } from "./pendencias.js";
+import { documentoDoImovel } from "../../nucleo/reunidos.js";
+import { DIAS_DE_DECISAO, ETAPAS_FORA, outroLanceDe, pendenciasDe, prazoDe, textoDaDivergencia, textoDoOutroLance } from "./pendencias.js";
 
 const finito = (v) => typeof v === "number" && Number.isFinite(v);
 const objeto = (v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : {});
@@ -79,20 +81,19 @@ export function progresso(itens, marcas) {
  * @param {number} p.agora
  */
 export function montarItens({ documentos, porId, dadosOk, pedidos = [], resultados = [], regras = null, agora }) {
-  const pedidoDe = new Map(pedidos.map((d) => [d.id, d]));
-  const resultadoDe = new Map(resultados.map((d) => [d.id, d]));
   return [...documentos].map((doc) => {
     const resumo = objeto(doc.resumo);
     const imovel = porId.get(doc.id) ?? null;
     const base = imovel ?? imovelDoResumo(resumo);
     const sit = situacao(base, agora);
-    const resultado = resultadoDe.get(doc.id) ?? null;
-    const estadoDd = situacaoDd(pedidoDe.get(doc.id) ?? null, resultado);
+    const resultado = documentoDoImovel(resultados, doc.id, porId);
     const marcas = objeto(doc.checklist);
     // Fora dos dados, vale o que o resumo guardou (itens antigos não têm estes campos).
     const modalidade = (imovel ? imovel.modalidade : resumo.modalidade) ?? null;
-    // O que a lista de conferência e as regras precisam saber do imóvel.
-    const referencia = imovel ?? { modalidade, ramo: resumo.ramo, tribunal: resumo.tribunal };
+    // O que a lista de conferência e as regras precisam saber do imóvel. Sem processo no anúncio, conta o do pedido.
+    const pedido = documentoDoImovel(pedidos, doc.id, porId);
+    const referencia = comProcessoInformado(imovel ?? { modalidade, ramo: resumo.ramo, tribunal: resumo.tribunal }, pedido);
+    const estadoDd = situacaoDd(pedido, resultado);
     const itens = itensDoChecklist(regras, referencia, resultado);
     const checklist = itens.length
       ? progresso(itens, marcas)
@@ -118,6 +119,7 @@ export function montarItens({ documentos, porId, dadosOk, pedidos = [], resultad
       url: (imovel ? imovel.url : null) || resumo.url || null,
       sit,
       prazo: prazoDe(base, sit, agora),
+      outroLance: outroLanceDe(imovel, sit, agora),
       referencia,
       sinais,
       dataIso: sit.quando === null ? null : sit.praca.data,
@@ -134,6 +136,27 @@ export function montarItens({ documentos, porId, dadosOk, pedidos = [], resultad
       pendencias: pendenciasDe({ aberto: sit.status === "aberto", etapa, lanceMax, lance: sit.lance, checklist, sinais }),
     };
   });
+}
+
+/**
+ * Algum acompanhado tem leilão dentro do prazo do bloco "Precisa de decisão"? Conta barata, feita antes de montar
+ * os itens: não olha checklist nem lance máximo.
+ */
+export function temPrazoCurto({ documentos, porId, agora }) {
+  for (const doc of documentos) {
+    if (ETAPAS_FORA.includes(doc.etapa)) continue;
+    const base = porId.get(doc.id) ?? imovelDoResumo(doc.resumo);
+    const { dias } = prazoDe(base, situacao(base, agora), agora).urgencia;
+    if (dias !== null && dias <= DIAS_DE_DECISAO) return true;
+  }
+  return false;
+}
+
+/** O que a lista "Vistos recentemente" diz de um imóvel que não é acompanhado. */
+export function resumoDoVisto(imovel, agora) {
+  const sit = situacao(imovel, agora);
+  const prazo = prazoDe(imovel, sit, agora);
+  return { sit, prazo, data: textoDaData({ sit, prazo, ultimaIso: ultimaData(imovel) }) };
 }
 
 function ultimaData(imovel) {
@@ -165,6 +188,11 @@ export function textoDaOutraData(item) {
   return textoDaDivergencia(item.prazo, item.dataIso);
 }
 
+/** Aviso de que outro anúncio do mesmo imóvel tem lance menor. "" quando não há. */
+export function textoDoLanceMenor(item) {
+  return textoDoOutroLance(item.outroLance);
+}
+
 /**
  * Por que a lista de conferência traz estes itens: a Justiça do leilão ou o que falta saber.
  * @param {object} referencia `item.referencia`
@@ -176,9 +204,8 @@ export function textoDaLista(referencia) {
   const ramo = rotuloRamo(ramoDe(referencia));
   if (!ramo) return "O anúncio não diz em qual Justiça corre o processo: a lista traz as consultas de todas.";
   const tribunal = rotuloTribunal(tribunalDe(referencia));
-  return tribunal
-    ? `Lista para leilão da ${ramo} (${tribunal}).`
-    : `Lista para leilão da ${ramo}. O anúncio não informa o tribunal: veja no edital.`;
+  if (!tribunal) return `Lista para leilão da ${ramo}. O anúncio não informa o tribunal: veja no edital.`;
+  return `Lista para leilão da ${ramo} (${tribunal}).${referencia.ramo_informado ? ` ${ORIGEM_INFORMADA}` : ""}`;
 }
 
 /* ------------------------------------------------------------------ grupos */
@@ -263,7 +290,7 @@ const ROTULO_DD = {
   concluida: "Concluída",
 };
 
-/** Situação da due diligence em poucas palavras ("" sem pedido). */
+/** Situação da análise do imóvel em poucas palavras ("" sem pedido). */
 export function textoDaDd(dd) {
   if (dd.situacao === "concluida") return dd.semaforo ? semaforoInfo(dd.semaforo).rotulo : ROTULO_DD.concluida;
   return ROTULO_DD[dd.situacao] ?? "";
@@ -289,10 +316,11 @@ export function resumoEmTexto(itens, agoraIso) {
         [textoDaData(item), situacaoTexto].filter(Boolean).join(", "),
         textoDaOutraData(item),
         `Lance mínimo: ${moeda(item.sit.lance) || "não informado"}`,
+        textoDoLanceMenor(item),
         `Meu máximo: ${moeda(item.lanceMax) || "não definido"}`,
         `Etapa: ${rotuloEtapa(item.etapa)}. Checklist: ${textoDoChecklist(item.checklist)}`,
         item.sinais.length ? `Pontos de atenção: ${nomesDosSinais(item)}` : "",
-        dd ? `Due diligence: ${dd}` : "",
+        dd ? `Análise do imóvel: ${dd}` : "",
         textoDaOrigem(item),
         item.url ?? "",
       ];
@@ -317,11 +345,12 @@ export const CABECALHO_CSV = [
   "Deságio (%)",
   "Meu lance máximo (R$)",
   "Etapa",
-  "Due diligence",
+  "Análise do imóvel",
   "Checklist feitos",
   "Checklist total",
   "Pontos de atenção",
   "Data em outro anúncio",
+  "Lance em outro anúncio",
   "Anotações",
   "Acompanhado desde",
   "Link",
@@ -361,6 +390,7 @@ export function linhasDoCsv(itens) {
       i.checklist.total ?? "",
       nomesDosSinais(i),
       i.prazo.divergente ? dataEHora(i.prazo.iso) : "",
+      decimal(i.outroLance?.lance_min),
       typeof i.doc.notas === "string" ? i.doc.notas : "",
       dataNumerica(i.doc.adicionado_em),
       i.url ?? "",

@@ -7,10 +7,44 @@
   max-width: 720px;
 }
 
-.tela-ajustes .ajustes {
+.tela-ajustes .ajustes,
+.tela-ajustes .ajustes-coluna {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 28px;
+}
+
+/* ------------------------------------------------------------------ atalhos do alto */
+
+.tela-ajustes .ajustes-indice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.tela-ajustes .ajustes-atalho {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio-pilula);
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: var(--t-13);
+  font-weight: 600;
+}
+
+.tela-ajustes .ajustes-atalho:hover {
+  background: var(--superficie-2);
+}
+
+.tela-ajustes .ajustes-secao {
+  scroll-margin-top: 16px;
+}
+
+.tela-ajustes .ajustes-secao > .titulo-secao:focus {
+  outline: none;
 }
 
 .tela-ajustes .ajustes-secao {
@@ -268,6 +302,17 @@
   .tela-ajustes .ajustes-botoes {
     display: flex;
     flex-wrap: wrap;
+  }
+}
+
+@media (min-width: 1100px) {
+  .tela-ajustes {
+    max-width: 1200px;
+  }
+
+  .tela-ajustes .ajustes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 32px;
   }
 }
 

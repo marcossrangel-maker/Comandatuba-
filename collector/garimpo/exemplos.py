@@ -16,7 +16,7 @@ from datetime import datetime, time, timedelta
 from typing import Any, Optional
 
 from . import municipios
-from .modelo import BRT, Documento, Imovel, Praca, fazer_id, iso
+from .modelo import BRT, Documento, Imovel, Praca, de_iso, fazer_id, iso
 
 AVISO = "(Registro fictício para demonstração.)"
 BASE_URL = "https://exemplo.invalid"
@@ -529,3 +529,32 @@ def gerar_exemplos(agora: datetime, quantidade: int = 160, semente: int = 7) -> 
         # fica como foi gerado, para que o total pedido seja respeitado
         saida.append(enriquecido if enriquecido is not None else im)
     return saida
+
+
+def acrescentar_divergencias(imoveis: list[Imovel], agora: datetime) -> Optional[Imovel]:
+    """Dá a um imóvel já reunido mais dois anúncios que discordam dele, um no preço e outro na data.
+
+    É o último passo da demonstração: altera só esse registro (o primeiro aberto, por id, que já
+    tenha outro anúncio, praça futura e preço) e não usa números aleatórios. Devolve o registro, ou
+    ``None`` se nenhum serve.
+    """
+    from .enriquecer import recalcular_derivados
+
+    for posicao, im in enumerate(imoveis):
+        quando = de_iso(im.proxima_data) if im.proxima_data else None
+        if (im.status != "aberto" or not im.outras_fontes or not im.lance_min or quando is None
+                or (quando - agora).days < 3):
+            continue
+        novo = copy.deepcopy(im)
+        fonte = novo.outras_fontes[0]["fonte"]
+        novo.outras_fontes += [
+            {"fonte": fonte, "url": f"{BASE_URL}/outros/{im.id}-preco", "lance_min": _arredondar(im.lance_min * 0.97),
+             "proxima_data": im.proxima_data},
+            {"fonte": fonte, "url": f"{BASE_URL}/outros/{im.id}-data", "lance_min": _arredondar(im.lance_min * 0.99),
+             "proxima_data": iso(quando - timedelta(days=1))},
+        ]
+        derivado = recalcular_derivados(novo, agora)
+        novo.data_divergente, novo.lance_divergente = derivado.data_divergente, derivado.lance_divergente
+        imoveis[posicao] = novo
+        return novo
+    return None

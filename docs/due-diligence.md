@@ -43,6 +43,7 @@ O app grava `dd_pedidos/<imovelId>`:
  "nivel": "automatica",
  "obs": "texto livre do usuário (o que mais preocupa, o que já sabe)",
  "anexos": [{"id": "<id do arquivo enviado>", "nome": "matricula.pdf", "tipo": "matricula"}],
+ "processo_informado": "NNNNNNN-DD.AAAA.J.TR.OOOO",
  "resumo": {"titulo": "...", "municipio": "...", "url": "..."}}
 ```
 
@@ -52,9 +53,16 @@ O app grava `dd_pedidos/<imovelId>`:
 `atualizado_em` e grava o resultado em `dd/<imovelId>`.
 
 `disparado_em` (data ISO, opcional): gravado pelo app logo depois do pedido, quando a pessoa pôde chamar a
-rodada na hora. Sem ele, o pedido espera a rodada diária. O app usa o campo para dizer se o resultado deve
-sair em minutos ou só na próxima rodada (`estadoDoPedido`, em `app/js/nucleo/dd.js`). Refazer um pedido parte
+análise na hora. Sem ele, o pedido espera a atualização diária. O app usa o campo para dizer se o resultado deve
+sair em minutos ou só na próxima atualização (`estadoDoPedido`, em `app/js/nucleo/dd.js`). Refazer um pedido parte
 das observações e dos anexos do anterior.
+
+`processo_informado` (opcional): número do processo no formato CNJ, digitado por quem pede a análise quando o
+anúncio não traz nenhum. O motor confere o formato e os dígitos verificadores e só usa o número quando nem o
+anúncio nem os documentos lidos têm um: ele serve para deduzir o ramo da Justiça e o tribunal e para a consulta
+ao DataJud, quando houver rede. O resultado diz de onde o número veio, em `fatos.processo_origem` e em `limites`.
+Número inválido é ignorado, com aviso em `limites` (sem repetir o que foi digitado); número diferente do que está
+no anúncio ou no edital também é ignorado, e `limites` mostra os dois.
 
 ## 4. Resultado (`dd/<imovelId>`)
 
@@ -70,7 +78,7 @@ das observações e dos anexos do anterior.
     "resumo": "De duas a cinco frases, diretas, com o que decide."
   },
   "fatos": {
-    "processo": "0000000-00.0000.8.26.0000", "vara": "", "comarca": "",
+    "processo": "0000000-00.0000.8.26.0000", "processo_origem": "", "vara": "", "comarca": "",
     "exequente": "", "executado": "", "natureza": "",
     "matricula": "", "cartorio": "", "area_ha": 0, "area_origem": "edital",
     "avaliacao": 0, "avaliacao_data": "AAAA-MM-DD",
@@ -116,6 +124,9 @@ Regras:
 - `gravidade`: `critico` (pode inviabilizar a compra ou o uso pretendido), `atencao` (exige providência
   ou custo relevante), `info` (contexto), `favoravel` (ponto positivo verificado).
 - `achados` vêm ordenados por gravidade (critico, atencao, info, favoravel) e, dentro dela, pela ordem do catálogo.
+- `fatos.processo_origem` (opcional) só existe quando o número do processo foi informado por quem pediu a análise:
+  "número do processo informado por quem pediu a análise; não consta do anúncio". Nesse caso o item
+  `tribunal_processo` da lista continua `pendente` até o número ser visto no edital.
 - Campos de `fatos` vazios são omitidos. `evidencias`, `base_legal` e `jurisprudencia` podem ser listas vazias.
 - `checklist.estado`: `pendente`, `feito`, `problema`, `nao_aplicavel`. O usuário pode marcar itens no app;
   as marcações ficam em `catalogo/<imovelId>.checklist` e não alteram o parecer. Cada item pode trazer `url`
@@ -124,9 +135,11 @@ Regras:
   `conferencia`, `fonte_oficial`, `controvertido` e `controversia` (seção 5).
 - Documento que não pôde ser baixado sai em `documentos[].obs` com o motivo e a orientação de anexar o arquivo
   ao pedido; em `limites`, os documentos não baixados pelo mesmo motivo saem numa linha só.
-- **Modalidade e ramo da Justiça.** O achado leva só as referências da regra que valem para a modalidade da
-  venda e, no leilão judicial, para o ramo da Justiça (`estadual`, `trabalho` ou `federal`). O ramo vem do
-  campo `ramo` do imóvel ou, na falta dele, do número CNJ do processo (dígito 8, 5 ou 4 depois do ano). Quando
+- **Modalidade e ramo da Justiça.** O achado leva só o texto e as referências da regra que valem para a
+  modalidade da venda e, no leilão judicial, só as referências do ramo da Justiça (`estadual`, `trabalho` ou
+  `federal`). `por_que_importa` e `o_que_fazer` saem com as partes gerais e as da modalidade (seção 5,
+  `por_que_partes`). O ramo vem do campo `ramo` do imóvel ou, na falta dele, do número CNJ do processo (dígito 8,
+  5 ou 4 depois do ano). Quando
   a regra tem parágrafo próprio para o ramo (`notas_ramo`), ele vem no fim de `por_que_importa`. Sem ramo
   conhecido, nada é escondido e `limites` avisa. A regra `leilao_trabalhista` só vira achado em leilão da
   Justiça do Trabalho.
@@ -154,7 +167,11 @@ uma cópia idêntica em `app/data/regras.json`). As telas não escrevem texto ju
   "titulo": "Há indicação de recurso ou ação pendente",
   "resumo": "Uma linha, para o cartão e para a explicação do sinal.",
   "em_resumo": "Uma ou duas frases para o leigo: o que pode acontecer com quem compra e com o dinheiro, e se é caso de desistir, pesquisar mais ou só reservar verba. Sem jargão e sem citar lei.",
-  "por_que_importa": "Parágrafo curto, para o advogado.",
+  "por_que_importa": "Parágrafo curto, para o advogado (o texto inteiro).",
+  "por_que_partes": [
+    {"texto": "Frase que vale para toda venda.", "modalidades": null},
+    {"texto": "Frase só do leilão judicial.", "modalidades": ["judicial"]}
+  ],
   "o_que_fazer": "Providências.",
   "base_legal": [
     {"id": "cpc-675", "ref": "CPC, art. 675, caput e parágrafo único", "url": "https://...", "nota": "Resumo: ...",
@@ -190,9 +207,22 @@ Campos e convenções:
   restringe o leilão judicial: o que tem `ramos` não vale para as outras modalidades; no leilão judicial sem
   ramo conhecido, vale (na dúvida, mostra-se tudo). As referências da Lei 6.830/1980 e as Súmulas 121 e 128
   do STJ estão marcadas com `federal` e os textos dizem que valem "se o processo for execução fiscal".
+- `por_que_partes` (nas regras com mais de uma modalidade): o mesmo texto de `por_que_importa` dividido em partes,
+  na ordem de leitura. `modalidades` diz a que tipos de venda a parte se aplica; `null` vale para todos. As partes
+  unidas por espaço formam exatamente `por_que_importa`. Quem conhece a modalidade do imóvel mostra as partes
+  gerais e as dela (em Python, `garimpo.dd.catalogo.texto_da_venda`). Fica o texto inteiro quando a regra não traz
+  o campo, quando a modalidade não é conhecida ou quando nenhuma parte vale para ela, o que hoje acontece em
+  `preco_vil_risco` na venda direta e na licitação e, só em `por_que_importa`, em `penhoras_multiplas` fora do
+  leilão judicial (as três frases tratam da arrematação em execução, inclusive a da hipoteca, que vem do
+  Código Civil, art. 1.501). Frases sobre "vendas da Caixa" valem para venda direta e
+  licitação, e também para o leilão extrajudicial quando a regra lista a referência da Caixa para ele.
+- `o_que_fazer_partes` (opcional): mesmo formato, para `o_que_fazer`. Só existe quando há providência própria de um
+  tipo de venda.
 - `notas_ramo`: parágrafo adicional da regra para o leilão daquele ramo, exibido depois de `por_que_importa`.
-- `base` (opcional, na regra `parcelamento_judicial` e no bloco `custos.parcelamento_judicial`): dispositivo
-  curto para exibir ao lado dos números.
+- `base` (opcional, nas regras `parcelamento_judicial` e `comissao_leiloeiro` e no bloco
+  `custos.parcelamento_judicial`): dispositivos para exibir ao lado dos números. Na comissão, são os rótulos
+  exatos das referências da própria regra, montados pelo gerador, e a tela tira os que não valem para o tipo de
+  venda do imóvel.
 - `confirmar`: frases simples. A tela põe o título; o relatório em Markdown põe os colchetes (seção 1).
 - Referência nova só entra com `verificado: true` quando a fonte foi vista na pesquisa, com endereço e
   trecho registrados na ficha em `docs/pesquisa/`. Sem isso entra com `verificado: false` e a afirmação
@@ -260,7 +290,8 @@ O catálogo é gerado por `tools/gerar_regras.py` a partir das fichas de verific
 `referencias.json`, o banco completo de referências para a análise aprofundada. Nunca edite os dois JSON à
 mão. Depois de gerar, copie `collector/garimpo/dd/regras.json` para `app/data/regras.json`: os testes conferem
 que os dois arquivos são idênticos. O gerador para com erro se faltar `em_resumo`, se algo controvertido não
-disser qual é a controvérsia, se uma pendência vier com colchetes ou se um item da lista apontar dispositivo de
+disser qual é a controvérsia, se as partes não somarem o texto inteiro, se uma frase que nomeia o tipo de venda
+ficar sem marca, se uma pendência vier com colchetes ou se um item da lista apontar dispositivo de
 referência não conferida.
 
 ## 6. Roteiro da análise aprofundada

@@ -14,6 +14,7 @@
  */
 import { ambiente, fotoValida, urlDoApp, urlSegura, usar } from "./plataforma.js";
 import { capaDoImovel, lerColecaoDeDados, montarColeta } from "./dados-banco.js";
+import { comAbsorvidos } from "./reunidos.js";
 import { paraIso } from "../dominio/imovel.js";
 
 const LIMITE_REMOTO_MS = 6000;
@@ -28,7 +29,7 @@ const RE_ID = /^[a-z0-9-]+$/;
  * @typedef {object} DadosCarregados
  * @property {"ok" | "erro"} fase
  * @property {object[]} imoveis imóveis válidos (campos de Imovel.para_dict, com pracas, sinais, fotos e docs sempre como listas)
- * @property {Map<string, object>} porId
+ * @property {Map<string, object>} porId também acha, pelo id antigo, o anúncio que foi reunido a outro (ver reunidos.js)
  * @property {object | null} meta conteúdo de meta.json, ou null se não pôde ser lido
  * @property {object[]} mudancas histórico (vazio quando o arquivo falta)
  * @property {{tipo: "embutido" | "remoto" | "banco", base: string, carregadoEm: string, versao?: string, gravadoEm?: string | null} | null} origem
@@ -135,7 +136,7 @@ function consolidar(brutos, { meta, mudancas, origem, ajustar }) {
   return {
     fase: "ok",
     imoveis,
-    porId,
+    porId: comAbsorvidos(porId),
     meta: meta !== null && typeof meta === "object" && !Array.isArray(meta) ? meta : null,
     mudancas: listaDeObjetos(mudancas),
     origem,

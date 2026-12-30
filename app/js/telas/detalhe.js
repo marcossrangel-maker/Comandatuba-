@@ -1,20 +1,22 @@
 /**
  * Tela de detalhe de um imóvel (rota #imovel-<id>): fotos ou mapa, fatos, leilão, nota, pontos de atenção,
- * custos, due diligence, documentos, descrição e histórico, com a barra de lance sempre à vista. Para imóvel do
+ * custos, pedido de análise, documentos, descrição e histórico, com a barra de lance sempre à vista. Para imóvel do
  * catálogo, "Meu acompanhamento" vem logo abaixo do título ou, em tela larga, na coluna da direita.
  * Cada seção fica em telas/detalhe/; os cálculos e textos puros, em telas/detalhe/calculos.js.
  */
 import { html, useRef, useState } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
+import { usarDocumento } from "../nucleo/colecoes.js";
+import { usarRegras } from "../nucleo/regras.js";
 import { urlSegura } from "../nucleo/plataforma.js";
-import { situacao } from "../dominio/imovel.js";
+import { comProcessoInformado, situacao } from "../dominio/imovel.js";
 import { distancia, tituloCurto } from "../dominio/formato.js";
 import { TopoTela } from "../ui/TopoTela.js";
 import { BotaoIcone } from "../ui/Botao.js";
 import { copiarComAviso, FolhaCopiar } from "../ui/Copiar.js";
 import { Esqueleto } from "../ui/Esqueleto.js";
 import { Icone } from "../ui/icones.js";
-import { FolhaRegra } from "../ui/Referencias.js";
+import { AvisoCatalogo, FolhaRegra } from "../ui/Referencias.js";
 import { Selo } from "../ui/Selo.js";
 import { classes } from "../ui/util.js";
 import { lugarDe, ruralAConfirmar } from "./detalhe/calculos.js";
@@ -56,7 +58,11 @@ export default function TelaDetalhe({ id }) {
   const [tentativa, definirTentativa] = useState(0);
   const pontos = useRef(null);
   const aoLado = usarMidia(COLUNA_AO_LADO);
-  const imovel = dados.porId.get(id);
+  const { catalogo: regras } = usarRegras();
+  // Endereço de um anúncio que a coleta reuniu a outro: `publicado` é o registro atual, com outro id.
+  const publicado = dados.porId.get(id);
+  const { doc: pedido } = usarDocumento("dd_pedidos", publicado?.id);
+  const imovel = comProcessoInformado(publicado, pedido);
 
   if (!imovel) {
     if (dados.fase === "carregando") return html`<${Carregando} />`;
@@ -128,6 +134,7 @@ export default function TelaDetalhe({ id }) {
         <${Descricao} imovel=${imovel} />
         <${Historico} id=${imovel.id} primeiraVez=${imovel.primeira_vez} />
         <${OutrasFontes} imovel=${imovel} />
+        <${AvisoCatalogo} catalogo=${regras} />
       </div>
       <div class="detalhe-lateral">
         <${Barra} imovel=${imovel} situacao=${s} />

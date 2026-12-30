@@ -149,18 +149,6 @@ export function maiuscula(texto) {
   return texto ? texto[0].toUpperCase() + texto.slice(1) : "";
 }
 
-/**
- * Deságio como desconto: 50 vira "-50%"; -10 (lance acima da avaliação) vira "+10%".
- * @param {number | null | undefined} desagio
- * @returns {string}
- */
-export function percentualDesagio(desagio) {
-  if (!finito(desagio)) return "";
-  const inteiro = Math.round(desagio);
-  if (inteiro === 0) return "0%";
-  return inteiro > 0 ? `-${inteiro}%` : `+${Math.abs(inteiro)}%`;
-}
-
 /** Partes de data e hora no horário de Brasília, como o anúncio informou. */
 function partesLocais(iso) {
   const p = partesIso(iso);
@@ -223,7 +211,7 @@ export function dataLonga(iso) {
 }
 
 /**
- * Data e hora breves para "Atualizado em 29/12 às 07h".
+ * Data e hora breves, como se fala, sem zero à esquerda na hora: "29/12 às 7h", "30/12 às 8h30".
  * @param {string | null | undefined} iso
  * @returns {string}
  */
@@ -232,7 +220,7 @@ export function dataHoraBreve(iso) {
   if (!p) return "";
   const dois = (n) => String(n).padStart(2, "0");
   let texto = `${dois(p.dia)}/${dois(p.mes)}`;
-  if (p.temHora) texto += ` às ${dois(p.hora)}h${p.minuto === 0 ? "" : dois(p.minuto)}`;
+  if (p.temHora) texto += ` às ${p.hora}h${p.minuto === 0 ? "" : dois(p.minuto)}`;
   return texto;
 }
 
@@ -346,6 +334,29 @@ export function separarConfirmar(texto) {
     texto: arrumarEspacos(partes.filter((p) => !p.marcado).map((p) => p.texto).join(" ")),
     confirmar: partes.filter((p) => p.marcado).map((p) => maiuscula(arrumarEspacos(p.texto))),
   };
+}
+
+/** De onde veio a Justiça mostrada, quando foi do número que a pessoa informou no pedido de análise. */
+export const ORIGEM_INFORMADA = "Pelo número de processo que você informou, não pelo anúncio.";
+
+/**
+ * Separa os endereços que vêm no meio de uma frase, para a tela mostrar um link curto no lugar de cada um.
+ * A pontuação que fecha a frase não faz parte do endereço.
+ * @param {unknown} texto
+ * @returns {{texto: string, url: string}[]} trechos na ordem; `url` só nos que são endereço
+ */
+export function separarEnderecos(texto) {
+  if (typeof texto !== "string") return [];
+  const partes = [];
+  let resto = 0;
+  for (const m of texto.matchAll(/https?:\/\/[^\s<>"]+/gi)) {
+    let url = m[0].replace(/[.,;:!?]+$/, "");
+    while (url.endsWith(")") && !url.includes("(")) url = url.slice(0, -1).replace(/[.,;:!?]+$/, "");
+    partes.push({ texto: texto.slice(resto, m.index), url: "" }, { texto: url, url });
+    resto = m.index + url.length;
+  }
+  partes.push({ texto: texto.slice(resto), url: "" });
+  return partes.filter((p) => p.texto);
 }
 
 /* ------------------------------------------------------------------ rótulos */

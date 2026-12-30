@@ -118,9 +118,13 @@ export function fatosDaAnalise(doc, imovel) {
     if (id === "ocupacao" && valores.length === 1 && /^(Ocupado|Desocupado)$/.test(valores[0]) && soDoAnuncio(doc, "ocupação")) {
       valores = [`${valores[0]}, segundo o anúncio`];
     }
-    return { id, rotulo, valores };
+    const informado = id === "processo" && processoInformado(doc);
+    return { id, rotulo: informado ? "Processo informado por você" : rotulo, valores };
   });
 }
+
+/** O motor marca a origem quando o número do processo veio do pedido, e não do anúncio nem de documento. */
+export const processoInformado = (doc) => ehTexto(doc?.fatos?.processo_origem);
 
 /** Nenhum documento foi lido: todos os fatos vieram do anúncio. */
 export const fatosSoDoAnuncio = (doc) => !documentoLido(doc);
@@ -216,8 +220,9 @@ function noPlural(obs) {
 function semJargao(frase) {
   return frase
     .replace(/\s*\(--sem-rede\)/g, "")
-    .replace(/download não feito/g, "o arquivo não foi baixado nesta rodada")
-    .replace(/Download não feito/g, "O arquivo não foi baixado nesta rodada");
+    .replace(/download não feito/g, "o arquivo não foi baixado desta vez")
+    .replace(/Download não feito/g, "O arquivo não foi baixado desta vez")
+    .replace(/nesta rodada/g, "desta vez");
 }
 
 /** Limites declarados, com os documentos que falharam pelo mesmo motivo em uma linha só e sem repetição. */

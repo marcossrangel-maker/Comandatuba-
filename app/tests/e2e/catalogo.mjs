@@ -128,14 +128,29 @@ async function percorrer({ abrir }, modo, tema, tela) {
   assert.match(await cartao(pagina, "ld-saiu").innerText(), /Chácara em Serra Negra[\s\S]*Fora dos dados atuais[\s\S]*R\$ 280 mil/);
   assert.match(await cartao(pagina, "demo-005").innerText(), /R\$ 290 mil[\s\S]*Definir/);
   assert.match(await cartao(pagina, "demo-004").innerText(), /Abaixo do mínimo[\s\S]*Aprovado[\s\S]*Checklist e anotações 3\/\d+/);
-  assert.match(await cartao(pagina, "demo-007").innerText(), /Due diligence: risco alto/);
-  assert.match(await cartao(pagina, "demo-009").innerText(), /Due diligence: pedida/);
+  assert.match(await cartao(pagina, "demo-007").innerText(), /Análise do imóvel: risco alto/);
+  assert.match(await cartao(pagina, "demo-009").innerText(), /Análise do imóvel: pedida/);
   assert.deepEqual(await alertas(pagina), ["dd", "saiu"]);
 
-  // Pendências e pontos de atenção no próprio cartão.
-  assert.match(await cartao(pagina, "demo-005").locator(t("pendencias")).innerText(), /\nSem lance máximo, checklist 0 de \d+/);
-  assert.match(await cartao(pagina, "demo-004").locator(t("pendencias")).innerText(), /\nMáximo abaixo do mínimo, checklist 3 de \d+/);
-  assert.ok((await pagina.locator(`${t("catalogo-item")} ${t("selos-de-alerta")}`).count()) > 0, "pontos de atenção nos cartões");
+  // Pendências no próprio cartão, com os alertas pelo nome; quem está no bloco de decisão não as repete.
+  for (const id of ["demo-005", "demo-004"]) {
+    assert.equal(await cartao(pagina, id).locator(`${t("pendencias")}, ${t("selos-de-alerta")}`).count(), 0, `${id} repete o bloco`);
+  }
+  assert.match(await cartao(pagina, "demo-009").locator(t("pendencias")).innerText(), /\nSem lance máximo, checklist 0 de \d+/);
+  const linhas = (await pagina.locator(t("pendencias")).allInnerTexts()).join("\n");
+  assert.match(linhas, /checklist \d+ de \d+, [a-zç]/, "alerta pelo nome");
+  assert.doesNotMatch(linhas, /, \d+ alertas?(\n|$)/, "alerta contado em vez de nomeado");
+  const repetidos = await pagina.locator(`${t("catalogo-item")}:has(${t("selos-de-alerta")}) ${t("pendencias")}`).allInnerTexts();
+  assert.deepEqual(repetidos, [], "etiqueta e linha não dizem o mesmo alerta");
+
+  // A aba avisa quantos pedem decisão, com o mesmo número do bloco.
+  const aba = pagina.locator(t("aba-catalogo"));
+  assert.equal(await aba.getAttribute("aria-label"), "Catálogo, 2 itens precisam de decisão");
+  assert.equal(await aba.locator(".aba-ponto").innerText(), "2");
+  if (tela.width >= 900) {
+    const [grupo, unico] = await Promise.all([pagina.locator(`${t("catalogo-grupo")}[data-grupo="hoje"]`).boundingBox(), cartao(pagina, "demo-005").boundingBox()]);
+    assert.ok(Math.abs(grupo.width - unico.width) < 1, "grupo de um imóvel usa a largura toda");
+  }
 
   // "Precisa de decisão": só leilão em até 7 dias, do mais urgente para o menos, dizendo o que falta.
   const decisao = (id) => pagina.locator(`${t("precisa-de-decisao")} ${t("decisao")}[data-id="${id}"]`);
@@ -228,6 +243,19 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await cartao(pagina, "demo-006").waitFor();
   await gravado(pagina, modo, "catalogo/demo-006", (d) => d?.notas === "Texto ainda não salvo", `${nome}: desfazer`);
 
+  // O coração do cartão deixa de acompanhar, avisa e desfaz com tudo o que havia.
+  await pagina.locator(t("aviso-acao")).waitFor({ state: "detached" });
+  const coracao = cartao(pagina, "demo-006").locator(t("catalogo-coracao"));
+  assert.equal(await coracao.getAttribute("aria-pressed"), "true");
+  assert.match(await coracao.getAttribute("aria-label"), /^Acompanhar /);
+  await coracao.click();
+  await cartao(pagina, "demo-006").waitFor({ state: "detached" });
+  await pagina.getByText("Saiu do catálogo").waitFor();
+  assert.ok(await pagina.evaluate(() => document.activeElement !== document.body), "o foco não se perde");
+  await pagina.getByRole("button", { name: "Desfazer" }).click();
+  await cartao(pagina, "demo-006").waitFor();
+  await gravado(pagina, modo, "catalogo/demo-006", (d) => d?.notas === "Texto ainda não salvo", `${nome}: desfazer pelo coração`);
+
   // Etapas; a escolha continua depois de ir ao imóvel e voltar.
   await pagina.evaluate(() => (document.getElementById("principal").scrollTop = 0));
   await pagina.locator(`${t("catalogo-visao")} [data-valor="etapas"]`).click();
@@ -277,6 +305,107 @@ async function percorrer({ abrir }, modo, tema, tela) {
   assert.deepEqual(problemas, [], `${nome}: erros de console ou pedidos com falha`);
   await fechar();
   console.log(`ok: ${nome}`);
+}
+
+/** Vistos recentemente: a visita é registrada pela rota; a lista aparece mesmo com o catálogo vazio. */
+async function vistos({ abrir }, modo, tema, tela) {
+  const nome = `catalogo-vistos-${modo}-${tela.width}`;
+  const { pagina, problemas, foto, fechar } = await abrir({ modo, tema, tela });
+  await pagina.waitForSelector(t("cartao"));
+  const ir = (hash) => pagina.evaluate((h) => (location.hash = h), hash);
+  const lista = () => pagina.locator(t("visto")).evaluateAll((l) => l.map((e) => e.dataset.id));
+  const gravados = (n) => gravado(pagina, modo, "config/app", (d) => (d?.vistos ?? []).length === n, `${nome}: ${n} vistos`);
+  await ir("#catalogo");
+  await pagina.waitForSelector(t("catalogo-vazio"));
+  assert.equal(await pagina.locator(t("vistos")).count(), 0);
+
+  for (const id of ["demo-001", "demo-005", "nao-existe", "demo-007"]) {
+    await ir(`#imovel-${id}`);
+    await pagina.waitForSelector(t("tela-detalhe"));
+    await pagina.waitForTimeout(60);
+  }
+  let doc = await gravados(3);
+  assert.deepEqual(doc.vistos.map((v) => v.id), ["demo-007", "demo-005", "demo-001"], "imóvel que não existe não entra");
+  // Voltar logo ao mesmo imóvel não grava outra vez.
+  await ir("#catalogo");
+  await ir("#imovel-demo-001");
+  await pagina.waitForTimeout(700);
+  assert.deepEqual((await ler(pagina, modo, "config/app")).vistos, doc.vistos);
+
+  await ir("#catalogo");
+  await pagina.waitForSelector(t("vistos"));
+  assert.equal(await pagina.locator(t("catalogo-vazio")).count(), 1, "aparece abaixo do estado vazio");
+  assert.deepEqual(await lista(), ["demo-007", "demo-005", "demo-001"]);
+  const hoje = pagina.locator(`${t("visto")}[data-id="demo-005"]`);
+  assert.match(await hoje.innerText(), /hoje[\s\S]*R\$ 290 mil/);
+  await conferirTela(pagina, nome);
+  await foto(nome);
+
+  // Limpar e desfazer.
+  await pagina.locator(t("vistos-limpar")).click();
+  await pagina.waitForSelector(t("vistos"), { state: "detached" });
+  await gravados(0);
+  await pagina.getByRole("button", { name: "Desfazer" }).click();
+  await pagina.waitForSelector(t("vistos"));
+  await gravados(3);
+
+  // Acompanhar tira da lista de vistos, põe no catálogo e acende o aviso da aba.
+  assert.equal(await pagina.locator(`${t("aba-catalogo")} .aba-ponto`).count(), 0);
+  await hoje.locator(t("visto-acompanhar")).click();
+  await cartao(pagina, "demo-005").waitFor();
+  assert.deepEqual(await lista(), ["demo-007", "demo-001"]);
+  await pagina.waitForSelector(`${t("aba-catalogo")} .aba-ponto`);
+  assert.equal(await pagina.locator(t("aba-catalogo")).getAttribute("aria-label"), "Catálogo, 1 item precisa de decisão");
+  await pagina.locator(`${t("visto")}[data-id="demo-001"] ${t("visto-link")}`).click();
+  await pagina.waitForFunction(() => location.hash === "#imovel-demo-001");
+
+  // Mais de um minuto depois, a nova visita leva o imóvel para o alto.
+  await ir("#catalogo");
+  await pagina.clock.fastForward(61000);
+  await ir("#imovel-demo-001");
+  await gravado(pagina, modo, "config/app", (d) => d.vistos[0].id === "demo-001", `${nome}: nova visita`);
+  if (modo === "artefato") assert.deepEqual(await pagina.evaluate(() => window.__falso.violacoes), [], "uso proibido do banco");
+  assert.deepEqual(problemas, [], nome);
+  await fechar();
+
+  // Aberto direto no imóvel: conta como visita.
+  const direto = await abrir({ modo, tema, tela, hash: "#imovel-demo-004" });
+  await gravado(direto.pagina, modo, "config/app", (d) => d?.vistos?.[0]?.id === "demo-004", `${nome}: aberto direto`);
+  assert.deepEqual(direto.problemas, []);
+  await direto.fechar();
+  console.log(`ok: ${nome}`);
+}
+
+/** Lance menor em outro anúncio: cartão, folha e planilha; e em "Leilões próximos". */
+async function lanceMenor({ abrir }) {
+  const { pagina, problemas, foto, fechar } = await abrir({
+    tela: ESTREITA,
+    hash: "#ajustes",
+    antes: (p) =>
+      p.context().route("**/data/imoveis.json*", async (rota) => {
+        const resposta = await rota.fetch();
+        const corpo = await resposta.json();
+        const lista = Array.isArray(corpo) ? corpo : corpo.imoveis;
+        lista.find((i) => i.id === "demo-005").lance_divergente = { lance_min: 250000, fonte: "Leiloeiro Teste", url: "https://www.example.com/outro", data: null };
+        await rota.fulfill({ response: resposta, json: corpo });
+      }),
+  });
+  await semear(pagina, "web", { "catalogo/demo-005": item("demo-005"), "catalogo/demo-004": item("demo-004") });
+  await pagina.evaluate(() => (location.hash = "#catalogo"));
+  const aviso = cartao(pagina, "demo-005").locator(t("lance-divergente"));
+  await aviso.waitFor();
+  assert.match(await aviso.innerText(), /Outro anúncio com lance menor: R\$\s250\.000,00 \(Leiloeiro Teste\)/);
+  assert.equal(await pagina.locator(t("lance-divergente")).count(), 1);
+  await foto("catalogo-lance-menor");
+  await cartao(pagina, "demo-005").locator(t("catalogo-etapa")).click();
+  assert.equal(await pagina.locator(t("catalogo-anuncio-menor")).getAttribute("href"), "https://www.example.com/outro");
+  await conferirTela(pagina, "folha com lance menor");
+  await pagina.keyboard.press("Escape");
+  await pagina.evaluate(() => (location.hash = "#novidades"));
+  await pagina.waitForSelector(`${t("linha-imovel")}[data-id="demo-005"] ${t("lance-divergente")}`);
+  assert.deepEqual(problemas, []);
+  await fechar();
+  console.log("ok: catalogo, lance menor em outro anúncio");
 }
 
 /** Dados fora do ar, regras fora do ar, banco mudo e cópia bloqueada. */
@@ -340,6 +469,12 @@ await comNavegador(async (f) => {
   const so = process.argv[2];
   if (!so || so === "falhas") await falhas(f);
   if (so === "falhas") return;
+  if (!so || so === "vistos") {
+    await vistos(f, "web", "light", ESTREITA);
+    await vistos(f, "artefato", "dark", LARGA);
+    await lanceMenor(f);
+  }
+  if (so === "vistos") return;
   await percorrer(f, "web", "light", ESTREITA);
   if (so === "um") return;
   await percorrer(f, "artefato", "dark", ESTREITA);

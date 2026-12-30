@@ -2,7 +2,8 @@
 import { html, useState } from "../../lib/preact-htm.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { juntarValores, plural } from "../../dominio/formato.js";
-import { gravidadeInfo, ListaBaseLegal, ListaConfirmar, ListaJurisprudencia } from "../../ui/Referencias.js";
+import { FaltaConferir, gravidadeInfo, ListaBaseLegal, ListaJurisprudencia } from "../../ui/Referencias.js";
+import { ComTermos } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { Selo } from "../../ui/Selo.js";
 import { classes, usarId } from "../../ui/util.js";
@@ -63,7 +64,7 @@ function Achado({ achado, origem, aberto, aoAlternar }) {
     </span>`;
   return html`<${Expansivel} classe="dd-achado" titulo=${cabeca} aberto=${aberto} aoAlternar=${aoAlternar}
     data-teste="achado" data-achado=${achado.id} data-gravidade=${achado.gravidade}>
-    ${ehTexto(achado.em_resumo) ? html`<${Bloco} titulo="Em resumo"><p class="ref-texto">${achado.em_resumo}</p><//>` : null}
+    ${ehTexto(achado.em_resumo) ? html`<${Bloco} titulo="Em resumo"><p class="ref-texto"><${ComTermos} texto=${achado.em_resumo} /></p><//>` : null}
     ${ehTexto(achado.o_que_vimos) ? html`<${Bloco} titulo="O que vimos"><p class="ref-texto">${juntarValores(achado.o_que_vimos)}</p><//>` : null}
     <${Bloco} titulo="Evidências">
       ${evidencias.length
@@ -72,10 +73,10 @@ function Achado({ achado, origem, aberto, aoAlternar }) {
             ${origem || "A análise não indicou trecho nem fonte para este ponto."}
           </p>`}
     <//>
-    ${ehTexto(achado.por_que_importa) ? html`<${Bloco} titulo="Por que importa"><p class="ref-texto">${achado.por_que_importa}</p><//>` : null}
-    ${ehTexto(achado.o_que_fazer) ? html`<${Bloco} titulo="O que fazer"><p class="ref-texto">${achado.o_que_fazer}</p><//>` : null}
-    ${ehTexto(achado.controversia) ? html`<${Bloco} titulo="Pontos controvertidos"><p class="ref-texto">${achado.controversia}</p><//>` : null}
-    ${confirmar.length ? html`<${Bloco} titulo="A confirmar antes de usar"><${ListaConfirmar} itens=${confirmar} /><//>` : null}
+    ${ehTexto(achado.por_que_importa) ? html`<${Bloco} titulo="Por que importa"><p class="ref-texto"><${ComTermos} texto=${achado.por_que_importa} /></p><//>` : null}
+    ${ehTexto(achado.o_que_fazer) ? html`<${Bloco} titulo="O que fazer"><p class="ref-texto"><${ComTermos} texto=${achado.o_que_fazer} /></p><//>` : null}
+    ${ehTexto(achado.controversia) ? html`<${Bloco} titulo="Pontos controvertidos"><p class="ref-texto"><${ComTermos} texto=${achado.controversia} /></p><//>` : null}
+    <${FaltaConferir} itens=${confirmar} />
     ${base.length
       ? html`<${ListaQueAbre} titulo=${`Base legal (${base.length})`} teste="abrir-base-legal"><${ListaBaseLegal} itens=${base} /><//>`
       : null}

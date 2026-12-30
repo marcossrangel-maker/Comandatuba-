@@ -21,9 +21,26 @@ Regras gerais:
   `preco_ha` são fotografias do momento da coleta; app e widget recalculam com o relógio atual.
 - Imóvel cuja fonte falhou em uma coleta não é marcado como removido.
 - Um registro é uma venda de um bem. Os outros anúncios da mesma venda ficam em `outras_fontes`:
-  `[{"fonte", "url", "id"?, "lance_min"?, "proxima_data"?}]`. `id` existe quando o anúncio foi
-  coletado como registro próprio e fundido; `lance_min` e `proxima_data` são os que aquele
-  anúncio mostra e podem divergir do registro principal (confira no site antes de decidir).
+  `[{"fonte", "url", "id"?, "lance_min"?, "proxima_data"?, "processo"?}]`. `id` existe quando o
+  anúncio foi coletado como registro próprio e fundido; `lance_min`, `proxima_data` e `processo`
+  são os que aquele anúncio mostra e podem divergir do registro principal (confira no site antes de
+  decidir).
+- O mesmo imóvel oferecido em dois processos no mesmo dia é um registro só: juntam-se os anúncios com
+  a mesma matrícula, no mesmo cartório ou no mesmo município, com áreas que diferem até 0,5%, leilão
+  no mesmo dia e a mesma situação, ainda que o processo, o preço ou o site sejam outros. Ficam
+  separados quando falta a matrícula, a área ou a data, quando falam de partes ideais diferentes (ou
+  iguais, com textos que podem ser de donos diferentes), de porções diferentes da mesma matrícula
+  ("gleba A" e "gleba B") ou quando uma avaliação é menor que 60% da outra. As demais regras estão no
+  início de `collector/garimpo/deduplicar.py`.
+- O registro que já era o principal na base continua sendo, com o mesmo `id`. O `id` do anúncio
+  reunido a ele deixa de ser um registro e passa a existir só em `outras_fontes[].id`: quem guarda
+  um `id` (catálogo, pedido de análise, link) e não o acha entre os registros deve procurá-lo ali. O
+  app (`app/js/nucleo/reunidos.js`), o relatório, a rotina e o comando `dd` já fazem isso, sem regravar
+  o documento antigo. Reunir ou separar anúncios já conhecidos não gera
+  mudança "saiu do site" nem "novo".
+- Anúncios reunidos com municípios diferentes: vale o que os textos ligam à localização do imóvel
+  ("situado em", "localizado em", "no município de"), nunca a cidade do cartório. Sem isso, ou se
+  os textos se contradizem, fica o município do registro principal.
 - `relacionados` (lista de ids, omitida quando vazia) aponta outros registros da mesma matrícula
   no mesmo município que ficaram separados: outro leilão do mesmo imóvel, outra fração ou um
   anúncio repetido com valores diferentes.
@@ -73,8 +90,8 @@ Onde os dados ficam:
 ## 1.1. Campos apurados do anúncio
 
 Todos são opcionais: ausente ou `null` quer dizer "não informado". O coletor os calcula em
-`collector/garimpo/enriquecer.py` e recalcula ramo, tribunal e data divergente sempre que junta
-anúncios.
+`collector/garimpo/enriquecer.py` e recalcula ramo, tribunal, data e lance divergentes sempre que
+junta anúncios.
 
 | Campo | Tipo | Regra |
 |---|---|---|
@@ -84,6 +101,7 @@ anúncios.
 | `tribunal` | sigla ou `null` | Só em leilão judicial: `TJSP` (e `TJ` + UF, `TJDFT`), `TRT1` a `TRT24`, `TRF1` a `TRF6`. Pelo campo `TR` do número CNJ; sem número, só quando o texto diz o tribunal ou a região, ou quando é vara estadual ou federal com sede declarada em SP. "Vara do Trabalho de São Paulo" não basta: fica `ramo` sem `tribunal`. |
 | `sinais_trechos` | objeto `{sinal: texto}` | Uma entrada para cada item de `sinais`, com até 200 caracteres: o trecho do anúncio (com reticências quando cortado) ou a frase do campo ou cálculo: "Campo de ocupação informado pela fonte: ocupado", "Lance mínimo de R$ 4.500.000 é 30% da avaliação de R$ 15.000.000", "Área de 0,10 ha, abaixo da fração mínima de parcelamento de 2 ha do município". Registro antigo sem o texto de origem: "Sinal registrado em coleta anterior; o trecho não está no texto guardado do anúncio". |
 | `data_divergente` | `{"data", "fonte", "url", "lance_min"}` ou `null` | Outro anúncio do mesmo imóvel (`outras_fontes`) indica data futura cujo dia de calendário (Brasília) é anterior ao da próxima praça do registro principal. Guarda a mais próxima. `data` é ISO com `-03:00`, `fonte` o nome legível do site (ou o host), `url` o outro anúncio, `lance_min` número ou `null`. Sem próxima praça com data, fica `null`. |
+| `lance_divergente` | `{"lance_min", "fonte", "url", "data"}` ou `null` | Outro anúncio do mesmo imóvel (`outras_fontes`), para o mesmo dia ou sem data, tem lance mínimo pelo menos 0,5% menor que o do registro principal. Guarda o menor. `lance_min` é número, `fonte` o nome legível do site (ou o host), `url` o outro anúncio, `data` ISO com `-03:00` ou `null`. Não conta o valor que é de outra praça do próprio registro, nem anúncio com data passada. O app só mostra enquanto for menor que o lance vigente. |
 
 Sinais (`sinais`), além dos que já existiam:
 
@@ -98,10 +116,18 @@ desmembrada") não acende sinal.
 
 Limpeza dos textos: `cartorio` sem identificação ("RI local", "CRI", "Cartório local") fica vazio
 ("1º RI local" permanece, porque informa o ofício); `titulo`, `endereco` e `descricao` saem sem
-escapes de barra invertida.
+escapes de barra invertida. Área em hectare, are e centiare ("21,07,30 hectares") sai em decimal em
+`area_texto` e no `titulo` ("21,0730 hectares"), e `area_ha` recebe a medida exata; a `descricao` fica
+como no anúncio.
+
+`confianca_rural`: fica em 0,55 no máximo (o app escreve "Rural a confirmar" abaixo de 0,6) quando o
+endereço ou o bairro é de loteamento urbano (quadra e lote, "Residencial", "Loteamento", "Conjunto
+Habitacional", "Jardim ...", "Vila ...", "Distrito Industrial") e o próprio anúncio não diz zona rural,
+sítio, chácara, fazenda ou estrada municipal. "Chácara urbana" não conta como dizer que é rural.
 
 Nota: quando há o fator `classificacao` ("não é certo que seja imóvel rural"), não entra o bônus
-genérico do fator `tipo` ("imóvel rural").
+genérico do fator `tipo` ("imóvel rural"). O fator vale -5 com confiança abaixo de 0,75 e -10 abaixo de
+0,6.
 
 ## 2. Busca salva (filtro)
 
@@ -121,10 +147,10 @@ Nunca vai para o repositório.
 |---|---|
 | `buscas/<id>` | Busca salva (seção 2) + `criada_em`. |
 | `catalogo/<imovelId>` | `{"id","etapa","lance_max","notas","adicionado_em","atualizado_em","foto"?,"capa"?,"resumo":{titulo,municipio,area_ha,lance_min,proxima_data,url,tipo?,modalidade?,ibge?,ramo?,tribunal?},"checklist":{chave:bool},"custos"?:{idDoItem:number},"alertas_vistos"?:{"dd":gerado_em da análise ou "sem data","saiu":"ausente"|"removido"}}`. `capa` é a peça da folha de capas (`{url,colunas,linhas,coluna,linha,largura,altura}`) guardada para o item continuar com imagem se sair dos dados. Em `custos`, o valor é percentual nos itens `pct_lance` de `regras.json` e reais nos itens `valor`. `etapa`: `interesse`, `analise`, `aprovado`, `lance_dado`, `arrematado`, `descartado`. |
-| `dd_pedidos/<imovelId>` | `{"id","pedido_em","status","nivel","obs","anexos":[{"id","nome","tipo"}],"resumo":{titulo,municipio,url},"disparado_em"?: ISO}`. `nivel`: `automatica` (padrão) ou `aprofundada`. `status`: `pendente`, `em_andamento`, `concluida`, `erro` (com `erro_msg`). Ver `docs/due-diligence.md`, seção 3. |
+| `dd_pedidos/<imovelId>` | `{"id","pedido_em","status","nivel","obs","anexos":[{"id","nome","tipo"}],"resumo":{titulo,municipio,url},"disparado_em"?: ISO,"processo_informado"?: "NNNNNNN-DD.AAAA.J.TR.OOOO"}`. `processo_informado` é o número que a pessoa conhece e o anúncio não traz. `nivel`: `automatica` (padrão) ou `aprofundada`. `status`: `pendente`, `em_andamento`, `concluida`, `erro` (com `erro_msg`). Ver `docs/due-diligence.md`, seção 3. |
 | `dd/<imovelId>` | Resultado da due diligence (ver `docs/due-diligence.md`). |
-| `relatorios/<AAAA-MM-DD>` | `{"gerado_em","periodo":{de,ate},"resumo":{...},"novos":[...],"proximos":[...],"mudancas":[...],"texto":"markdown"}`. Cada item de `novos` e `proximos` traz `proxima_data` (a do registro principal), `data_divergente` (acima) e `data_alerta` (a mais próxima das duas), que manda na lista dos próximos, nos alertas, nas contagens e em `dias`. O texto diz quando a data é a de outro anúncio e de que dia partem as contagens ("hoje", "em N dias"). O widget e o aviso de "leilão em até 3 dias" seguem a mesma data. |
-| `config/app` | `{"visto_ate": ISO, "tema": "auto|claro|escuro", "ordenacao": "...", "perfil": {orcamento_max, dist_max_km, area_min_ha, area_max_ha, preferencia: "casa"|"terreno"|"indiferente", atualizado_em}}`. O perfil fica guardado para uso futuro: hoje não altera a nota nem a lista. |
+| `relatorios/<AAAA-MM-DD>` | `{"gerado_em","periodo":{de,ate},"resumo":{...},"novos":[...],"proximos":[...],"mudancas":[...],"texto":"markdown"}`. Cada item de `novos` e `proximos` traz `proxima_data` (a do registro principal), `data_divergente` (acima), `lance_divergente` (o do registro, enquanto valer) e `data_alerta` (a mais próxima das duas datas), que manda na lista dos próximos, nos alertas, nas contagens e em `dias`. O texto diz quando a data é a de outro anúncio e, no fim, de que dia partem as contagens ("hoje", "em N dias"). Acompanhado com `lance_divergente` ganha uma linha nos alertas. O widget e o aviso de "leilão em até 3 dias" seguem a mesma data. |
+| `config/app` | `{"visto_ate": ISO, "tema": "auto|claro|escuro", "ordenacao": "...", "perfil": {orcamento_max, dist_max_km, area_min_ha, area_max_ha, preferencia: "casa"|"terreno"|"indiferente", atualizado_em}, "vistos"?: [{"id","em": ISO}], "relatorios_lidos"?: ["AAAA-MM-DD"]}`. O perfil preenche a folha de filtros quando a pessoa toca em "Usar meu perfil"; sozinho, não altera a nota nem a lista. `vistos` são os 12 últimos imóveis abertos, do mais recente para o mais antigo ("Vistos recentemente", no Catálogo). `relatorios_lidos` tira o selo "Não lido" do relatório. |
 | `config/rotina` | `{"coleta": "trig_...", "dd": "trig_...", "agenda": "...", "atualizado_em": ISO}`. Gravado pela rodada automática (`tools/rotina.py`), nunca pelo app, que o usa para oferecer "atualizar agora". |
 
 ## 4. Feed compacto (`data/feed.json`)

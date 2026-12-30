@@ -324,8 +324,8 @@ async function cartoesExplicados({ abrir }) {
   assert.equal(await no("com-casa", "cartao-construcao").innerText(), "Com casa");
   assert.equal(await no("so-galpao", "cartao-construcao").innerText(), "Com construção");
   assert.equal(await no("sem-nada", "cartao-construcao").count(), 0);
-  assert.match(await no("com-casa", "cartao-nota").textContent(), /Nota 88 de 100, triagem automática/);
-  assert.match(await no("com-casa", "cartao-desconto").innerText(), /^(-70%|70% abaixo) da avaliação$/);
+  assert.match(await no("com-casa", "cartao-nota").textContent(), /Nota de triagem 88 de 100: não é recomendação de compra/);
+  assert.match(await no("com-casa", "cartao-desconto").innerText(), /^70% abaixo\s+da avaliação$/);
   assert.equal(await no("com-casa", "cartao-evento").innerText(), "1ª praça");
   assert.equal(await no("venda", "cartao-evento").innerText(), "Venda direta");
   assert.match(await no("so-galpao", "cartao-por-area").innerText(), /\/m²$/);
@@ -341,6 +341,12 @@ async function cartoesExplicados({ abrir }) {
   // A faixa de tipos avisa que rola, e o aviso muda de lado no fim.
   const faixa = pagina.locator(".explorar-categorias");
   assert.equal(await faixa.getAttribute("data-mais"), "depois");
+  // O corte cai entre dois tipos: "Haras" inteiro antes da seta, "Glebas e áreas" todo atrás dela.
+  const seta = (await pagina.locator(t("mais-tipos")).boundingBox()).x;
+  const texto = (id) => pagina.locator(`${t(`categoria-${id}`)} span`).last().boundingBox();
+  const haras = await texto("haras");
+  assert.ok(haras.x + haras.width <= seta, "Haras cortado pela seta");
+  assert.ok((await texto("glebas")).x >= seta + 14, "sobra uma letra ao lado da seta");
   await pagina.locator(t("mais-tipos")).click();
   await pagina.waitForFunction(() => document.querySelector(".explorar-categorias").dataset.mais === "antes");
   assert.equal(await pagina.locator(t("mais-tipos")).isVisible(), false);
@@ -366,6 +372,25 @@ async function cartoesExplicados({ abrir }) {
   await pagina.locator(t("aplicar-filtros")).click();
   await conferirContagem(pagina, 1, "teto de R$ 1.000");
   assert.equal(await no("venda", "cartao-sem-preco").innerText(), "Sem preço informado");
+  assert.match(await pagina.locator(t("incompletos")).innerText(), /^1 anúncio sem preço informado entrou na lista\./);
+  await conferirTela(pagina, "360, aviso dos incompletos");
+  await foto("fumaca-360-incompletos");
+  await pagina.locator(t("incompletos-acao")).click();
+  await pagina.waitForSelector(t("saida"));
+  assert.equal(await pagina.locator(t("incompletos")).count(), 0);
+  await pagina.locator(t("aviso"), { hasText: "incompletos escondidos" }).locator(t("aviso-acao")).click();
+  await conferirContagem(pagina, 1, "desfazer devolve o incompleto");
+
+  // Com preço folgado, quem não informa o preço vem depois na ordem de relevância.
+  await pagina.locator(t("pilula-busca")).click();
+  await pagina.locator(t("preco-max")).fill("900000");
+  await pagina.locator(t("aplicar-filtros")).click();
+  await conferirContagem(pagina, lista.length, "teto folgado");
+  assert.equal(await pagina.locator(t("cartao")).last().getAttribute("data-id"), "venda");
+  await pagina.locator(t("pilula-busca")).click();
+  await pagina.locator(t("preco-max")).fill("1000");
+  await pagina.locator(t("aplicar-filtros")).click();
+  await conferirContagem(pagina, 1, "teto de R$ 1.000 de novo");
 
   // Toque duplo em remover critério: o segundo não abre o cartão que surge no lugar.
   await pagina.locator(t("pilula-busca")).click();
@@ -387,6 +412,75 @@ async function cartoesExplicados({ abrir }) {
   assert.deepEqual(problemas, [], "cartões: erros de console");
   await fechar();
   console.log("ok: cartões explicados, casa no filtro e toque duplo");
+}
+
+/** Um pouco além da distância, perfil de busca, cidade que não existe, termos do cartão e anel de foco. */
+async function ajudasDaBusca({ abrir }) {
+  const { pagina, problemas, foto, fechar } = await abrir({ modo: "artefato", tela: { width: 360, height: 740 } });
+  await pagina.route(/\/data\/imoveis\.json/, (rota) =>
+    rota.fulfill({ json: [
+      imovel("dentro", { dist_capital_km: 90, descricao: "Chácara com 1 dormitório.", tem_construcao: true }),
+      imovel("por-pouco", { dist_capital_km: 101, nota: 95 }),
+      imovel("longe", { dist_capital_km: 140 }),
+    ] }));
+  await pagina.reload();
+  await pagina.waitForSelector(t("cartao"));
+
+  // O anel de foco fica em volta do texto e termina antes dos cartões.
+  await pagina.locator(t("entender-termos")).focus();
+  await pagina.keyboard.press("Shift+Tab");
+  await pagina.keyboard.press("Tab");
+  const anel = await pagina.locator(`${t("entender-termos")} > span`).evaluate((el) => {
+    const e = getComputedStyle(el);
+    const folga = parseFloat(e.outlineOffset) + parseFloat(e.outlineWidth);
+    return { estilo: e.outlineStyle, raio: parseFloat(e.borderRadius), base: el.getBoundingClientRect().bottom + folga, cartao: document.querySelector(".cartao").getBoundingClientRect().top };
+  });
+  assert.ok(anel.estilo === "solid" && anel.raio > 0 && anel.base < anel.cartao, JSON.stringify(anel));
+  await pagina.keyboard.press("Enter");
+  await pagina.waitForSelector(t("folha-glossario"));
+  await pagina.waitForSelector(".glossario-termo");
+  const primeiros = (await pagina.locator(".glossario-termo").allInnerTexts()).slice(0, 2);
+  assert.deepEqual(primeiros, ["Nota (0 a 100)", "Praça (1ª e 2ª praça ou leilão)"]);
+  await conferirTela(pagina, "360, termos do cartão");
+  await foto("fumaca-360-termos");
+  await pagina.keyboard.press("Escape");
+  await pagina.waitForSelector(t("folha-glossario"), { state: "detached" });
+
+  // Sem perfil salvo não há botão. Cidade que não existe: a mensagem diz que ela não conta, e não some.
+  await pagina.locator(t("pilula-busca")).click();
+  assert.equal(await pagina.locator(t("usar-perfil")).count(), 0);
+  await pagina.locator(t("campo-municipio")).fill("Xyzabc");
+  await pagina.locator(t("termo-inclui")).focus();
+  await pagina.waitForTimeout(400);
+  assert.match(await pagina.locator(t("municipio-aviso")).innerText(), /não entra no filtro/);
+  await pagina.locator(`${t("distancia")} [data-valor="100"]`).click();
+  await pagina.locator(t("aplicar-filtros")).click();
+  await conferirContagem(pagina, 1, "até 100 km");
+  assert.equal(await pagina.locator(t("cartao-construcao")).innerText(), "Com casa");
+  assert.match(await pagina.locator(t("alem-da-distancia")).innerText(), /^Mais 1 imóvel um pouco além de 100 km \(até 110 km\)\./);
+  await conferirTela(pagina, "360, além da distância");
+  await foto("fumaca-360-alem");
+  await pagina.locator(t("alem-da-distancia-acao")).click();
+  await conferirContagem(pagina, 2, "até 110 km");
+  assert.equal(await pagina.locator(t("alem-da-distancia")).count(), 0);
+
+  // Perfil salvo em Ajustes: um toque preenche os critérios.
+  await pagina.evaluate(() => window.__falso.definir("config/app", { perfil: { orcamento_max: 1500000, dist_max_km: 150, area_min_ha: 1, area_max_ha: 10, preferencia: "casa" } }));
+  await pagina.locator(t("pilula-busca")).click();
+  await pagina.locator(t("usar-perfil")).click();
+  // O campo recebe o valor um desenho depois do toque.
+  await pagina.waitForFunction((s) => document.querySelector(s).value === "1.500.000", t("preco-max"));
+  assert.equal(await pagina.locator(t("area-min")).inputValue(), "1");
+  assert.equal(await pagina.locator(t("area-max")).inputValue(), "10");
+  assert.equal(await pagina.locator(`${t("distancia")} [data-valor="150"]`).getAttribute("aria-pressed"), "true");
+  assert.equal(await pagina.locator(".filtros .chip", { hasText: "Com casa ou construção" }).getAttribute("aria-pressed"), "true");
+  await conferirTela(pagina, "360, perfil");
+  await foto("fumaca-360-perfil");
+  await pagina.locator(t("aplicar-filtros")).click();
+  await conferirContagem(pagina, 1, "perfil aplicado");
+  assert.deepEqual(problemas, [], "ajudas da busca: erros de console");
+  await fechar();
+  console.log("ok: além da distância, perfil, cidade inexistente, termos e foco");
 }
 
 /** Imóvel fictício para os cartões. */
@@ -439,6 +533,14 @@ async function editarBusca({ abrir }) {
   await pagina.locator(t("tipo-chacara")).click();
   await conferirTela(pagina, "360, editar busca");
   await foto("fumaca-360-editar-busca");
+  // O nome também se edita aqui: vazio não passa, e o foco volta ao campo.
+  const nome = pagina.locator(t("nome-da-edicao"));
+  assert.equal(await nome.inputValue(), "Casa de campo perto de São Paulo");
+  await nome.fill("  ");
+  await pagina.locator(t("salvar-alteracoes")).click();
+  await pagina.waitForSelector("text=Dê um nome para a busca.");
+  assert.ok(await nome.evaluate((el) => el === document.activeElement));
+  await nome.fill("Sítios e chácaras");
   await pagina.locator(t("salvar-alteracoes")).click();
   await pagina.waitForSelector(t("folha-filtros"), { state: "detached" });
   await pagina.waitForFunction((s) => /chácaras/.test(document.querySelector(s).innerText), t("busca-criterios"));
@@ -447,6 +549,7 @@ async function editarBusca({ abrir }) {
   assert.equal(await pagina.evaluate(() => location.hash), "#buscas");
   await pagina.evaluate(() => (location.hash = "#explorar"));
   await conferirContagem(pagina, total, "editar não troca o filtro do Explorar");
+  assert.equal(await pagina.locator(t("busca-salva")).innerText(), "Sítios e chácaras", "o chip mostra o nome novo");
 
   // Busca nova: o botão principal é Salvar busca.
   await pagina.evaluate(() => (location.hash = "#buscas"));
@@ -490,6 +593,7 @@ await comNavegador(async (ferramentas) => {
   await percorrer(ferramentas, "artefato", "dark");
   await todosOsCampos(ferramentas);
   await cartoesExplicados(ferramentas);
+  await ajudasDaBusca(ferramentas);
   await editarBusca(ferramentas);
   await telaLarga(ferramentas);
 });

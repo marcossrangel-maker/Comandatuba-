@@ -4,7 +4,7 @@ import { precoPorArea } from "../../dominio/formato.js";
 import { classes } from "../../ui/util.js";
 import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
-import { areaDoAnuncioAcrescenta, construcaoDe, equivalentesDeArea, faltamNoAnuncio, nomeDoCartorio, rotuloDoLance } from "./calculos.js";
+import { areaDoAnuncioAcrescenta, construcaoDe, equivalentesDeArea, faltamNoAnuncio, nomeDoCartorio, rotuloDaMatricula, rotuloDoLance } from "./calculos.js";
 import { NomesExplicados } from "./Termos.js";
 import { Secao } from "./Secao.js";
 
@@ -57,19 +57,26 @@ export function Fatos({ imovel, situacao: s }) {
       />
       <${Fato} rotulo=${construcao.rotulo} valor=${construcao.valor} fim=${construcao.apoio} vazio="Não informada" nome="construcao" />
       <${Fato}
-        rotulo=${preco?.rotulo ?? "Preço por área"}
-        valor=${preco?.preco}
+        rotulo="Preço por área"
+        valor=${preco?.texto}
         apoio=${preco ? `Pelo ${rotuloDoLance(imovel).toLowerCase()}` : ""}
         vazio="Sem dados para calcular"
         nome="preco-por-area"
       />
       <${Fato} rotulo="Ocupação" valor=${ocupacao} apoio=${ocupacao ? "Segundo o anúncio" : ""} vazio="Não informada" />
-      <${Fato} rotulo=${html`<${Termo} id="matricula">Matrícula<//>`} valor=${imovel.matricula} vazio="Não informada" nome="matricula" />
+      <${Fato} rotulo=${html`<${Termo} id="matricula">${rotuloDaMatricula(imovel.matricula)}<//>`} valor=${imovel.matricula} vazio="Não informada" nome="matricula" />
       <${Fato} rotulo="Cartório" valor=${nomeDoCartorio(imovel.cartorio)} nome="cartorio" />
-      <${Fato} rotulo=${html`<${Termo} id="comitente">Comitente ou origem<//>`} valor=${imovel.origem} />
+      <${Fato} rotulo=${html`<${Termo} id="comitente">Quem vende<//>`} valor=${imovel.origem} nome="quem-vende" />
       <${Fato} rotulo="Leiloeiro" valor=${imovel.leiloeiro} />
       ${imovel.processo || imovel.modalidade === "judicial"
-        ? html`<${Fato} rotulo="Processo" valor=${imovel.processo} largo numeral />`
+        ? html`<${Fato}
+            rotulo=${imovel.processo_informado ? "Processo informado por você" : "Processo"}
+            valor=${imovel.processo || imovel.processo_informado}
+            apoio=${imovel.processo_informado ? "O anúncio não traz o número." : ""}
+            largo
+            numeral
+            nome="processo"
+          />`
         : null}
       ${lugar ? html`<${Fato} rotulo="Localização no anúncio" valor=${lugar} largo />` : null}
       ${cadastros.map(

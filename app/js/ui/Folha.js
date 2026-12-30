@@ -4,8 +4,8 @@
  * - O foco entra na folha ao abrir, fica preso nela (Tab dá a volta) e volta para quem abriu ao fechar.
  * - Esc, o véu e o botão fechar chamam `aoFechar`. O botão voltar (do aparelho ou do navegador) fecha só a
  *   folha de cima, em todos os ambientes (ver `usarVoltarFechaFolhas`).
- * - A folha de cima diz aos avisos (ui/Aviso.js) onde ficar, em `--aviso-base`: acima do rodapé dela, ou
- *   acima da própria folha quando ela é baixa demais para receber um aviso sem cobrir o cabeçalho.
+ * - A folha de cima diz aos avisos (ui/Aviso.js) onde ficar: acima dela, se houver espaço, ou logo abaixo do
+ *   cabeçalho, com o conteúdo descendo para dar lugar. Assim eles nunca cobrem uma opção nem um botão.
  * - A alça no alto é só decorativa.
  *
  * As folhas são desenhadas na raiz do app (main.js), nunca dentro da área que rola. Cada tela declara as
@@ -26,20 +26,21 @@ function alcancavel(el) {
 }
 
 /** Altura que um aviso de duas linhas ocupa, com as margens. */
-const ESPACO_DO_AVISO = 104;
+const ESPACO_DO_AVISO = 72;
 
-/** Publica em --aviso-base a distância entre a base da tela e o lugar dos avisos com esta folha aberta. */
+/**
+ * Publica o lugar dos avisos com esta folha aberta: em --aviso-base (distância até a base da tela) quando cabem
+ * acima dela; em --aviso-topo (distância até o alto), com data-aviso="dentro" na camada, quando não cabem.
+ */
 function posicionarAvisos(folha) {
   const camada = folha.parentElement;
-  const altura = (seletor) => folha.querySelector(`:scope > ${seletor}`)?.offsetHeight ?? 0;
-  const rodape = altura(".folha-rodape");
+  const topo = folha.querySelector(":scope > .folha-topo");
+  const raiz = document.documentElement.style;
   // offsetTop ignora a animação de entrada, que move a folha só por transform.
-  const livre = folha.offsetHeight - altura(".folha-topo") - altura(".folha-alca") - rodape;
-  const base =
-    livre >= ESPACO_DO_AVISO
-      ? camada.clientHeight - folha.offsetTop - folha.offsetHeight + rodape
-      : camada.clientHeight - folha.offsetTop;
-  document.documentElement.style.setProperty("--aviso-base", `${Math.max(0, Math.round(base))}px`);
+  const dentro = folha.offsetTop < ESPACO_DO_AVISO;
+  camada.dataset.aviso = dentro ? "dentro" : "acima";
+  raiz.setProperty("--aviso-base", `${Math.round(camada.clientHeight - folha.offsetTop)}px`);
+  raiz.setProperty("--aviso-topo", `${Math.round(folha.offsetTop + topo.offsetTop + topo.offsetHeight)}px`);
 }
 
 /**
@@ -83,10 +84,9 @@ export function Folha({ titulo, aoFechar, acao, rodape, cheia = false, inerte = 
     const observador = new ResizeObserver(medir);
     observador.observe(folha);
     observador.observe(folha.parentElement);
-    const pe = folha.querySelector(":scope > .folha-rodape");
-    if (pe) observador.observe(pe);
+    observador.observe(folha.querySelector(":scope > .folha-topo"));
     return () => observador.disconnect();
-  }, [inerte, !rodape]);
+  }, [inerte]);
 
   const aoTeclar = (evento) => {
     if (evento.key !== "Tab" || !ref.current) return;

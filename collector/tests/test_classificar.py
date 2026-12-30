@@ -27,22 +27,22 @@ SITIOS = [
     ("Sít. Santo Antônio, 3 alqueires", "", "sitio"),
     ("sitio boa esperanca", "casa de morada, curral e pomar", "sitio"),
     ("Chácara / Sítio", "", "sitio"),
-    ("Parte ideal sobre Sítio c/ 39,95 hectares", "", "sitio"),
+    ("Parte ideal sobre Sítio c/ 27,40 hectares", "", "sitio"),
     ("Sítio no bairro dos Pires", "", "sitio"),
     ("Imóvel rural em Atibaia", "denominado Sítio Recanto, com 5 ha", "sitio"),
     ("Gleba de terras com 4,33ha denominada Sítio São Sebastião", "", "sitio"),
-    ("Estância Ramos - imóvel rural", "", "sitio"),
+    ("Estância Aurora - imóvel rural", "", "sitio"),
     ("Granja com 3 galpões em Bastos", "zona rural", "sitio"),
     ("TERRENO RURAL - SITIO PALMEIRINHA COM ÁREA TOTAL DE 6,09Ha", "", "sitio"),
     ("Sítio na Fazenda Velha", "", "sitio"),
 ]
 CHACARAS = [
-    ("Chácara 833 m² em Terreno de 1.579 m²", "", "chacara"),
+    ("Chácara 620 m² em Terreno de 1.340 m²", "", "chacara"),
     ("CHACARA EM IBIUNA COM PISCINA", "", "chacara"),
     ("Chác. Santa Luzia - 2.000 m²", "", "chacara"),
     ("Chácara c/ 9,9353 hectares", "", "chacara"),
     ("Chácara com 1.257m² no distrito de Artemis", "", "chacara"),
-    ("(10%) Chácara, A.T. 1.746m² (Direitos)", "", "chacara"),
+    ("(10%) Chácara, A.T. 1.530m² (Direitos)", "", "chacara"),
     ("Chácara de recreio em Itatiba", "", "chacara"),
     ("Chácara no Jardim das Flores, Atibaia", "pomar e nascente", "chacara"),
     ("Rancho à beira do rio Paraná", "", "chacara"),
@@ -69,7 +69,7 @@ AREAS = [
     ("Área rural com benfeitorias - 11,43ha", "", "area_rural"),
     ("PROPRIEDADE RURAL EM CAPAO BONITO", "", "area_rural"),
     ("Área de terras com 48.400 m²", "", "area_rural"),
-    ("Direitos sobre Área 11 ha", "", "area_rural"),
+    ("Direitos sobre Área 14 ha", "", "area_rural"),
     ("Terreno", "constante de um imóvel rural, com a área de 6,0759 ha", "area_rural"),
     ("Terreno em zona rural", "", "area_rural"),
     ("Área com 3 alqueires", "", "area_rural"),
@@ -205,3 +205,46 @@ def test_e_rural():
     assert not e_rural(Classificacao("terreno", 0.9))
     assert not e_rural(Classificacao("sitio", 0.4))
     assert e_rural(Classificacao("sitio", 0.5))
+
+
+@pytest.mark.parametrize("bairro, endereco", [
+    ("RESIDENCIAL E COMERCIAL EXEMPLO", "AVENIDA FICTICIA, N. 00, Qd A, Lt 01"),
+    (None, "Rua Fictícia, lote 7, quadra B"),
+    ("Vila Exemplo", None),
+    ("Jd. Exemplo", "Rua Fictícia, 10"),
+    ("Loteamento Exemplo", None),
+    ("Distrito Industrial", None),
+    ("Conjunto Habitacional Exemplo", None),
+])
+def test_endereco_de_loteamento_urbano_deixa_o_rural_a_confirmar(bairro, endereco):
+    descricao = f"Tipo na lista: Gleba. Área do terreno: 13.000,00 m². Endereço: {endereco}, bairro {bairro}."
+    sem = classificar("Gleba em Atibaia", "", "Gleba", 1.3)
+    com = classificar("Gleba em Atibaia", descricao, "Gleba", 1.3, bairro=bairro, endereco=endereco)
+    assert sem.confianca >= 0.6 and com.confianca == 0.55 and com.tipo == sem.tipo and e_rural(com)
+
+
+@pytest.mark.parametrize("titulo, descricao, bairro, endereco", [
+    ("Sítio com 5 hectares", "", "Jardim Exemplo", None),
+    ("Chácara com casa", "", "Vila Exemplo", "Rua Fictícia, 10"),
+    ("Gleba com 13.000 m²", "Imóvel em zona rural.", "Residencial Exemplo", None),
+    ("Gleba com 13.000 m²", "Acesso pela estrada municipal.", "Vila Exemplo", None),
+    ("Gleba com 13.000 m²", "", "Jardim Exemplo", "Estrada Municipal do Exemplo, s/n"),
+    ("Gleba com 13.000 m²", "", "Bairro do Portão", "Estrada da Vila Exemplo, 517"),  # nome da estrada
+    ("Gleba com 13.000 m²", "", "Centro", None),
+])
+def test_quem_diz_que_e_rural_nao_perde_confianca(titulo, descricao, bairro, endereco):
+    antes = classificar(titulo, descricao, "Gleba", 1.3)
+    assert classificar(titulo, descricao, "Gleba", 1.3, bairro=bairro, endereco=endereco) == antes
+    assert antes.confianca >= 0.6
+
+
+def test_nome_rural_do_bairro_e_chacara_urbana_nao_dizem_que_o_imovel_e_rural():
+    c = classificar("Gleba em Atibaia", "Endereço: Rua Fictícia, Qd B, Lt 2, bairro Sítio de Recreio Exemplo.", "Gleba", 1.3,
+                    bairro="Sítio de Recreio Exemplo", endereco="Rua Fictícia, Qd B, Lt 2")
+    assert c.confianca == 0.55
+    assert classificar("Chácara urbana no centro", "", None, None, endereco="Rua Fictícia, 5, Jardim Exemplo").confianca == 0.55
+
+
+def test_sem_endereco_vale_o_loteamento_citado_no_texto():
+    texto = "Área de terras com 13.000 m², nesta cidade, no loteamento denominado Exemplo"
+    assert classificar(texto, "", "Gleba", 1.3).confianca == 0.55

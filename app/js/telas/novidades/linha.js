@@ -7,11 +7,12 @@ import { hrefDe } from "../../nucleo/rotas.js";
 import { imagensExibiveis } from "../../nucleo/imagens.js";
 import { Imagem } from "../../ui/Imagem.js";
 import { situacao } from "../../dominio/imovel.js";
-import { area, dataCurta, distancia, moeda, percentualDesagio, tituloCurto } from "../../dominio/formato.js";
+import { area, dataCurta, distancia, moeda, tituloCurto } from "../../dominio/formato.js";
 import { Contagem } from "../../ui/Contagem.js";
 import { MapaVinheta } from "../../ui/MapaVinheta.js";
-import { AvisoDeData } from "../catalogo/pecas.js";
-import { prazoDe, textoDaDivergencia } from "../catalogo/pendencias.js";
+import { textoDoDesconto } from "../../ui/cartao-etiquetas.js";
+import { AvisoDeData, AvisoDeLance } from "../catalogo/pecas.js";
+import { outroLanceDe, prazoDe, textoDaDivergencia, textoDoOutroLance } from "../catalogo/pendencias.js";
 
 function Miniatura({ imovel }) {
   const [falhas, definirFalhas] = useState(0);
@@ -32,6 +33,7 @@ function Miniatura({ imovel }) {
 export function LinhaImovel({ imovel, agora, extra }) {
   const s = situacao(imovel, agora);
   const meta = [area(imovel.area_ha), distancia(imovel.dist_capital_km)].filter(Boolean).join(" · ");
+  const desconto = textoDoDesconto(s.desagio);
   const semData = s.praca ? "Data a confirmar" : "Sem data marcada";
   const prazo = prazoDe(imovel, s, agora);
   const quando = prazo.iso ? dataCurta(prazo.iso) : s.status === "aberto" ? semData : "";
@@ -44,8 +46,8 @@ export function LinhaImovel({ imovel, agora, extra }) {
       ${meta ? html`<p class="novidades-linha-meta">${meta}</p>` : null}
       <p class="novidades-linha-valor">
         ${s.lance !== null ? html`<strong>${moeda(s.lance, { compacto: true })}</strong>` : html`<span>Valor não informado</span>`}
-        ${s.desagio !== null && s.desagio > 0
-          ? html`<span class="novidades-desagio">${percentualDesagio(s.desagio)}<span class="so-leitor"> da avaliação</span></span>`
+        ${desconto
+          ? html`<span class=${s.desagio > 0 ? "novidades-desagio" : undefined}>${desconto.curto}<span class="so-leitor"> da avaliação</span></span>`
           : null}
       </p>
       <p class="novidades-linha-data">
@@ -53,6 +55,7 @@ export function LinhaImovel({ imovel, agora, extra }) {
         <${Contagem} urgencia=${prazo.urgencia} />
       </p>
       <${AvisoDeData} texto=${textoDaDivergencia(prazo, s.quando === null ? null : s.praca.data)} />
+      <${AvisoDeLance} texto=${textoDoOutroLance(outroLanceDe(imovel, s, agora))} />
       ${extra}
     </div>
   </li>`;

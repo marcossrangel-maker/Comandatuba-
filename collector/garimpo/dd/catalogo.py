@@ -6,8 +6,9 @@ filtra por modalidade de venda e por ramo da Justiça: nada é reescrito. Cada c
 contaminar outra análise.
 
 Campos opcionais do catálogo (seção 5 de ``docs/due-diligence.md``): ``em_resumo``,
-``controversia``, ``ramos`` e ``notas_ramo`` nas regras; ``modalidades`` e ``ramos`` em cada
-referência; ``ramos``, ``tribunal``, ``regra`` e ``base`` nos itens da lista; ``glossario``.
+``controversia``, ``ramos``, ``notas_ramo``, ``base``, ``por_que_partes`` e ``o_que_fazer_partes``
+nas regras; ``modalidades`` e ``ramos`` em cada referência; ``ramos``, ``tribunal``, ``regra`` e
+``base`` nos itens da lista; ``glossario``.
 Catálogo antigo, sem eles, continua válido.
 """
 from __future__ import annotations
@@ -29,6 +30,7 @@ __all__ = [
     "checklist_do_imovel",
     "referencias_para",
     "nota_do_ramo",
+    "texto_da_venda",
     "pendencia_em_markdown",
 ]
 
@@ -36,6 +38,8 @@ ARQUIVO_REGRAS = Path(__file__).with_name("regras.json")
 
 _MODALIDADES_CONHECIDAS = ("judicial", "extrajudicial", "venda_direta", "licitacao")
 RAMOS = ("estadual", "trabalho", "federal")  # ramo da Justiça do leilão judicial
+# texto inteiro da regra e o campo opcional com o mesmo texto em partes, por modalidade de venda
+_PARTES = {"por_que_importa": "por_que_partes", "o_que_fazer": "o_que_fazer_partes"}
 
 
 @dataclass
@@ -84,6 +88,12 @@ def carregar_catalogo(caminho: Optional[Union[str, Path]] = None) -> Catalogo:
             _exigir(isinstance(regra.get(chave), str), f"regra {regra['id']} sem {chave}")
         for chave in ("base_legal", "jurisprudencia", "confirmar", "modalidades"):
             _exigir(isinstance(regra.get(chave), list), f"regra {regra['id']} sem a lista {chave}")
+        for chave in _PARTES.values():
+            partes = regra.get(chave)
+            _exigir(partes is None or (isinstance(partes, list) and all(
+                isinstance(p, dict) and isinstance(p.get("texto"), str)
+                and isinstance(p.get("modalidades"), (list, type(None))) for p in partes)),
+                f"regra {regra['id']} com {chave} malformado")
         _exigir(regra["id"] not in por_id, f"id repetido: {regra['id']}")
         por_id[regra["id"]] = regra
         sinal = regra.get("sinal")
@@ -188,6 +198,19 @@ def nota_do_ramo(regra: dict, modalidade: Optional[str], ramo: Optional[str]) ->
         return ""
     nota = notas.get(ramo)
     return nota if isinstance(nota, str) else ""
+
+
+def texto_da_venda(regra: dict, campo: str, modalidade: Optional[str]) -> str:
+    """``por_que_importa`` ou ``o_que_fazer`` só com as partes que valem para a modalidade da venda.
+
+    Entram as partes gerais (``modalidades`` nulo) e as da modalidade, na ordem do catálogo. Fica o
+    texto inteiro quando a regra não vem dividida, quando a modalidade não é conhecida e quando
+    nenhuma parte vale para ela (melhor mostrar tudo do que nada).
+    """
+    partes = regra.get(_PARTES[campo])
+    if not partes or modalidade not in _MODALIDADES_CONHECIDAS:
+        return regra[campo]
+    return " ".join(p["texto"] for p in partes if _aplica(p, modalidade)) or regra[campo]
 
 
 def pendencia_em_markdown(frase: str) -> str:

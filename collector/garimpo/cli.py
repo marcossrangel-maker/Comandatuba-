@@ -175,7 +175,7 @@ def _coletar(args: argparse.Namespace) -> int:
     dados = Path(args.dados)
 
     from .rede import Cliente
-    from .repositorio import consolidar, executar_coleta
+    from .repositorio import carregar_imoveis, consolidar, executar_coleta
 
     fontes = _escolher_fontes(_carregar_fontes(), args.fontes)
     if not fontes:
@@ -183,7 +183,8 @@ def _coletar(args: argparse.Namespace) -> int:
     publicadas = _capas_publicadas(args.capas_publicadas)  # erro de uso antes de ir à rede
     cliente = Cliente(cache_dir=Path(args.cache)) if args.cache else Cliente()
 
-    resultado = executar_coleta(fontes, cliente, agora)
+    principais = {i.id for i in carregar_imoveis(dados)}  # base corrompida é erro antes de ir à rede
+    resultado = executar_coleta(fontes, cliente, agora, principais=principais)
     dados.mkdir(parents=True, exist_ok=True)
     if (_meta_da_pasta(dados) or {}).get("exemplo") is True:
         _avisar("a pasta tinha dados fictícios de demonstração, que serão substituídos")
@@ -236,7 +237,7 @@ def _exemplo(args: argparse.Namespace) -> int:
                         "vazia (ou use --forcar para apagá-los)")
 
     from .deduplicar import deduplicar
-    from .exemplos import FONTES_EXEMPLO, gerar_exemplos
+    from .exemplos import FONTES_EXEMPLO, acrescentar_divergencias, gerar_exemplos
     from .repositorio import ResultadoColeta, consolidar
 
     imoveis = gerar_exemplos(agora, args.quantidade, args.semente)
@@ -249,6 +250,7 @@ def _exemplo(args: argparse.Namespace) -> int:
     # mesma fusão de anúncios repetidos que a coleta real faz
     imoveis = deduplicar(imoveis, {"exemplo-judicial": 10, "exemplo-leiloeiro": 20,
                                    "exemplo-banco": 30})
+    acrescentar_divergencias(imoveis, agora)
     dados.mkdir(parents=True, exist_ok=True)
     for nome in ARQUIVOS_DE_DADOS:  # demonstração não acumula histórico de uma geração anterior
         (dados / nome).unlink(missing_ok=True)
@@ -428,7 +430,7 @@ def _validar_imovel(d: dict, municipios_sp: dict[int, str]) -> list[str]:
 
 
 def _validar_apurados(d: dict, sinais: list) -> list[str]:
-    """Campos apurados pelo coletor: construção, justiça, origem dos sinais e data divergente."""
+    """Campos apurados pelo coletor: construção, justiça, origem dos sinais, data e lance divergentes."""
     problemas = []
     if d.get("tem_construcao") not in (None, True, False):
         problemas.append(f"tem_construcao precisa ser true, false ou null: {d['tem_construcao']!r}")
@@ -456,6 +458,33 @@ def _validar_apurados(d: dict, sinais: list) -> list[str]:
              or _eh_numero(divergente["lance_min"]) and divergente["lance_min"] > 0)
     ):
         problemas.append(f"data_divergente fora do formato {{data, fonte, url, lance_min}}: {divergente!r}")
+    lance = d.get("lance_divergente")
+    if lance is not None and not (
+        isinstance(lance, dict)
+        and _eh_numero(lance.get("lance_min")) and lance["lance_min"] > 0
+        and isinstance(lance.get("fonte"), str) and lance["fonte"]
+        and str(lance.get("url")).startswith(("https://", "http://"))
+        and (lance.get("data") is None or _iso_com_fuso(lance["data"]) is not None)
+    ):
+        problemas.append(f"lance_divergente fora do formato {{lance_min, fonte, url, data}}: {lance!r}")
+    elif lance is not None and not (_eh_numero(d.get("lance_min")) and lance["lance_min"] < d["lance_min"]):
+        problemas.append("lance_divergente precisa ser menor que o lance_min do registro")
+    return problemas + _validar_outras_fontes(d.get("outras_fontes", []))
+
+
+def _validar_outras_fontes(outras: Any) -> list[str]:
+    if not isinstance(outras, list) or not all(isinstance(o, dict) for o in outras):
+        return ["outras_fontes precisa ser uma lista de objetos"]
+    problemas = []
+    for o in outras:
+        if not str(o.get("url")).startswith(("https://", "http://")):
+            problemas.append(f"outras_fontes com url inválida: {o.get('url')!r}")
+        if o.get("lance_min") is not None and not (_eh_numero(o["lance_min"]) and o["lance_min"] > 0):
+            problemas.append(f"outras_fontes com lance_min que não é número positivo: {o['lance_min']!r}")
+        if o.get("proxima_data") is not None and _iso_com_fuso(o["proxima_data"]) is None:
+            problemas.append(f"outras_fontes com proxima_data fora do padrão ISO com -03:00: {o['proxima_data']!r}")
+        if o.get("processo") is not None and modelo.formatar_cnj(str(o["processo"])) != o["processo"]:
+            problemas.append(f"outras_fontes com processo fora do padrão CNJ: {o['processo']!r}")
     return problemas
 
 
@@ -717,7 +746,10 @@ def _dd(args: argparse.Namespace) -> int:
     if not _RE_ID.fullmatch(args.id):
         raise ErroDeUso(f"id fora do padrão [a-z0-9-]: {args.id!r}")
     imoveis = _lista_de_objetos(dados / "imoveis.json", obrigatorio=True)
-    imovel = next((i for i in imoveis if i.get("id") == args.id), None)
+    # O anúncio pode ter sido reunido a outro do mesmo imóvel depois do pedido: vale o registro que ficou.
+    imovel = next((i for i in imoveis if i.get("id") == args.id), None) or next(
+        (i for i in imoveis if any(isinstance(o, dict) and o.get("id") == args.id
+                                   for o in i.get("outras_fontes") or [])), None)
     if imovel is None:
         raise ErroDeUso(f"imóvel {args.id!r} não encontrado em {dados / 'imoveis.json'}")
     pedidos = [_pedido_de_documento(v) for v in args.doc or []]
@@ -742,13 +774,14 @@ def _dd(args: argparse.Namespace) -> int:
     catalogo = carregar_catalogo()
     cliente, cliente_datajud = (None, None) if args.sem_rede else _clientes_dd()
     documentos = _documentos_da_analise(imovel, pedidos, cliente)
-    numero = numero_do_processo(imovel, documentos)
+    numero = numero_do_processo(imovel, documentos, pedido)
     if args.sem_rede:
-        motivo = "sem acesso à internet nesta rodada" if numero else "sem número de processo para consultar"
+        motivo = "sem acesso à internet desta vez" if numero else "sem número de processo para consultar"
         consulta = nao_consultada(motivo, numero)
     else:
         consulta = consultar_processo(numero, cliente_datajud, agora=agora)
     resultado = analisar(imovel, documentos, catalogo=catalogo, agora=agora, consulta=consulta, pedido=pedido)
+    resultado["id"] = args.id  # o documento é do pedido: guarda o id pedido, ainda que o registro seja outro
 
     saida.parent.mkdir(parents=True, exist_ok=True)
     temporario = saida.with_name(saida.name + ".tmp")

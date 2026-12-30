@@ -2,8 +2,8 @@
  * O que ainda falta resolver em um imóvel acompanhado e a data que manda na agenda. Funções puras, usadas
  * pelo Catálogo e por Novidades, para as duas telas dizerem a mesma coisa.
  */
-import { deIso, instante, proximaDataEfetiva, urgencia } from "../../dominio/imovel.js";
-import { dataCurta, maiuscula, plural, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
+import { deIso, instante, lanceDivergente, proximaDataEfetiva, urgencia } from "../../dominio/imovel.js";
+import { dataCurta, maiuscula, moeda, plural, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
 
 /** Leilões em até tantos dias entram no bloco "Precisa de decisão". */
 export const DIAS_DE_DECISAO = 7;
@@ -42,6 +42,21 @@ export function textoDaDivergencia(prazo, isoDoAnuncio) {
 }
 
 /**
+ * Lance mínimo menor em outro anúncio do mesmo imóvel, só com o leilão aberto.
+ * @returns {{lance_min: number, fonte?: string, url?: string, data?: string | null} | null}
+ */
+export function outroLanceDe(imovel, sit, agora) {
+  return imovel && sit.status === "aberto" ? lanceDivergente(imovel, agora) : null;
+}
+
+/** "Outro anúncio com lance menor: R$ 700.000,00 (Superbid)." "" quando não há. */
+export function textoDoOutroLance(outro) {
+  if (!outro) return "";
+  const fonte = typeof outro.fonte === "string" ? outro.fonte.trim() : "";
+  return `Outro anúncio com lance menor: ${moeda(outro.lance_min)}${fonte ? ` (${fonte})` : ""}.`;
+}
+
+/**
  * Pendências de um imóvel acompanhado, na ordem em que pedem decisão. Vazio quando o leilão não está aberto,
  * quando a etapa já saiu da disputa ou quando está tudo resolvido.
  * @param {{aberto: boolean, etapa?: string, lanceMax: number | null, lance: number | null,
@@ -61,13 +76,12 @@ export function pendenciasDe({ aberto, etapa, lanceMax, lance, checklist, sinais
   return saida;
 }
 
-/** "Sem lance máximo, checklist 0 de 23, 1 alerta". "" sem pendência. */
-export function textoDasPendencias(pendencias) {
-  return maiuscula(pendencias.map((p) => p.texto).join(", "));
-}
-
-/** O mesmo, com os alertas pelo nome: "Sem lance máximo, checklist 0 de 23, recurso pendente". */
-export function textoDaDecisao(pendencias, sinais, quantos = 2) {
+/**
+ * "Sem lance máximo, checklist 0 de 23, recurso pendente". Os alertas vão pelo nome, até `quantos`, e o resto em
+ * número. É o único texto de pendências do app: bloco de decisão, cartão e Novidades dizem a mesma frase.
+ * @returns {string} "" sem pendência
+ */
+export function textoDasPendencias(pendencias, sinais = [], quantos = 2) {
   const nomes = sinaisOrdenados(sinais).map((s) => rotuloSinal(s).curto.toLowerCase());
   const resto = nomes.length - quantos;
   const alertas = [...nomes.slice(0, quantos), ...(resto > 0 ? [`mais ${plural(resto, "alerta", "alertas")}`] : [])];

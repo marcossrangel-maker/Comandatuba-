@@ -6,7 +6,7 @@
  * - folhas (opcional): {nome: Componente}, aberta com acoes.abrirFolha(nome, dados). O componente recebe
  *   {dados, aoFechar, inerte} e devolve uma <Folha>. As que servem a qualquer tela ficam em FOLHAS_GERAIS.
  */
-import { html, render, useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef } from "./lib/preact-htm.js";
+import { html, render, useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef, useState } from "./lib/preact-htm.js";
 import * as armazenamento from "./nucleo/armazenamento.js";
 import { ProvedorEstado, usarEstado } from "./nucleo/estado.js";
 import { aplicarTema } from "./nucleo/plataforma.js";
@@ -25,6 +25,9 @@ import * as ajustes from "./telas/ajustes.js";
 import * as buscas from "./telas/buscas.js";
 import * as detalhe from "./telas/detalhe.js";
 import * as dd from "./telas/dd.js";
+import { temPrazoCurto } from "./telas/catalogo/agenda.js";
+import { precisamDeDecisao } from "./telas/catalogo/pendencias.js";
+import { usarItens } from "./telas/catalogo/usarItens.js";
 import { contagemDaAba } from "./telas/novidades/calculo.js";
 
 /** Nome da rota -> módulo da tela, classe CSS (.tela-<css>) e nome lido por leitores de tela. */
@@ -35,7 +38,7 @@ const TELAS = {
   ajustes: { modulo: ajustes, css: "ajustes", nome: "Ajustes" },
   buscas: { modulo: buscas, css: "buscas", nome: "Buscas salvas" },
   imovel: { modulo: detalhe, css: "detalhe", nome: "Detalhe do imóvel", semAbas: true },
-  dd: { modulo: dd, css: "dd", nome: "Due diligence", semAbas: true },
+  dd: { modulo: dd, css: "dd", nome: "Análise do imóvel", semAbas: true },
 };
 
 /** Folhas que não pertencem a nenhuma tela. */
@@ -120,6 +123,18 @@ function PilhaDeFolhas() {
   );
 }
 
+/**
+ * Conta os itens do bloco "Precisa de decisão" com as mesmas peças da tela Catálogo. Não desenha nada: só existe
+ * enquanto há leilão perto entre os acompanhados, para não carregar regras e análises à toa na abertura.
+ */
+function ContaDecisoes({ aoContar }) {
+  const { itens } = usarItens();
+  const quantos = useMemo(() => precisamDeDecisao(itens).length, [itens]);
+  useEffect(() => aoContar(quantos), [quantos]);
+  useEffect(() => () => aoContar(0), []);
+  return null;
+}
+
 function Casca() {
   const rota = usarRota();
   const { dados, banco, folhas, novos, buscas, catalogo, config, agora, avisos, acoes } = usarEstado();
@@ -133,6 +148,12 @@ function Casca() {
     [dados, buscas, novos, catalogo, config.visto_ate, agora],
   );
 
+  const [decisoes, definirDecisoes] = useState(0);
+  const haPrazoCurto = useMemo(
+    () => dados.fase !== "carregando" && temPrazoCurto({ documentos: catalogo.values(), porId: dados.porId, agora }),
+    [dados, catalogo, agora],
+  );
+
   // Ao trocar de tela o foco vai para a área principal: leitores de tela anunciam o nome da tela nova.
   useEffect(() => {
     if (primeira.current) primeira.current = false;
@@ -140,7 +161,8 @@ function Casca() {
   }, [rota.hash]);
 
   return html`<div class=${classes("casca", tela.semAbas && "sem-abas")} inert=${folhas.some((f) => FOLHAS[f.nome])}>
-      <${BarraAbas} rota=${rota} contadores=${{ novidades }} />
+      <${BarraAbas} rota=${rota} contadores=${{ novidades, catalogo: decisoes }} />
+      ${haPrazoCurto ? html`<${ContaDecisoes} aoContar=${definirDecisoes} />` : null}
       <main class="principal" id="principal" data-rolagem tabindex="-1" aria-label=${tela.nome} ref=${principal} ...${aoRolar}>
         ${faixa
           ? html`<p class="faixa-estado" role="status" data-teste="faixa-estado">

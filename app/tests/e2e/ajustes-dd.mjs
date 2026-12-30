@@ -90,7 +90,7 @@ async function analiseArtefato(abrir, { tema, tela, nome }) {
 
   await definir(pagina, "dd_pedidos/demo-007", { id: "demo-007", pedido_em: "2026-12-29T08:30:00-03:00", status: "pendente", nivel: "aprofundada", obs: "Preocupa a ocupação.\nTenho a matrícula.", anexos: [{ id: "x1", nome: "matricula.pdf", tipo: "matricula" }], resumo: { titulo: "Sítio", municipio: "Atibaia" } });
   await pagina.waitForSelector(t("dd-pedido"));
-  assert.match(await pagina.locator(t("dd-pedido")).innerText(), /29\/12 às 08h30[\s\S]*Aprofundada[\s\S]*matricula\.pdf/);
+  assert.match(await pagina.locator(t("dd-pedido")).innerText(), /29\/12 às 8h30[\s\S]*Aprofundada[\s\S]*matricula\.pdf/);
   await conferirTela(pagina, `${nome} pendente`);
   await foto(`dd-${nome}-2-pendente`);
   await pagina.locator(t("cancelar-pedido")).click();
@@ -130,6 +130,9 @@ async function analiseArtefato(abrir, { tema, tela, nome }) {
   const ocupado = pagina.locator('[data-achado="ocupado"]');
   await ocupado.click();
   assert.equal(await ocupado.getAttribute("aria-expanded"), "true");
+  const faltaConferir = pagina.locator(`${t("abrir-falta-conferir")} summary`).first();
+  assert.match(await faltaConferir.innerText(), /O que falta conferir \(\d+\)/);
+  await faltaConferir.click();
   const aConfirmar = await pagina.locator(t("confirmar")).first().innerText();
   assert.ok(aConfirmar.trim().length > 10);
   assert.doesNotMatch(await pagina.locator(".tela").innerText(), /\[CONFIRMAR/, "a marca da análise vira frase limpa");
@@ -268,7 +271,7 @@ async function ajustesArtefato(abrir, { tema, tela, nome }) {
   // No artefato o app consulta o banco antes de cair nos dados de demonstração: espera a carga terminar.
   await pagina.waitForSelector(t("faixa-exemplo"));
   assert.equal(await pagina.locator(t("faixa-exemplo")).count(), 1);
-  assert.match(await pagina.locator(t("secao-dados")).innerText(), /29\/12 às 07h/);
+  assert.match(await pagina.locator(t("secao-dados")).innerText(), /29\/12 às 7h/);
   assert.match(await pagina.locator(t("totais")).innerText(), /lidos nas fontes, .*\d+ abertos agora, \d+ no filtro padrão\./);
   assert.doesNotMatch(await pagina.locator(t("secao-dados")).innerText(), /github|espelho/i);
   assert.equal(await pagina.locator(t("atualizar-agora")).count(), 0, "sem gatilho não há botão");
@@ -276,6 +279,19 @@ async function ajustesArtefato(abrir, { tema, tela, nome }) {
   await conferirTela(pagina, `${nome} ajustes`);
   await foto(`ajustes-${nome}-1`);
   await fotoInteira(aberto, `ajustes-${nome}-2-inteira`, tela);
+
+  // Atalhos do alto: levam à seção, com o foco no título, sem mudar o endereço.
+  for (const [id, titulo] of [["aparencia", "Aparência"], ["ajuda", "Ajuda"], ["dados", "Dados"], ["perfil", "Meu perfil de busca"], ["avisos", "Avisos"], ["meus-dados", "Meus dados"]]) {
+    await pagina.locator(t(`ajustes-ir-${id}`)).click();
+    assert.equal(await pagina.evaluate(() => document.activeElement.textContent), titulo);
+  }
+  await pagina.waitForTimeout(700);
+  assert.ok(await pagina.evaluate(() => document.activeElement.getBoundingClientRect().top < innerHeight / 2), "a seção pedida fica à vista");
+  assert.equal(await pagina.evaluate(() => location.hash), "#ajustes");
+  const colunas = await pagina.locator(".ajustes-coluna").evaluateAll((l) => l.map((c) => c.getBoundingClientRect().left));
+  assert.equal(colunas[0] < colunas[1], tela.width >= 1100, "duas colunas só em tela larga");
+  await pagina.evaluate(() => (document.getElementById("principal").scrollTop = 0));
+  assert.match(await pagina.locator(t("perfil")).innerText(), /botão Usar meu perfil preenche preço, distância e área/);
 
   // Glossário a um toque.
   await pagina.locator(t("abrir-glossario")).click();
@@ -312,6 +328,7 @@ async function ajustesArtefato(abrir, { tema, tela, nome }) {
 
   // Cópia: baixa, apaga tudo e restaura.
   await definir(pagina, "catalogo/demo-001", { id: "demo-001", etapa: "analise", lance_max: 500000, notas: "ver acesso", checklist: { edital: true }, resumo: { titulo: "Sítio", municipio: "Atibaia" } });
+  await definir(pagina, "config/app", { ...(await lerDoc(pagina, "config/app")), vistos: [{ id: "demo-002", em: "2026-12-28T10:00:00-03:00" }] });
   await definir(pagina, "buscas/b1", { id: "b1", nome: "Perto", ativo: true, notificar: true, tipos: ["sitio"], preco_max: 900000 });
   await pagina.waitForFunction((s) => /1 imóvel acompanhado e 1 busca salva/.test(document.querySelector(s).innerText.replace(/\s+/g, " ")), t("meus-dados"));
   await pagina.locator(t("baixar-dados")).click();
@@ -334,12 +351,13 @@ async function ajustesArtefato(abrir, { tema, tela, nome }) {
   assert.match(previa, /1 imóvel acompanhado \(1 novo\)/);
   assert.match(previa, /1 busca salva \(1 no lugar da atual\)/);
   assert.equal(await lerDoc(pagina, "catalogo/demo-001"), null, "nada muda antes de confirmar");
+  assert.match(previa, /vistos recentemente/);
   await conferirTela(pagina, `${nome} prévia`);
   await foto(`ajustes-${nome}-5-previa`);
   await pagina.locator(t("confirmar-restaurar")).click();
   await pagina.waitForSelector(t("folha-restaurar"), { state: "detached" });
   await esperarDoc(pagina, "catalogo/demo-001", (d) => d && d.lance_max === 500000 && d.checklist.edital === true && d.etapa === "analise");
-  await esperarDoc(pagina, "config/app", (d) => d && d.perfil && d.perfil.orcamento_max === 900000);
+  await esperarDoc(pagina, "config/app", (d) => d && d.perfil && d.perfil.orcamento_max === 900000 && d.vistos?.[0].id === "demo-002");
 
   // Área de transferência bloqueada: folha com o texto.
   await pagina.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("bloqueado")); });

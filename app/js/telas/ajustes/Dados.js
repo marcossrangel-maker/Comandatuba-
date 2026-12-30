@@ -92,13 +92,13 @@ function Rotina() {
   };
 
   return html`<div class="ajustes-rotina" data-teste="rotina">
-    <h3 class="ajustes-subtitulo">Rotina automática</h3>
+    <h3 class="ajustes-subtitulo">Atualização automática</h3>
     <p class="ajustes-apoio">
-      Cada rodada procura leilões nas fontes, recalcula as notas e processa os pedidos de análise. Às segundas e quintas ela também escreve o relatório que aparece em Novidades.
+      Cada atualização procura leilões nas fontes, recalcula as notas e processa os pedidos de análise. Às segundas e quintas ela também escreve o relatório que aparece em Novidades.
     </p>
     ${rotina === null
       ? html`<${Esqueleto} largura="70%" altura="18px" />`
-      : html`<p data-teste="agenda">${rotina.agenda ? html`<strong>Agenda:</strong> ${rotina.agenda}` : "A agenda das rodadas ainda não foi registrada."}</p>
+      : html`<p data-teste="agenda">${rotina.agenda ? html`<strong>Agenda:</strong> ${rotina.agenda}` : "A agenda das atualizações ainda não foi registrada."}</p>
           ${rotina.disponivel
             ? html`<${Botao} variante="secundario" icone="atualizar" onClick=${pedir} disabled=${envio.fase === "enviando" || envio.fase === "ok"} data-teste="atualizar-agora">
                 ${envio.fase === "enviando" ? "Pedindo..." : envio.fase === "ok" ? "Coleta pedida" : "Atualizar agora"}

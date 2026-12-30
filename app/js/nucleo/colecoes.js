@@ -4,6 +4,8 @@
  */
 import { useEffect, useState } from "../lib/preact-htm.js";
 import { colecao } from "./armazenamento.js";
+import { usarEstado } from "./estado.js";
+import { documentoDoImovel } from "./reunidos.js";
 
 /**
  * Lista viva de uma coleção.
@@ -22,11 +24,13 @@ export function usarColecao(nome) {
 }
 
 /**
- * Um documento de uma coleção, pelo id.
+ * Um documento de uma coleção, pelo id. Em `dd` e `dd_pedidos`, que são por imóvel, também acha o que foi gravado
+ * com o id de um anúncio depois reunido a este: para mexer no documento, use `doc.id`.
  * @returns {{doc: object | null, sincronizada: boolean}}
  */
 export function usarDocumento(nome, id) {
   const { lista, sincronizada } = usarColecao(nome);
-  const doc = id ? lista.find((d) => d && d.id === id) ?? null : null;
+  const { dados } = usarEstado();
+  const doc = nome === "dd" || nome === "dd_pedidos" ? documentoDoImovel(lista, id, dados.porId) : (lista.find((d) => d && d.id === id) ?? null);
   return { doc, sincronizada };
 }

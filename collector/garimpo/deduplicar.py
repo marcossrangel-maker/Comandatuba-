@@ -24,34 +24,44 @@ e. sites diferentes, mesmo município, áreas com até 0,5% de diferença, mesma
 f. sites diferentes, mesmo município, áreas com até 0,5% de diferença e mesmo lance mínimo
    vigente (ao centavo);
 g. sites diferentes, mesmo município, áreas iguais (0,05%) escritas com 4 ou mais algarismos
-   significativos, quando um dos anúncios não traz preço algum (linha de portal sem valores).
+   significativos, quando um dos anúncios não traz preço algum (linha de portal sem valores);
+h. mesma matrícula, no mesmo cartório ou no mesmo município, áreas com até 0,5% de diferença, leilão
+   no mesmo dia e a mesma situação, ainda que o processo e o preço sejam outros e que o site seja o
+   mesmo. É o lote repetido em duas execuções contra o mesmo dono: vendido um, o outro é fechado.
+   Não vale entre partes ideais que possam ser de pessoas diferentes nem entre porções diferentes
+   da mesma matrícula (ver ``_mesmo_objeto``).
 
 Nada mais fraco que isso une registros. Para não juntar lotes ou vendas diferentes:
 
-- dois anúncios do mesmo site só se unem pelas regras 0 e r; e dois grupos que tenham anúncios
+- dois anúncios do mesmo site só se unem pelas regras 0, r e h; e dois grupos que tenham anúncios
   do mesmo site não se unem pelas demais (se fossem o mesmo lote, a regra r os teria unido);
-- matrículas diferentes, ou processos diferentes, desmentem qualquer coincidência;
+- matrículas diferentes, ou (salvo na regra h) processos diferentes, desmentem qualquer coincidência;
 - com a mesma matrícula, área com mais de 5% de diferença indica partes diferentes; e, quando
   os anúncios não são do mesmo processo, também a falta de qualquer valor em comum (lance de
   alguma praça ou avaliação, com até 2% de diferença);
 - ordinais de cartório diferentes ("1º" e "2º") anulam a coincidência de matrícula;
 - um registro que combina com dois outros incompatíveis entre si fica só.
 
-Os registros que continuam separados mas têm a mesma matrícula no mesmo município (outro
-processo, outra parte ou outra venda do mesmo bem) ficam ligados em ``relacionados``.
+Os registros que continuam separados mas têm a mesma matrícula no mesmo município (outra data,
+outra parte ou outra venda do mesmo bem) ficam ligados em ``relacionados``.
+
+Quando os anúncios unidos dizem municípios diferentes, vale o que o texto liga à localização do
+imóvel ("situado em", "no município de"): alguns sites põem a comarca no campo da cidade.
 """
 from __future__ import annotations
 
 import copy
 import json
 import re
+import unicodedata
 from collections import defaultdict
 from dataclasses import fields
 from datetime import date
 from itertools import combinations
-from typing import Callable, Iterable, Optional
+from typing import Callable, Collection, Iterable, Optional
 from urllib.parse import urlsplit, urlunsplit
 
+from . import municipios
 from .modelo import BRT, SINAIS, Imovel, de_iso
 from .texto import sem_acento
 
@@ -63,6 +73,9 @@ TOLERANCIA_AREA_DUPLICATA = 0.005
 # Regra g: a área só identifica o imóvel quando é escrita com precisão e coincide de verdade.
 TOLERANCIA_AREA_EXATA = 0.0005
 ALGARISMOS_AREA_EXATA = 4
+# Regra h: avaliações do mesmo bem em processos diferentes variam, mas não passam disto. Abaixo, é
+# provável que um dos anúncios venda só uma parte.
+RAZAO_MINIMA_DE_AVALIACAO = 0.6
 
 _RE_ORDINAL = re.compile(r"(?<!\d)(\d{1,2})\s*(?:º|°|ª|\.º|o\b)")
 _VAZIOS = (None, "", [])
@@ -304,6 +317,131 @@ def _regra_fraca(a: Imovel, b: Imovel) -> bool:
     return _duplicata_evidente(a, b) or _mesma_area_e_lance(a, b) or _mesma_area_exata(a, b)
 
 
+# ----- regra h: o mesmo bem em lotes de processos diferentes --------------------
+
+_SINAIS_DO_OBJETO = ("fracao_ideal", "nua_propriedade", "direitos_possessorios")
+_RE_PARTE = re.compile(r"\b(?:partes?|frac(?:ao|oes)|metades?)\s+idea(?:l|is)\b|\bquotas?[\s-]+partes?\b|\bquinha?(?:o|oes)\b")
+_RE_PERCENTUAL = re.compile(r"(?<![\d.,])(\d{1,2}(?:[.,]\d+)?)\s*(?:%|por\s+cento)")
+_RE_ORDINARIA = re.compile(r"(?<![\d/])(\d{1,2})\s*/\s*(\d{1,3})(?![\d/])")
+_RE_MEIO_A_MEIO = re.compile(r"\bmetade\b")
+# "gleba B", "quinhão 2", "quadra C": a porção do todo que está à venda. "Lote 03" é a ordem no leilão.
+_RE_PORCAO = re.compile(
+    r"\b(gleba|quinhao|quadra|chacara|sitio|area|parte|unidade|remanescente)\s+(?:n[.º°o]*\s*)?([\"“']?)"
+    r"([a-z]|\d{1,3}|[ivx]{1,5})\b(?![.,/]\d|\s*(?:%|ha\b|m2|m²|hectares?|alqueires?))", re.IGNORECASE
+)
+_PALAVRAS_DE_UMA_LETRA = frozenset("aeo")  # "gleba e casa", "área a desmembrar": só maiúsculas dão nome à porção
+_RE_NUMERO_OU_DATA = re.compile(r"r\$\s*[\d.,]+|\d[\d./:-]*\d|\d")
+_PALAVRAS_DE_CARTORIO = frozenset(
+    "ri cri sri srgi cartorio oficio oficial serventia registro geral imobiliario imoveis imovel de do da dos das e "
+    "comarca municipio cidade local sp anexo anexos o a".split())
+
+
+def _texto_de(imovel: Imovel) -> str:
+    return sem_acento(f"{imovel.titulo} . {imovel.descricao}")
+
+
+def _percentuais(texto: str) -> set[float]:
+    achados = {round(float(p.replace(",", ".")), 2) for p in _RE_PERCENTUAL.findall(texto)}
+    achados |= {round(100 * int(n) / int(d), 2) for n, d in _RE_ORDINARIA.findall(texto) if 0 < int(n) < int(d)}
+    return achados | ({50.0} if _RE_MEIO_A_MEIO.search(texto) else set())
+
+
+def _partes_ideais(texto: str) -> set[float]:
+    """Percentuais escritos perto de "parte ideal" ou "fração ideal"."""
+    achados: set[float] = set()
+    for m in _RE_PARTE.finditer(texto):
+        achados |= _percentuais(texto[max(0, m.start() - 40):m.end() + 70])
+    return achados
+
+
+def _porcoes(imovel: Imovel) -> dict[str, set[str]]:
+    """``{"gleba": {"b"}}``: o nome da porção que o anúncio diz vender."""
+    decomposto = unicodedata.normalize("NFD", f"{imovel.titulo} . {imovel.descricao}")
+    texto = "".join(c for c in decomposto if not unicodedata.combining(c))
+    achadas: dict[str, set[str]] = defaultdict(set)
+    for nome, aspas, qual in _RE_PORCAO.findall(texto):
+        if aspas or qual not in _PALAVRAS_DE_UMA_LETRA:
+            achadas[nome.lower()].add(qual.lower())
+    return achadas
+
+
+def _sem_numeros(texto: str) -> str:
+    """O texto sem valores, datas e números: o que resta tem de ser igual em lotes de parte ideal."""
+    return " ".join(re.sub(r"[\W_]+", " ", _RE_NUMERO_OU_DATA.sub(" ", texto)).split())
+
+
+def _lugar_do_cartorio(cartorio: Optional[str]) -> tuple[str, ...]:
+    palavras = re.findall(r"[a-z]+", sem_acento(cartorio or "").replace("'", " "))
+    return tuple(p for p in palavras if p not in _PALAVRAS_DE_CARTORIO)
+
+
+def _mesmo_registro(a: Imovel, b: Imovel) -> bool:
+    """A matrícula é a mesma: número igual, no mesmo cartório ou no mesmo município."""
+    matricula = chave_matricula(a.matricula)
+    if matricula is None or matricula != chave_matricula(b.matricula) or _cartorios_divergem(a, b):
+        return False
+    la, lb = _lugar_do_cartorio(a.cartorio), _lugar_do_cartorio(b.cartorio)
+    if la and lb:
+        return la == lb
+    return a.ibge is not None and a.ibge == b.ibge
+
+
+def _mesmo_objeto(a: Imovel, b: Imovel) -> bool:
+    """Os dois vendem a mesma coisa: o todo, ou a mesma parte. Na dúvida, ``False``.
+
+    Duas partes ideais do mesmo tamanho podem ser quinhões de donos diferentes; só se unem quando os
+    anúncios dizem o mesmo, fora números de processo, valores e datas.
+    """
+    ta, tb = _texto_de(a), _texto_de(b)
+    parte_a, parte_b = _RE_PARTE.search(ta) is not None, _RE_PARTE.search(tb) is not None
+    if parte_a != parte_b or any((s in a.sinais) != (s in b.sinais) for s in _SINAIS_DO_OBJETO):
+        return False
+    if parte_a or "fracao_ideal" in a.sinais:
+        if _percentuais(ta) != _percentuais(tb) or _sem_numeros(ta) != _sem_numeros(tb):
+            return False
+    pa, pb = _porcoes(a), _porcoes(b)
+    if any(pa[nome] != pb[nome] for nome in pa.keys() & pb.keys()):
+        return False
+    if site_do_anuncio(a) == site_do_anuncio(b):
+        if pa != pb:
+            return False
+        processo = _chave_processo(a.processo)
+        if processo is not None and processo == _chave_processo(b.processo) and _sem_numeros(ta) != _sem_numeros(tb):
+            return False  # a mesma execução, em dois lotes do mesmo site: podem ser duas porções
+    if "maior_area" in a.sinais or "maior_area" in b.sinais:  # duas porções iguais do mesmo todo
+        return _sem_numeros(ta) == _sem_numeros(tb) and pa == pb
+    return True
+
+
+def _mesma_parte(a: Imovel, b: Imovel) -> bool:
+    """Os dois falam em parte ideal, com os mesmos percentuais, ou nenhum fala."""
+    ta, tb = _texto_de(a), _texto_de(b)
+    return ((_RE_PARTE.search(ta) is None) == (_RE_PARTE.search(tb) is None)
+            and _partes_ideais(ta) == _partes_ideais(tb))
+
+
+def _dia_do_leilao(imovel: Imovel) -> Optional[date]:
+    """Dia da próxima praça ou, passadas todas, o da última."""
+    datas = _datas(imovel)
+    return _dia_da_proxima(imovel) or (max(datas) if datas else None)
+
+
+def _mesmo_bem_em_outro_lote(a: Imovel, b: Imovel) -> bool:
+    """Regra h."""
+    if not _mesmo_registro(a, b) or a.status != b.status:
+        return False
+    if not (a.area_ha and b.area_ha and _proximos(a.area_ha, b.area_ha, TOLERANCIA_AREA_DUPLICATA)):
+        return False
+    dia, datas_a, datas_b = _dia_do_leilao(a), _datas(a), _datas(b)
+    if dia is None or dia != _dia_do_leilao(b) or (datas_a and datas_b and not datas_a & datas_b):
+        return False
+    if a.avaliacao and b.avaliacao:
+        menor, maior = sorted((a.avaliacao, b.avaliacao))
+        if menor < RAZAO_MINIMA_DE_AVALIACAO * maior:
+            return False
+    return _mesmo_objeto(a, b)
+
+
 class _Grupos:
     """União e busca; a raiz é sempre o menor índice, o que mantém o resultado estável."""
 
@@ -347,6 +485,19 @@ class _Grupos:
                 or any(_lotes_diferentes(self.itens[i], self.itens[j])
                        for i in self.membros[a] for j in self.membros[b]))
 
+    def objetos_diferentes(self, a: int, b: int) -> bool:
+        """Grupos que a regra h não pode juntar: algum par vende outra coisa ou outra área."""
+        if self.matriculas[a] and self.matriculas[b] and not self.matriculas[a] & self.matriculas[b]:
+            return True
+        for i in self.membros[a]:
+            for j in self.membros[b]:
+                x, y = self.itens[i], self.itens[j]
+                if x.area_ha and y.area_ha and not _proximos(x.area_ha, y.area_ha, TOLERANCIA_AREA_MATRICULA):
+                    return True
+                if ("fracao_ideal" in x.sinais) != ("fracao_ideal" in y.sinais) or not _mesma_parte(x, y):
+                    return True
+        return False
+
 
 def _pares_por_chave(itens: list[Imovel]) -> tuple[list, list, list]:
     """Pares da regra 0 (mesmo id ou URL própria; URL apenas citada) e candidatos às demais.
@@ -369,9 +520,9 @@ def _pares_por_chave(itens: list[Imovel]) -> tuple[list, list, list]:
             citadas[url].append(k)
         if _chave_processo(i.processo):
             candidatos["processo", _chave_processo(i.processo)].append(k)
+        if chave_matricula(i.matricula):
+            candidatos["matricula", chave_matricula(i.matricula)].append(k)
         if i.ibge is not None:
-            if chave_matricula(i.matricula):
-                candidatos["matricula", chave_matricula(i.matricula), i.ibge].append(k)
             if _lance_da_primeira(i) is not None:
                 candidatos["primeira", round(_lance_da_primeira(i), 2), i.ibge].append(k)
             if i.lance_min is not None:
@@ -445,6 +596,7 @@ def _agrupar(itens: list[Imovel]) -> list[list[Imovel]]:
     _unir_sem_ambiguidade(grupos, itens, pares, _replica, grupos.desmentidos)
     _unir_sem_ambiguidade(grupos, itens, pares, _regra_forte, grupos.incompativeis)
     _unir_sem_ambiguidade(grupos, itens, pares, _regra_fraca, grupos.incompativeis)
+    _unir_sem_ambiguidade(grupos, itens, pares, _mesmo_bem_em_outro_lote, grupos.objetos_diferentes)
 
     resultado: dict[int, list[Imovel]] = defaultdict(list)
     for k, imovel in enumerate(itens):
@@ -464,9 +616,9 @@ _BLOCOS = (
     ("nota", ("nota", "nota_fatores")),
 )
 _NUNCA = {"id", "fonte", "url", "outras_fontes", "relacionados", "fotos", "docs", "sinais",
-          "sinais_trechos", "tem_construcao", "data_divergente", "desagio_pct", "preco_ha"}
+          "sinais_trechos", "tem_construcao", "data_divergente", "lance_divergente", "desagio_pct", "preco_ha"}
 # Campos calculados a partir dos outros: não contam para escolher o registro principal.
-_DERIVADOS = {"tem_construcao", "ramo", "tribunal", "sinais_trechos", "data_divergente"}
+_DERIVADOS = {"tem_construcao", "ramo", "tribunal", "sinais_trechos", "data_divergente", "lance_divergente"}
 
 
 def _vazio(valor) -> bool:
@@ -565,11 +717,34 @@ def fundir_campos(base: Imovel, outros: Iterable[Imovel]) -> Imovel:
     return base
 
 
+def _acertar_municipio(principal: Imovel, grupo: list[Imovel]) -> None:
+    """Anúncios do mesmo imóvel em municípios diferentes: vale o que os textos ligam à localização.
+
+    O campo da cidade às vezes traz a comarca ou a cidade do leilão. A troca só acontece quando todos
+    os textos que dizem o lugar concordam e algum anúncio do grupo já está nesse município.
+    """
+    if len({i.ibge for i in grupo if i.ibge is not None}) < 2:
+        return
+    ditos = {int(m["ibge"]) for i in grupo
+             if (m := municipios.da_localizacao(f"{i.titulo}. {i.descricao}")) is not None}
+    if len(ditos) != 1 or principal.ibge in ditos:
+        return
+    certo = next((i for i in grupo if i.ibge in ditos), None)
+    if certo is None:
+        return
+    for campo in ("municipio", "ibge", "dist_capital_km", "mesorregiao"):
+        setattr(principal, campo, getattr(certo, campo))
+    if principal.geo_precisao in (None, "municipio"):
+        for campo in ("lat", "lon", "geo_precisao"):
+            setattr(principal, campo, getattr(certo, campo))
+
+
 def _fundir(grupo: list[Imovel]) -> Imovel:
     if len(grupo) == 1:
         return grupo[0]
     principal = copy.deepcopy(grupo[0])
     outros = grupo[1:]
+    _acertar_municipio(principal, grupo)
     fundir_campos(principal, outros)
 
     # Cada anúncio do grupo fica em ``outras_fontes`` com o lance e a data que ele mostra: os
@@ -581,6 +756,8 @@ def _fundir(grupo: list[Imovel]) -> Imovel:
             propria["lance_min"] = registro.lance_min
         if registro.proxima_data:
             propria["proxima_data"] = registro.proxima_data
+        if registro.processo:
+            propria["processo"] = registro.processo
         for entrada in [propria] + registro.outras_fontes:
             chave = (entrada.get("fonte") or "", entrada.get("id") or "", entrada.get("url") or "")
             if entrada.get("id") != principal.id:
@@ -598,13 +775,18 @@ def _completude(imovel: Imovel) -> int:
     return sum(not _vazio(getattr(imovel, f.name)) for f in fields(Imovel) if f.name not in _DERIVADOS)
 
 
-def deduplicar(imoveis: list[Imovel], prioridades: dict[str, int]) -> list[Imovel]:
+def deduplicar(imoveis: list[Imovel], prioridades: dict[str, int],
+               principais: Collection[str] = ()) -> list[Imovel]:
     """Devolve um registro por imóvel, ordenado por id, sem alterar a entrada.
 
-    O principal é o da fonte de menor prioridade; no empate, o mais completo e depois o id.
+    O principal é o da fonte de menor prioridade; no empate, o que já era o principal na base
+    (``principais``: ids dela), o mais completo e depois o id. Sem isso, dois lotes do mesmo imóvel
+    com preços diferentes poderiam se alternar de uma coleta para a outra, como se o preço mudasse.
     """
+    conhecidos = set(principais)
     ordenados = sorted(imoveis, key=lambda i: (
         prioridades.get(i.fonte, PRIORIDADE_PADRAO),
+        i.id not in conhecidos,
         -_completude(i),
         i.id,
         json.dumps(i.para_dict(), sort_keys=True, ensure_ascii=False),
@@ -617,7 +799,7 @@ def deduplicar(imoveis: list[Imovel], prioridades: dict[str, int]) -> list[Imove
 def ligar_relacionados(imoveis: list[Imovel]) -> None:
     """Preenche ``relacionados``: outros registros da mesma matrícula no mesmo município.
 
-    São vendas que a deduplicação manteve separadas (outro processo, outra parte ou outra praça
+    São vendas que a deduplicação manteve separadas (outra data, outra parte ou outra praça
     do mesmo bem). Quem dá lance em uma precisa saber da outra.
     """
     por_chave: dict[tuple, list[Imovel]] = defaultdict(list)

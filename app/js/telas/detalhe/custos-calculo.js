@@ -73,7 +73,18 @@ export function faltaOrcar(itens, valores) {
 }
 
 /**
- * Resumo da conta, sempre com o valor que está no campo: "Com o seu máximo de R$ 900.000, o total estimado é
+ * Rótulo do total: diz se a conta está completa e com que valor ela foi feita.
+ * @param {{lance: number, minimo: number | null, maximo: number | null, parcial: boolean, venda: boolean}} p
+ */
+export function rotuloDoTotal({ lance, minimo, maximo, parcial, venda }) {
+  let com = venda ? "com este preço" : "com este lance";
+  if (lance === maximo) com = "com o seu máximo";
+  else if (lance === minimo) com = venda ? "com o preço de venda" : "com o lance mínimo";
+  return `Total ${parcial ? "parcial" : "estimado"} ${com}`;
+}
+
+/**
+ * A conta em uma frase, para quem ouve a tela, sempre com o valor que está no campo: "Com o seu máximo de R$ 900.000, o total estimado é
  * R$ 963.000."
  * @param {{lance: number, total: number, minimo: number | null, maximo: number | null, parcial: boolean, venda: boolean}} p
  */

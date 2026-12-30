@@ -27,6 +27,7 @@ __all__ = [
     "parse_numero_br",
     "AreaLida",
     "parse_area",
+    "area_decimal",
     "parse_area_construida",
     "parse_data_hora",
     "cnj_valido",
@@ -306,8 +307,9 @@ class AreaLida:
     """Área de terra lida de um texto."""
 
     ha: float       # área em hectares
-    texto: str      # trecho original ("5 alqueires paulistas", "12,1 ha")
+    texto: str      # trecho original ("5 alqueires paulistas", "12,1 ha"); "13,91,10 ha" sai decimal
     unidade: str    # "ha", "m2" ou "alqueire"
+    centiares: bool = False  # escrita em hectare, are e centiare: é a medida exata do registro
 
 
 _UNIDADE_HA = r"(?:hectares?\b|hect\b\.?|has?\b)"
@@ -320,6 +322,8 @@ _RE_AREA = re.compile(
     rf"(?P<un>(?P<ha>{_UNIDADE_HA})|(?P<m2>{_UNIDADE_M2})|(?P<alq>{_UNIDADE_ALQ}))"
 )
 _RE_INCRA = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+)[.,](\d{2})[.,](\d{2})")
+# "13,91,10 hectares": 13 hectares, 91 ares e 10 centiares
+_RE_AREA_HA_A_CA = re.compile(rf"(?<!\w)(?<!\d[.,/]){_RE_INCRA.pattern}(?=\s*(?:\([^()\d]{{2,90}}\)\s*)?{_UNIDADE_HA})", re.I)
 _RE_ARES = re.compile(
     r"\s*,?\s*(?:e\s+)?(\d{1,2})\s*(?:(?P<ares>ares?\b)|a\b)\s*,?\s*(?:e\s+)?(?:(\d{1,2})\s*(?:centiares?\b|ca\b))?"
 )
@@ -438,6 +442,7 @@ class _Candidato:
     fraca: bool = False     # área útil, privativa ou comum (não é "construída" em sentido estrito)
     construcao: Optional[str] = None
     parcial: bool = False
+    centiares: bool = False
 
 
 def _candidatos_de_area(texto: Any) -> list[_Candidato]:
@@ -457,6 +462,14 @@ def _candidatos_de_area(texto: Any) -> list[_Candidato]:
         achados.append(cand)
         fim_anterior = cand.fim
     return achados
+
+
+def area_decimal(texto: str) -> str:
+    """Troca hectare, are e centiare pela forma decimal: "13,91,10 hectares" vira "13,9110 hectares"."""
+    def decimal(m: re.Match[str]) -> str:
+        return f"{m.group(1).lstrip('0') or '0'},{m.group(2)}{m.group(3)}"
+
+    return _RE_AREA_HA_A_CA.sub(decimal, texto)
 
 
 def _montar_candidato(original: str, n: str, m: re.Match[str]) -> Optional[_Candidato]:
@@ -520,7 +533,8 @@ def _montar_candidato(original: str, n: str, m: re.Match[str]) -> Optional[_Cand
     trecho = _RE_ESPACOS.sub(" ", original[m.start("num"):fim]).strip().rstrip(".,;")
     return _Candidato(
         inicio=m.start("num"), fim=fim, unidade=unidade, ha=round(ha, 6), m2=round(ha * 10000.0, 4),
-        texto=trecho,
+        texto=area_decimal(trecho) if unidade == "ha" else trecho,
+        centiares=unidade == "ha" and _RE_AREA_HA_A_CA.search(trecho) is not None,
     )
 
 
@@ -640,7 +654,8 @@ def parse_area(texto: Any) -> Optional[AreaLida]:
     melhor = min(terras, key=lambda c: (-c.pontos, c.inicio))
     if melhor.unidade != "ha":
         melhor = _preferir_hectares(texto, melhor, terras)
-    return AreaLida(ha=round(melhor.ha, 4), texto=melhor.texto, unidade=melhor.unidade)
+    return AreaLida(ha=round(melhor.ha, 4), texto=melhor.texto, unidade=melhor.unidade,
+                    centiares=melhor.centiares)
 
 
 def _preferir_hectares(texto: Any, melhor: _Candidato, terras: list[_Candidato]) -> _Candidato:

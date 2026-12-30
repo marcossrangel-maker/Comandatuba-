@@ -14,6 +14,8 @@ Escolhas de interpretação:
 - A data que manda nas listas, nos alertas e nas contagens é a mais próxima entre a próxima praça
   do registro principal e ``data_divergente.data`` (outro anúncio do mesmo imóvel com leilão antes).
   Quando é a divergente, o texto diz isso. ``proxima_data`` segue sendo a do registro principal.
+- Quem acompanha um anúncio que depois foi reunido a outro do mesmo imóvel (o id dele está em
+  ``outras_fontes``) continua acompanhando o imóvel, pelo registro que ficou.
 - Lotes acompanhados na etapa ``descartado`` não aparecem. Na etapa ``arrematado`` continuam
   contados, mas não geram alerta nem entram nos próximos leilões.
 - Sem nenhuma busca salva ativa, vale o filtro padrão com o nome "Todos os rurais".
@@ -108,12 +110,27 @@ def _aberto(d: Mapping[str, Any], agora: datetime) -> bool:
     return not d.get("pracas") or proxima_praca(dict(d), agora) is not None
 
 
+def _lance_divergente(d: Mapping[str, Any], vigente: Any, agora: datetime) -> Optional[dict]:
+    """O campo ``lance_divergente`` do registro, se ainda vale: menor que o vigente e sem data passada."""
+    outro = d.get("lance_divergente")
+    if not isinstance(outro, Mapping):
+        return None
+    lance, vigente = _numero(outro.get("lance_min")), _numero(vigente)
+    if lance is None or vigente is None or not 0 < lance < vigente:
+        return None
+    if outro.get("data") is not None:
+        quando = _instante(outro["data"])
+        if quando is None or quando < agora:
+            return None
+    return dict(outro)
+
+
 def _item(d: Mapping[str, Any], agora: datetime) -> dict:
     from .filtros import data_divergente, desagio_pct, lance_vigente, proxima_praca
 
     bruto = dict(d)
     praca = proxima_praca(bruto, agora) or {}
-    divergente = data_divergente(bruto, agora)
+    divergente, lance = data_divergente(bruto, agora), lance_vigente(bruto, agora)
     return {
         "id": d.get("id"),
         "titulo": d.get("titulo"),
@@ -121,13 +138,14 @@ def _item(d: Mapping[str, Any], agora: datetime) -> dict:
         "municipio": d.get("municipio"),
         "dist_capital_km": d.get("dist_capital_km"),
         "area_ha": d.get("area_ha"),
-        "lance_min": lance_vigente(bruto, agora),
+        "lance_min": lance,
         "avaliacao": d.get("avaliacao"),
         "desagio_pct": desagio_pct(bruto, agora),
         "proxima_data": praca.get("data"),
         "praca": praca.get("n"),
         "data_divergente": divergente,
         "data_alerta": divergente["data"] if divergente else praca.get("data"),
+        "lance_divergente": _lance_divergente(d, lance, agora),
         "modalidade": d.get("modalidade"),
         "sinais": list(d.get("sinais") or []),
         "nota": d.get("nota"),
@@ -217,6 +235,16 @@ def frase_data_divergente(item: Mapping[str, Any], com_link: bool = False) -> Op
             f"principal de {principal:%d/%m}: confira no site do leiloeiro")
 
 
+def frase_lance_divergente(item: Mapping[str, Any]) -> Optional[str]:
+    """O aviso de que outro anúncio do mesmo imóvel tem lance mínimo menor, ou ``None``."""
+    div = item.get("lance_divergente")
+    if not isinstance(div, Mapping) or _reais(div.get("lance_min")) is None:
+        return None
+    fonte = _limpo(div.get("fonte"))
+    onde = f" ({_link(fonte, div.get('url'))})" if fonte else ""
+    return f"outro anúncio do mesmo imóvel com lance mínimo menor: {_reais(div['lance_min'])}{onde}"
+
+
 def _nome_praca(n: Any) -> str:
     if n == 0:
         return "encerramento"
@@ -247,6 +275,17 @@ def _catalogo_por_id(catalogo: Iterable[Mapping[str, Any]]) -> dict[str, Mapping
         for c in catalogo
         if c.get("id") and c.get("etapa") != "descartado"
     }
+
+
+def _pelo_registro_atual(
+    seguidos: Mapping[str, Mapping[str, Any]], atuais: Mapping[str, str]
+) -> dict[str, Mapping[str, Any]]:
+    """Troca o id de um anúncio reunido a outro pelo do registro que ficou; o acompanhado direto prevalece."""
+    saida = {ident: entrada for ident, entrada in seguidos.items() if ident not in atuais}
+    for ident, entrada in sorted(seguidos.items()):
+        if ident in atuais:
+            saida.setdefault(atuais[ident], entrada)
+    return saida
 
 
 def _alertas_do_catalogo(
@@ -296,6 +335,9 @@ def _alertas_do_catalogo(
                 if item["lance_min"] is not None:
                     frase += f", lance mínimo {_reais(item['lance_min'])}"
             urgentes.append((quando, frase + "."))
+        menor = frase_lance_divergente(item)
+        if menor:
+            outros.append(f"{titulo}{local}: {menor}. No anúncio principal, {_reais(item['lance_min'])}.")
         teto, lance = _numero(entrada.get("lance_max")), item["lance_min"]
         if teto and lance is not None and lance > teto:
             outros.append(f"O lance mínimo de {titulo}{local} ({_reais(lance)}) está acima do "
@@ -309,10 +351,11 @@ def _mudancas(
     por_id: Mapping[str, Mapping[str, Any]],
     desde: datetime,
     agora: datetime,
+    atuais: Mapping[str, str],
 ) -> list[dict]:
     saida = []
     for m in mudancas:
-        ident = m.get("id")
+        ident = atuais.get(m.get("id"), m.get("id"))
         quando = _instante(m.get("quando"))
         if ident not in seguidos or m.get("tipo") not in _EVENTOS_ACOMPANHADOS:
             continue
@@ -354,8 +397,12 @@ def montar_relatorio(
 
     dados = [_como_dict(i) for i in imoveis]
     por_id = {d["id"]: d for d in dados if d.get("id")}
-    seguidos = _catalogo_por_id(catalogo)
+    # id de anúncio reunido a outro -> id do registro em que ele está
+    atuais = {str(o["id"]): d["id"] for d in dados if d.get("id") for o in d.get("outras_fontes") or []
+              if isinstance(o, Mapping) and o.get("id") and str(o["id"]) not in por_id}
+    seguidos = _pelo_registro_atual(_catalogo_por_id(catalogo), atuais)
     descartados = {str(c.get("id")) for c in catalogo if c.get("etapa") == "descartado"}
+    descartados |= {atuais[i] for i in descartados if i in atuais and atuais[i] not in seguidos}
     abertos = [d for d in dados if _aberto(d, agora)]
 
     dia_inicial, dia_final = desde.astimezone(BRT).date(), agora.astimezone(BRT).date()
@@ -434,7 +481,7 @@ def montar_relatorio(
     if gerado and agora - gerado > DADOS_VELHOS:
         alertas.append(f"Os dados são de {_data_curta(gerado)}. Confira datas e valores na fonte.")
 
-    eventos = _mudancas(mudancas, seguidos, por_id, desde, agora)
+    eventos = _mudancas(mudancas, seguidos, por_id, desde, agora, atuais)
     com_leilao = [i for i in proximos if i["acompanhado"]]
     return {
         "gerado_em": iso(agora),
@@ -546,9 +593,6 @@ def para_markdown(rel: dict) -> str:
         "",
         f"Período: de {_data_curta(desde)} a {_data_curta(agora)} ({agora:%d/%m/%Y}).",
         "",
-        f'Contagens de dias ("hoje", "amanhã", "em N dias") feitas a partir de {agora:%d/%m/%Y}. '
-        "O app conta a partir do dia em que é aberto.",
-        "",
         "## Resumo",
         "",
         f"- {_plural(r['abertos'], 'anúncio aberto', 'anúncios abertos')}",
@@ -607,7 +651,9 @@ def para_markdown(rel: dict) -> str:
         "Nenhuma mudança nos lotes acompanhados."]
 
     linhas += ["", "Confira datas, valores e condições no edital e no site da fonte antes de "
-                   "qualquer decisão.", ""]
+                   "qualquer decisão.",
+               "", f'Contagens de dias ("hoje", "amanhã", "em N dias") feitas a partir de {agora:%d/%m/%Y}. '
+                   "O app conta a partir do dia em que é aberto.", ""]
     return "\n".join(linhas)
 
 

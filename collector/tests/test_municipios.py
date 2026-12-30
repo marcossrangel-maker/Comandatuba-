@@ -144,3 +144,24 @@ def test_distancia():
     d = mu.distancia_km(-23.5505, -46.6333, campinas["lat"], campinas["lon"])
     assert 75 < d < 95
     assert mu.distancia_km(0, 0, 0, 1) == pytest.approx(111.19, abs=0.1)
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("Sítio, situado na Fazenda Exemplo, Jarinu/SP. CRI n.º 1.234 de Atibaia/SP.", "Jarinu"),
+    ("Sítio situado à Estrada Municipal, Socorro/SP. CRI local", "Socorro"),
+    ("Imóvel no município de Bofete, comarca de Porangaba/SP", "Bofete"),
+    ("Gleba localizada em Atibaia, com 2 ha", "Atibaia"),
+    ("Área situada na Rua Atibaia, Campinas/SP", "Campinas"),
+    ("Sítio localizado em Embu-Guaçu/SP", "Embu-Guaçu"),
+    ("Matrícula 1.234 do CRI de Bauru/SP", None),
+    ("Leilão da comarca de Bauru/SP. Sítio com casa.", None),
+    ("Cartório do município de Bauru/SP", None),
+    ("Situado em Atibaia/SP, localizado no bairro do Portão, Jarinu/SP", None),
+    ("Situado no bairro da Serra. Vara Cível de Bauru/SP", None),
+    ("Sítio situado em Bauru/MG", None),
+    ("", None),
+    (None, None),
+])
+def test_da_localizacao(texto, esperado):
+    achado = mu.da_localizacao(texto)
+    assert (achado and achado["nome"]) == esperado

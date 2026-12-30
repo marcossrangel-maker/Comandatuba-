@@ -1,4 +1,5 @@
 """Testes do gerador de dados fictícios."""
+import copy
 import json
 from collections import Counter
 from datetime import date, datetime, timedelta
@@ -7,7 +8,8 @@ import pytest
 
 from garimpo import municipios
 from garimpo.classificar import classificar
-from garimpo.exemplos import AVISO, FONTES_EXEMPLO, gerar_exemplos
+from garimpo.deduplicar import deduplicar
+from garimpo.exemplos import AVISO, FONTES_EXEMPLO, acrescentar_divergencias, gerar_exemplos
 from garimpo.modelo import BRT, MODALIDADES, SINAIS, TIPOS, de_iso
 from garimpo.texto import cnj_valido
 
@@ -174,3 +176,18 @@ def test_passa_pelo_enriquecimento_quando_disponivel(exemplos):
     assert len(enriquecidos) >= 0.9 * len(exemplos)
     assert any(i.sinais for i in enriquecidos)
     assert any(i.proxima_data for i in enriquecidos)
+
+
+def test_divergencias_mudam_um_registro_e_nada_mais():
+    imoveis = deduplicar(gerar_exemplos(AGORA, 60), {})
+    antes = copy.deepcopy(imoveis)
+    mudado = acrescentar_divergencias(imoveis, AGORA)
+    assert [i.id for i in imoveis] == [i.id for i in antes]
+    (diferente,) = [(a, b) for a, b in zip(antes, imoveis) if a != b]
+    assert diferente[1] is mudado
+    campos = {c for c, v in vars(mudado).items() if v != getattr(diferente[0], c)}
+    assert campos == {"outras_fontes", "data_divergente", "lance_divergente"}
+    assert len(mudado.outras_fontes) == len(diferente[0].outras_fontes) + 2
+    assert mudado.lance_divergente["lance_min"] < mudado.lance_min
+    assert mudado.data_divergente["data"] < mudado.proxima_data
+    assert acrescentar_divergencias([], AGORA) is None

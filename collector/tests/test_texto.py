@@ -7,6 +7,7 @@ import pytest
 
 from garimpo import texto as tx
 from garimpo.modelo import BRT
+from garimpo.texto import area_decimal, parse_area
 
 
 @pytest.mark.parametrize("entrada,esperado", [
@@ -256,8 +257,8 @@ def test_extrair_processo(entrada, esperado):
      "98765", "2º RI de Campinas"),
     ("MATRICULA 5.555 DO CARTORIO DE REGISTRO DE IMOVEIS DE SAO ROQUE/SP", "5555", "RI de São Roque"),
     ("Matrícula nº 777 do Registro de Imóveis da Comarca de Itu - SP", "777", "RI de Itu"),
-    ("Matrícula(s): 28.006 / 28.007. Cartório: 1º CRI DE PARAGUACU PAULISTA. CCIR: 76371901260.",
-     "28006, 28007", "1º RI de Paraguaçu Paulista"),
+    ("Matrícula(s): 28.901 / 28.902. Cartório: 1º CRI DE PARAGUACU PAULISTA. CCIR: 00000000191.",
+     "28901, 28902", "1º RI de Paraguaçu Paulista"),
     ("Leiloeiro oficial matrícula JUCESP nº 844", None, None),
     ("sem número de registro", None, None),
     ("", None, None),
@@ -349,3 +350,22 @@ def test_detectar_ocupacao(entrada, esperado):
 ])
 def test_ocupacao_negada_com_possui_e_tem(frase, esperado):
     assert tx.detectar_ocupacao(frase) == esperado
+
+
+@pytest.mark.parametrize("texto, ha, escrito", [
+    ("Sítio c/ 21,07,30 hectares", 21.073, "21,0730 hectares"),
+    ("Chácara com 04,05,00 hectares", 4.05, "4,0500 hectares"),
+    ("Área de 8.12.34 ha", 8.1234, "8,1234 ha"),
+    ("Gleba com 15.94,00 has", 15.94, "15,9400 has"),
+    ("Fazenda com 1.234,56,78 hectares", 1234.5678, "1.234,5678 hectares"),
+    ("Área de 00,50,00 ha", 0.5, "0,5000 ha"),
+])
+def test_hectare_are_e_centiare_sai_em_decimal(texto, ha, escrito):
+    lida = parse_area(texto)
+    assert (lida.ha, lida.texto, lida.unidade, lida.centiares) == (ha, escrito, "ha", True)
+    assert area_decimal(texto).endswith(escrito)
+
+
+@pytest.mark.parametrize("texto", ["12,1 ha", "1.234,56 hectares", "5 alqueires", "Lote 21,07,30", "125.000,00 m²"])
+def test_area_decimal_nao_toca_no_resto(texto):
+    assert area_decimal(texto) == texto

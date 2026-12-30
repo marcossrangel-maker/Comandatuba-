@@ -59,7 +59,7 @@ export function Checklist({ id, checklist, imovel }) {
 
   const marcar = (item, valor) => {
     // Lê a versão mais recente: dois toques seguidos não podem perder a primeira marcação.
-    const atual = colecao("catalogo").atual().find((d) => d.id === id)?.checklist;
+    const atual = colecao("catalogo").atual().find((d) => d.id === (doCatalogo?.gravado_como ?? id))?.checklist;
     acoes.atualizarCatalogo(id, { checklist: { ...(atual && typeof atual === "object" ? atual : {}), [item]: valor } });
   };
   const acompanhar = () => {

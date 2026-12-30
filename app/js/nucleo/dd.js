@@ -1,10 +1,10 @@
 /**
- * Pedido de due diligence (docs/due-diligence.md, seções 3 e 4): grava `dd_pedidos/<id>` e tenta
- * disparar o processamento. O resultado chega em `dd/<id>`, gravado por quem processa.
+ * Pedido de análise do imóvel, a due diligence (docs/due-diligence.md, seções 3 e 4): grava `dd_pedidos/<id>`
+ * e tenta disparar o processamento. O resultado chega em `dd/<id>`, gravado por quem processa.
  */
 import { colecao } from "./armazenamento.js";
 import { dispararRotina, previsaoDaRodada, textoDaAgenda } from "./rotina.js";
-import { deIso, paraIso } from "../dominio/imovel.js";
+import { deIso, lerProcesso, paraIso } from "../dominio/imovel.js";
 import { dataHoraBreve, tituloCurto } from "../dominio/formato.js";
 
 export const TIPOS_ANEXO = [
@@ -18,7 +18,7 @@ export const TIPOS_ANEXO = [
 
 export const NIVEIS_DD = [
   { id: "automatica", rotulo: "Automática", ajuda: "Leitura do anúncio e dos documentos disponíveis, com as regras do catálogo." },
-  { id: "aprofundada", rotulo: "Aprofundada", ajuda: "Leitura integral dos documentos, consulta ao processo e memorando com precedentes confirmados." },
+  { id: "aprofundada", rotulo: "Aprofundada", ajuda: "Precisa do número do processo ou dos documentos anexados. Demora mais: é feita depois, em sessão própria." },
 ];
 
 /** O que a análise automática faz e o que ela não faz: aparece antes e depois do pedido, sempre igual. */
@@ -26,7 +26,7 @@ export const ALCANCE_DD =
   "A análise automática lê o anúncio e os documentos que você anexar ou que ela conseguir baixar, e aplica o catálogo de regras. Não substitui a leitura da matrícula e do edital.";
 export const DICA_DE_ANEXO = "Anexar o edital e a matrícula melhora o resultado.";
 
-/** Uma rodada chamada costuma terminar em minutos; depois deste prazo, o pedido volta a esperar a rodada diária. */
+/** Uma análise que começou na hora costuma terminar em minutos; depois deste prazo, o pedido volta a esperar a atualização diária. */
 const PRAZO_DA_CHAMADA_MS = 2 * 3600000;
 
 /** Resumo guardado junto do pedido, para ele continuar legível se o imóvel sair dos dados. */
@@ -56,8 +56,8 @@ export function situacaoDd(pedido, resultado) {
  * @param {object | null} pedido documento de dd_pedidos
  * @param {{agora: number, agenda?: string, local?: boolean}} contexto agenda: config/rotina.agenda; local: o app
  *   está sem o banco do Claude e o pedido fica só neste aparelho
- * @returns {{situacao: "chamada" | "fila" | "atrasada" | "andamento" | "local", titulo: string, texto: string} | null}
- *   null quando não há pedido em curso
+ * @returns {{situacao: "chamada" | "fila" | "atrasada" | "andamento" | "local", titulo: string, texto: string, comData?: boolean} | null}
+ *   comData: o texto já diz quando o pedido foi feito; null quando não há pedido em curso
  */
 export function estadoDoPedido(pedido, { agora, agenda = "", local = false }) {
   const status = situacaoDd(pedido, null);
@@ -67,7 +67,7 @@ export function estadoDoPedido(pedido, { agora, agenda = "", local = false }) {
       situacao: "andamento",
       titulo: "Análise em andamento",
       texto: aprofundada
-        ? "A rodada automática já passou por este pedido. Falta a parte aprofundada, que é feita em sessão própria e leva mais tempo. O resultado aparece aqui."
+        ? "A parte automática deste pedido já foi feita. Falta a aprofundada, que é feita em sessão própria e leva mais tempo. O resultado aparece aqui."
         : "A leitura dos documentos já começou. O resultado aparece aqui.",
     };
   }
@@ -76,25 +76,28 @@ export function estadoDoPedido(pedido, { agora, agenda = "", local = false }) {
     return {
       situacao: "local",
       titulo: "Pedido guardado neste aparelho",
-      texto: "Fora do Claude, o app não envia o pedido para a rodada automática. Para receber a análise, faça o pedido pelo app aberto no Claude.",
+      texto: "Fora do Claude, o app não envia o pedido para análise. Para receber a análise, faça o pedido pelo app aberto no Claude.",
     };
   }
   const chamada = deIso(pedido.disparado_em);
+  const feito = dataHoraBreve(deIso(pedido.pedido_em) === null ? pedido.disparado_em : pedido.pedido_em);
   const depois = aprofundada ? " A parte aprofundada vem depois, em sessão própria." : "";
   if (chamada !== null && agora - chamada < PRAZO_DA_CHAMADA_MS) {
     return {
       situacao: "chamada",
       titulo: "Análise a caminho",
-      texto: `A rodada foi chamada em ${dataHoraBreve(pedido.disparado_em)}. O resultado costuma levar alguns minutos e aparece na tela do imóvel.${depois}`,
+      comData: true,
+      texto: `A análise foi pedida em ${feito}. O resultado costuma levar alguns minutos e aparece na tela do imóvel.${depois}`,
     };
   }
   const previsao = previsaoDaRodada(agora, agenda);
-  const quando = previsao ? `próxima rodada automática: ${previsao}` : `próxima rodada automática. Ela roda ${textoDaAgenda(agenda)}`;
+  const quando = `próxima atualização automática${previsao ? `: ${previsao}` : `. Ela acontece ${textoDaAgenda(agenda)}`}`;
   if (chamada !== null) {
     return {
       situacao: "atrasada",
       titulo: "Pedido na fila",
-      texto: `A rodada chamada em ${dataHoraBreve(pedido.disparado_em)} ainda não trouxe o resultado. Se ele não chegar, o pedido entra na ${quando}.${depois}`,
+      comData: true,
+      texto: `A análise pedida em ${feito} ainda não trouxe o resultado. Se ele não chegar, o pedido entra na ${quando}.${depois}`,
     };
   }
   return { situacao: "fila", titulo: "Pedido na fila", texto: `Entra na ${quando}.${depois}` };
@@ -103,9 +106,10 @@ export function estadoDoPedido(pedido, { agora, agenda = "", local = false }) {
 /**
  * Registra o pedido e tenta disparar o processamento.
  * @param {object} imovel
- * @param {{obs?: string, anexos?: {id: string, nome: string, tipo: string}[], nivel?: "automatica" | "aprofundada"}} [opcoes]
+ * @param {{obs?: string, anexos?: {id: string, nome: string, tipo: string}[], nivel?: "automatica" | "aprofundada", processo_informado?: string}} [opcoes]
+ *   processo_informado: número de processo que a pessoa conhece e o anúncio não traz; só entra se for um número CNJ
  * @returns {Promise<{ok: boolean, erro?: object, disparado: boolean, motivo: string, pedido?: object}>} pedido: o
- *   documento como ficou, com `disparado_em` quando a rodada foi chamada na hora
+ *   documento como ficou, com `disparado_em` quando a análise começou na hora
  */
 export async function pedirDd(imovel, opcoes = {}) {
   if (!imovel || typeof imovel.id !== "string") return { ok: false, disparado: false, motivo: "sem_imovel" };
@@ -125,6 +129,8 @@ export async function pedirDd(imovel, opcoes = {}) {
     anexos,
     resumo: resumoDoImovel(imovel),
   };
+  const processo_informado = lerProcesso(opcoes.processo_informado).valor;
+  if (processo_informado) pedido.processo_informado = processo_informado;
   const gravacao = await colecao("dd_pedidos").gravar(imovel.id, pedido);
   if (!gravacao.ok) return { ok: false, erro: gravacao.erro, disparado: false, motivo: "erro_ao_gravar" };
   const disparo = await dispararRotina("dd", { texto: `Processar o pedido de due diligence do imóvel ${imovel.id} (nível: ${nivel}).` });

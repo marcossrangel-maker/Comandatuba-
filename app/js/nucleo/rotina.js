@@ -74,7 +74,7 @@ const DIA_MS = 86400000;
 const BRASILIA_MS = 3 * 3600000;
 
 /**
- * Quando as rodadas acontecem, em palavras. A agenda gravada pela rotina só entra quando não é a diária.
+ * Quando a atualização automática acontece, em palavras. A agenda gravada pela rotina só entra quando não é a diária.
  * @param {string} [agenda] config/rotina.agenda
  */
 export function textoDaAgenda(agenda) {
@@ -84,7 +84,7 @@ export function textoDaAgenda(agenda) {
 }
 
 /**
- * Previsão da próxima rodada a partir de um instante: "amanhã, por volta das 6h17 (horário de Brasília)".
+ * Previsão da próxima atualização automática a partir de um instante: "amanhã, por volta das 6h17 (horário de Brasília)".
  * Com agenda que não é a diária, não dá para prever o dia: devolve "".
  * @param {number} agora
  * @param {string} [agenda]
@@ -99,5 +99,5 @@ export function previsaoDaRodada(agora, agenda) {
 
 /** Frase pronta para dizer à pessoa o que acontece com um pedido que não pôde ser disparado na hora. */
 export function fraseDaProximaRodada(agenda) {
-  return `O pedido ficou registrado e entra na próxima rodada automática. Ela roda ${textoDaAgenda(agenda)}.`;
+  return `O pedido ficou registrado e entra na próxima atualização automática. Ela acontece ${textoDaAgenda(agenda)}.`;
 }

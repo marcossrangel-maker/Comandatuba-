@@ -9,6 +9,7 @@ import {
   documentoDaBusca,
   erroDoNome,
   nomeDaCopia,
+  nomeNovoDaBusca,
   sugestoesPendentes,
 } from "../../js/telas/buscas/calculo.js";
 import { filtroPadrao, normalizarFiltro } from "../../js/dominio/filtros.js";
@@ -52,6 +53,9 @@ test("nomes: vazio, repetido e cópia", () => {
   assert.equal(erroDoNome("SÍTIOS", buscas, "1"), "");
   assert.equal(nomeDaCopia("Sítios", buscas), "Sítios (cópia 2)");
   assert.equal(nomeDaCopia("Sítios (cópia)", buscas), "Sítios (cópia 2)");
+  assert.equal(nomeNovoDaBusca(" Perto ", buscas[0], buscas), "Perto");
+  for (const nada of ["Sítios", " Sítios ", "", "sítios (cópia)", undefined]) assert.equal(nomeNovoDaBusca(nada, buscas[0], buscas), null);
+  assert.equal(nomeNovoDaBusca("Perto", undefined, buscas), null, "busca excluída em outro aparelho");
   assert.ok(nomeDaCopia("x".repeat(60), []).length <= LIMITE_NOME);
 });
 
@@ -64,6 +68,8 @@ test("desfechoDaEdicao", () => {
   assert.equal(d({}), "cancelada");
   assert.equal(d({ trocouAoFechar: true }), "ver", "aplicou sem mudar nada");
   assert.equal(d({ trocouAoFechar: true, filtro: novo, buscaAtivaId: null }), "confirmar");
+  assert.equal(d({ trocouAoFechar: true, nomeNovo: "Perto" }), "confirmar", "só o nome mudou");
+  assert.equal(d({ nomeNovo: "Perto" }), "cancelada");
   assert.equal(d({ trocouAoFechar: true, filtro: novo, buscaAtivaId: null, buscas: [] }), "ver", "a busca sumiu");
   assert.equal(d({ trocouAberta: true, filtro: novo }), "salva");
   assert.equal(d({ trocouAoFechar: true, filtro: novo, buscas: [{ id: "b1", ...novo }] }), "salva", "salvou e fechou de uma vez");

@@ -3,14 +3,14 @@ import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { regrasInformativasPara, usarRegras } from "../../nucleo/regras.js";
 import { ramoDe } from "../../dominio/imovel.js";
-import { dataLonga, dataCurta, maiuscula, moeda, rotuloDaData, rotuloModalidade, rotuloStatus } from "../../dominio/formato.js";
+import { dataLonga, dataCurta, maiuscula, moeda, ORIGEM_INFORMADA, rotuloDaData, rotuloModalidade, rotuloStatus } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { Selo } from "../../ui/Selo.js";
 import { Contagem } from "../../ui/Contagem.js";
-import { faltam, justicaDe, linhaDoTempo, pctDaAvaliacao, rotuloDoLance, termoDaModalidade, termoDoEvento } from "./calculos.js";
-import { OutraData } from "./OutraData.js";
+import { faltam, justicaDe, lanceDianteDaAvaliacao, linhaDoTempo, pctDaAvaliacao, rotuloDoLance, termoDaModalidade, termoDoEvento } from "./calculos.js";
+import { OutraData, OutroLance } from "./OutraData.js";
 import { TalvezTermo } from "./Termos.js";
 import { Secao } from "./Secao.js";
 import { usarLembrete } from "./usarLembrete.js";
@@ -98,6 +98,7 @@ export function Leilao({ imovel, situacao: s, agora }) {
   const lembrar = s.status === "aberto" && s.quando !== null;
   const venda = imovel.modalidade === "venda_direta";
   const justica = justicaDe(imovel);
+  const diante = lanceDianteDaAvaliacao(imovel, s.lance);
   const titulo = imovel.modalidade === "outro" ? "Leilão" : rotuloModalidade(imovel.modalidade);
 
   return html`<${Secao}
@@ -106,6 +107,7 @@ export function Leilao({ imovel, situacao: s, agora }) {
     lado=${html`<${Selo} tom=${TOM_STATUS[s.status] ?? "neutro"} data-teste="situacao">${rotuloStatus(s.status)}<//>`}
   >
     <${OutraData} imovel=${imovel} agora=${agora} nome="outra-data" />
+    <${OutroLance} imovel=${imovel} agora=${agora} nome="outro-lance" />
     ${itens.length
       ? html`<ol class="detalhe-pracas">
           ${itens.map((item) => html`<${Praca} key=${item.chave} item=${item} imovel=${imovel} situacao=${s} agora=${agora} />`)}
@@ -126,14 +128,10 @@ export function Leilao({ imovel, situacao: s, agora }) {
         rotulo=${html`<${Termo} id="avaliacao">Avaliação<//>`}
         valor=${temAvaliacao ? moeda(imovel.avaliacao) : html`<span class="detalhe-ausente">Não informada</span>`}
       />
-      ${temAvaliacao && s.desagio
-        ? html`<${Linha}
-            rotulo=${html`<${Termo} id="desagio">Deságio<//>`}
-            valor=${`${Math.abs(s.desagio)}% ${s.desagio > 0 ? "abaixo" : "acima"} da avaliação`}
-            nome="desagio"
-          />`
+      ${diante
+        ? html`<${Linha} rotulo=${html`<${TalvezTermo} id=${diante.termo}>${diante.rotulo}<//>`} valor=${diante.valor} nome="desagio" />`
         : null}
-      ${justica ? html`<${Linha} rotulo="Onde corre" valor=${justica} nome="justica" />` : null}
+      ${justica ? html`<${Linha} rotulo="Onde corre" valor=${justica} apoio=${imovel.ramo_informado ? ORIGEM_INFORMADA : ""} nome="justica" />` : null}
       ${typeof imovel.lance_atual === "number" ? html`<${Linha} rotulo="Maior lance já dado" valor=${moeda(imovel.lance_atual)} />` : null}
       ${typeof imovel.aceita_parcelamento === "boolean"
         ? html`<${Linha} rotulo="Parcelamento" valor=${condicao(imovel.aceita_parcelamento)} />`

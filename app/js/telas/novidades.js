@@ -24,12 +24,12 @@ import {
   mudancasDosAcompanhados,
   novosPorBusca,
   ordenarRelatorios,
-  relatorioEhNovo,
+  relatorioNaoLido,
   resumoDoRelatorio,
 } from "./novidades/calculo.js";
 import { FolhaNovos, FolhaRelatorio } from "./novidades/folhas.js";
 import { LinhaImovel } from "./novidades/linha.js";
-import { LinhaDePendencias, SelosDeAlerta } from "./catalogo/pecas.js";
+import { alertasNaLinha, LinhaDePendencias, SelosDeAlerta } from "./catalogo/pecas.js";
 import { usarItens } from "./catalogo/usarItens.js";
 
 export const folhas = {
@@ -180,8 +180,8 @@ function LeiloesProximos({ itens, alvo }) {
                 <span>${rotuloEtapa(item.etapa)}</span>
                 ${temMaximo ? html`<span>Meu máximo: ${moeda(item.lance_max, { compacto: true })}</span>` : null}
               </p>
-              <${SelosDeAlerta} sinais=${imovel.sinais} />
-              <${LinhaDePendencias} pendencias=${acompanhado?.pendencias} />`}
+              ${alertasNaLinha(acompanhado?.pendencias) ? null : html`<${SelosDeAlerta} sinais=${imovel.sinais} />`}
+              <${LinhaDePendencias} pendencias=${acompanhado?.pendencias} sinais=${imovel.sinais} />`}
           />`;
         })}
       </ul>
@@ -244,13 +244,17 @@ function Mudancas({ recentes, anteriores, alvo }) {
 function Relatorios({ lista, sincronizada }) {
   const { agora, config, acoes } = usarEstado();
   const [tudo, definirTudo] = useState(false);
+  const abrir = (id) => {
+    acoes.marcarRelatorioLido(id);
+    acoes.abrirFolha("novidades-relatorio", { id });
+  };
   let corpo;
   if (lista.length === 0 && !sincronizada) {
     corpo = html`<div role="status" class="novidades-esqueleto" data-teste="relatorios-carregando">
       <span class="so-leitor">Carregando os relatórios</span><${Esqueleto} altura="56px" />
     </div>`;
   } else if (lista.length === 0) {
-    corpo = html`<${Nada}>Nenhum relatório ainda. A rodada automática grava um aqui às segundas e quintas.<//>`;
+    corpo = html`<${Nada}>Nenhum relatório ainda. A atualização automática grava um aqui às segundas e quintas.<//>`;
   } else {
     const visiveis = tudo ? lista : lista.slice(0, POR_LISTA);
     corpo = html`<ul class="novidades-linhas">
@@ -261,7 +265,7 @@ function Relatorios({ lista, sincronizada }) {
               type="button"
               class="novidades-relatorio-linha"
               aria-haspopup="dialog"
-              onClick=${() => acoes.abrirFolha("novidades-relatorio", { id: relatorio.id })}
+              onClick=${() => abrir(relatorio.id)}
               data-teste="relatorio"
               data-id=${relatorio.id}
             >
@@ -271,8 +275,8 @@ function Relatorios({ lista, sincronizada }) {
                 ${resumo ? html`<span class="novidades-linha-meta">${resumo}</span>` : null}
                 ${relatorio.exemplo === true ? html`<span class="novidades-linha-meta">Demonstração, com dados fictícios</span>` : null}
               </span>
-              ${relatorio.exemplo !== true && relatorioEhNovo(relatorio, config.visto_ate, agora)
-                ? html`<${Selo} tom="ouro-suave">Novo<//>`
+              ${relatorioNaoLido(relatorio, config, agora)
+                ? html`<${Selo} tom="ouro-suave" data-teste="relatorio-nao-lido">Não lido<//>`
                 : null}
               <${Icone} nome="seta-direita" tamanho=${20} />
             </button>
@@ -314,7 +318,7 @@ export default function TelaNovidades() {
   );
   const lista = useMemo(() => ordenarRelatorios(relatorios.lista), [relatorios.lista]);
   // Demonstração não é novidade de verdade: não segura o "Marcar tudo como visto".
-  const haRelatorioNovo = lista.some((r) => r.exemplo !== true && relatorioEhNovo(r, visto, agora));
+  const haRelatorioNovo = lista.some((r) => relatorioNaoLido(r, config, agora));
 
   // Sem resposta do banco, "nenhuma busca" e "nada acompanhado" seriam palpites.
   const esperando = dados.fase === "carregando" || (!banco.pronto && !banco.desatualizado);

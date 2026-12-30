@@ -282,6 +282,46 @@ def achar_em_texto(texto: Any) -> Optional[dict]:
     return dict(melhor[3])
 
 
+_RE_LOCALIZACAO = re.compile(r"\b(?:situad|localizad)[oa]s?\b|\bmunicipio\s+d[eoa]\b")
+# onde o trecho deixa de falar do lugar do imóvel: outra frase ou a parte do registro e do processo
+_RE_FIM_DA_LOCALIZACAO = re.compile(
+    r"[;|]|(?<!\b[a-z])(?<!\b[a-z]{2})(?<!\bestr)(?<!\bmun)(?<!\bfaz)\.\s|"
+    r"\b(?:cartorio|registro\s+de\s+imoveis|cri|oficial|matriculas?|comarca|vara|foro|forum|processo|proc|"
+    r"confront\w*|divis\w*|leiloeir[oa])\b"
+)
+_ALCANCE_DA_LOCALIZACAO = 200
+
+
+def da_localizacao(texto: Any) -> Optional[dict]:
+    """Município que o texto liga à localização do imóvel, ou ``None`` se não disser ou se disser dois.
+
+    Só valem "situado em", "localizado em" e "no município de", com a cidade logo depois da preposição ou
+    seguida de "/SP". A cidade do cartório, da comarca, da vara e do leiloeiro não conta.
+    """
+    if not isinstance(texto, str) or not texto.strip():
+        return None
+    n = _espelho(re.sub(r"(?<=[a-zà-ÿ])(SP)\b", r"/\1", texto))
+    trechos = _sequencias(n)
+    trechos = [t for t in trechos  # "Embu" dentro de "Embu-Guaçu" não conta
+               if not any(o[0] <= t[0] and t[1] <= o[1] and o[1] - o[0] > t[1] - t[0] for o in trechos)]
+    diretos = {m.end() for m in _RE_ANTES_FORTE.finditer(n)}
+    achados: dict[int, dict] = {}
+    for m in _RE_LOCALIZACAO.finditer(n):
+        if m.group(0).startswith("municipio") and _RE_REGISTRAL.search(n[max(0, m.start() - 70):m.start()]):
+            continue
+        corte = _RE_FIM_DA_LOCALIZACAO.search(n, m.end(), m.end() + _ALCANCE_DA_LOCALIZACAO)
+        limite = corte.start() if corte else min(len(n), m.end() + _ALCANCE_DA_LOCALIZACAO)
+        for ini, fim, registro in trechos:
+            if not (m.end() <= ini and fim <= limite) or _RE_DEPOIS_OUTRA_UF.match(n, fim):
+                continue
+            anteriores = re.findall(r"[a-z]+", n[max(0, ini - 14):ini])
+            if anteriores and anteriores[-1] in _LOGRADOUROS:
+                continue
+            if ini in diretos or _RE_DEPOIS_SP.match(n, fim):
+                achados[int(registro["ibge"])] = registro
+    return dict(next(iter(achados.values()))) if len(achados) == 1 else None
+
+
 def distancia_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Distância em linha reta entre dois pontos (fórmula de haversine)."""
     f1, f2 = math.radians(lat1), math.radians(lat2)

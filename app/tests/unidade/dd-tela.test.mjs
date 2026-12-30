@@ -1,7 +1,7 @@
-/** Pedido de due diligence (estado único) e leitura do resultado para a tela da análise. */
+/** Pedido de análise (estado único) e leitura do resultado para a tela da análise. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALCANCE_DD, estadoDoPedido } from "../../js/nucleo/dd.js";
+import { ALCANCE_DD, estadoDoPedido, NIVEIS_DD } from "../../js/nucleo/dd.js";
 import { fraseDaProximaRodada, previsaoDaRodada } from "../../js/nucleo/rotina.js";
 import {
   analiseLimitada,
@@ -17,7 +17,7 @@ const AGORA = Date.parse("2026-12-30T08:30:00-03:00");
 const MADRUGADA = Date.parse("2026-12-30T05:00:00-03:00");
 const PEDIDO = { id: "x", status: "pendente", nivel: "automatica", pedido_em: "2026-12-30T08:29:00-03:00" };
 
-test("previsão da rodada: hoje antes das 6h17 de Brasília, amanhã depois", () => {
+test("previsão da atualização automática: hoje antes das 6h17 de Brasília, amanhã depois", () => {
   assert.match(previsaoDaRodada(AGORA), /^amanhã, por volta das 6h17/);
   assert.match(previsaoDaRodada(MADRUGADA), /^hoje, por volta das 6h17/);
   assert.match(previsaoDaRodada(Date.parse("2026-12-30T23:30:00-03:00")), /^amanhã/);
@@ -26,16 +26,22 @@ test("previsão da rodada: hoje antes das 6h17 de Brasília, amanhã depois", ()
   assert.match(fraseDaProximaRodada("todo dia de manhã; relatório às segundas e quintas"), /por volta das 6h17/);
 });
 
-test("pedido em curso: um estado só, conforme a rodada foi chamada ou não", () => {
+test("pedido em curso: um estado só, conforme a análise começou na hora ou não", () => {
   const fila = estadoDoPedido(PEDIDO, { agora: AGORA });
   assert.equal(fila.situacao, "fila");
-  assert.match(fila.texto, /próxima rodada automática: amanhã/);
+  assert.match(fila.texto, /^Entra na próxima atualização automática: amanhã, por volta das 6h17/);
   const chamada = estadoDoPedido({ ...PEDIDO, disparado_em: "2026-12-30T08:29:30-03:00" }, { agora: AGORA });
   assert.equal(chamada.situacao, "chamada");
-  assert.match(chamada.texto, /foi chamada em 30\/12 às 08h29.*alguns minutos/);
+  assert.match(chamada.texto, /^A análise foi pedida em 30\/12 às 8h29\. O resultado costuma levar alguns minutos e aparece na tela do imóvel\.$/);
   const atrasada = estadoDoPedido({ ...PEDIDO, disparado_em: "2026-12-30T04:00:00-03:00" }, { agora: AGORA });
   assert.equal(atrasada.situacao, "atrasada");
-  assert.match(atrasada.texto, /ainda não trouxe o resultado/);
+  assert.match(atrasada.texto, /ainda não trouxe o resultado.*próxima atualização automática: amanhã/);
+  assert.deepEqual([fila, chamada, atrasada].map((e) => e.comData === true), [false, true, true], "só o texto sem data ganha a data ao lado");
+  const porAgenda = estadoDoPedido(PEDIDO, { agora: AGORA, agenda: "segundas e quintas" });
+  assert.equal(porAgenda.texto, "Entra na próxima atualização automática. Ela acontece segundas e quintas.");
+  const textos = [fila, chamada, atrasada, porAgenda, estadoDoPedido({ ...PEDIDO, status: "em_andamento", nivel: "aprofundada" }, { agora: AGORA })];
+  for (const e of textos) assert.doesNotMatch(e.texto, /rodada/);
+  assert.match(NIVEIS_DD.find((n) => n.id === "aprofundada").ajuda, /número do processo ou dos documentos anexados.*Demora mais.*sessão própria/);
   assert.equal(estadoDoPedido({ ...PEDIDO, status: "em_andamento" }, { agora: AGORA }).situacao, "andamento");
   assert.equal(estadoDoPedido(PEDIDO, { agora: AGORA, local: true }).situacao, "local");
   assert.match(estadoDoPedido({ ...PEDIDO, nivel: "aprofundada" }, { agora: AGORA }).texto, /parte aprofundada vem depois/);
@@ -55,7 +61,7 @@ const DOC = {
 test("documentos que falharam pelo mesmo motivo ficam em uma linha, com os links de todos", () => {
   const linhas = fontesAgrupadas(DOC);
   assert.deepEqual(linhas.map((l) => [l.titulo, l.quantos, l.links.length]), [["2 editais e matrícula", 3, 3], ["DataJud", 1, 0]]);
-  assert.match(linhas[0].detalhe, /^Não lidos\. Não foi possível baixar os documentos/);
+  assert.match(linhas[0].detalhe, /^Não lidos\. Não foi possível baixar os documentos desta vez\./);
   assert.deepEqual(fontesAgrupadas({}), []);
 });
 
@@ -64,7 +70,7 @@ test("limites: um download que falhou por documento vira uma linha com a contage
   const limites = limitesAgrupados({ ...DOC, limites: ["Primeiro.", falha("Edital"), falha("Edital 2"), falha("Matrícula"), "Último.", "Último."] });
   assert.deepEqual(limites, [
     "Primeiro.",
-    "Não foi possível ler 3 documentos (2 editais e matrícula): o arquivo não foi baixado nesta rodada.",
+    "Não foi possível ler 3 documentos (2 editais e matrícula): o arquivo não foi baixado desta vez.",
     "Último.",
   ]);
 });
@@ -83,6 +89,9 @@ test("fatos: valores em texto de gente e essenciais vazios como não informados"
   assert.deepEqual(fatos.cartorio, ["Registro de Imóveis de Atibaia"]);
   assert.deepEqual(fatos.processo, []);
   assert.deepEqual(fatos.onus, []);
+  const processo = (extra) => fatosDaAnalise({ fatos: { processo: "0010777-93.2023.5.15.0099", ...extra } }).find((l) => l.id === "processo").rotulo;
+  assert.equal(processo({ processo_origem: "número informado no pedido" }), "Processo informado por você");
+  assert.equal(processo({}), "Processo");
   assert.equal("executado" in fatos, false);
   const comDocumento = fatosDaAnalise({ documentos: [{ tipo: "edital", lido: true }], fatos: { ocupacao: "ocupado" } });
   assert.deepEqual(comDocumento.find((l) => l.id === "ocupacao").valores, ["Ocupado"]);

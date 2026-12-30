@@ -141,14 +141,29 @@ function seCruzam(a, b) {
   return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 }
 
+/** Caixa em px do nome, para a bolha de raio `r` com centro em (x, y). O mapa desenha com as mesmas folgas (CSS). */
+function caixaDoNome(bolha, lado, x, y) {
+  const r = raioDe(bolha);
+  const largura = larguraDoTexto(nomeDaBolha(bolha));
+  if (lado === "direita") return [x + r + 1, y - ALTURA_NOME / 2, x + r + 1 + largura, y + ALTURA_NOME / 2];
+  if (lado === "esquerda") return [x - r - 1 - largura, y - ALTURA_NOME / 2, x - r - 1, y + ALTURA_NOME / 2];
+  const topo = lado === "cima" ? y - r - 1 - ALTURA_NOME : y + r + 1;
+  return [x - largura / 2, topo, x + largura / 2, topo + ALTURA_NOME];
+}
+
+/** Onde o nome tenta caber quando não há lugar embaixo da bolha. */
+const OUTROS_LADOS = ["cima", "direita", "esquerda"];
+
 /**
- * Quais bolhas podem mostrar o nome embaixo sem cobrir outra bolha nem outro nome. As de maior quantidade
- * escolhem primeiro. A resposta vale para esta escala e para as maiores.
+ * Quais bolhas podem mostrar o nome sem cobrir outra bolha nem outro nome, e de que lado. As de maior quantidade
+ * escolhem primeiro. O lugar é embaixo; o município que não couber ali tenta, depois de todos, os outros lados. A
+ * bolha de vários municípios não tenta: o texto dela só repete a contagem e, ao lado, pareceria da bolha vizinha.
+ * A resposta vale para esta escala e para as pouco maiores.
  *
  * @param {ReturnType<typeof juntarBolhas>} bolhas
  * @param {number} escala
  * @param {number[][]} [reservas] caixas [x0, y0, x1, y1] em px já ocupadas (mesma origem da malha)
- * @returns {Set<number>} códigos IBGE
+ * @returns {Map<number, "baixo"|"cima"|"direita"|"esquerda">} por código IBGE; quem não está nele fica sem nome
  */
 export function nomesSemColisao(bolhas, escala, reservas = []) {
   const ocupadas = [...reservas];
@@ -156,24 +171,26 @@ export function nomesSemColisao(bolhas, escala, reservas = []) {
     const r = raioDe(b);
     ocupadas.push([b.x * escala - r, b.y * escala - r, b.x * escala + r, b.y * escala + r]);
   }
-  const mostrados = new Set();
-  for (const b of bolhas) {
-    const meia = larguraDoTexto(nomeDaBolha(b)) / 2;
-    const topo = b.y * escala + raioDe(b) + 1;
-    const caixa = [b.x * escala - meia, topo, b.x * escala + meia, topo + ALTURA_NOME];
-    if (ocupadas.some((o) => seCruzam(o, caixa))) continue;
+  const mostrados = new Map();
+  const tentar = (b, lado) => {
+    const caixa = caixaDoNome(b, lado, b.x * escala, b.y * escala);
+    if (ocupadas.some((o) => seCruzam(o, caixa))) return false;
     ocupadas.push(caixa);
-    mostrados.add(b.ibge);
-  }
+    mostrados.set(b.ibge, lado);
+    return true;
+  };
+  const semLugar = bolhas.filter((b) => !tentar(b, "baixo"));
+  for (const b of semLugar) if (b.membros.length === 1) OUTROS_LADOS.some((lado) => tentar(b, lado));
   return mostrados;
 }
 
 /**
  * Nomes que a borda do quadro cortaria: quantos px andar para dentro, ou null quando não há como sem passar
- * por cima de outra bolha ou quando mais da metade da bolha já está fora (aí o nome não aparece).
+ * por cima de outra bolha ou quando mais da metade da bolha já está fora (aí o nome não aparece). O nome ao lado
+ * da bolha não anda e o de cima não desce: cortados pela borda, não aparecem.
  *
  * @param {ReturnType<typeof juntarBolhas>} bolhas
- * @param {Set<number>} nomes de nomesSemColisao
+ * @param {Map<number, string>} nomes de nomesSemColisao
  * @param {{cx: number, cy: number, escala: number}} vista
  * @param {{largura: number, altura: number}} quadro
  * @returns {Record<number, number | null>} só os que mudam, por código IBGE
@@ -188,13 +205,22 @@ export function desviosDosNomes(bolhas, nomes, vista, quadro) {
   const desvios = {};
   for (const { b, r, x, y } of naTela) {
     if (!nomes.has(b.ibge)) continue;
-    const meia = larguraDoTexto(nomeDaBolha(b)) / 2;
+    const lado = nomes.get(b.ibge);
+    const [x0, topo, x1, base] = caixaDoNome(b, lado, x, y);
     // Inteiro fora do quadro: nada a fazer, e ele já estará no lugar se o mapa for arrastado.
-    if (x + meia < 0 || x - meia > quadro.largura || y + r < 0 || y - r > quadro.altura) continue;
-    const dx = Math.round(Math.max(0, 6 - (x - meia)) - Math.max(0, x + meia - (quadro.largura - 6)));
+    if (x1 < 0 || x0 > quadro.largura || y + r < 0 || y - r > quadro.altura) continue;
+    if (lado === "cima" && topo < 2) {
+      desvios[b.ibge] = null;
+      continue;
+    }
+    const dx = Math.round(Math.max(0, 6 - x0) - Math.max(0, x1 - (quadro.largura - 6)));
     if (!dx) continue;
+    if (lado === "direita" || lado === "esquerda") {
+      desvios[b.ibge] = null;
+      continue;
+    }
     const foraDaMetade = x < 0 || x > quadro.largura;
-    const caixa = [x + dx - meia, y + r + 1, x + dx + meia, y + r + 1 + ALTURA_NOME];
+    const caixa = [x0 + dx, topo, x1 + dx, base];
     const cobre = naTela.some((o) => o.b !== b && seCruzam([o.x - o.r, o.y - o.r, o.x + o.r, o.y + o.r], caixa));
     desvios[b.ibge] = cobre || foraDaMetade ? null : dx;
   }
@@ -207,9 +233,8 @@ export function caixasDosNomes(bolhas, nomes, desvios, vista, quadro) {
   for (const b of bolhas) {
     if (!nomes.has(b.ibge) || desvios[b.ibge] === null) continue;
     const x = (b.x - vista.cx) * vista.escala + quadro.largura / 2 + (desvios[b.ibge] ?? 0);
-    const topo = (b.y - vista.cy) * vista.escala + quadro.altura / 2 + raioDe(b) + 1;
-    const meia = larguraDoTexto(nomeDaBolha(b)) / 2;
-    caixas.push([x - meia, topo, x + meia, topo + ALTURA_NOME]);
+    const y = (b.y - vista.cy) * vista.escala + quadro.altura / 2;
+    caixas.push(caixaDoNome(b, nomes.get(b.ibge), x, y));
   }
   return caixas;
 }

@@ -120,6 +120,28 @@ _CATEGORIA_RURAL = re.compile(r"rura|fazenda|sitio|chacara|haras|gleba|agro")
 _CATEGORIA_URBANA = re.compile(r"apartamento|casa|comercia|loja|sala|vaga|garagem|galpa|industri|predio|residencia|urban")
 
 
+# Endereço ou bairro com cara de loteamento urbano: o lote pode ser rural só no nome da categoria.
+CONFIANCA_EM_LOTEAMENTO = 0.55
+_RE_NOME_DE_RUA = re.compile(
+    r"\b(?:rua|avenida|estrada|rodovia|alameda|travessa|praca|viela|largo)\s+(?:d[aeo]s?\s+)?"
+    r"(?:residencial|loteamento|jardim|vila)\b"
+)
+_RE_LUGAR_URBANO = re.compile(
+    r"\b(?:quadra|qd)\b.{0,30}\b(?:lote|lt)\b|\b(?:lote|lt)\b.{0,30}\b(?:quadra|qd)\b|\bloteamento\b|"
+    r"\bresidencial\b|\b(?:conjunto|conj\.?|cj\.?)\s+hab(?:itacional|\b)|\bdistrito\s+industrial\b|"
+    r"\b(?:jardim|vila|vl\.?)\s+[a-z]"
+)
+_RE_LOTEAMENTO_NO_TEXTO = re.compile(
+    r"\bloteamento\b|\bquadra\b.{0,30}\blote\b|\blote\b.{0,30}\bquadra\b"
+)
+# o próprio anúncio diz que é rural ("chácara urbana" não diz)
+_RE_DIZ_RURAL = re.compile(
+    r"\b(?:zona|imovel|imoveis|propriedade|bairro|gleba|terreno|lote)\s+rura(?:l|is)\b|"
+    r"\b(?:sitios?|chacaras?|fazendas?|haras)\b(?!\s+urban[oa])|\bestrada\s+(?:municipal|vicinal|rural)\b"
+)
+_RE_ENDERECO_RURAL = re.compile(r"\b(?:zona|area|bairro)\s+rural\b|\bestrada\s+(?:municipal|vicinal|rural)\b")
+
+
 _ACENTOS = {
     "area": "área", "logistica": "logística", "imovel": "imóvel", "predio": "prédio", "edificio": "edifício",
     "galpao": "galpão", "galpoes": "galpões", "barracao": "barracão",
@@ -166,12 +188,44 @@ def _primeiro_objeto_urbano(n: str) -> Optional[tuple[str, str]]:
     return ("abs" if u.group("abs") else "con", u.group(0))
 
 
+def _lugar_urbano(titulo: str, descricao: str, bairro: Optional[str], endereco: Optional[str]) -> bool:
+    """O endereço ou o bairro é de loteamento urbano, e o texto do anúncio não diz que o imóvel é rural.
+
+    Sem endereço nem bairro, vale o loteamento citado no próprio texto.
+    """
+    texto = f"{_normalizar(titulo)} . {_normalizar(descricao)}"
+    campos = [c for c in (_normalizar(bairro), _normalizar(endereco)) if c]
+    for campo in campos:  # as listas repetem o bairro e a rua na descrição: não são o que o anúncio afirma
+        texto = texto.replace(campo.strip(" .,"), " ")
+    if _RE_DIZ_RURAL.search(_sem_toponimos(texto)):
+        return False
+    if not campos:
+        return bool(_RE_LOTEAMENTO_NO_TEXTO.search(texto))
+    lugar = " , ".join(campos)
+    return bool(not _RE_ENDERECO_RURAL.search(lugar)
+                and _RE_LUGAR_URBANO.search(_RE_NOME_DE_RUA.sub(" ", lugar)))
+
+
 def classificar(
     titulo: str,
     descricao: str = "",
     categoria_fonte: Optional[str] = None,
     area_ha: Optional[float] = None,
+    *,
+    bairro: Optional[str] = None,
+    endereco: Optional[str] = None,
 ) -> Classificacao:
+    """Tipo do imóvel e confiança de que é rural; loteamento urbano no endereço baixa a confiança."""
+    resultado = _pelo_texto(titulo, descricao, categoria_fonte, area_ha)
+    if (resultado.tipo is not None and resultado.confianca > CONFIANCA_EM_LOTEAMENTO
+            and _lugar_urbano(titulo, descricao, bairro, endereco)):
+        resultado.confianca = CONFIANCA_EM_LOTEAMENTO
+        resultado.motivos.append("endereço ou bairro de loteamento urbano")
+    return resultado
+
+
+def _pelo_texto(titulo: str, descricao: str, categoria_fonte: Optional[str],
+                area_ha: Optional[float]) -> Classificacao:
     t_bruto, d_bruto = _normalizar(titulo), _normalizar(descricao)
     categoria = sem_acento(categoria_fonte or "")
     # "Gleba Urbana" não é categoria rural, apesar da palavra "gleba".

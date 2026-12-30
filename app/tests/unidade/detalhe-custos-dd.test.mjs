@@ -8,6 +8,7 @@ import {
   itensDaConta,
   lerPercentual,
   lerQuantidade,
+  rotuloDoTotal,
   valorEmUso,
   valoresValidos,
 } from "../../js/telas/detalhe/custos-calculo.js";
@@ -77,6 +78,15 @@ test("frase do total fala do valor que está no campo", () => {
   assert.equal(fraseDoTotal({ ...p, lance: 640000, total: 684800.5, parcial: true }), "Com o lance mínimo de R$ 640.000, o total parcial é R$ 684.800,50.");
   assert.equal(fraseDoTotal({ ...p, lance: 700000, maximo: null }), "Com um lance de R$ 700.000, o total estimado é R$ 963.000.");
   assert.equal(fraseDoTotal({ ...p, lance: 640000, venda: true }), "Com o preço de venda de R$ 640.000, o total estimado é R$ 963.000.");
+});
+
+test("rótulo do total diz se é parcial e com que valor a conta foi feita", () => {
+  const p = { lance: 900000, minimo: 640000, maximo: 900000, parcial: true, venda: false };
+  assert.equal(rotuloDoTotal(p), "Total parcial com o seu máximo");
+  assert.equal(rotuloDoTotal({ ...p, lance: 640000 }), "Total parcial com o lance mínimo");
+  assert.equal(rotuloDoTotal({ ...p, lance: 700000, parcial: false }), "Total estimado com este lance");
+  assert.equal(rotuloDoTotal({ ...p, lance: 640000, venda: true }), "Total parcial com o preço de venda");
+  assert.equal(rotuloDoTotal({ ...p, lance: 1, venda: true }), "Total parcial com este preço");
 });
 
 test("documentos em frase: agrupa por tipo e não repete", () => {

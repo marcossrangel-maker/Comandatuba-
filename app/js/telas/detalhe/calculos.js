@@ -5,7 +5,9 @@
 import {
   dataDivergente,
   deIso,
+  desagioPct,
   instante,
+  lanceDivergente,
   partesIso,
   pracasDe,
   ramoDe,
@@ -30,6 +32,7 @@ import {
   rotuloRamo,
   rotuloStatus,
   rotuloTribunal,
+  semAcento,
   tituloCurto,
 } from "../../dominio/formato.js";
 import { eventoIcs } from "../../nucleo/arquivos.js";
@@ -198,6 +201,26 @@ export function justicaDe(imovel) {
 }
 
 /**
+ * O lance mínimo diante da avaliação, em uma linha.
+ * @returns {{rotulo: string, termo: string, valor: string} | null} null quando falta um dos valores
+ */
+export function lanceDianteDaAvaliacao(imovel, lance) {
+  const { avaliacao } = imovel;
+  if (!finito(lance) || !finito(avaliacao) || !(avaliacao > 0)) return null;
+  const rotulo = imovel.modalidade === "venda_direta" ? "Preço e avaliação" : "Lance e avaliação";
+  if (lance === avaliacao) return { rotulo, termo: "", valor: "Igual à avaliação" };
+  const inteiro = Math.abs(desagioPct({ avaliacao, lance_min: lance }));
+  const quanto = inteiro >= 1 ? `${inteiro}%` : "Menos de 1%";
+  if (lance > avaliacao) return { rotulo, termo: "", valor: `${quanto} acima da avaliação` };
+  return { rotulo: "Deságio", termo: "desagio", valor: `${quanto} abaixo da avaliação` };
+}
+
+/** Rótulo da matrícula: o número pode vir como Código Nacional de Matrícula (NNNNNN.N.NNNNNNN-NN). */
+export function rotuloDaMatricula(matricula) {
+  return /^\d{6}\.\d\.\d{7}-\d{2}$/.test(texto(matricula)) ? "Código nacional de matrícula (CNM)" : "Matrícula";
+}
+
+/**
  * Data anterior em outro anúncio do mesmo imóvel, só enquanto ele está aberto.
  * @returns {{quando: string, site: string, url: string} | null}
  */
@@ -207,6 +230,18 @@ export function outraDataDe(imovel, agora) {
   if (!outra) return null;
   const url = texto(outra.url);
   return { quando: dataEHora(outra.data), site: texto(outra.fonte) || dominioDe(url) || "outro site", url };
+}
+
+/**
+ * Lance mínimo menor em outro anúncio do mesmo imóvel, só enquanto ele está aberto.
+ * @returns {{valor: string, site: string, url: string} | null}
+ */
+export function outroLanceDe(imovel, agora) {
+  if (situacao(imovel, agora).status !== "aberto") return null;
+  const outro = lanceDivergente(imovel, agora);
+  if (!outro) return null;
+  const url = texto(outro.url);
+  return { valor: reais(outro.lance_min), site: texto(outro.fonte) || dominioDe(url) || "outro site", url };
 }
 
 /**
@@ -320,11 +355,6 @@ export function arquivoDoLeilao(imovel, praca, lance, agora) {
   return { nome: `${imovel.modalidade === "venda_direta" ? "prazo" : "leilao"}-${imovel.id}.ics`, conteudo, tipo: "text/calendar;charset=utf-8" };
 }
 
-/** Número CNJ da Justiça estadual de São Paulo (segmento 8, tribunal 26). */
-export function processoDoTjsp(processo) {
-  return typeof processo === "string" && /^\d{7}-\d{2}\.\d{4}\.8\.26\.\d{4}$/.test(processo.trim());
-}
-
 /**
  * Busca em mapa externo pelo endereço do anúncio ou, sem ele, pelo município.
  * @returns {{url: string, apoio: string} | null}
@@ -334,7 +364,10 @@ export function buscaNoMapa(imovel) {
   if (!municipio) return null;
   const endereco = typeof imovel.endereco === "string" ? imovel.endereco.trim() : "";
   const bairro = typeof imovel.bairro === "string" ? imovel.bairro.trim() : "";
-  const consulta = [endereco, bairro, municipio, imovel.uf || "SP"].filter(Boolean).join(", ");
+  // Endereço que já traz o bairro ou a cidade não os repete.
+  const jaTem = (parte) => ` ${semAcento(endereco).replace(/[^a-z0-9]+/g, " ")} `.includes(` ${semAcento(parte).replace(/[^a-z0-9]+/g, " ").trim()} `);
+  const cidade = `${municipio}, ${imovel.uf || "SP"}`;
+  const consulta = [endereco, bairro && !jaTem(bairro) ? bairro : "", endereco && jaTem(cidade) ? "" : cidade].filter(Boolean).join(", ");
   return {
     url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(consulta)}`,
     apoio: `Busca por "${consulta}". ${endereco ? "Confira se o ponto é o do imóvel." : "Não é a localização exata."}`,

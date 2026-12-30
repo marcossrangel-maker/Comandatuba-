@@ -4,13 +4,13 @@
 import { html, useEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { navegar } from "../../nucleo/rotas.js";
-import { descreverFiltro, normalizarFiltro } from "../../dominio/filtros.js";
+import { descreverFiltro, filtrosIguais, normalizarFiltro } from "../../dominio/filtros.js";
 import { Botao } from "../../ui/Botao.js";
 import { Campo } from "../../ui/Campo.js";
 import { Folha } from "../../ui/Folha.js";
 import { Icone } from "../../ui/icones.js";
 import { maiuscula } from "../../dominio/formato.js";
-import { LIMITE_NOME, documentoDaBusca, erroDoNome, nomeDaCopia } from "./calculo.js";
+import { LIMITE_NOME, documentoDaBusca, erroDoNome, nomeDaCopia, nomeNovoDaBusca } from "./calculo.js";
 
 const usarBusca = (id) => usarEstado().buscas.find((b) => b.id === id) ?? null;
 
@@ -150,7 +150,7 @@ export function FolhaExcluir({ dados, aoFechar, inerte }) {
 
 /** Depois de "Mostrar N imóveis" na edição: os critérios novos ainda não estão na busca salva. */
 export function FolhaConfirmar({ dados, aoFechar, inerte }) {
-  const { nomeMunicipio, acoes } = usarEstado();
+  const { buscas, nomeMunicipio, acoes } = usarEstado();
   const busca = usarBusca(dados?.id);
   const [salvando, definirSalvando] = useState(false);
   const decidiu = useRef(false);
@@ -175,6 +175,7 @@ export function FolhaConfirmar({ dados, aoFechar, inerte }) {
 
   if (!busca) return html`<${BuscaAusente} titulo="Atualizar busca" aoFechar=${aoFechar} inerte=${inerte} />`;
 
+  const nomeNovo = nomeNovoDaBusca(dados.nome, busca, buscas);
   const usarSemSalvar = () => {
     decidiu.current = true;
     navegar("explorar");
@@ -182,7 +183,7 @@ export function FolhaConfirmar({ dados, aoFechar, inerte }) {
   const atualizar = async () => {
     if (salvando) return;
     definirSalvando(true);
-    const resposta = await acoes.atualizarBusca(busca.id, normalizarFiltro(dados.filtro));
+    const resposta = await acoes.atualizarBusca(busca.id, { ...normalizarFiltro(dados.filtro), ...(nomeNovo ? { nome: nomeNovo } : {}) });
     definirSalvando(false);
     if (!resposta.ok) return;
     decidiu.current = true;
@@ -202,11 +203,14 @@ export function FolhaConfirmar({ dados, aoFechar, inerte }) {
     </div>`}
   >
     <p class="buscas-folha-nome">${busca.nome}</p>
-    <dl class="buscas-antes-depois">
-      <dt>Antes</dt>
-      <dd>${textoDosCriterios(busca, nomeMunicipio)}</dd>
-      <dt>Agora</dt>
-      <dd class="buscas-depois">${textoDosCriterios(dados.filtro, nomeMunicipio)}</dd>
-    </dl>
+    ${nomeNovo ? html`<p class="buscas-folha-texto" data-teste="nome-novo">Novo nome: <strong>${nomeNovo}</strong></p>` : null}
+    ${filtrosIguais(busca, dados.filtro)
+      ? null
+      : html`<dl class="buscas-antes-depois">
+          <dt>Antes</dt>
+          <dd>${textoDosCriterios(busca, nomeMunicipio)}</dd>
+          <dt>Agora</dt>
+          <dd class="buscas-depois">${textoDosCriterios(dados.filtro, nomeMunicipio)}</dd>
+        </dl>`}
   <//>`;
 }

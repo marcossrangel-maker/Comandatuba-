@@ -495,3 +495,61 @@ def test_campos_novos_passam_pela_fusao_para_a_base(tmp_path):
     assert registro["tem_construcao"] is True and registro["ramo"] == "trabalho"
     assert registro["data_divergente"]["url"] == "https://b.test/1"
     assert set(registro["sinais_trechos"]) == set(registro["sinais"])
+
+
+# ----- lotes do mesmo imóvel em processos diferentes ----------------------------
+
+def _dois_lotes(**segundo):
+    dados = dict(matricula="4321", area_ha=7.2, titulo="Sítio com 7,2 hectares")
+    um = anuncio("a", 1, pracas=((10, 100000.0),), processo="1000000-00.2025.8.26.0100", **dados)
+    dois = anuncio("a", 2, **{"pracas": ((10, 98000.0),), "processo": "2000000-00.2025.8.26.0100", **dados, **segundo})
+    return [um, dois]
+
+
+def _coletar(tmp_path, fonte, agora):
+    resultado = executar_coleta([fonte], ClienteFalso(), agora, enriquecedor=enriquecedor,
+                                principais={i.id for i in carregar_imoveis(tmp_path)})
+    return consolidar(tmp_path, resultado, agora)
+
+
+def test_registros_reunidos_nao_saem_do_site_nem_voltam_como_novos(tmp_path):
+    fonte = FonteFalsa("a")
+    # base antiga, anterior à regra: dois registros do mesmo imóvel
+    antigos = [enriquecedor(i, INICIO) for i in _dois_lotes()]
+    consolidar(tmp_path, ResultadoColeta(antigos, [SaudeFonte("a", "a", True, 2, 2)]), INICIO)
+    assert sorted(base_por_id(tmp_path)) == ["a-1", "a-2"]
+
+    fonte.anuncios = _dois_lotes()
+    segundo_dia = INICIO + timedelta(days=1)
+    resumo = _coletar(tmp_path, fonte, segundo_dia)
+    assert (resumo["total"], resumo["novos"], resumo["removidos"]) == (1, 0, 0)
+    assert eventos(tmp_path, segundo_dia) == []
+    unido = base_por_id(tmp_path)["a-1"]
+    assert [o["id"] for o in unido.outras_fontes] == ["a-2"]
+
+    # o segundo ficou mais completo: o principal não muda, nem o preço parece mudar
+    fonte.anuncios = _dois_lotes(leiloeiro="Leiloeiro Exemplo", car="SP-1")
+    terceiro_dia = INICIO + timedelta(days=2)
+    _coletar(tmp_path, fonte, terceiro_dia)
+    assert list(base_por_id(tmp_path)) == ["a-1"] and eventos(tmp_path, terceiro_dia) == []
+
+    # a data de um deles muda e os dois se separam: o que volta não é novidade
+    fonte.anuncios = _dois_lotes(pracas=((25, 98000.0),))
+    quarto_dia = INICIO + timedelta(days=3)
+    _coletar(tmp_path, fonte, quarto_dia)
+    base_ = base_por_id(tmp_path)
+    assert sorted(base_) == ["a-1", "a-2"] and eventos(tmp_path, quarto_dia) == []
+    assert base_["a-2"].primeira_vez == INICIO.date().isoformat()
+    assert base_["a-1"].relacionados == ["a-2"]
+
+
+def test_so_o_segundo_lote_continua_no_ar(tmp_path):
+    fonte = FonteFalsa("a")
+    fonte.anuncios = _dois_lotes()
+    _coletar(tmp_path, fonte, INICIO)
+    fonte.anuncios = _dois_lotes()[1:]
+    depois = INICIO + timedelta(days=1)
+    _coletar(tmp_path, fonte, depois)
+    base_ = base_por_id(tmp_path)
+    assert list(base_) == ["a-1"] and base_["a-1"].url == "https://a.test/2"  # quem acompanhava não o perde
+    assert eventos(tmp_path, depois) == [("preco", "a-1")]

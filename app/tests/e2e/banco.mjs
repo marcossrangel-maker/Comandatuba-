@@ -1,7 +1,8 @@
 /**
  * O app no artefato lendo a coleta do banco (coleção "dados"), como a rodada automática a grava:
  * capas vindas de folhas em /_blob/, aviso de demonstração só quando o banco ainda não tem coleta,
- * novidade contada a partir da base inicial e erro com nova tentativa quando o banco falha.
+ * novidade contada a partir da base inicial, o que foi gravado com o id de um anúncio depois reunido a outro
+ * e erro com nova tentativa quando o banco falha.
  * Rodar: node app/tests/e2e/banco.mjs        (imagens em app/tests/saida/)
  */
 import assert from "node:assert/strict";
@@ -95,6 +96,61 @@ async function comColeta({ abrir }) {
   await aberto.fechar();
 }
 
+/** A coleta reuniu dois anúncios do mesmo imóvel: o que a pessoa gravou com o id antigo continua valendo. */
+async function anuncioReunido({ abrir }) {
+  const ANTIGO = "demo-003-antigo";
+  const docs = coleta();
+  const atual = docs["dados/imoveis-000"].imoveis.find((i) => i.id === "demo-003");
+  atual.outras_fontes[0].id = ANTIGO;
+  const item = { id: ANTIGO, etapa: "analise", lance_max: 5000000, notas: "Falar com o vizinho", checklist: {}, resumo: { titulo: "Título antigo" } };
+  const aberto = await abrir({
+    modo: "artefato",
+    hash: `#imovel-${ANTIGO}`,
+    antes: semearAntes({
+      ...docs,
+      [`catalogo/${ANTIGO}`]: item,
+      [`dd_pedidos/${ANTIGO}`]: { id: ANTIGO, status: "pendente", pedido_em: "2026-12-28T20:00:00-03:00", nivel: "automatica" },
+    }),
+  });
+  const { pagina, problemas } = aberto;
+  const ler = (caminho) => pagina.evaluate((c) => window.__falso.ler(c), caminho);
+  const gravado = async (caminho, confere) => {
+    for (let i = 0; i < 80; i += 1) {
+      if (confere(await ler(caminho))) return;
+      await pagina.waitForTimeout(100);
+    }
+    assert.fail(`${caminho} não chegou ao estado esperado: ${JSON.stringify(await ler(caminho))}`);
+  };
+  // o link antigo abre o registro atual, já acompanhado e com o pedido
+  await pagina.waitForSelector(t("acompanhamento"));
+  assert.match(await pagina.locator(t("acompanhamento")).innerText(), /Em análise[\s\S]*Falar com o vizinho/);
+  assert.equal(await pagina.locator(t("coracao")).getAttribute("aria-pressed"), "true");
+  await pagina.waitForSelector(t("dd-em-curso"));
+  // mudar a etapa grava no documento que já existe, sem criar outro
+  await pagina.locator(t("etapa-atual")).click();
+  await pagina.locator(t("etapa-aprovado")).click();
+  await gravado(`catalogo/${ANTIGO}`, (d) => d?.etapa === "aprovado" && d.notas === item.notas);
+  assert.equal(await ler("catalogo/demo-003"), null);
+  // na lista o coração está aceso e, no Catálogo, há um item só, com os dados atuais
+  await pagina.evaluate(() => (location.hash = "#explorar"));
+  await pagina.waitForSelector(cartao("demo-003"));
+  assert.equal(await pagina.locator(`${cartao("demo-003")} [aria-pressed="true"]`).count(), 1);
+  await pagina.locator(t("aba-catalogo")).click();
+  await pagina.waitForSelector(t("catalogo-item"));
+  assert.deepEqual(await pagina.locator(t("catalogo-item")).evaluateAll((l) => l.map((e) => e.dataset.id)), ["demo-003"]);
+  assert.doesNotMatch(await pagina.locator(t("catalogo-item")).innerText(), /Título antigo|Fora dos dados/);
+  assert.equal(await pagina.locator(t("visto")).count(), 0, "acompanhado não entra em Vistos recentemente");
+  await aberto.foto("banco-reunido");
+  // deixar de acompanhar tira o documento antigo, e desfazer o devolve
+  await pagina.locator(`${t("catalogo-item")} ${t("catalogo-coracao")}`).click();
+  await gravado(`catalogo/${ANTIGO}`, (d) => d === null);
+  await pagina.locator(t("aviso")).getByRole("button", { name: "Desfazer" }).click();
+  await gravado(`catalogo/${ANTIGO}`, (d) => d?.notas === item.notas && !("gravado_como" in d));
+  assert.deepEqual(await pagina.evaluate(() => window.__falso.violacoes), []);
+  assert.deepEqual(problemas, []);
+  await aberto.fechar();
+}
+
 async function semColeta({ abrir }) {
   const aberto = await abrir({ modo: "artefato" });
   await aberto.pagina.waitForSelector(t("cartao"));
@@ -141,6 +197,7 @@ process.env.GARIMPO_FOLHAS = pastaDeFolhas;
 try {
   await comNavegador(async (ferramentas) => {
     await comColeta(ferramentas);
+    await anuncioReunido(ferramentas);
     await semColeta(ferramentas);
     await coletaIncompleta(ferramentas);
     await bancoMudo(ferramentas);

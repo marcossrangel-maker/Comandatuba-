@@ -1,16 +1,19 @@
 /**
- * Folha "pedir-dd": `dados = {id, nivel?}`. Nível, observações e anexos do pedido de due diligence, e o que
- * aconteceu depois de confirmar. Aberta pela tela de detalhe e pela tela da análise.
+ * Folha "pedir-dd": `dados = {id, nivel?}`. Nível, processo, observações e anexos do pedido de análise (due diligence), e o
+ * que aconteceu depois de confirmar. Aberta pela tela de detalhe e pela tela da análise.
  */
 import { html, useEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { usarDocumento } from "../../nucleo/colecoes.js";
 import { ALCANCE_DD, DICA_DE_ANEXO, NIVEIS_DD, TIPOS_ANEXO, estadoDoPedido, pedirDd, situacaoDd } from "../../nucleo/dd.js";
+import { lerProcesso } from "../../dominio/imovel.js";
 import { usar } from "../../nucleo/plataforma.js";
 import { rotinaDisponivel } from "../../nucleo/rotina.js";
 import { tituloCurto } from "../../dominio/formato.js";
 import { Botao, BotaoIcone } from "../../ui/Botao.js";
+import { Campo } from "../../ui/Campo.js";
 import { Folha } from "../../ui/Folha.js";
+import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { documentosDe } from "./calculos.js";
@@ -21,6 +24,12 @@ import { usarEstadoDoPedido } from "./usarEstadoDoPedido.js";
 const MAX_ANEXOS = 12;
 const MAX_OBS = 4000;
 let contador = 0;
+
+const PROBLEMA_DO_PROCESSO = {
+  "": "",
+  formato: "O número do processo tem 20 algarismos, neste formato: 1234567-89.2024.8.26.0100. Corrija ou deixe em branco.",
+  digito: "Este número não confere: algum algarismo está trocado. Corrija ou deixe em branco.",
+};
 
 const minuscula = (frase) => frase.charAt(0).toLowerCase() + frase.slice(1);
 
@@ -86,7 +95,7 @@ function Resultado({ resultado, pedido, titulo }) {
   const { disparado, motivo } = resultado;
   const porque = {
     recusado: "O início imediato não foi autorizado.",
-    erro: "Não foi possível chamar a rodada agora.",
+    erro: "Não foi possível começar a análise agora.",
   }[motivo];
   const anexou = (tipo) => resultado.pedido.anexos.some((a) => a.tipo === tipo);
   return html`<div class="pedir-dd-resultado" data-teste="dd-resultado" data-disparado=${disparado ? "sim" : "nao"}>
@@ -111,6 +120,8 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
 
   const [nivel, definirNivel] = useState(() => rascunho?.nivel ?? (dados?.nivel === "aprofundada" ? "aprofundada" : "automatica"));
   const [obs, definirObs] = useState(() => (typeof partida?.obs === "string" ? partida.obs : ""));
+  const [processo, definirProcesso] = useState(() => (typeof partida?.processo_informado === "string" ? partida.processo_informado : ""));
+  const [cobrarProcesso, definirCobrarProcesso] = useState(false); // o erro só aparece depois de sair do campo
   const [anexos, definirAnexos] = useState(() => (Array.isArray(partida?.anexos) ? partida.anexos : []).filter((a) => a?.id).map((a) => ({ ...a, chave: a.id, situacao: "enviado" })));
   const [envio, definirEnvio] = useState("verificando"); // capacidade de receber arquivos: verificando, sim ou nao
   const [rotina, definirRotina] = useState(null);
@@ -120,6 +131,7 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
   const entrada = useRef(null);
   const vivo = useRef(true);
   const idObs = usarId("pedir-dd-obs");
+  const idProcesso = usarId("pedir-dd-processo");
 
   useEffect(() => {
     usar("assets").then((a) => vivo.current && definirEnvio(a && typeof a.upload === "function" ? "sim" : "nao"));
@@ -139,8 +151,8 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
       inicial.current = false;
       return;
     }
-    if (!feito) acoes.guardarCampo(chave, { nivel, obs, anexos: JSON.parse(textoEnviados) });
-  }, [nivel, obs, textoEnviados]);
+    if (!feito) acoes.guardarCampo(chave, { nivel, obs, processo_informado: processo, anexos: JSON.parse(textoEnviados) });
+  }, [nivel, obs, processo, textoEnviados]);
 
   const falha = useRef(null);
   useEffect(() => {
@@ -180,14 +192,26 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
   const enviando = anexos.some((a) => a.situacao === "enviando");
   const comErro = anexos.some((a) => a.situacao === "erro");
   const estadoEm = (doc) => estadoDoPedido(doc, { agora, agenda: rotina?.agenda ?? "", local: banco.modo === "local" });
+  // Só em leilão judicial cujo anúncio não traz o número: nos outros casos ele não serviria para nada.
+  const perguntarProcesso = publicado?.modalidade === "judicial" && !String(publicado.processo ?? "").trim();
+  const lido = lerProcesso(processo);
   const pedir = async () => {
+    if (perguntarProcesso && lido.problema) {
+      definirCobrarProcesso(true);
+      const campo = document.getElementById(idProcesso);
+      campo?.scrollIntoView({ block: "center" });
+      campo?.focus({ preventScroll: true });
+      return;
+    }
     definirFase("pedindo");
-    const r = await pedirDd(imovel, { obs, anexos: enviados, nivel });
+    // Imóvel que saiu dos dados: o número que já estava no pedido anterior continua nele.
+    const processo_informado = perguntarProcesso || !publicado ? lido.valor : "";
+    const r = await pedirDd(imovel, { obs, anexos: enviados, nivel, processo_informado });
     if (r.ok) acoes.guardarCampo(chave, undefined);
     if (!vivo.current) {
       // A folha foi fechada antes da resposta: o desfecho vira aviso.
-      if (!r.ok) acoes.avisar("O pedido de due diligence não foi registrado. Tente de novo.", { tom: "erro" });
-      else acoes.avisar(`Due diligence: ${estadoEm(r.pedido).titulo.toLowerCase()}`, { tom: "ok" });
+      if (!r.ok) acoes.avisar("O pedido de análise não foi registrado. Tente de novo.", { tom: "erro" });
+      else acoes.avisar(estadoEm(r.pedido).titulo, { tom: "ok" });
       return;
     }
     if (!r.ok) {
@@ -201,13 +225,13 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
 
   const nome = publicado ? tituloCurto(publicado) : imovel?.titulo ?? "";
   if (!imovel) {
-    return html`<${Folha} titulo="Pedir due diligence" aoFechar=${aoFechar} inerte=${inerte} idTeste="folha-pedir-dd"
+    return html`<${Folha} titulo="Pedir análise do imóvel" aoFechar=${aoFechar} inerte=${inerte} idTeste="folha-pedir-dd"
       rodape=${html`<${Botao} largo onClick=${aoFechar}>Fechar<//>`}>
       <p>${publicados.fase === "carregando" ? "Carregando os dados do imóvel." : "Este imóvel não está mais nos dados e não há resumo guardado dele."}</p>
     <//>`;
   }
   if (feito) {
-    return html`<${Folha} titulo="Due diligence" aoFechar=${aoFechar} inerte=${inerte} idTeste="folha-pedir-dd"
+    return html`<${Folha} titulo="Análise do imóvel" aoFechar=${aoFechar} inerte=${inerte} idTeste="folha-pedir-dd"
       rodape=${html`<${Botao} largo onClick=${aoFechar} data-teste="dd-pronto">Pronto<//>`}>
       <${Resultado} resultado=${resultado} pedido=${pedido} titulo=${nome} />
     <//>`;
@@ -216,9 +240,9 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
   const naFila = situacaoDd(pedido, null);
   const naFilaAgora = estadoEm({ status: "pendente", nivel });
   const pedindo = fase === "pedindo";
-  const rotuloBotao = pedindo ? "Registrando" : enviando ? "Enviando arquivos" : "Pedir due diligence";
+  const rotuloBotao = pedindo ? "Registrando" : enviando ? "Enviando arquivos" : "Pedir análise do imóvel";
   return html`<${Folha}
-    titulo="Pedir due diligence"
+    titulo="Pedir análise do imóvel"
     aoFechar=${aoFechar}
     inerte=${inerte}
     cheia
@@ -226,10 +250,13 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
     rodape=${html`<${Botao} largo disabled=${pedindo || enviando} onClick=${pedir} data-teste="confirmar-dd">${rotuloBotao}<//>`}
   >
     <div class="pedir-dd">
-      ${nome ? html`<p class="texto-apoio">${nome}</p>` : null}
+      <div class="pedir-dd-abertura texto-apoio">
+        ${nome ? html`<p>${nome}</p>` : null}
+        <p>Também chamada de <${Termo} id="due_diligence">due diligence<//>.</p>
+      </div>
       ${naFila === "pendente" || naFila === "em_andamento"
         ? html`<p class="faixa" data-teste="dd-substitui">
-            <${Icone} nome="info" tamanho=${20} /><span>Já existe um pedido ${naFila === "pendente" ? "na fila" : "em andamento"}. Este substitui o anterior e já começa com as observações e os anexos dele.</span>
+            <${Icone} nome="info" tamanho=${20} /><span>Já existe um pedido ${naFila === "pendente" ? "na fila" : "em andamento"}. Este substitui o anterior e já começa com o que você preencheu nele.</span>
           </p>`
         : null}
       <p data-teste="dd-alcance">${ALCANCE_DD} ${DICA_DE_ANEXO}</p>
@@ -237,6 +264,27 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
         <h3 class="titulo-secao">Nível</h3>
         <${Nivel} nivel=${nivel} aoMudar=${definirNivel} />
       </section>
+      ${perguntarProcesso
+        ? html`<section class="pedir-dd-parte">
+            <${Campo}
+              id=${idProcesso}
+              rotulo="Número do processo, se você souber"
+              valor=${processo}
+              aoMudar=${definirProcesso}
+              onBlur=${() => {
+                definirCobrarProcesso(true);
+                if (lido.valor) definirProcesso(lido.valor);
+              }}
+              marcador="1234567-89.2024.8.26.0100"
+              inputmode="text"
+              autocomplete="off"
+              maxlength="40"
+              ajuda="O anúncio não traz o número. Com ele, dá para saber em que Justiça o leilão corre e consultar os autos."
+              erro=${cobrarProcesso ? PROBLEMA_DO_PROCESSO[lido.problema] : ""}
+              data-teste="dd-processo"
+            />
+          </section>`
+        : null}
       <section class="pedir-dd-parte">
         <div class="campo">
           <label class="campo-rotulo" for=${idObs}>Observações (opcional)</label>
@@ -286,7 +334,7 @@ export function FolhaPedirDd({ dados, aoFechar, inerte }) {
       ${rotina && fase !== "falhou"
         ? html`<p class="texto-apoio" data-teste="dd-quando">
             ${rotina.disponivel
-              ? "Ao confirmar, o app chama a rodada na hora. O resultado costuma levar alguns minutos."
+              ? "Ao confirmar, a análise começa na hora. O resultado costuma levar alguns minutos."
               : banco.modo === "local"
                 ? naFilaAgora.texto
                 : `Ao confirmar, o pedido ${minuscula(naFilaAgora.texto)}`}

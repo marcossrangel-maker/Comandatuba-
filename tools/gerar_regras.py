@@ -12,6 +12,8 @@ Formato do catálogo: seção 5 de docs/due-diligence.md. Em resumo, cada regra 
 advogado (resumo, por_que_importa, o_que_fazer, base_legal, jurisprudencia, confirmar) e o texto para
 o leigo (em_resumo); o que é controvertido diz em uma linha qual é a controvérsia; referências e itens
 da lista podem valer só para uma modalidade de venda ou para um ramo da Justiça.
+Os textos por_que e o_que_fazer aceitam partes marcadas com as modalidades a que se aplicam, para que quem
+vê um leilão judicial não leia a frase do extrajudicial (ver ``partes``).
 """
 import json
 import pathlib
@@ -292,6 +294,14 @@ REFS["stj-tema-1134"]["obs"] = (
 TODAS = ["judicial", "extrajudicial", "venda_direta", "licitacao"]
 RAMOS = ["estadual", "trabalho", "federal"]
 CAIXA = ["extrajudicial", "venda_direta", "licitacao"]  # modalidades em que a Caixa vende
+# Marcas das partes de texto: (frase, marca). Frase sem marca vale para todo tipo de venda.
+SO_NO_JUDICIAL = ["judicial"]
+SO_NO_EXTRAJUDICIAL = ["extrajudicial"]
+FORA_DO_JUDICIAL = ["extrajudicial", "venda_direta", "licitacao"]
+# Regra e modalidade em que nenhuma frase de por_que se aplica: a tela e o motor mostram o texto inteiro.
+SEM_PARTE_PROPRIA = {("preco_vil_risco", "venda_direta"), ("preco_vil_risco", "licitacao"),
+                     ("penhoras_multiplas", "extrajudicial"), ("penhoras_multiplas", "venda_direta"),
+                     ("penhoras_multiplas", "licitacao")}
 
 # Alcance de cada referência: a modalidade de venda e, no leilão judicial, o ramo da Justiça em que
 # ela vale. Uma regra pode trocar o alcance de uma referência escrevendo (id, {"modalidades": [...]}).
@@ -357,13 +367,41 @@ CONTROVERSIA_REF = {
 }
 
 
+def partes(texto) -> list[dict]:
+    """Texto da regra em partes: ``[{"texto", "modalidades"}]``, com ``None`` no que vale para toda venda.
+
+    Entra o texto único ou a lista em que cada item é uma frase geral ou ``(frase, modalidades)``."""
+    itens = [texto] if isinstance(texto, str) else texto
+    return [{"texto": i, "modalidades": None} if isinstance(i, str) else {"texto": i[0], "modalidades": list(i[1])}
+            for i in itens]
+
+
+def texto_inteiro(texto) -> str:
+    return " ".join(p["texto"] for p in partes(texto))
+
+
+def rotulos(*rids: str) -> str:
+    """Dispositivos no rótulo exato das referências, só das já conferidas (campo ``base`` da regra)."""
+    assert all(REFS[rid]["verificado"] for rid in rids), rids
+    return "; ".join(REFS[rid]["ref"] for rid in rids)
+
+
 def regra(id_, grupo, gravidade, titulo, resumo, em_resumo, por_que, o_que_fazer, refs, sinal=None, confirmar=(),
           controversia=None, modalidades=None, ramos=None, notas_ramo=None, base=None):
-    """``controversia`` (uma linha dizendo O QUE é controvertido) é o que marca a regra como controvertida."""
+    """``controversia`` (uma linha dizendo O QUE é controvertido) é o que marca a regra como controvertida.
+
+    ``por_que`` e ``o_que_fazer`` são texto único ou lista de partes (ver ``partes``). As partes saem em
+    ``por_que_partes`` nas regras com mais de uma modalidade e em ``o_que_fazer_partes`` só quando alguma
+    providência é própria de um tipo de venda."""
     r = {"id": id_, "grupo": grupo, "sinal": sinal, "gravidade": gravidade, "titulo": titulo, "resumo": resumo,
-         "em_resumo": em_resumo, "por_que_importa": por_que, "o_que_fazer": o_que_fazer, "refs": list(refs),
+         "em_resumo": em_resumo, "por_que_importa": texto_inteiro(por_que), "o_que_fazer": texto_inteiro(o_que_fazer),
+         "refs": list(refs),
          "confirmar": list(confirmar), "controvertido": controversia is not None, "controversia": controversia,
          "modalidades": modalidades or TODAS}
+    if len(r["modalidades"]) > 1:
+        r["por_que_partes"] = partes(por_que)
+    if any(p["modalidades"] for p in partes(o_que_fazer)):
+        r["o_que_fazer_partes"] = partes(o_que_fazer)
     if ramos:
         r["ramos"] = list(ramos)
     if notas_ramo:
@@ -383,11 +421,12 @@ REGRAS = [
           "Se a venda for mesmo de fração ideal, você compra uma parte do imóvel e vira sócio de quem tem o "
           "resto, sem área demarcada. Para uma casa de campo, em geral não serve: só siga se houver um plano "
           "claro para comprar as outras partes ou dividir a terra.",
-          "Quem arremata fração ideal torna-se condômino de terceiros: não recebe área certa, não tem matrícula "
-          "própria e depende de acordo, de ação de divisão ou de extinção de condomínio para usar ou vender. Em imóvel "
-          "rural, a divisão só é possível se cada parte respeitar a fração mínima de parcelamento do município. No "
-          "leilão judicial, quando o bem é indivisível e a penhora alcança só a cota do executado, o CPC manda alienar "
-          "o todo e reservar ao coproprietário a parte dele no preço: confira no edital qual é o caso.",
+          ["Quem arremata fração ideal torna-se condômino de terceiros: não recebe área certa, não tem matrícula "
+           "própria e depende de acordo, de ação de divisão ou de extinção de condomínio para usar ou vender. Em imóvel "
+           "rural, a divisão só é possível se cada parte respeitar a fração mínima de parcelamento do município.",
+           ("No leilão judicial, quando o bem é indivisível e a penhora alcança só a cota do executado, o CPC manda "
+            "alienar o todo e reservar ao coproprietário a parte dele no preço: confira no edital qual é o caso.",
+            SO_NO_JUDICIAL)],
           "Confirmar no edital e na matrícula qual percentual é alienado e quem são os demais condôminos. Verificar se "
           "o imóvel comporta divisão acima da fração mínima de parcelamento. Lembrar que os condôminos têm preferência "
           "na arrematação em igualdade de condições. Para casa de campo, só avançar com plano claro de saída (compra "
@@ -401,10 +440,12 @@ REGRAS = [
           "Se a venda for só da posse, você não compra a propriedade: o imóvel não passa para o seu nome no "
           "cartório e o dono registrado pode reclamar a área. Só vale a pena pesquisando muito e contando com um "
           "processo longo de regularização.",
-          "Quem arremata direitos possessórios recebe a posse que o executado tinha, com os mesmos vícios, e fica "
-          "exposto a reivindicação do proprietário registral e a disputas com outros ocupantes. A carta não ingressa na "
-          "matrícula como título de propriedade, o imóvel não serve de garantia para financiamento e a regularização "
-          "depende, em regra, de usucapião, na qual a posse anterior pode ser somada se contínua e pacífica.",
+          # redação sem termos próprios do leilão judicial: a regra vale para todo tipo de venda
+          "Quem adquire direitos possessórios recebe a posse que o antigo possuidor tinha, com os mesmos vícios, e "
+          "fica exposto a reivindicação do proprietário registral e a disputas com outros ocupantes. O título da "
+          "aquisição (carta de arrematação ou contrato) não ingressa na matrícula como título de propriedade, o "
+          "imóvel não serve de garantia para financiamento e a regularização depende, em regra, de usucapião, na "
+          "qual a posse anterior pode ser somada se contínua e pacífica.",
           "Identificar se existe matrícula ou transcrição e quem é o titular. Levantar origem, tempo e natureza da "
           "posse (contratos, ITR, CCIR, CAR, contas, testemunhas) e ações possessórias ou reivindicatórias em curso. "
           "Visitar o imóvel e ouvir os vizinhos. Estimar custo e prazo da usucapião, que em imóvel rural exige memorial "
@@ -417,19 +458,22 @@ REGRAS = [
           "uso e os frutos enquanto durar o usufruto.",
           "Se houver usufruto, você vira dono no papel, mas outra pessoa continua com o direito de usar o imóvel, "
           "às vezes pelo resto da vida. Para uso próprio agora, não serve.",
-          "O usufruto registrado não desaparece com a arrematação da nua-propriedade. O arrematante só poderá ocupar o "
+          # redação sem termos próprios do leilão judicial: a regra vale para todo tipo de venda
+          "O usufruto registrado não desaparece com a aquisição da nua-propriedade. O adquirente só poderá ocupar o "
           "imóvel quando o usufruto terminar, o que pode levar muitos anos quando é vitalício.",
-          "Ler na matrícula o registro do usufruto (quem é o usufrutuário, se é vitalício, se há mais de um). No "
-          "leilão judicial, conferir se o usufrutuário foi intimado. Não serve para uso imediato.",
+          ["Ler na matrícula o registro do usufruto (quem é o usufrutuário, se é vitalício, se há mais de um).",
+           ("No leilão judicial, conferir se o usufrutuário foi intimado.", SO_NO_JUDICIAL),
+           "Não serve para uso imediato."],
           ["cc-usufruto", "cpc-804", "cpc-889"], sinal="nua_propriedade"),
     regra("sem_matricula", "titulo", "atencao",
           "Não há indicação da matrícula do imóvel",
           "Não foi encontrado o número da matrícula nem o cartório. Sem isso não é possível conferir dono, área e ônus.",
           "Sem o número da matrícula não dá para saber quem é o dono, qual é a área e que dívidas pesam sobre o "
           "imóvel. Pesquise mais: procure o número no edital ou no laudo antes de qualquer decisão.",
-          "A matrícula define o que se compra: titular, descrição, área e gravames. No leilão judicial, o edital deve "
-          "trazer a remissão à matrícula e aos registros. A falta do dado pode ser simples omissão, mas também pode "
-          "indicar imóvel sem registro (posse) ou transcrição antiga.",
+          ["A matrícula define o que se compra: titular, descrição, área e gravames.",
+           ("No leilão judicial, o edital deve trazer a remissão à matrícula e aos registros.", SO_NO_JUDICIAL),
+           "A falta do dado pode ser simples omissão, mas também pode indicar imóvel sem registro (posse) ou "
+           "transcrição antiga."],
           "Localizar a matrícula no edital ou no laudo de avaliação. Pedir certidão atualizada de inteiro teor, com "
           "ônus e ações, ao Registro de Imóveis da comarca. Enquanto a matrícula não for identificada, tratar o caso "
           "como direitos possessórios.",
@@ -441,15 +485,15 @@ REGRAS = [
           "O que está à venda pode ser um pedaço de um terreno maior, sem documento próprio. Antes de dar lance, "
           "descubra no cartório se dá para separar esse pedaço; se não der, você pode ficar sócio da área inteira ou "
           "sem registro em seu nome.",
-          "Quando o que se vende é um pedaço de uma gleba maior, o registro em nome do comprador depende de abrir "
-          "matrícula própria para esse pedaço. Imóvel rural não pode ser desmembrado em área inferior à fração "
-          "mínima de parcelamento do município (Lei 5.868/1972, art. 8º), e o desmembramento pede a descrição "
-          "georreferenciada da parcela (Lei 6.015/1973, art. 176, §§ 3º e 4º), exigência cujo prazo foi adiado e "
-          "está em discussão (veja o ponto sobre georreferenciamento e pergunte ao cartório o que vale hoje). Se "
-          "o desmembramento não for possível, o comprador pode acabar como dono de uma fração ideal da matrícula "
-          "inteira, em condomínio com os demais, ou só com a posse da área. No leilão judicial, o CPC prevê a "
-          "venda de parte do imóvel que admite cômoda divisão (art. 894): confira no edital e nos autos se foi "
-          "esse o caso e quem arca com o desmembramento.",
+          ["Quando o que se vende é um pedaço de uma gleba maior, o registro em nome do comprador depende de abrir "
+           "matrícula própria para esse pedaço. Imóvel rural não pode ser desmembrado em área inferior à fração "
+           "mínima de parcelamento do município (Lei 5.868/1972, art. 8º), e o desmembramento pede a descrição "
+           "georreferenciada da parcela (Lei 6.015/1973, art. 176, §§ 3º e 4º), exigência cujo prazo foi adiado e "
+           "está em discussão (veja o ponto sobre georreferenciamento e pergunte ao cartório o que vale hoje). Se "
+           "o desmembramento não for possível, o comprador pode acabar como dono de uma fração ideal da matrícula "
+           "inteira, em condomínio com os demais, ou só com a posse da área.",
+           ("No leilão judicial, o CPC prevê a venda de parte do imóvel que admite cômoda divisão (art. 894): confira "
+            "no edital e nos autos se foi esse o caso e quem arca com o desmembramento.", SO_NO_JUDICIAL)],
           "Ler na matrícula e no edital a descrição da área vendida e da área total. Perguntar ao Registro de Imóveis "
           "se o desmembramento é possível e o que será exigido. Conferir a fração mínima de parcelamento do município "
           "na consulta de índices básicos do INCRA. Orçar o levantamento topográfico. Se o desmembramento não for "
@@ -536,10 +580,11 @@ REGRAS = [
           "desmembrado ou hipotecado, e o registro de atos fica travado.",
           "Imóvel rural precisa de cadastro no INCRA e imposto rural em dia para ser registrado e, depois, vendido. "
           "Confira os dois documentos e reserve dinheiro para regularizar o que faltar.",
-          "A lei condiciona a transmissão e o registro de imóvel rural à apresentação do CCIR e à comprovação do ITR dos "
-          "cinco últimos exercícios. O adquirente responde pelo ITR como sucessor, mas, no leilão judicial (hasta "
-          "pública), a sub-rogação dos impostos sobre a propriedade ocorre sobre o preço. Para registrar o título e, "
-          "depois, vender ou dar em garantia, o cadastro precisa estar regular.",
+          ["A lei condiciona a transmissão e o registro de imóvel rural à apresentação do CCIR e à comprovação do ITR "
+           "dos cinco últimos exercícios. O adquirente responde pelo ITR como sucessor.",
+           ("No leilão judicial (hasta pública), porém, a sub-rogação dos impostos sobre a propriedade ocorre sobre o "
+            "preço.", SO_NO_JUDICIAL),
+           "Para registrar o título e, depois, vender ou dar em garantia, o cadastro precisa estar regular."],
           "Com o código do imóvel no INCRA, emitir o CCIR e ver se há taxas em aberto. Com o CIB (antigo NIRF), emitir "
           "a certidão de débitos de imóvel rural na Receita Federal. Se o anúncio não traz os códigos, buscá-los na "
           "matrícula, no laudo ou no edital.",
@@ -579,15 +624,16 @@ REGRAS = [
           "arrematar ou comprar.",
           "Além do lance, você pode ter de pagar dívidas antigas do imóvel. Peça o valor atualizado e some ao custo; "
           "em leilão judicial, a cobrança de impostos antigos de quem arremata pode ser contestada.",
-          "No leilão judicial, os impostos sobre a propriedade (ITR ou IPTU) anteriores à arrematação se sub-rogam no "
-          "preço, e o STJ fixou, no Tema Repetitivo 1.134, que é inválida a cláusula de edital que transfere esses "
-          "débitos tributários ao arrematante. Ainda no leilão judicial, para dívidas não tributárias (condomínio, "
-          "associação), a discussão é outra e a previsão do edital pesa. No leilão extrajudicial e nas vendas diretas "
-          "de bancos não há hasta pública: vale o que o edital e o contrato estabelecem, e é comum o comprador assumir "
-          "os débitos.",
-          "Ler a cláusula de débitos do edital e pedir ao leiloeiro o valor atualizado das dívidas. Em leilão judicial, "
-          "conferir nos autos se a Fazenda habilitou crédito. Emitir a certidão de débitos do imóvel rural (ITR) e "
-          "consultar a prefeitura. Somar ao custo total o que for de responsabilidade do comprador.",
+          [("No leilão judicial, os impostos sobre a propriedade (ITR ou IPTU) anteriores à arrematação se sub-rogam no "
+            "preço, e o STJ fixou, no Tema Repetitivo 1.134, que é inválida a cláusula de edital que transfere esses "
+            "débitos tributários ao arrematante. Ainda no leilão judicial, para dívidas não tributárias (condomínio, "
+            "associação), a discussão é outra e a previsão do edital pesa.", SO_NO_JUDICIAL),
+           ("No leilão extrajudicial e nas vendas diretas de bancos não há hasta pública: vale o que o edital e o "
+            "contrato estabelecem, e é comum o comprador assumir os débitos.", FORA_DO_JUDICIAL)],
+          ["Ler a cláusula de débitos do edital e pedir ao leiloeiro o valor atualizado das dívidas.",
+           ("Em leilão judicial, conferir nos autos se a Fazenda habilitou crédito.", SO_NO_JUDICIAL),
+           "Emitir a certidão de débitos do imóvel rural (ITR) e consultar a prefeitura. Somar ao custo total o que "
+           "for de responsabilidade do comprador."],
           ["ctn-130", "stj-tema-1134", "cpc-908-par1", "lei9393-5-sucessor", "caixa-debitos-leilao",
            "caixa-debitos-venda-online-licitacao"], sinal="debitos_arrematante",
           confirmar=["Data de publicação da ata do julgamento do Tema Repetitivo 1.134 do STJ (sessão de "
@@ -606,23 +652,28 @@ REGRAS = [
           "averbada na matrícula, o registro em nome de quem compra pode sofrer exigência do cartório.",
           "Pode haver uma ordem que bloqueia os bens do dono e aparece na matrícula. O risco é o cartório demorar a "
           "passar o imóvel para o seu nome: pesquise de onde veio a ordem e quem pede o cancelamento antes de dar lance.",
-          "A indisponibilidade é uma ordem, em geral judicial, que bloqueia os bens de uma pessoa e é averbada na "
-          "matrícula (Lei 6.015/1973, art. 247). Uma das origens é a execução fiscal: o juiz a decreta quando o devedor "
-          "citado não paga nem apresenta bens e não se encontram bens penhoráveis (CTN, art. 185-A). Ela costuma vir "
-          "de outro processo, às vezes de outro ramo da Justiça. Enquanto estiver averbada, o registro da carta de "
-          "arrematação ou da escritura pode sofrer exigência do cartório, e o cancelamento depende de decisão da "
-          "autoridade que a decretou ou, no leilão judicial, do que o juízo da execução decidir sobre ela. Como isso se "
-          "resolve hoje, pelas regras do CNJ sobre a Central Nacional de Indisponibilidade de Bens, está nos itens a "
-          "confirmar: o texto oficial não foi conferido. Ainda no leilão judicial, o edital deve mencionar os ônus "
-          "que recaem sobre o bem, e o arrematante pode desistir, com devolução do depósito, se provar nos 10 dias "
-          "seguintes ônus real ou gravame não mencionado no edital (CPC, arts. 886 e 903, § 5º).",
-          "Pedir a certidão de matrícula atualizada e ler a averbação: quem decretou, em que processo e contra "
-          "quem. Verificar se a ordem veio do mesmo processo do leilão ou de outro. No leilão judicial, conferir "
-          "se o edital menciona a indisponibilidade e pedir ao juízo da execução, com a carta de arrematação, "
-          "decisão expressa sobre ela, que mencione uma a uma as indisponibilidades e também as penhoras de "
-          "outros processos, porque o cartório pode não estender a ordem de umas às outras. No leilão "
-          "extrajudicial e na venda direta, perguntar ao vendedor quem providencia o cancelamento e em que prazo. "
-          "Consultar antes o Registro de Imóveis sobre o que será exigido.",
+          ["A indisponibilidade é uma ordem, em geral judicial, que bloqueia os bens de uma pessoa e é averbada na "
+           "matrícula (Lei 6.015/1973, art. 247). Uma das origens é a execução fiscal: o juiz a decreta quando o devedor "
+           "citado não paga nem apresenta bens e não se encontram bens penhoráveis (CTN, art. 185-A). Ela costuma vir "
+           "de outro processo, às vezes de outro ramo da Justiça. Enquanto estiver averbada, o registro da carta de "
+           "arrematação ou da escritura pode sofrer exigência do cartório, e o cancelamento depende de decisão da "
+           "autoridade que a decretou.",
+           ("No leilão judicial, o cancelamento depende dessa decisão ou do que o juízo da execução decidir sobre "
+            "ela.", SO_NO_JUDICIAL),
+           "Como isso se resolve hoje, pelas regras do CNJ sobre a Central Nacional de Indisponibilidade de Bens, está "
+           "nos itens a confirmar: o texto oficial não foi conferido.",
+           ("Ainda no leilão judicial, o edital deve mencionar os ônus que recaem sobre o bem, e o arrematante pode "
+            "desistir, com devolução do depósito, se provar nos 10 dias seguintes ônus real ou gravame não mencionado "
+            "no edital (CPC, arts. 886 e 903, § 5º).", SO_NO_JUDICIAL)],
+          ["Pedir a certidão de matrícula atualizada e ler a averbação: quem decretou, em que processo e contra "
+           "quem. Verificar se a ordem veio do mesmo processo do leilão ou de outro.",
+           ("No leilão judicial, conferir se o edital menciona a indisponibilidade e pedir ao juízo da execução, com a "
+            "carta de arrematação, decisão expressa sobre ela, que mencione uma a uma as indisponibilidades e também "
+            "as penhoras de outros processos, porque o cartório pode não estender a ordem de umas às outras.",
+            SO_NO_JUDICIAL),
+           ("No leilão extrajudicial e na venda direta, perguntar ao vendedor quem providencia o cancelamento e em que "
+            "prazo.", FORA_DO_JUDICIAL),
+           "Consultar antes o Registro de Imóveis sobre o que será exigido."],
           ["lrp-247", "ctn-185a", "cnj-cnn-320g-indisponibilidade", "cpc-886", "cpc-903-par5"], sinal="indisponibilidade",
           confirmar=["Redação vigente dos arts. 320-A a 320-N do Código Nacional de Normas do CNJ (incluídos pelo "
                      "Provimento 188/2024), em especial o art. 320-G: segundo trecho exibido em busca, na "
@@ -642,14 +693,18 @@ REGRAS = [
           "Parece haver outros credores com direitos sobre o mesmo imóvel. Em leilão judicial isso em geral se "
           "resolve com o dinheiro do lance, mas limpar a matrícula pode exigir pedidos a outros juízes e atrasar "
           "o registro: pesquise a matrícula e reserve tempo.",
-          "No leilão judicial, os créditos que recaem sobre o bem se sub-rogam no preço, mas a alienação é ineficaz em "
-          "relação ao credor com garantia real ou com penhora anterior averbada que não tenha sido intimado. A hipoteca "
-          "registrada não se extingue pela arrematação se o credor hipotecário não foi notificado. Na prática, ainda "
-          "no leilão judicial, o cancelamento de cada gravame depende de ordem judicial e pode exigir pedidos a outros "
-          "juízos, o que atrasa o registro e a revenda.",
-          "Listar pela matrícula atualizada todos os registros e averbações de ônus. Em leilão judicial, conferir nos "
-          "autos a intimação de cada credor e pedir ao juízo, com a carta, a ordem de cancelamento dos gravames. "
-          "Verificar penhoras de execuções fiscais e trabalhistas.",
+          [("No leilão judicial, os créditos que recaem sobre o bem se sub-rogam no preço, mas a alienação é ineficaz em "
+            "relação ao credor com garantia real ou com penhora anterior averbada que não tenha sido intimado.",
+            SO_NO_JUDICIAL),
+           # Código Civil, art. 1.501: trata da arrematação ou adjudicação em execução, por isso só no judicial.
+           ("A hipoteca registrada não se extingue pela arrematação se o credor hipotecário não foi notificado.",
+            SO_NO_JUDICIAL),
+           ("Na prática, ainda no leilão judicial, o cancelamento de cada gravame depende de ordem judicial e pode "
+            "exigir pedidos a outros juízos, o que atrasa o registro e a revenda.", SO_NO_JUDICIAL)],
+          ["Listar pela matrícula atualizada todos os registros e averbações de ônus.",
+           ("Em leilão judicial, conferir nos autos a intimação de cada credor e pedir ao juízo, com a carta, a ordem "
+            "de cancelamento dos gravames.", SO_NO_JUDICIAL),
+           "Verificar penhoras de execuções fiscais e trabalhistas."],
           ["cpc-889", "cpc-804", "cpc-908-par1", "cc-1499-1501", "cpc-903-par1"], sinal="penhoras_multiplas"),
     regra("recurso_pendente", "processo", "atencao",
           "Há indicação de recurso ou ação pendente",
@@ -683,16 +738,20 @@ REGRAS = [
           "Há indicação de lance mínimo muito abaixo da avaliação",
           "Há indicação de lance mínimo igual ou inferior à metade da avaliação, ou de avaliação antiga. Há risco de "
           "discussão sobre preço vil.",
-          "Pode ser oportunidade, mas no leilão judicial o devedor pode pedir a anulação da compra se o preço for "
-          "considerado vil. Confira no edital qual é o preço mínimo fixado pelo juiz.",
-          "No leilão judicial, o CPC não admite lance por preço vil: abaixo do mínimo fixado pelo juiz e constante do "
-          "edital ou, na falta dele, abaixo de 50% da avaliação. A arrematação judicial por preço vil pode ser "
-          "invalidada, e avaliação defasada aumenta o risco, porque o executado pode alegar que o valor real é maior. "
-          "No leilão extrajudicial, a 3ª Turma do STJ já aplicou o piso de 50% ao segundo leilão da Lei 9.514/1997, "
-          "ponto que segue controvertido.",
-          "Conferir a data do laudo de avaliação e se houve atualização. Verificar o percentual mínimo fixado no edital "
-          "para a segunda praça. No leilão judicial, havendo coproprietário ou cônjuge alheio à execução, observar o "
-          "art. 843, § 2º, do CPC. Desconto grande é oportunidade, mas pede leitura cuidadosa dos autos.",
+          "Pode ser oportunidade, mas no leilão judicial o devedor pode pedir a anulação da compra se o preço for vil, "
+          "isto é, baixo demais: menor que o mínimo fixado pelo juiz ou, se ele não fixou, menor que metade da "
+          "avaliação. Confira no edital qual é o preço mínimo.",
+          [("No leilão judicial, o CPC não admite lance por preço vil: abaixo do mínimo fixado pelo juiz e constante do "
+            "edital ou, na falta dele, abaixo de 50% da avaliação. A arrematação judicial por preço vil pode ser "
+            "invalidada, e avaliação defasada aumenta o risco, porque o executado pode alegar que o valor real é "
+            "maior.", SO_NO_JUDICIAL),
+           ("No leilão extrajudicial, a 3ª Turma do STJ já aplicou o piso de 50% ao segundo leilão da Lei 9.514/1997, "
+            "ponto que segue controvertido.", SO_NO_EXTRAJUDICIAL)],
+          ["Conferir a data do laudo de avaliação e se houve atualização. Verificar o percentual mínimo fixado no "
+           "edital para a segunda praça.",
+           ("No leilão judicial, havendo coproprietário ou cônjuge alheio à execução, observar o art. 843, § 2º, do "
+            "CPC.", SO_NO_JUDICIAL),
+           "Desconto grande é oportunidade, mas pede leitura cuidadosa dos autos."],
           [("cpc-891", {"modalidades": ["judicial", "extrajudicial"]}), "cpc-903-par1", "cpc-843", "cpc-896",
            "lei9514-27-par2", "stj-resp-2096465", "stj-resp-2167979", "clt-888", "stj-sumula-128", "lef-1", "lei8212-98"],
           sinal="preco_vil_risco",
@@ -715,11 +774,12 @@ REGRAS = [
           "Parece haver gente no imóvel: no leilão judicial, o juiz pode mandar entregar a posse a quem "
           "arrematou; nas outras vendas, a desocupação costuma ficar por conta de quem compra. Nos dois casos "
           "pode levar meses e ter custo: descubra quem ocupa e por quê.",
-          "No leilão judicial, a carta de arrematação é expedida com o mandado de imissão na posse; se o ocupante for "
-          "terceiro com título próprio (arrendatário, parceiro, comodatário, posseiro antigo), pode haver embargos de "
-          "terceiro ou necessidade de ação própria. No leilão extrajudicial, o adquirente tem direito à reintegração "
-          "liminar, com desocupação em 60 dias, e à taxa de ocupação de 1% ao mês. Nas vendas da Caixa, a desocupação é "
-          "responsabilidade e custo do comprador.",
+          [("No leilão judicial, a carta de arrematação é expedida com o mandado de imissão na posse; se o ocupante for "
+            "terceiro com título próprio (arrendatário, parceiro, comodatário, posseiro antigo), pode haver embargos "
+            "de terceiro ou necessidade de ação própria.", SO_NO_JUDICIAL),
+           ("No leilão extrajudicial, o adquirente tem direito à reintegração liminar, com desocupação em 60 dias, e à "
+            "taxa de ocupação de 1% ao mês.", SO_NO_EXTRAJUDICIAL),
+           ("Nas vendas da Caixa, a desocupação é responsabilidade e custo do comprador.", CAIXA)],
           "Descobrir quem ocupa e a que título (executado, caseiro, arrendatário, invasor). Visitar a região e ouvir os "
           "vizinhos. Reservar tempo e verba para a desocupação (custas, diligências, advogado e reparos).",
           ["cpc-901", "cpc-675", "lei9514-30-caput", "lei9514-30-par-unico", "lei9514-37a", "caixa-desocupacao"],
@@ -733,11 +793,14 @@ REGRAS = [
           "dono, e o arrendatário pode ter preferência.",
           "O imóvel pode estar alugado para produção rural, e o contrato pode continuar valendo depois da compra. Você "
           "talvez tenha de esperar o fim do contrato para usar a terra: peça o contrato e pesquise mais.",
-          "O Estatuto da Terra dispõe que a alienação do imóvel não interrompe o arrendamento ou a parceria e que o "
-          "adquirente fica sub-rogado nos direitos e obrigações do alienante. Há precedente recente da 3ª Turma do STJ "
-          "no sentido de que a perda da propriedade por decisão judicial extingue o arrendamento, e doutrina em sentido "
-          "contrário para a arrematação: o ponto é controvertido. O arrendatário também tem direito de preferência na "
-          "alienação, condicionado, segundo o STJ, aos requisitos do Estatuto (exploração direta e familiar).",
+          ["O Estatuto da Terra dispõe que a alienação do imóvel não interrompe o arrendamento ou a parceria e que o "
+           "adquirente fica sub-rogado nos direitos e obrigações do alienante.",
+           # a linha de controvérsia da regra trata deste ponto como próprio da arrematação em juízo
+           ("Há precedente recente da 3ª Turma do STJ no sentido de que a perda da propriedade por decisão judicial "
+            "extingue o arrendamento, e doutrina em sentido contrário para a arrematação: o ponto é controvertido.",
+            SO_NO_JUDICIAL),
+           "O arrendatário também tem direito de preferência na alienação, condicionado, segundo o STJ, aos requisitos "
+           "do Estatuto (exploração direta e familiar)."],
           "Pedir cópia do contrato (prazo, preço, registro, benfeitorias indenizáveis). Verificar se o arrendatário foi "
           "cientificado da venda. Considerar que a posse direta pode ficar com ele até o fim do prazo e que a retomada "
           "pode exigir notificação e ação de despejo.",
@@ -924,11 +987,13 @@ REGRAS = [
           "Em regra, 5% sobre o valor da arrematação, pagos pelo arrematante além do lance.",
           "Em leilão, além do lance, você paga a comissão do leiloeiro, em regra 5% do valor: some esse valor ao "
           "custo total. Na venda direta ou na licitação, veja no edital se há comissão.",
-          "A comissão não integra o preço. No leilão judicial, a carta de arrematação só é expedida depois do pagamento "
-          "da comissão e das despesas. A devolução da comissão em caso de anulação ou desistência é discutida caso a "
-          "caso.",
+          ["A comissão não integra o preço.",
+           ("No leilão judicial, a carta de arrematação só é expedida depois do pagamento da comissão e das despesas.",
+            SO_NO_JUDICIAL),
+           "A devolução da comissão em caso de anulação ou desistência é discutida caso a caso."],
           "Conferir o percentual no edital e somar ao custo total.",
           ["cpc-884-pu", "dec21981-24-pu", "cnj-res236-7", "cpc-901"],
+          base=rotulos("cpc-884-pu", "dec21981-24-pu", "cnj-res236-7"),
           controversia="Discute-se o percentual devido e a devolução da comissão quando a arrematação é anulada ou há "
                        "desistência."),
     regra("itbi_registro", "custos", "info",
@@ -1143,8 +1208,7 @@ CUSTOS = {
              "de emolumentos: confira cada um antes do lance.",
     "itens": [
         {"id": "comissao", "titulo": "Comissão do leiloeiro", "tipo": "pct_lance", "padrao": 5.0, "regra": "comissao_leiloeiro",
-         "nota": "Percentual fixado no edital. O app parte de 5%: a regra Comissão do leiloeiro traz a fonte desse "
-                 "percentual.",
+         "nota": "Percentual fixado no edital. O app parte de 5%.",
          "confirmar": "O percentual no edital do leilão.", "modalidades": ["judicial", "extrajudicial"]},
         {"id": "itbi", "titulo": "ITBI", "tipo": "pct_lance", "padrao": 2.0, "regra": "itbi_registro",
          "nota": "Imposto da prefeitura sobre a compra. O app parte de 2% apenas como ponto de partida.",
@@ -1405,6 +1469,21 @@ for r in regras:
     assert all(c.strip() and sem_rascunho(c) and c.rstrip().endswith(".") for c in r["confirmar"]), r["id"]
     assert set(r.get("ramos", [])) <= set(RAMOS) and (not r.get("ramos") or r["modalidades"] == ["judicial"]), r["id"]
     assert set(r.get("notas_ramo", {})) <= set(RAMOS) and (not r.get("notas_ramo") or "judicial" in r["modalidades"]), r["id"]
+    assert ("por_que_partes" in r) == (len(r["modalidades"]) > 1), r["id"]
+    for campo, inteiro in (("por_que_partes", "por_que_importa"), ("o_que_fazer_partes", "o_que_fazer")):
+        if campo not in r:
+            continue
+        assert " ".join(p["texto"] for p in r[campo]) == r[inteiro], (r["id"], campo)
+        for p in r[campo]:
+            marca = p["modalidades"]
+            assert p["texto"].strip() == p["texto"] and p["texto"].endswith("."), (r["id"], p["texto"])
+            assert marca is None or (marca and set(marca) < set(r["modalidades"])), (r["id"], p["texto"])
+            # frase que nomeia um tipo de venda não pode sair como geral
+            assert marca or not re.search(r"[Nn]o leilão (extra)?judicial|[Ee]m leilão (extra)?judicial|[Vv]endas da "
+                                          r"Caixa", p["texto"]), (r["id"], p["texto"])
+        for m in r["modalidades"]:
+            tem = any(p["modalidades"] is None or m in p["modalidades"] for p in r[campo])
+            assert tem == ((r["id"], m) not in SEM_PARTE_PROPRIA or campo != "por_que_partes"), (r["id"], campo, m)
     if r["sinal"]:
         # redação neutra quanto à fonte: quem diz de onde veio a indicação é a tela ou a análise
         assert r["titulo"].startswith(("Há indicação", "Não há indicação")), r["id"]
@@ -1415,6 +1494,7 @@ for r in regras:
 for it in CUSTOS["itens"]:
     assert it["regra"] is None or it["regra"] in ids, it
     assert sem_rascunho(it["nota"]) and sem_rascunho(it.get("confirmar", "")), it["id"]
+assert por_id["comissao_leiloeiro"]["base"]
 assert CUSTOS["parcelamento_judicial"]["base"] == por_id["parcelamento_judicial"]["base"]
 
 refs_da_regra = {r["id"]: {e[0] if isinstance(e, tuple) else e for e in r["refs"]} for r in REGRAS}
@@ -1456,6 +1536,8 @@ catalogo = {
         "fonte_oficial": "Indica se o link é de site oficial (Planalto, Câmara, tribunais, CNJ, Caixa). Quando não é, "
                          "confira o inteiro teor no site do tribunal.",
         "controversia": "Quando a regra ou a referência é controvertida, uma linha diz qual é o ponto em discussão.",
+        "por_que_partes": "O texto de por_que_importa dividido em partes. Cada parte diz a que tipos de venda se "
+                          "aplica; sem indicação, vale para todos. O mesmo formato vale em o_que_fazer_partes.",
         "ramos": "Regra, referência ou item que só vale para o leilão judicial daquele ramo da Justiça (estadual, "
                  "trabalho ou federal).",
     },

@@ -35,10 +35,14 @@ import {
 } from "../dominio/filtros.js";
 import { ehNovo, paraIso, deIso, proximaPraca, lanceVigente, ramoDe, tribunalDe } from "../dominio/imovel.js";
 import { tituloCurto } from "../dominio/formato.js";
+import { catalogoPorImovel, idNoBanco } from "./reunidos.js";
+import { comVisita } from "./vistos.js";
 
 const CHAVE_UI = "garimpo:ui";
 const VISOES = ["lista", "mapa"];
 const TEMAS = ["auto", "claro", "escuro"];
+/** Quantos relatórios abertos ficam lembrados, para o selo "Não lido". */
+const LIMITE_DE_LIDOS = 30;
 const CONFIG_PADRAO = { tema: "auto", ordenacao: "relevancia", visto_ate: null, fonte_remota: null };
 
 const Contexto = createContext(null);
@@ -184,7 +188,9 @@ function redutor(estado, acao) {
       // Toque repetido não abre duas vezes. Mais abaixo na pilha a mesma folha pode existir (regra, glossário
       // e outra regra, por exemplo).
       if (estado.folhas[estado.folhas.length - 1]?.nome === acao.nome) return estado;
-      const proximo = { ...estado, folhas: [...estado.folhas, { nome: acao.nome, dados: acao.dados ?? null }] };
+      // Aviso que só informa sai do caminho da folha; o que tem "Desfazer" continua até o tempo dele acabar.
+      const avisos = estado.avisos.filter((a) => a.acao);
+      const proximo = { ...estado, avisos, folhas: [...estado.folhas, { nome: acao.nome, dados: acao.dados ?? null }] };
       if (acao.nome === "filtros" && !estado.rascunho) proximo.rascunho = estado.filtro;
       return proximo;
     }
@@ -277,6 +283,9 @@ export function ProvedorEstado({ inicial, children }) {
         return resposta;
       });
 
+    /** Id do item no banco: pode ser o de um anúncio que foi reunido a outro (ver reunidos.js). */
+    const noBanco = (id) => idNoBanco(id, ref.current.catalogo, ref.current.dados.porId);
+
     /** Entrada e saída do catálogo: o aviso novo substitui o anterior, para não cobrir a lista com dois. */
     let ultimoDoCatalogo = null;
     const avisarDoCatalogo = (texto, desfazer) => {
@@ -317,7 +326,7 @@ export function ProvedorEstado({ inicial, children }) {
        * @returns {boolean} true se passou a estar no catálogo
        */
       alternarCatalogo(imovel, { avisaEntrada = false } = {}) {
-        const existente = ref.current.catalogo.get(imovel.id);
+        const existente = ref.current.catalogo.get(noBanco(imovel.id));
         if (existente) {
           const { id, ...dados } = existente;
           conferir(catalogo.remover(id));
@@ -346,9 +355,9 @@ export function ProvedorEstado({ inicial, children }) {
 
       /** Atualiza campos de um item do catálogo (etapa, notas, lance_max, checklist...). */
       atualizarCatalogo(id, parcial) {
-        return conferir(catalogo.mesclar(id, { ...parcial, atualizado_em: paraIso(Date.now()) }));
+        return conferir(catalogo.mesclar(noBanco(id), { ...parcial, atualizado_em: paraIso(Date.now()) }));
       },
-      removerDoCatalogo: (id) => conferir(catalogo.remover(id)),
+      removerDoCatalogo: (id) => conferir(catalogo.remover(noBanco(id))),
 
       /** Troca o filtro em uso. buscaAtivaId: id da busca salva de onde ele veio, se houver. */
       definirFiltro,
@@ -416,10 +425,31 @@ export function ProvedorEstado({ inicial, children }) {
         return conferir(buscas.remover(id));
       },
 
-      /** Muda a configuração (tema, fonte_remota, perfil...). */
+      /** Muda a configuração (tema, fonte_remota, perfil, vistos...). */
       configurar: (parcial) => conferir(config.mesclar("app", parcial)),
       /** Marca tudo o que existe agora como já visto (zera os selos "Novo"). */
       marcarVisto: () => conferir(config.mesclar("app", { visto_ate: paraIso(Date.now()) })),
+
+      /**
+       * Anota que a pessoa abriu um imóvel ("Vistos recentemente"). Espera os dados e o banco: imóvel que não
+       * existe não entra, e a lista guardada em outro aparelho não é trocada por uma incompleta. Falha ao gravar
+       * não vira aviso, porque ninguém pediu esta gravação.
+       */
+      async registrarVisita(id) {
+        const momento = Date.now();
+        const dados = ref.current.dados.fase === "ok" ? ref.current.dados : await recarregarDados();
+        const imovel = dados.porId.get(id);
+        if (!imovel || !(await config.aguardar())) return;
+        if (armazenamento.estadoDoBanco().somenteLeitura) return;
+        const vistos = comVisita(config.atual().find((d) => d.id === "app")?.vistos, imovel.id, momento);
+        if (vistos) await config.mesclar("app", { vistos });
+      },
+      /** Anota que o relatório foi aberto (tira o selo "Não lido"). Também sem aviso em caso de falha. */
+      marcarRelatorioLido(id) {
+        const lidos = Array.isArray(ref.current.config.relatorios_lidos) ? ref.current.config.relatorios_lidos : [];
+        if (lidos.includes(id) || armazenamento.estadoDoBanco().somenteLeitura) return;
+        config.mesclar("app", { relatorios_lidos: [id, ...lidos].slice(0, LIMITE_DE_LIDOS) });
+      },
     };
   }, []);
 
@@ -456,10 +486,14 @@ export function ProvedorEstado({ inicial, children }) {
     window.addEventListener("pagehide", aoSair);
 
     // Trocar de tela fecha qualquer folha aberta e tira os avisos da tela anterior.
-    const pararRota = assinarRota(() => {
+    const pararRota = assinarRota((rota) => {
       despachar({ tipo: "fecharFolhas" });
       despachar({ tipo: "dispensarAvisos" });
+      if (rota.nome === "imovel") acoes.registrarVisita(rota.id);
     });
+    // O app aberto direto em um imóvel conta como visita; a recarga de uma versão nova, não.
+    const primeira = rotaAtual();
+    if (primeira.nome === "imovel" && inicial?.rota !== primeira.hash) acoes.registrarVisita(primeira.id);
 
     return () => {
       for (const parar of paradas) parar();
@@ -555,9 +589,11 @@ export function ProvedorEstado({ inicial, children }) {
     return (ibge) => municipios?.porIbge.get(Number(ibge))?.nome ?? dosDados.get(Number(ibge));
   }, [municipios, dados.imoveis]);
 
+  const catalogo = useMemo(() => catalogoPorImovel(estado.catalogo, dados.porId), [estado.catalogo, dados.porId]);
+
   const valor = useMemo(
-    () => ({ ...estado, novos, resultados, nomeMunicipio, acoes }),
-    [estado, novos, resultados, nomeMunicipio, acoes],
+    () => ({ ...estado, catalogo, novos, resultados, nomeMunicipio, acoes }),
+    [estado, catalogo, novos, resultados, nomeMunicipio, acoes],
   );
 
   return html`<${Contexto.Provider} value=${valor}>${children}<//>`;

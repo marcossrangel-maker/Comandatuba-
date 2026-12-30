@@ -15,7 +15,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Collection, Optional
 
 from .deduplicar import (chave_matricula, deduplicar, fundir_campos, ligar_relacionados,
                          normalizar_url)
@@ -44,8 +44,13 @@ class ResultadoColeta:
 
 
 def executar_coleta(fontes: list[Fonte], cliente: Cliente, agora: datetime, *,
-                    enriquecedor: Optional[Enriquecedor] = None) -> ResultadoColeta:
-    """Roda cada fonte isoladamente, enriquece os candidatos e deduplica entre fontes."""
+                    enriquecedor: Optional[Enriquecedor] = None,
+                    principais: Collection[str] = ()) -> ResultadoColeta:
+    """Roda cada fonte isoladamente, enriquece os candidatos e deduplica entre fontes.
+
+    ``principais`` são os ids da base: num grupo de anúncios repetidos, o que já dava nome ao
+    registro continua dando (ver :func:`~garimpo.deduplicar.deduplicar`).
+    """
     recalcular = None
     if enriquecedor is None:
         from .enriquecer import enriquecer as enriquecedor
@@ -93,7 +98,7 @@ def executar_coleta(fontes: list[Fonte], cliente: Cliente, agora: datetime, *,
             erro=erro, coletado_em=iso(agora),
             duracao_s=round(time.monotonic() - inicio, 2), aviso=aviso))
 
-    imoveis = deduplicar(todos, {f.id: f.prioridade for f in fontes})
+    imoveis = deduplicar(todos, {f.id: f.prioridade for f in fontes}, principais)
     if recalcular is not None:
         # Depois da fusão o registro tem dados que o anúncio principal não tinha (área,
         # avaliação, matrícula, alertas): a nota e os derivados são refeitos sobre o conjunto.
@@ -164,7 +169,7 @@ def _derivar(imovel: Imovel, agora: datetime) -> None:
     novo = recalcular_derivados(imovel, agora)
     for campo in ("titulo", "descricao", "endereco", "cartorio", "proxima_data", "lance_min", "desagio_pct",
                   "preco_ha", "sinais", "sinais_trechos", "tem_construcao", "ramo", "tribunal",
-                  "data_divergente", "nota", "nota_fatores"):
+                  "data_divergente", "lance_divergente", "nota", "nota_fatores"):
         setattr(imovel, campo, getattr(novo, campo))
 
 
@@ -434,6 +439,12 @@ def consolidar(dir_dados: Path, resultado: ResultadoColeta, agora: datetime,
 
     novos = sorted(resultado.imoveis, key=lambda i: i.id)
     pares, absorvidos = _casar(novos, anteriores)
+    # Anúncios que a base já conhecia dentro de outro registro: se voltam a ser um registro próprio
+    # (a data de um deles mudou, por exemplo), não são novidade.
+    ja_vistos: dict[str, Imovel] = {}
+    for antigo in lista_anterior:
+        for ident in _ids(antigo) - {antigo.id}:
+            ja_vistos.setdefault(ident, antigo)
 
     finais: dict[str, Imovel] = {}
     eventos: list[Mudanca] = []
@@ -451,6 +462,9 @@ def consolidar(dir_dados: Path, resultado: ResultadoColeta, agora: datetime,
             if _velho_demais(atual, hoje):
                 continue
             finais[atual.id] = atual
+            if novo.id in ja_vistos and not historico_pronto:
+                atual.primeira_vez = ja_vistos[novo.id].primeira_vez or atual.primeira_vez
+                continue
             evento = _evento(agora, atual, "novo")
             if historico_pronto:
                 dia = date.fromisoformat(atual.primeira_vez)

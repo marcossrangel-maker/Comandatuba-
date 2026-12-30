@@ -10,10 +10,10 @@ import { usarEstado } from "../../nucleo/estado.js";
 import { ambiente } from "../../nucleo/plataforma.js";
 import { navegar } from "../../nucleo/rotas.js";
 import { filtroPadrao, normalizarFiltro } from "../../dominio/filtros.js";
-import { desfechoDaEdicao } from "./calculo.js";
+import { desfechoDaEdicao, nomeNovoDaBusca } from "./calculo.js";
 
 const CAMPO_EDICAO = "buscas-edicao";
-/** Campo da folha "Salvar busca": preenchido aqui, ela já abre pronta para atualizar esta busca. */
+/** Nome em edição, no alto da folha de filtros. Também preenche a folha "Salvar busca". */
 const CAMPO_NOME = "salvar-busca-nome";
 
 /**
@@ -58,13 +58,14 @@ export function usarEdicao() {
     const { trocouAberta } = visto.current;
     const trocouAoFechar = visto.current.filtro !== filtro;
     visto.current = null;
-    const desfecho = desfechoDaEdicao({ edicao, filtro, buscaAtivaId, buscas, trocouAberta, trocouAoFechar });
+    const nomeNovo = nomeNovoDaBusca(campos[CAMPO_NOME], buscas.find((b) => b.id === edicao.id), buscas);
+    const desfecho = desfechoDaEdicao({ edicao, filtro, buscaAtivaId, buscas, trocouAberta, trocouAoFechar, nomeNovo });
     acoes.guardarCampo(CAMPO_EDICAO, undefined);
     acoes.guardarCampo(CAMPO_NOME, undefined);
     if (desfecho === "cancelada") acoes.definirFiltro(edicao.anterior.filtro, edicao.anterior.buscaAtivaId);
     else if (desfecho === "ver") depoisDeFechar(() => navegar("explorar"));
     else if (desfecho === "confirmar") {
-      const dados = { id: edicao.id, filtro: normalizarFiltro(filtro), anterior: edicao.anterior };
+      const dados = { id: edicao.id, filtro: normalizarFiltro(filtro), anterior: edicao.anterior, nome: nomeNovo };
       depoisDeFechar(() => acoes.abrirFolha("buscas-confirmar", dados));
     }
   }, [edicao, aberta, filtro]);

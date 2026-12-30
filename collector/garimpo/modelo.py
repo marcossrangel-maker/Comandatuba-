@@ -195,7 +195,8 @@ class Imovel:
     primeira_vez: Optional[str] = None    # data (AAAA-MM-DD) em que apareceu pela primeira vez
     visto_em: Optional[str] = None        # última coleta em que estava na fonte
     atualizado_em: Optional[str] = None   # última coleta em que algum campo relevante mudou
-    outras_fontes: list[dict] = field(default_factory=list)  # [{"fonte":..., "url":...}] duplicatas
+    # Outros anúncios do mesmo imóvel: [{"fonte", "url", "id"?, "lance_min"?, "proxima_data"?, "processo"?}]
+    outras_fontes: list[dict] = field(default_factory=list)
     # Ids de outros registros da mesma matrícula no mesmo município (outra venda do mesmo bem).
     relacionados: list[str] = field(default_factory=list)
 
@@ -209,6 +210,8 @@ class Imovel:
     sinais_trechos: dict[str, str] = field(default_factory=dict)
     # {"data", "fonte", "url", "lance_min"}: outro anúncio do mesmo imóvel com leilão antes.
     data_divergente: Optional[dict] = None
+    # {"lance_min", "fonte", "url", "data"}: outro anúncio do mesmo imóvel, para a mesma data, com lance menor.
+    lance_divergente: Optional[dict] = None
     nota: Optional[int] = None                                # 0 a 100
     nota_fatores: list[dict] = field(default_factory=list)   # [{"fator":..., "pontos":..., "texto":...}]
 

@@ -16,8 +16,9 @@ import {
   textoDaLista,
   textoDaOrigem,
   textoDaOutraData,
+  textoDoLanceMenor,
 } from "../../js/telas/catalogo/agenda.js";
-import { precisamDeDecisao, textoDaDecisao, textoDasPendencias } from "../../js/telas/catalogo/pendencias.js";
+import { precisamDeDecisao, textoDasPendencias } from "../../js/telas/catalogo/pendencias.js";
 import { prepararRegras } from "../../js/nucleo/regras.js";
 import { montarCsv } from "../../js/nucleo/arquivos.js";
 
@@ -224,10 +225,20 @@ test("checklist segue o ramo e o tribunal do leilão", () => {
   assert.equal(item.checklist.total, trabalho.length);
 });
 
+test("número de processo informado no pedido de análise também escolhe a lista", () => {
+  const pedidos = [{ id: "p", status: "pendente", processo_informado: "0010456-74.2023.8.26.0140" }];
+  const sem = um(doc("p"), imovel("p", "2027-01-03"));
+  const com = um(doc("p"), imovel("p", "2027-01-03"), { pedidos });
+  assert.deepEqual([com.referencia.ramo, com.referencia.tribunal, com.referencia.ramo_informado], ["estadual", "TJSP", true]);
+  assert.ok(com.checklist.total < sem.checklist.total, "saem as consultas das outras Justiças");
+  assert.equal(com.imovel.ramo_informado, undefined, "o registro do imóvel não muda");
+});
+
 test("a folha diz que lista está mostrando", () => {
   assert.match(textoDaLista({ modalidade: "judicial", ramo: "trabalho", tribunal: "TRT15" }), /Justiça do Trabalho \(TRT-15\)/);
   assert.match(textoDaLista({ modalidade: "judicial", ramo: "trabalho" }), /não informa o tribunal/);
   assert.match(textoDaLista({ modalidade: "judicial" }), /em qual Justiça/);
+  assert.match(textoDaLista({ modalidade: "judicial", ramo: "estadual", tribunal: "TJSP", ramo_informado: true }), /\(TJSP\)\. Pelo número de processo que você informou/);
   assert.match(textoDaLista({ modalidade: null }), /todos os itens/);
   assert.match(textoDaLista({ modalidade: "outro" }), /todos os itens/);
   assert.equal(textoDaLista({ modalidade: "extrajudicial" }), "");
@@ -237,11 +248,9 @@ test("pendências: o que falta, em palavras", () => {
   const sinais = ["recurso_pendente", "ocupado", "fracao_ideal"];
   const total = um(doc("a"), imovel("a", "2027-01-02")).checklist.total;
   const sem = um(doc("a"), imovel("a", "2027-01-02", { sinais: ["recurso_pendente"] }));
-  assert.equal(textoDasPendencias(sem.pendencias), `Sem lance máximo, checklist 0 de ${total}, 1 alerta`);
-  assert.match(textoDaDecisao(sem.pendencias, sem.sinais), /, recurso pendente$/i);
+  assert.equal(textoDasPendencias(sem.pendencias, sem.sinais), `Sem lance máximo, checklist 0 de ${total}, recurso pendente`);
   const abaixo = um(doc("a", { lance_max: 100 }), imovel("a", "2027-01-02", { sinais }));
-  assert.equal(textoDasPendencias(abaixo.pendencias), `Máximo abaixo do mínimo, checklist 0 de ${total}, 3 alertas`);
-  assert.match(textoDaDecisao(abaixo.pendencias, abaixo.sinais), /, mais 1 alerta$/);
+  assert.match(textoDasPendencias(abaixo.pendencias, abaixo.sinais), new RegExp(`^Máximo abaixo do mínimo, checklist 0 de ${total}, .*, mais 1 alerta$`));
 
   const tudoMarcado = Object.fromEntries(regras.checklist.map((i) => [i.id, true]));
   const resolvido = um(doc("a", { lance_max: 800000, checklist: tudoMarcado }), imovel("a", "2027-01-02"));
@@ -286,4 +295,20 @@ test("data de outro anúncio do mesmo imóvel manda na agenda e é avisada", () 
   // Leilão encerrado ou suspenso não herda a data do outro anúncio.
   const suspenso = um(doc("a"), imovel("a", "2027-02-01T16:00:00-03:00", { status: "suspenso", data_divergente: outra }));
   assert.equal(suspenso.prazo.divergente, null);
+});
+
+test("lance menor em outro anúncio é avisado na tela, no resumo e na planilha", () => {
+  const menor = { lance_min: 700000.5, fonte: "Superbid", url: "https://www.example.com/x", data: null };
+  const com = (lance_divergente, extra = {}) => um(doc("a"), imovel("a", "2027-01-02T16:00:00-03:00", { lance_divergente, ...extra }));
+  const item = com(menor);
+  assert.equal(textoDoLanceMenor(item), "Outro anúncio com lance menor: R$ 700.000,50 (Superbid).");
+  assert.match(resumoEmTexto([item], AGORA), /Outro anúncio com lance menor/);
+  const coluna = CABECALHO_CSV.indexOf("Lance em outro anúncio");
+  assert.equal(linhasDoCsv([item])[0][coluna], "700000,5");
+  // Sem o campo, com lance maior, com data passada ou com o leilão fora de disputa: nada a dizer.
+  const semAviso = [com(undefined), com({ ...menor, lance_min: 800000 }), com({ ...menor, data: "2026-12-01" }), com(menor, { status: "suspenso" }), um(doc("x"), null)];
+  for (const i of semAviso) {
+    assert.equal(textoDoLanceMenor(i), "");
+    assert.equal(linhasDoCsv([i])[0][coluna], "");
+  }
 });

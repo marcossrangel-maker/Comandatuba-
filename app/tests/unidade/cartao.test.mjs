@@ -28,8 +28,8 @@ test("linha de dados: modalidade por extenso, sem repetir o que já está sobre 
 });
 
 test("desconto: diz do que é a porcentagem, para baixo e para cima da avaliação", () => {
-  assert.deepEqual(textoDoDesconto(70), { longo: "70% abaixo da avaliação", curto: "-70% da avaliação" });
-  assert.deepEqual(textoDoDesconto(-10), { longo: "10% acima da avaliação", curto: "+10% da avaliação" });
+  assert.deepEqual(textoDoDesconto(70), { longo: "70% abaixo da avaliação", curto: "70% abaixo" });
+  assert.deepEqual(textoDoDesconto(-10), { longo: "10% acima da avaliação", curto: "10% acima" });
   for (const nada of [null, undefined, NaN, 0, 0.3]) assert.equal(textoDoDesconto(nada), null);
 });
 
@@ -39,6 +39,11 @@ test("construção: só vira casa quando o anúncio fala em casa; sem informaç�
   assert.equal(com("Contém residência e galpões"), "Com casa");
   assert.equal(com("Área com galpões"), "Com construção");
   assert.equal(com("Galpão em Casa Branca, perto da sede do município"), "Com construção");
+  for (const comodo of ["1 dormitório", "2 DORMITORIOS", "uma suíte", "3 quartos e varanda", "cozinha ampla", "banheiros"]) {
+    assert.equal(com(`Chácara com ${comodo}`), "Com casa", comodo);
+  }
+  assert.equal(com("Um quarto do imóvel, com galpão"), "Com construção", "fração não é cômodo");
+  assert.equal(com("Três quartos do imóvel, com galpão"), "Com construção", "fração não é cômodo");
   assert.equal(etiquetaDeConstrucao({ titulo: "Sítio", descricao: "casa", tem_construcao: false }), "");
   assert.equal(etiquetaDeConstrucao({ titulo: "Sítio" }), "");
 });

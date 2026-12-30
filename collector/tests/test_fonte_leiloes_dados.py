@@ -109,7 +109,7 @@ def test_venda_direta_com_e_sem_praca(coleta):
     assert com.id == "ld-superbid-net-9000002"
     assert com.modalidade == "venda_direta" and len(com.pracas) == 1
     assert com.processo == "0000002-22.2014.5.15.0000"
-    assert com.matricula == "10.355" and com.ocupacao == "desocupado"
+    assert com.matricula == "10.901" and com.ocupacao == "desocupado"
     assert com.area_construida_m2 == 180.0 and com.area_ha is None  # o texto traz a área
     assert com.aceita_parcelamento is False
     assert com.origem == "Comitente Fictício" and com.leiloeiro == "superbid.net"
@@ -140,7 +140,7 @@ def test_datas_e_valores_ausentes_nao_sao_inventados(coleta):
 def test_texto_prevalece_sobre_ha_e_at_errados(coleta):
     errado = _por_url(coleta[1], "/100006")
     assert errado.area_ha is None
-    assert enriquecer(errado, AGORA).area_ha == pytest.approx(2.9126)
+    assert enriquecer(errado, AGORA).area_ha == pytest.approx(2.7418)
     assert _por_url(coleta[1], "-900007").area_ha is None  # "at" igual à área construída
     assert _por_url(coleta[1], "casa-em-terreno-grande").area_ha == 1.2
 

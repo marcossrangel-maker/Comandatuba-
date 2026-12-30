@@ -44,7 +44,7 @@ export function MeusDados() {
         ? html`<strong>${plural(catalogo.size, "imóvel acompanhado", "imóveis acompanhados")}</strong> e <strong>${plural(buscas.length, "busca salva", "buscas salvas")}</strong>.`
         : "Conectando ao seu banco de dados..."}
     </p>
-    <p class="ajustes-apoio">A cópia leva buscas, catálogo (com etapas, anotações e checklist), perfil e aparência. Pedidos e análises de <${Termo} id="due_diligence">due diligence<//> não entram.</p>
+    <p class="ajustes-apoio">A cópia leva buscas, catálogo (com etapas, anotações e checklist), perfil, vistos recentemente e aparência. Pedidos e resultados da análise do imóvel (<${Termo} id="due_diligence">due diligence<//>) não entram.</p>
     <div class="ajustes-botoes">
       <${Botao} variante="secundario" icone="copiar" onClick=${copiar} disabled=${!banco.pronto} data-teste="copiar-dados">Copiar meus dados<//>
       ${baixavel ? html`<${Botao} variante="secundario" icone="baixar" onClick=${baixar} disabled=${!banco.pronto} data-teste="baixar-dados">Baixar arquivo<//>` : null}
@@ -66,7 +66,7 @@ function Previa({ copia }) {
   const { buscas, catalogo } = usarEstado();
   const doCatalogo = frase(compararCopia(copia.catalogo, catalogo.keys()), "imóvel acompanhado", "imóveis acompanhados");
   const dasBuscas = frase(compararCopia(copia.buscas, buscas.map((b) => b.id)), "busca salva", "buscas salvas").replace("novos", "novas").replace("novo", "nova").replace("do atual", "da atual");
-  const ajustes = [copia.config.perfil && "perfil", copia.config.tema && "aparência", copia.config.ordenacao && "ordenação", copia.config.visto_ate && "marca de novidades vistas"].filter(Boolean);
+  const ajustes = [copia.config.perfil && "perfil", copia.config.tema && "aparência", copia.config.ordenacao && "ordenação", copia.config.visto_ate && "marca de novidades vistas", copia.config.vistos && "vistos recentemente"].filter(Boolean);
   const quando = copia.gerado_em ? `${dataNumerica(copia.gerado_em)}, ${dataHoraBreve(copia.gerado_em).split(" às ")[1] ?? ""}`.replace(/, $/, "") : "";
   return html`<div class="ajustes-previa" data-teste="previa-restaurar">
     <p><strong>${quando ? `Cópia de ${quando}` : "Cópia sem data"}</strong></p>

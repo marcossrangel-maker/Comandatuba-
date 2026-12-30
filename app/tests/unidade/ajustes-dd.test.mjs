@@ -91,7 +91,7 @@ const item = {
 const busca = { id: "b1", nome: "Perto", ativo: true, notificar: true, tipos: ["sitio"], preco_max: 900000, criada_em: "2026-12-20T10:00:00-03:00" };
 
 test("cópia: ida e volta mantém buscas, catálogo e configuração", () => {
-  const config = { tema: "escuro", ordenacao: "data", visto_ate: null, fonte_remota: "https://mau.example.com/", perfil: { orcamento_max: 900000, preferencia: "casa" } };
+  const config = { tema: "escuro", ordenacao: "data", visto_ate: null, fonte_remota: "https://mau.example.com/", perfil: { orcamento_max: 900000, preferencia: "casa" }, vistos: [{ id: "demo-002", em: "2026-12-28T10:00:00-03:00" }] };
   const texto = montarCopia({ buscas: [busca], catalogo: new Map([[item.id, item]]).values(), config, agora: AGORA });
   assert.equal(texto.includes("mau.example.com"), false);
   const r = lerCopia(`\uFEFF ${texto}\n`);
@@ -101,6 +101,7 @@ test("cópia: ida e volta mantém buscas, catálogo e configuração", () => {
   assert.equal(r.copia.buscas[0].notificar, true);
   assert.equal(r.copia.config.tema, "escuro");
   assert.equal(r.copia.config.perfil.orcamento_max, 900000);
+  assert.deepEqual(r.copia.config.vistos, config.vistos);
   assert.equal("visto_ate" in r.copia.config, false);
   assert.equal(r.copia.ignorados, 0);
 });
@@ -119,7 +120,7 @@ test("cópia: recusa o que não é cópia e limpa o que é suspeito", () => {
       { ...item, id: "demo-002", lance_max: "mil", notas: 5, foto: "javascript:alert(1)", checklist: { a: 1, b: true }, resumo: { url: "javascript:alert(1)", tipo: "castelo", modalidade: 5, ibge: "x", ramo: "militar", tribunal: "<b>" }, adicionado_em: "ontem" },
       "texto",
     ],
-    config: { tema: "roxo", ordenacao: "x", fonte_remota: "https://mau.example.com/", perfil: [] },
+    config: { tema: "roxo", ordenacao: "x", fonte_remota: "https://mau.example.com/", perfil: [], vistos: [{ id: "<b>", em: "2026-12-28" }, "x"] },
   }));
   assert.equal(r.ok, true);
   assert.equal(r.copia.ignorados, 4);

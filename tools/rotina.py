@@ -167,6 +167,13 @@ def preparar(a: argparse.Namespace) -> dict:
 
 # ----------------------------------------------------------------------------- fechar
 
+def reunidos(imoveis: list[dict]) -> dict[str, str]:
+    """{id absorvido: id do registro que ficou}, dos anúncios que a coleta juntou por serem do mesmo imóvel."""
+    ids = {str(i.get("id")) for i in imoveis}
+    return {str(o["id"]): str(i["id"]) for i in imoveis if i.get("id") for o in i.get("outras_fontes") or []
+            if isinstance(o, dict) and o.get("id") and str(o["id"]) not in ids}
+
+
 def contar_novos(imoveis: list[dict], buscas: list[dict], catalogo: list[dict],
                  desde: dt.datetime, agora: dt.datetime) -> int:
     """Anúncios abertos vistos pela primeira vez depois de ``desde`` que passam em alguma busca que notifica.
@@ -179,6 +186,8 @@ def contar_novos(imoveis: list[dict], buscas: list[dict], catalogo: list[dict],
     ativas = [b for b in buscas if b.get("ativo", True)]
     notificam = [b for b in ativas if b.get("notificar", True)] if ativas else [filtro_padrao()]
     descartados = {str(c.get("id")) for c in catalogo if c.get("etapa") == "descartado"}
+    seguidos = {str(c.get("id")) for c in catalogo} - descartados
+    descartados |= {atual for antigo, atual in reunidos(imoveis).items() if antigo in descartados and atual not in seguidos}
     total = 0
     for d in imoveis:
         quando = _instante(d.get("primeira_vez")) if isinstance(d, dict) else None
@@ -337,7 +346,8 @@ def fechar(a: argparse.Namespace) -> dict:
             raise Erro(f"--anexo espera IMOVEL:TIPO=ARQUIVO, veio: {item}")
         anexos.setdefault(m.group(1), []).append(f"{m.group(2)}={m.group(3)}")
     pedidos, feitas = _docs(despejos.get("pedidos")), _docs(despejos.get("dd"))
-    ids = {str(i.get("id")) for i in imoveis}
+    # O pedido pode ser de um anúncio que a coleta juntou a outro depois: `garimpo dd` acha o registro que ficou.
+    ids = {str(i.get("id")) for i in imoveis} | set(reunidos(imoveis))
     mesclas: list[dict] = []
     aprofundadas: list[str] = []
     atendidos = 0

@@ -77,7 +77,7 @@ const Bolhas = memo(function Bolhas({ bolhas, nomes, desvios, aoTocar }) {
     >
       <span class="mapa-bolha-disco">${bolha.quantidade}</span>
       ${nomes.has(bolha.ibge) && desvios[bolha.ibge] !== null
-        ? html`<span class="mapa-bolha-nome" style=${{ "--desvio": `${desvios[bolha.ibge] ?? 0}px` }}>${nomeDaBolha(bolha)}</span>`
+        ? html`<span class=${`mapa-bolha-nome mapa-nome-${nomes.get(bolha.ibge)}`} style=${{ "--desvio": `${desvios[bolha.ibge] ?? 0}px` }}>${nomeDaBolha(bolha)}</span>`
         : null}
     </button>`;
   });
@@ -284,7 +284,7 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
   const destaque = useMemo(() => pontos.map((p) => mapa.porIbge.get(p.ibge).d).join(""), [mapa, assinatura]);
   const bolhas = useMemo(() => (nivel === null ? [] : juntarBolhas(pontos, escalaDoNivel(nivel))), [pontos, nivel]);
   const { nomes, capital } = useMemo(() => {
-    if (nivel === null) return { nomes: new Set(), capital: false };
+    if (nivel === null) return { nomes: new Map(), capital: false };
     const escala = escalaDoNivel(nivel);
     const caixa = caixaDaCapital(mapa.capital, bolhas, escala);
     return { nomes: nomesSemColisao(bolhas, escala, caixa ? [caixa] : []), capital: Boolean(caixa) };

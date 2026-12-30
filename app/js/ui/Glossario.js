@@ -3,6 +3,7 @@
  * campo `glossario`); nada é escrito aqui.
  *
  * - `Termo`: palavra dentro de um texto que abre a explicação.
+ * - `ComTermos`: texto do catálogo com as palavras difíceis já ligadas ao glossário.
  * - `FolhaGlossario`: folha "glossario", registrada em main.js e aberta de qualquer tela com
  *   `acoes.abrirFolha("glossario")` ou `acoes.abrirFolha("glossario", { termo: id })`.
  */
@@ -32,6 +33,21 @@ export function Termo({ id, classe, children, ...resto }) {
     acoes.abrirFolha("glossario", { termo: id });
   };
   return html`<button type="button" class=${classes("termo", classe)} aria-haspopup="dialog" data-teste=${`termo-${id}`} ...${resto} onClick=${abrir}>${children}<span class="so-leitor"> (ver o que é)</span></button>`;
+}
+
+/** Palavras que o texto jurídico usa sem explicar. "vil" aparece sozinha ("se o preço for vil") ou em "preço vil". */
+const PALAVRAS = [{ id: "preco_vil", re: /(^|[^\p{L}])((?:(?:preço|lance) )?vil)(?!\p{L})/iu }];
+
+/** Texto com a primeira ocorrência de cada palavra difícil ligada ao glossário. Não use dentro de link nem de botão. */
+export function ComTermos({ texto }) {
+  const frase = String(texto ?? "");
+  for (const { id, re } of PALAVRAS) {
+    const m = re.exec(frase);
+    if (!m) continue;
+    const inicio = m.index + m[1].length;
+    return html`${frase.slice(0, inicio)}<${Termo} id=${id}>${m[2]}<//>${frase.slice(inicio + m[2].length)}`;
+  }
+  return frase;
 }
 
 function Item({ termo, pedido, refPedido }) {

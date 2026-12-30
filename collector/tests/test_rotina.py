@@ -111,6 +111,38 @@ def test_pedidos_de_due_diligence_viram_resultado_e_mudam_de_situacao(base, tmp_
     assert resultado["id"] == ident and resultado["parecer"]["semaforo"] in {"verde", "amarelo", "vermelho"}
 
 
+def test_pedido_de_anuncio_reunido_a_outro_e_atendido_e_vai_inteiro_para_a_analise(base, tmp_path, capsys):
+    caminho = base / "data" / "imoveis.json"
+    imoveis = json.loads(caminho.read_text("utf-8"))
+    fica = next(i for i in imoveis if i.get("modalidade") == "judicial")
+    fica.update(processo=None, ramo=None, tribunal=None, docs=[],
+                outras_fontes=[{"id": "saiu-1", "fonte": "f", "url": "https://exemplo.invalid/x"}])
+    caminho.write_text(json.dumps(imoveis, ensure_ascii=False), "utf-8")
+    pedido = {"id": "saiu-1", "status": "pendente", "nivel": "automatica", "obs": "ver a estrada", "anexos": [],
+              "processo_informado": "0010456-74.2023.8.26.0140"}
+    saida = fechar(base, capsys, "--agora", "2026-12-30T06:20:00-03:00",
+                   despejos={"pedidos": despejo(tmp_path, "pedidos", {"saiu-1": pedido})})
+    assert "dd/saiu-1" in caminhos(saida)[-2]
+    assert json.loads((base / "dd" / "saiu-1.pedido.json").read_text("utf-8")) == pedido
+    assert json.loads((base / "banco" / "mescla-pedido-saiu-1.json").read_text("utf-8"))["status"] == "concluida"
+    resultado = json.loads((base / "dd" / "saiu-1.json").read_text("utf-8"))
+    assert resultado["id"] == "saiu-1" and resultado["fatos"]["processo"] == pedido["processo_informado"]
+    assert "informado por quem pediu" in resultado["fatos"]["processo_origem"]
+
+
+def test_contar_novos_respeita_o_descarte_de_anuncio_reunido(base):
+    imoveis = [i for i in json.loads((base / "data" / "imoveis.json").read_text("utf-8")) if i.get("status") == "aberto"]
+    agora = dt.datetime(2026, 12, 28, 6, 0, tzinfo=BRT)
+    for i in imoveis:
+        i["primeira_vez"] = "2026-12-20T18:00:00-03:00"
+    desde = dt.datetime(2026, 12, 20, 12, 0, tzinfo=BRT)
+    alvo = next(i for i in imoveis if rotina.contar_novos([i], [], [], desde, agora))
+    alvo["outras_fontes"] = [{"id": "saiu-1"}]
+    descarte = {"id": "saiu-1", "etapa": "descartado"}
+    assert rotina.contar_novos([alvo], [], [descarte], desde, agora) == 0
+    assert rotina.contar_novos([alvo], [], [descarte, {"id": alvo["id"], "etapa": "interesse"}], desde, agora) == 1
+
+
 def test_contar_novos_segue_o_instante_do_que_ja_foi_visto(base):
     imoveis = [i for i in json.loads((base / "data" / "imoveis.json").read_text("utf-8")) if i.get("status") == "aberto"]
     agora = dt.datetime(2026, 12, 28, 6, 0, tzinfo=BRT)

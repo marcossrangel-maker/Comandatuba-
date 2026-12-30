@@ -8,10 +8,10 @@ import {
   moeda,
   area,
   areaConstruida,
-  percentualDesagio,
   dataCurta,
   dataLonga,
   dataHoraBreve,
+  separarEnderecos,
   dataNumerica,
   contagem,
   distancia,
@@ -124,13 +124,6 @@ test("area em hectares, com metros quadrados abaixo de 1 ha", () => {
   assert.equal(areaConstruida(0), "");
 });
 
-test("preço por hectare e deságio", () => {
-  assert.equal(percentualDesagio(50), "-50%");
-  assert.equal(percentualDesagio(-10), "+10%");
-  assert.equal(percentualDesagio(0), "0%");
-  assert.equal(percentualDesagio(null), "");
-});
-
 test("datas no horário de Brasília", () => {
   assert.equal(dataCurta("2027-01-15T14:00:00-03:00"), "sex, 15 jan · 14h");
   assert.equal(dataCurta("2027-01-18T14:30:00-03:00"), "seg, 18 jan · 14h30");
@@ -141,9 +134,12 @@ test("datas no horário de Brasília", () => {
   assert.equal(dataCurta("lixo"), "");
   assert.equal(dataLonga("2027-01-15T14:00:00-03:00"), "sexta-feira, 15 de janeiro de 2027, às 14h");
   assert.equal(dataLonga("2027-03-01"), "segunda-feira, 1 de março de 2027");
-  assert.equal(dataHoraBreve("2026-12-29T07:00:00-03:00"), "29/12 às 07h");
-  assert.equal(dataHoraBreve("2026-12-29T07:15:00-03:00"), "29/12 às 07h15");
+  assert.equal(dataHoraBreve("2026-12-29T07:00:00-03:00"), "29/12 às 7h");
+  assert.equal(dataHoraBreve("2026-12-29T07:15:00-03:00"), "29/12 às 7h15");
   assert.equal(dataHoraBreve("2026-12-29"), "29/12");
+  assert.equal(dataHoraBreve("2026-12-30T08:30:00-03:00"), "30/12 às 8h30");
+  assert.equal(dataHoraBreve("2026-12-30T10:05:00-03:00"), "30/12 às 10h05");
+  assert.equal(dataHoraBreve("lixo"), "");
   assert.equal(dataNumerica("2027-01-05T10:00:00-03:00"), "05/01/2027");
 });
 
@@ -273,6 +269,15 @@ test("textoConfirmar tira os marcadores e devolve a frase limpa", () => {
   assert.equal(textoConfirmar("Confira a alíquota no município."), "Confira a alíquota no município.");
   assert.equal(textoConfirmar("Lote [parte] da gleba"), "Lote [parte] da gleba", "outros colchetes ficam");
   assert.equal(textoConfirmar(null), "");
+});
+
+test("separarEnderecos tira os endereços da frase sem levar a pontuação", () => {
+  const partes = (f) => separarEnderecos(f).map((p) => (p.url ? `<${p.url}>` : p.texto));
+  assert.deepEqual(partes("Confira no site (notícia: https://exemplo.org/a/b-c)."), ["Confira no site (notícia: ", "<https://exemplo.org/a/b-c>", ")."]);
+  assert.deepEqual(partes("https://a.org/x; https://b.org/y."), ["<https://a.org/x>", "; ", "<https://b.org/y>", "."]);
+  assert.deepEqual(partes("Veja https://a.org/w_(x) hoje"), ["Veja ", "<https://a.org/w_(x)>", " hoje"]);
+  assert.deepEqual(partes("Sem endereço."), ["Sem endereço."]);
+  assert.deepEqual(separarEnderecos(null), []);
 });
 
 test("separarConfirmar divide nota e pendências", () => {

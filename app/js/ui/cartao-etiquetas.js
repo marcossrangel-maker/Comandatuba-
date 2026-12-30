@@ -7,7 +7,6 @@ import {
   area,
   dataNumerica,
   distancia,
-  percentualDesagio,
   rotuloDoEvento,
   rotuloModalidade,
   rotuloSinal,
@@ -39,17 +38,16 @@ export function eventoDoCartao(imovel, { aberto, praca }) {
 }
 
 /**
- * Desconto sobre a avaliação em duas versões: a comprida, quando o cartão tem largura, e a curta.
+ * Desconto sobre a avaliação em duas versões: a comprida, quando o cartão tem largura, e a curta, que o cartão
+ * completa para leitores de tela. Sem sinal de mais ou menos: "-70% da avaliação" se lia como o preço.
  * @returns {{longo: string, curto: string} | null}
  */
 export function textoDoDesconto(desagio) {
   if (typeof desagio !== "number" || !Number.isFinite(desagio)) return null;
   const inteiro = Math.round(desagio);
   if (inteiro === 0) return null;
-  return {
-    longo: `${Math.abs(inteiro)}% ${inteiro > 0 ? "abaixo" : "acima"} da avaliação`,
-    curto: `${percentualDesagio(desagio)} da avaliação`,
-  };
+  const curto = `${Math.abs(inteiro)}% ${inteiro > 0 ? "abaixo" : "acima"}`;
+  return { longo: `${curto} da avaliação`, curto };
 }
 
 /** Data mais próxima vista em outro anúncio do mesmo imóvel: "Outro anúncio: 31/12". "" quando não há. */
@@ -59,12 +57,14 @@ export function avisoDeOutraData(imovel, { agora, aberto }) {
   return dia ? `Outro anúncio: ${dia}` : "";
 }
 
-const RE_CASA = /\b(casas?|sede|residenci(a|as|al|ais)|moradias?|sobrados?|edicula|chale)\b/;
-/** Lugares com "casa" ou "sede" no nome não são casas. */
-const RE_LUGAR = /\bcasa (branca|verde)\b|\bsede d[oae]s? (municipio|comarca|distrito|juizo|cidade)\b/g;
+/** Cômodos também dizem que há casa. "Quartos" só no plural: "um quarto do imóvel" é fração. */
+const RE_CASA =
+  /\b(casas?|sede|residenci(a|as|al|ais)|moradias?|sobrados?|edicula|chale|dormitorios?|suites?|quartos|cozinhas?|banheiros?)\b/;
+/** Lugares com "casa" ou "sede" no nome não são casas, e "três quartos do imóvel" é fração. */
+const RE_LUGAR = /\bcasa (branca|verde)\b|\bsede d[oae]s? (municipio|comarca|distrito|juizo|cidade)\b|\bquartos? d[oae]s? (imove[li]s?|area|gleba|terreno|lote|propriedade|sitio|chacara|fazenda)\b/g;
 
 /**
- * "Com casa" só quando o anúncio fala em casa, sede ou residência; galpão, estábulo e área construída sem
+ * "Com casa" só quando o anúncio fala em casa, sede, residência ou nos cômodos dela; galpão, estábulo e área construída sem
  * descrição são "Com construção".
  * @returns {string} "" quando o anúncio não diz que há construção
  */

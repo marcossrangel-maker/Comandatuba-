@@ -164,9 +164,10 @@
 }
 
 @media (min-width: 900px) {
+  /* auto-fit: uma busca e o quadro "Nova busca" dividem a largura toda, e cinco enchem duas linhas de três */
   .tela-buscas .buscas-lista,
   .tela-buscas .buscas-sugestoes-lista {
-    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
     gap: 18px;
   }
 

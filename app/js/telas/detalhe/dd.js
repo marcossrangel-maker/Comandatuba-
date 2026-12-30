@@ -1,4 +1,4 @@
-/** Seção "Due diligence": explicação e pedido, andamento, erro ou resumo da análise concluída. */
+/** Seção "Análise do imóvel" (due diligence): explicação e pedido, andamento, erro ou resumo da análise concluída. */
 import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { usarDocumento } from "../../nucleo/colecoes.js";
@@ -21,7 +21,7 @@ const rotuloNivel = (nivel) => NIVEIS_DD.find((n) => n.id === (nivel ?? "automat
 function SemPedido({ aoPedir }) {
   return html`<p data-teste="dd-alcance">${ALCANCE_DD}</p>
     <p class="texto-apoio">${DICA_DE_ANEXO} Também não substitui a leitura dos autos nem a visita ao imóvel.</p>
-    <${Botao} variante="secundario" icone="escudo" largo onClick=${aoPedir} data-teste="pedir-dd">Pedir due diligence<//>`;
+    <${Botao} variante="secundario" icone="escudo" largo onClick=${aoPedir} data-teste="pedir-dd">Pedir análise do imóvel<//>`;
 }
 
 /** Pedido na fila ou em processamento: mesmo título e mesmo texto da folha do pedido. */
@@ -64,7 +64,7 @@ function ComErro({ pedido, aoPedir }) {
 
 function Concluida({ id, doc, anterior }) {
   const { catalogo, acoes } = usarEstado();
-  // Abrir a análise daqui também vale como lida: tira o alerta "Due diligence pronta" do Catálogo.
+  // Abrir a análise daqui também vale como lida: tira o alerta de análise pronta do Catálogo.
   const marcarLida = () => {
     const item = catalogo.get(id);
     const marca = doc.gerado_em ?? "sem data";
@@ -116,7 +116,8 @@ export function SecaoDd({ imovel }) {
       <${Botao} variante="secundario" onClick=${pedir}>Pedir nova análise<//>`;
   }
 
-  return html`<${Secao} titulo=${html`<${Termo} id="due_diligence">Due diligence<//>`} nome="dd">
+  return html`<${Secao} titulo="Análise do imóvel" nome="dd">
+    <p class="texto-apoio detalhe-dd-nome">Também chamada de <${Termo} id="due_diligence">due diligence<//>.</p>
     ${conteudo ?? null}
     ${doc ? html`<${Concluida} id=${imovel.id} doc=${doc} anterior=${situacao !== "concluida"} />` : null}
   <//>`;

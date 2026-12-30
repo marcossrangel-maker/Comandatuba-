@@ -257,7 +257,7 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
     "catalogo/demo-001": item("demo-001", { lance_max: 800000, etapa: "aprovado" }),
     "catalogo/demo-007": item("demo-007"),
     "catalogo/demo-012": item("demo-012"),
-    "relatorios/2026-12-29": RELATORIO,
+    "relatorios/2026-12-29": { ...RELATORIO, exemplo: false },
     "relatorios/2026-12-25": { gerado_em: "2026-12-25T07:40:00-03:00", texto: "# Relatório\n\nTexto <b>cru</b>.", resumo: { novos_nas_buscas: 1 } },
     "config/app": { visto_ate: "2026-12-27T12:00:00-03:00" },
   });
@@ -275,7 +275,8 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   assert.deepEqual(await proximos.evaluateAll((l) => l.map((e) => e.dataset.id)), ["demo-004", "demo-001", "demo-007"]);
   assert.equal(await pagina.locator(t("sem-acompanhados")).count(), 0);
   assert.match(await proximos.nth(0).locator(t("pendencias")).innerText(), /Sem lance máximo, checklist 0 de \d+/);
-  assert.ok((await proximos.locator(t("selos-de-alerta")).count()) > 0, "pontos de atenção nas linhas");
+  assert.match((await proximos.locator(t("pendencias")).allInnerTexts()).join("\n"), /checklist \d+ de \d+, [a-zç]/, "pontos de atenção pelo nome");
+  assert.equal(await proximos.locator(t("selos-de-alerta")).count(), 0, "a etiqueta não repete a linha");
   assert.match(await proximos.nth(1).innerText(), /Meu máximo/);
   const mudancas = pagina.locator(t("mudanca"));
   assert.match(await mudancas.nth(0).innerText(), /Preço caiu 60%/);
@@ -292,6 +293,8 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   assert.equal(await pagina.evaluate(() => location.hash), "#novidades");
 
   // Relatório em folha: Markdown sem HTML e sem repetir o título.
+  const naoLidos = pagina.locator(t("relatorio-nao-lido"));
+  assert.deepEqual(await naoLidos.allInnerTexts(), ["Não lido"], "só o de depois da última visita");
   await pagina.locator(t("relatorio")).nth(0).click();
   await pagina.waitForSelector(`${t("texto-relatorio")} .md`);
   assert.equal(await pagina.locator(`${t("texto-relatorio")} a[href^="https://"][rel*="noopener"]`).count() > 5, true);
@@ -308,6 +311,7 @@ async function fluxoNovidades({ abrir }, { modo, tema, tela, nome }) {
   await foto(`nb-${nome}-4-relatorio`);
   await pagina.locator(t("folha-fechar")).click();
   await semFolha(pagina);
+  assert.equal(await naoLidos.count(), 0, "aberto deixa de ser não lido");
   await pagina.locator(t("relatorio")).nth(1).click();
   assert.match(await pagina.locator(t("texto-relatorio")).innerText(), /Texto <b>cru<\/b>\./);
   await esc(pagina);

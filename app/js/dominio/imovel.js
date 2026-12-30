@@ -458,6 +458,44 @@ export function tribunalDe(imovel) {
   return doNumeroCnj(imovel.processo).tribunal;
 }
 
+/**
+ * Lê um número de processo no formato CNJ (NNNNNNN-DD.AAAA.J.TR.OOOO). Vinte dígitos seguidos também servem,
+ * porque o teclado numérico do celular não tem traço: eles saem já com a pontuação. Os dígitos verificadores
+ * (módulo 97, a mesma conta do coletor) pegam um algarismo trocado.
+ * @param {unknown} texto
+ * @returns {{valor: string, problema: "" | "formato" | "digito"}} valor "" quando está vazio ou não serve
+ */
+export function lerProcesso(texto) {
+  const limpo = typeof texto === "string" ? texto.trim() : "";
+  if (!limpo) return { valor: "", problema: "" };
+  const m = /^(\d{7})-(\d{2})\.(\d{4})\.(\d)\.(\d{2})\.(\d{4})$/.exec(limpo) ?? /^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/.exec(limpo);
+  if (!m) return { valor: "", problema: "formato" };
+  const [, n, dd, ano, j, tr, origem] = m;
+  const resto = [...`${n}${ano}${j}${tr}${origem}${dd}`].reduce((r, d) => (r * 10 + Number(d)) % 97, 0);
+  return resto === 1 ? { valor: `${n}-${dd}.${ano}.${j}.${tr}.${origem}`, problema: "" } : { valor: "", problema: "digito" };
+}
+
+/**
+ * O imóvel com o que se deduz do número de processo que a pessoa informou no pedido de análise
+ * (`processo_informado` em dd_pedidos). Só vale para leilão judicial sem número no anúncio, e nunca troca o que
+ * o anúncio diz: completa o ramo e o tribunal que faltam. `processo` continua vazio, porque o anúncio não o traz.
+ * @param {object | null | undefined} imovel
+ * @param {{processo_informado?: string} | null | undefined} pedido
+ * @returns {object | null | undefined} o mesmo imóvel quando não há número informado que valha; senão, uma cópia
+ *   com `processo_informado` e, se deduzidos dele, `ramo` e `tribunal`, com `ramo_informado: true`
+ */
+export function comProcessoInformado(imovel, pedido) {
+  if (!imovel || imovel.modalidade !== "judicial") return imovel;
+  if (typeof imovel.processo === "string" && imovel.processo.trim()) return imovel;
+  const processo_informado = lerProcesso(pedido?.processo_informado).valor;
+  if (!processo_informado) return imovel;
+  const lido = doNumeroCnj(processo_informado);
+  const doAnuncio = { ramo: ramoDe(imovel), tribunal: tribunalDe(imovel) };
+  const ramo = doAnuncio.ramo ?? lido.ramo;
+  const tribunal = doAnuncio.tribunal ?? (ramo === lido.ramo ? lido.tribunal : null);
+  return { ...imovel, processo_informado, ramo, tribunal, ramo_informado: ramo !== doAnuncio.ramo || tribunal !== doAnuncio.tribunal };
+}
+
 /* ------------------------------------------------------------------ origem de um sinal */
 
 /**

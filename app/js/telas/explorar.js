@@ -13,7 +13,7 @@ import {
   filtroEhPadrao,
   filtrosIguais,
 } from "../dominio/filtros.js";
-import { dataHoraBreve, maiuscula, plural, rotuloOrdenacao } from "../dominio/formato.js";
+import { dataHoraBreve, maiuscula, numero, plural, rotuloOrdenacao } from "../dominio/formato.js";
 import { Chip } from "../ui/Chip.js";
 import { EstadoVazio } from "../ui/EstadoVazio.js";
 import { FolhaFiltros } from "../ui/FolhaFiltros.js";
@@ -22,9 +22,11 @@ import { FolhaSalvarBusca } from "../ui/FolhaSalvarBusca.js";
 import { GradeImoveis, EsqueletoGrade, ErroDosDados } from "../ui/GradeImoveis.js";
 import { Icone } from "../ui/icones.js";
 import { Segmentado } from "../ui/Segmentado.js";
+import { poucoAlemDaDistancia, separarIncompletos } from "./explorar/avisos-calculo.js";
 import { FolhaMapaMunicipio } from "./explorar/mapa-folha.js";
 import { partesDoResumo } from "./explorar/resumo.js";
 import { saidasDoFiltro } from "./explorar/saidas.js";
+import { FolhaTermosDoCartao } from "./explorar/termos-folha.js";
 import { usarFaixaQueRola } from "./explorar/faixa.js";
 
 export const folhas = {
@@ -32,6 +34,7 @@ export const folhas = {
   ordenar: FolhaOrdenar,
   "salvar-busca": FolhaSalvarBusca,
   "mapa-municipio": FolhaMapaMunicipio,
+  "explorar-termos": FolhaTermosDoCartao,
 };
 
 const VISOES = [
@@ -158,7 +161,7 @@ function BarraDeResultados() {
   // Sem resultados, o aviso no lugar da lista já diz tudo.
   if (dados.fase !== "ok" || resultados.length === 0) return null;
   return html`<div class="explorar-barra">
-    <h2 class="explorar-contagem" data-teste="contagem-resultados"><span role="status">${plural(resultados.length, "imóvel", "imóveis")}</span></h2>
+    <h2 class="explorar-contagem" tabindex="-1" data-teste="contagem-resultados"><span role="status">${plural(resultados.length, "imóvel", "imóveis")}</span></h2>
     <button
       type="button"
       class="explorar-ordem"
@@ -184,10 +187,57 @@ function LinhaDeApoio() {
           >Filtro padrão: todos os rurais, sem terrenos e sem leilões encerrados ou suspensos.${" "}</span
         >`
       : null}
-    <button type="button" class="explorar-entenda" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("glossario")} data-teste="entender-termos">
-      Entenda os termos
+    <button type="button" class="explorar-entenda" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("explorar-termos")} data-teste="entender-termos">
+      <span>Entenda os termos</span>
     </button>
   </p>`;
+}
+
+/** O botão tocado some com a troca da lista: quem usa o teclado continua dali, na contagem. */
+const focarContagem = () =>
+  requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    document.querySelector(".explorar-contagem")?.focus({ preventScroll: true });
+  });
+
+function AvisoDaLista({ texto, botao, aoAcionar, teste }) {
+  const acionar = () => {
+    aoAcionar();
+    focarContagem();
+  };
+  return html`<p class="explorar-aviso" data-teste=${teste}>
+    <span>${texto}</span>${" "}
+    <button type="button" class="explorar-entenda" onClick=${acionar} data-teste=${`${teste}-acao`}><span>${botao}</span></button>
+  </p>`;
+}
+
+/** O que entrou na lista sem o dado filtrado e o que ficou de fora por pouco na distância. */
+function AvisosDaLista({ incompletos }) {
+  const { dados, filtro, buscaAtivaId, agora, acoes } = usarEstado();
+  const alem = useMemo(
+    () => (dados.fase === "ok" ? poucoAlemDaDistancia(dados.imoveis, filtro, agora) : null),
+    [dados.fase, dados.imoveis, filtro, agora],
+  );
+  if (dados.fase !== "ok" || (!incompletos && !alem)) return null;
+  const esconder = () => {
+    acoes.definirFiltro({ ...filtro, incluir_incompletos: false });
+    acoes.avisar("Anúncios incompletos escondidos", {
+      acao: { rotulo: "Desfazer", aoAcionar: () => acoes.definirFiltro(filtro, buscaAtivaId) },
+    });
+  };
+  return html`<div class="explorar-avisos">
+    ${incompletos
+      ? html`<${AvisoDaLista} texto=${incompletos} botao="Esconder incompletos" aoAcionar=${esconder} teste="incompletos" />`
+      : null}
+    ${alem
+      ? html`<${AvisoDaLista}
+          texto=${`Mais ${plural(alem.total, "imóvel", "imóveis")} um pouco além de ${numero(alem.limite)} km (até ${numero(alem.ate)} km).`}
+          botao=${`Ver até ${numero(alem.ate)} km`}
+          aoAcionar=${() => acoes.definirFiltro({ ...filtro, dist_max_km: alem.ate })}
+          teste="alem-da-distancia"
+        />`
+      : null}
+  </div>`;
 }
 
 /** Lista vazia: diz o motivo e oferece as saídas que de fato trazem resultados. */
@@ -258,13 +308,13 @@ function Mapa({ imoveis }) {
   />`;
 }
 
-function Resultados() {
+function Resultados({ imoveis }) {
   const { dados, resultados, visao } = usarEstado();
   if (dados.fase === "carregando") return html`<${EsqueletoGrade} />`;
   if (dados.fase === "erro") return html`<${ErroDosDados} />`;
   if (resultados.length === 0) return html`<${SemResultados} />`;
   if (visao === "mapa") return html`<${Mapa} imoveis=${resultados} />`;
-  return html`<${GradeImoveis} imoveis=${resultados} />`;
+  return html`<${GradeImoveis} imoveis=${imoveis} />`;
 }
 
 /* ------------------------------------------------------------------ tela */
@@ -305,10 +355,19 @@ function usarVoltaAoComeco(marca, filtro, ordenacao) {
 }
 
 export default function TelaExplorar() {
-  const { dados, filtro, ordenacao } = usarEstado();
+  const { dados, resultados, filtro, ordenacao, agora } = usarEstado();
   const marca = useRef(null);
   usarVoltaAoComeco(marca, filtro, ordenacao);
   const guardarToque = usarGuardaDeToque(filtro, ordenacao);
+  const { completos, incompletos, texto } = useMemo(
+    () => separarIncompletos(resultados, filtro, agora),
+    [resultados, filtro, agora],
+  );
+  // Só na ordem de relevância: quem não informa o dado filtrado vem depois. Nas outras, vale a ordem pedida.
+  const imoveis = useMemo(
+    () => (incompletos.length && ordenacao === "relevancia" ? [...completos, ...incompletos] : resultados),
+    [completos, incompletos, resultados, ordenacao],
+  );
   const atualizado = dataHoraBreve(dados.meta?.gerado_em);
   // A chave por fase troca o invólucro quando os dados chegam: se ele ficasse, o navegador se ancoraria nele e
   // somaria à rolagem restaurada a altura do que aparece acima da lista.
@@ -331,5 +390,6 @@ export default function TelaExplorar() {
     <${BuscasSalvas} />
     <${BarraDeResultados} />
     <${LinhaDeApoio} />
-    <div key=${dados.fase} onClickCapture=${guardarToque}><${Resultados} /></div>`;
+    <${AvisosDaLista} incompletos=${texto} />
+    <div key=${dados.fase} onClickCapture=${guardarToque}><${Resultados} imoveis=${imoveis} /></div>`;
 }

@@ -639,11 +639,11 @@
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  max-width: 440px;
-  min-height: 52px;
-  padding: 6px 8px 6px 16px;
+  gap: 4px;
+  width: fit-content;
+  max-width: min(440px, 100%);
+  min-height: 44px;
+  padding: 0 2px 0 16px;
   border-radius: var(--raio-controle);
   background: var(--aviso-fundo);
   color: var(--aviso-texto);
@@ -656,7 +656,8 @@
 .aviso-texto {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 6px 0;
+  padding: 4px 0;
+  line-height: 1.3;
 }
 
 .aviso-acao {
@@ -697,7 +698,7 @@
   }
 }
 
-/* Celular estreito: texto menor e aviso mais baixo, para caber em até duas linhas e cobrir pouco da lista. */
+/* Celular estreito: texto menor, para caber em uma linha ou, no máximo, em duas. */
 @media (max-width: 420px) {
   .avisos {
     bottom: calc(66px + env(safe-area-inset-bottom));
@@ -705,28 +706,32 @@
   }
 
   .aviso {
-    gap: 6px;
-    min-height: 48px;
-    padding: 2px 4px 2px 14px;
+    gap: 2px;
+    padding-left: 14px;
     font-size: var(--t-13);
-    line-height: 1.35;
+  }
+
+  .aviso-acao {
+    padding: 0 10px;
   }
 }
 
 /*
- * Com uma folha aberta: acima do rodapé dela, sem cobrir o cabeçalho nem os botões. A posição vem de
- * ui/Folha.js, que mede a folha de cima.
+ * Com uma folha aberta: acima dela, se houver espaço, ou logo abaixo do cabeçalho, com o conteúdo descendo para
+ * dar lugar. A posição vem de ui/Folha.js, que mede a folha de cima; a altura, de ui/Aviso.js.
  */
 #app .folha-camada ~ .avisos {
-  bottom: calc(var(--aviso-base, 84px) + 12px);
+  bottom: calc(var(--aviso-base, 84px) + 10px);
 }
 
-/* O aviso cobre o fim da folha por alguns segundos: enquanto isso, dá para rolar um pouco mais e tocar no que está lá. */
 @media (max-width: 1239px) {
-  .folha-camada:has(~ .avisos > .aviso) .folha-cheia > .folha-corpo::after {
-    content: "";
-    display: block;
-    height: 84px;
+  #app .folha-camada[data-aviso="dentro"]:not([inert]) ~ .avisos {
+    top: calc(var(--aviso-topo, 84px) + 8px);
+    bottom: auto;
+  }
+
+  .folha-camada[data-aviso="dentro"]:not([inert]):has(~ .avisos > .aviso) .folha-corpo {
+    margin-top: calc(var(--avisos-altura, 44px) + 16px);
   }
 }
 

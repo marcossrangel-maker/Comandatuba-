@@ -8,7 +8,7 @@ import pytest
 from garimpo.dd import carregar_catalogo
 from garimpo.dd.catalogo import (ARQUIVO_REGRAS, RAMOS, checklist_da_modalidade, checklist_do_imovel, nota_do_ramo,
                                  pendencia_em_markdown, referencias_para, regras_da_modalidade, regras_do_imovel,
-                                 vale_para)
+                                 texto_da_venda, vale_para)
 from garimpo.modelo import MODALIDADES, SINAIS
 from garimpo.modelo import RAMOS as RAMOS_DO_COLETOR
 
@@ -185,7 +185,103 @@ def test_custos_em_linguagem_comum():
         assert "[" not in item["nota"] and "[" not in item.get("confirmar", ""), item["id"]
     por_id = {i["id"]: i for i in custos["itens"]}
     assert por_id["itbi"]["confirmar"] and por_id["registro"]["confirmar"]
-    assert por_id["comissao"]["regra"] == "comissao_leiloeiro" and "Comissão do leiloeiro" in por_id["comissao"]["nota"]
+    assert por_id["comissao"]["regra"] == "comissao_leiloeiro"
+    assert por_id["comissao"]["nota"] == "Percentual fixado no edital. O app parte de 5%."
+
+
+def test_base_da_comissao_usa_o_rotulo_exato_das_referencias_da_regra():
+    regra = carregar_catalogo().por_id["comissao_leiloeiro"]
+    refs = {b["id"]: b for b in regra["base_legal"]}
+    dispositivos = [refs[i] for i in ("cpc-884-pu", "dec21981-24-pu", "cnj-res236-7")]
+    assert regra["base"] == "; ".join(b["ref"] for b in dispositivos)
+    assert all(b["verificado"] for b in dispositivos)
+
+
+# --------------------------------------------------------------------------- #
+# Texto em partes, por modalidade de venda
+# --------------------------------------------------------------------------- #
+
+VENDAS = ("judicial", "extrajudicial", "venda_direta", "licitacao")
+CAMPOS_EM_PARTES = (("por_que_importa", "por_que_partes"), ("o_que_fazer", "o_que_fazer_partes"))
+
+
+def test_partes_somam_o_texto_inteiro_e_marcam_so_modalidades_da_regra():
+    cat = carregar_catalogo()
+    for regra in cat.regras:
+        assert ("por_que_partes" in regra) == (len(regra["modalidades"]) > 1), regra["id"]
+        for campo, em_partes in CAMPOS_EM_PARTES:
+            partes = regra.get(em_partes)
+            if partes is None:
+                continue
+            assert " ".join(p["texto"] for p in partes) == regra[campo], (regra["id"], campo)
+            for parte in partes:
+                assert set(parte) == {"texto", "modalidades"} and parte["texto"].endswith("."), regra["id"]
+                marca = parte["modalidades"]
+                assert marca is None or (marca and set(marca) < set(regra["modalidades"])), (regra["id"], parte)
+        if "o_que_fazer_partes" in regra:
+            assert any(p["modalidades"] for p in regra["o_que_fazer_partes"]), "só existe quando divide de fato"
+
+
+def test_texto_da_venda_nao_mistura_regimes():
+    cat = carregar_catalogo()
+    de_outra_venda = {
+        "judicial": r"leilão extrajudicial|vendas? diretas? de bancos|Caixa",
+        "extrajudicial": r"leilão judicial",
+        "venda_direta": r"leilão judicial|reintegração liminar",
+        "licitacao": r"leilão judicial|reintegração liminar",
+    }
+    for regra in cat.regras:
+        if len(regra["modalidades"]) == 1:
+            continue
+        for modalidade in regra["modalidades"]:
+            for campo, _ in CAMPOS_EM_PARTES:
+                if regra["id"] == "preco_vil_risco" and modalidade in ("venda_direta", "licitacao"):
+                    continue  # sem frase própria: ver o teste seguinte
+                if regra["id"] == "penhoras_multiplas" and campo == "por_que_importa" and modalidade != "judicial":
+                    continue  # todas as frases são do leilão judicial: fora dele fica o texto inteiro
+                texto = texto_da_venda(regra, campo, modalidade)
+                assert texto and not re.search(de_outra_venda[modalidade], texto), (regra["id"], campo, modalidade)
+
+
+def test_texto_da_venda_do_imovel_ocupado():
+    ocupado = carregar_catalogo().por_sinal["ocupado"]
+    judicial, extrajudicial, direta, licitacao = (texto_da_venda(ocupado, "por_que_importa", m) for m in VENDAS)
+    assert judicial.startswith("No leilão judicial, a carta") and judicial.endswith("ação própria.")
+    assert "60 dias" in extrajudicial and "vendas da Caixa" in extrajudicial, "a Caixa também vende em leilão extrajudicial"
+    assert direta == licitacao == "Nas vendas da Caixa, a desocupação é responsabilidade e custo do comprador."
+
+
+def test_texto_da_venda_mostra_tudo_quando_nao_sabe_dividir():
+    cat = carregar_catalogo()
+    ocupado, vil = cat.por_sinal["ocupado"], cat.por_sinal["preco_vil_risco"]
+    for modalidade in (None, "", "outro", "desconhecida"):
+        assert texto_da_venda(ocupado, "por_que_importa", modalidade) == ocupado["por_que_importa"]
+    # nenhuma frase vale para a venda direta: fica o texto inteiro, nunca um bloco vazio
+    assert texto_da_venda(vil, "por_que_importa", "venda_direta") == vil["por_que_importa"]
+    # a frase da hipoteca vem do Código Civil, art. 1.501 (arrematação em execução): é do leilão judicial
+    penhoras = cat.por_sinal["penhoras_multiplas"]
+    assert all(parte["modalidades"] == ["judicial"] for parte in penhoras["por_que_partes"])
+    for modalidade in ("extrajudicial", "venda_direta", "licitacao"):
+        assert texto_da_venda(penhoras, "por_que_importa", modalidade) == penhoras["por_que_importa"]
+        assert "leilão judicial" not in texto_da_venda(penhoras, "o_que_fazer", modalidade)
+    antiga = {k: v for k, v in ocupado.items() if not k.endswith("_partes")}
+    assert texto_da_venda(antiga, "por_que_importa", "judicial") == ocupado["por_que_importa"]
+
+
+@pytest.mark.parametrize("partes", ["texto", [{"modalidades": None}], [{"texto": "x.", "modalidades": "judicial"}], ["x."]])
+def test_partes_malformadas_sao_recusadas(tmp_path, partes):
+    dados = json.loads(ARQUIVO_REGRAS.read_text(encoding="utf-8"))
+    dados["regras"][0]["por_que_partes"] = partes
+    arquivo = tmp_path / "regras.json"
+    arquivo.write_text(json.dumps(dados), encoding="utf-8")
+    with pytest.raises(ValueError, match="por_que_partes"):
+        carregar_catalogo(arquivo)
+
+
+def test_resumo_do_preco_vil_explica_a_palavra():
+    resumo = carregar_catalogo().por_sinal["preco_vil_risco"]["em_resumo"]
+    assert "vil, isto é, baixo demais" in resumo
+    assert "mínimo fixado pelo juiz" in resumo and "metade da avaliação" in resumo
 
 
 def test_glossario():

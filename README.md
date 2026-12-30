@@ -25,6 +25,15 @@ Duas tarefas agendadas na conta do Claude do dono do projeto:
 
 O passo a passo está em `docs/operacao.md`.
 
+## O que o aplicativo faz
+
+- **Explorar**: lista e mapa com filtros e buscas salvas. O perfil de busca, em Ajustes, preenche os filtros
+  com um toque ("Usar meu perfil").
+- **Imóvel**: leilão, custos, pontos de atenção com base legal e pedido de análise.
+- **Catálogo**: o que está sendo acompanhado, com o bloco "Precisa de decisão" para leilões em até 7 dias (a
+  aba mostra quantos são) e a lista "Vistos recentemente".
+- **Novidades**: o que entrou nas buscas, o que mudou nos acompanhados e os relatórios.
+
 ## Rodar à mão
 
 ```sh
@@ -65,13 +74,15 @@ de ponta a ponta em celular e em tela larga, no tema claro e no escuro.
   anúncios de vários leiloeiros, da Caixa e da PGFN, mas não foram conferidas contra as páginas oficiais.
   Confira sempre o anúncio e o edital no site de origem antes de decidir.
 - O mesmo imóvel pode aparecer em mais de um anúncio, com datas diferentes. O aplicativo junta os anúncios,
-  mostra a data mais próxima e avisa quando ela vem de outro anúncio; a data que vale é a do edital.
+  mostra a data mais próxima e avisa quando ela vem de outro anúncio ou quando outro anúncio tem lance mínimo
+  menor; a data e o valor que valem são os do edital. Quem acompanhava um anúncio que foi juntado a outro
+  continua acompanhando o imóvel.
 - A due diligence automática lê o que está no anúncio e nos documentos que conseguir baixar ou que forem
   anexados ao pedido, e aplica um catálogo de regras. Ela aponta riscos e o que conferir; não substitui a
   leitura do edital, da matrícula e do processo. Quando um documento não pôde ser baixado, o resultado diz
   qual e pede o anexo.
 - O ramo da Justiça (estadual, do trabalho ou federal) é deduzido do número do processo ou do texto do
-  anúncio. Execução fiscal que corre na Justiça Estadual não é reconhecida como tal: as notas próprias da
+  anúncio. Quando o anúncio não traz o número, dá para informá-lo no pedido de análise. Execução fiscal que corre na Justiça Estadual não é reconhecida como tal: as notas próprias da
   Lei 6.830/1980 só aparecem para a Justiça Federal.
 - As referências legais do catálogo de regras precisam de conferência na fonte oficial antes de qualquer uso
   profissional. As marcadas com "Visto em busca: releia na fonte" foram conferidas apenas em resultado de

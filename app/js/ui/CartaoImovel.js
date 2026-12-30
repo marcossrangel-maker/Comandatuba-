@@ -8,7 +8,7 @@
  */
 import { html, useEffect, useState } from "../lib/preact-htm.js";
 import { situacao } from "../dominio/imovel.js";
-import { dataCurta, moeda, precoPorArea, rotuloNota, tituloCurto } from "../dominio/formato.js";
+import { dataCurta, moeda, precoPorArea, tituloCurto } from "../dominio/formato.js";
 import { hrefDe } from "../nucleo/rotas.js";
 import { imagensExibiveis } from "../nucleo/imagens.js";
 import { Icone } from "./icones.js";
@@ -78,6 +78,7 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
   const temAvaliacao = typeof imovel.avaliacao === "number" && imovel.avaliacao > 0 && imovel.avaliacao !== s.lance;
   const porArea = precoPorArea(s.lance, imovel.area_ha);
   const desconto = textoDoDesconto(s.desagio);
+  const rotuloDaNota = `Nota de triagem ${Math.round(imovel.nota)} de 100: não é recomendação de compra`;
   const outraData = avisoDeOutraData(imovel, { agora, aberto });
 
   const aoTocarCoracao = (evento) => {
@@ -130,9 +131,9 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
           <a class="cartao-link" href=${hrefDe("imovel", imovel.id)} data-teste="cartao-link">${titulo}</a>
         </h3>
         ${typeof imovel.nota === "number"
-          ? html`<${Selo} tom=${tomDaNota(imovel.nota)} classe="cartao-nota" title=${`${rotuloNota(imovel.nota)}, triagem automática`} data-teste="cartao-nota"
+          ? html`<${Selo} tom=${tomDaNota(imovel.nota)} classe="cartao-nota" title=${rotuloDaNota} data-teste="cartao-nota"
               ><span aria-hidden="true">Nota ${Math.round(imovel.nota)}</span
-              ><span class="so-leitor">${rotuloNota(imovel.nota)}, triagem automática</span><//
+              ><span class="so-leitor">${rotuloDaNota}</span><//
             >`
           : null}
       </div>
@@ -166,7 +167,7 @@ function Cartao({ imovel, agora, novo = false, salvo = false, aoAlternarSalvo, o
             : null}
           ${desconto
             ? html`<${Selo} tom=${s.desagio > 0 ? "ok" : "neutro"} classe="cartao-preco-desagio" data-teste="cartao-desconto"
-                ><span class="cartao-se-couber">${desconto.longo}</span><span class="cartao-se-nao-couber">${desconto.curto}</span><//
+                ><span class="cartao-se-couber">${desconto.longo}</span><span class="cartao-se-nao-couber">${desconto.curto}<span class="so-leitor"> da avaliação</span></span><//
               >`
             : null}
         </div>

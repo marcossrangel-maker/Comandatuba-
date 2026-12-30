@@ -1,45 +1,84 @@
 /**
- * Outros anúncios do mesmo imóvel, agrupados pelo site, para a seção "Também anunciado em" do detalhe.
- * Um mesmo lote judicial costuma aparecer em vários sites e, dentro de um site, na página de vários
- * leiloeiros: o coletor junta tudo em um registro e guarda os demais endereços em `outras_fontes`.
+ * Outros anúncios do mesmo imóvel, para a tabela "Também anunciado em" do detalhe: uma linha para cada
+ * combinação de data, lance mínimo e site. Um mesmo lote judicial costuma aparecer em vários sites e, dentro de
+ * um site, na página de vários leiloeiros: o coletor junta tudo em um registro e guarda os demais em `outras_fontes`.
  */
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
-import { dataCurta, moeda, plural } from "../../dominio/formato.js";
-import { dominioDe } from "./calculos.js";
+import { deIso, partesIso, pracasDe } from "../../dominio/imovel.js";
+import { dataEHora, dominioDe, reais } from "./calculos.js";
 
-/** Acima disto o grupo aparece recolhido, com a contagem. */
-export const MAX_LINKS_ABERTOS = 3;
+/** Os mesmos nomes que o coletor usa (collector/garimpo/deduplicar.py). Site fora da lista aparece pelo endereço. */
+const NOMES_DE_SITE = {
+  "venda-imoveis.caixa.gov.br": "Caixa",
+  "comprei.pgfn.gov.br": "Comprei (PGFN)",
+  "superbid.net": "Superbid",
+  "megaleiloes.com.br": "Mega Leilões",
+  "leiloesjudiciais.com.br": "Leilões Judiciais",
+  "grupolance.com.br": "Grupo Lance",
+  "portalzuk.com.br": "Portal Zuk",
+  "leilaovip.com.br": "Leilão VIP",
+  "d1lance.com.br": "D1Lance",
+  "frazaoleiloes.com.br": "Frazão Leilões",
+  "sodresantoro.com.br": "Sodré Santoro",
+  "kwara.com.br": "Kwara",
+};
+
+/** Diferença a partir da qual dois lances contam como valores diferentes: a mesma do coletor. */
+const DIFERENCA_DE_LANCE = 0.005;
+
+export function nomeDoSite(url) {
+  const dominio = dominioDe(url);
+  const conhecido = Object.keys(NOMES_DE_SITE).find((d) => dominio === d || dominio.endsWith(`.${d}`));
+  return conhecido ? NOMES_DE_SITE[conhecido] : dominio;
+}
+
+const lanceValido = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+
+/** Data para a linha: "31/12/2026, 10h". */
+export const dataDaLinha = (iso) => dataEHora(iso).replace(", às ", ", ");
+
+/** O outro anúncio diz o mesmo que uma das datas do principal? Sem hora em um deles, basta o mesmo dia. */
+function mesmaData(iso, outra) {
+  const [a, b] = [partesIso(iso), partesIso(outra)];
+  if (!a || !b) return false;
+  const mesmoDia = a.ano === b.ano && a.mes === b.mes && a.dia === b.dia;
+  return a.temHora && b.temHora ? a.instante === b.instante : mesmoDia;
+}
 
 /**
- * @param {{url?: string, lance_min?: number | null, proxima_data?: string | null}[]} outras
- * @param {{lance?: number | null}} [principal] valores do registro mostrado, para destacar só o que difere
- * @returns {{dominio: string, itens: {url: string, apoio: string}[], recolhido: boolean, resumo: string}[]}
+ * Linhas da tabela, em ordem de data (sem data no fim), de valor e de site.
+ * @param {object} imovel registro principal, com `outras_fontes`
+ * @returns {{chave: string, data: string, lance: string, site: string, difere: string, itens: {url: string}[]}[]}
+ *   data e lance: texto pronto, "" quando o anúncio não informa; difere: "" ou o que não bate com o principal
  */
-export function agruparOutrasFontes(outras, principal = {}) {
-  const grupos = new Map();
+export function linhasDeOutrasFontes(imovel) {
+  const pracas = pracasDe(imovel);
+  const datas = [imovel.proxima_data, ...pracas.map((p) => p.data)].filter((d) => deIso(d) !== null);
+  const lances = [imovel.lance_min, ...pracas.map((p) => p.lance_min)].map(lanceValido).filter((v) => v !== null);
+  const linhas = new Map();
   const vistos = new Set();
-  for (const o of Array.isArray(outras) ? outras : []) {
+  for (const o of Array.isArray(imovel.outras_fontes) ? imovel.outras_fontes : []) {
     const atributos = o && typeof o === "object" ? atributosLinkExterno(o.url) : null;
     if (!atributos || vistos.has(atributos.href)) continue;
     vistos.add(atributos.href);
-    const dominio = dominioDe(atributos.href);
-    if (!dominio) continue;
-    const lance = typeof o.lance_min === "number" && o.lance_min > 0 ? o.lance_min : null;
-    const apoio = [
-      lance !== null ? (lance === principal.lance ? "mesmo valor" : moeda(lance, { compacto: true })) : "",
-      o.proxima_data ? dataCurta(o.proxima_data, { comAno: true }) : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    if (!grupos.has(dominio)) grupos.set(dominio, []);
-    grupos.get(dominio).push({ url: atributos.href, apoio });
+    const site = nomeDoSite(atributos.href);
+    if (!site) continue;
+    const quando = deIso(o.proxima_data);
+    const lance = lanceValido(o.lance_min);
+    const data = quando === null ? "" : dataDaLinha(o.proxima_data);
+    const chave = `${data}|${lance ?? ""}|${site}`;
+    if (!linhas.has(chave)) {
+      // Só conta como diferente o que os dois anúncios informam.
+      const outraData = quando !== null && datas.length > 0 && !datas.some((d) => mesmaData(d, o.proxima_data));
+      const outroLance = lance !== null && lances.length > 0 && !lances.some((v) => Math.abs(v - lance) < DIFERENCA_DE_LANCE * v);
+      const difere = outraData && outroLance ? "Data e valor diferentes" : outraData ? "Data diferente" : outroLance ? "Valor diferente" : "";
+      linhas.set(chave, { chave, data, lance: lance === null ? "" : reais(lance), site, difere, itens: [], ordem: [quando ?? Infinity, lance ?? Infinity] });
+    }
+    linhas.get(chave).itens.push({ url: atributos.href });
   }
-  return [...grupos]
-    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-    .map(([dominio, itens]) => ({
-      dominio,
-      itens,
-      recolhido: itens.length > MAX_LINKS_ABERTOS,
-      resumo: plural(itens.length, "anúncio", "anúncios"),
-    }));
+  return [...linhas.values()]
+    .sort((a, b) => comparar(a.ordem[0], b.ordem[0]) || comparar(a.ordem[1], b.ordem[1]) || a.site.localeCompare(b.site))
+    .map(({ ordem: _, ...linha }) => linha);
 }
+
+const comparar = (a, b) => (a === b ? 0 : a < b ? -1 : 1);

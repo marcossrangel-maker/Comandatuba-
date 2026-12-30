@@ -8,7 +8,7 @@ from garimpo import cli
 from garimpo.dd.datajud import VARIAVEL_DA_CHAVE
 from garimpo.rede import ClienteFalso, ErroDeRede
 from test_cli import rodar as rodar_processo
-from test_dd_datajud import fonte, resposta
+from test_dd_datajud import cnj, fonte, resposta
 from test_dd_motor import EDITAL_FRACAO, EDITAL_LIMPO, EXECUTADO, MATRICULA_LIMPA, PROCESSO, conferir_contrato
 from test_dd_pdf import pdf_com_texto
 
@@ -62,7 +62,7 @@ def test_sem_doc_e_sem_rede_usa_os_documentos_do_registro(pasta_de_exemplo, imov
     nao_baixados = [x for x in r["limites"] if "não foi possível baixar" in x]
     assert len(nao_baixados) == 1 and "sem acesso à internet" in nao_baixados[0]
     if len(r["documentos"]) > 1:
-        assert "os documentos nesta rodada" in nao_baixados[0] and "Abra cada link" in nao_baixados[0]
+        assert "os documentos desta vez" in nao_baixados[0] and "Abra cada link" in nao_baixados[0]
     assert r["consultas"][0]["feita"] is False and "sem acesso à internet" in r["consultas"][0]["motivo"]
 
 
@@ -123,14 +123,14 @@ def test_url_em_doc_sem_rede_e_download_com_erro(pasta_de_exemplo, imovel, tmp_p
               "--saida", saida) == 0
     como = "Abra o link, baixe o arquivo e anexe ao pedido para que ele seja lido."
     assert ler(saida)["documentos"][0]["obs"] == (
-        "Não foi possível baixar o documento nesta rodada (sem acesso à internet). " + como)
+        "Não foi possível baixar o documento desta vez (sem acesso à internet). " + como)
     monkeypatch.setattr(cli, "_clientes_dd", lambda: (ClienteFalso({}), ClienteFalso({})))
     assert dd(pasta_de_exemplo, imovel["id"], "--doc", "edital=https://x.test/e.pdf", "--saida", saida) == 0
     r = ler(saida)
     assert r["documentos"][0]["obs"] == (
-        "Não foi possível baixar o documento nesta rodada (o servidor respondeu com erro, HTTP 404). " + como)
+        "Não foi possível baixar o documento desta vez (o servidor respondeu com erro, HTTP 404). " + como)
     # nos limites, o motivo que já diz "não foi possível" não repete a abertura
-    assert any(x.startswith("Edital: não foi possível baixar o documento nesta rodada") for x in r["limites"])
+    assert any(x.startswith("Edital: não foi possível baixar o documento desta vez") for x in r["limites"])
     assert r["consultas"][0]["motivo"] in ("chave do DataJud não configurada", "sem número de processo para consultar")
 
 
@@ -169,6 +169,40 @@ def test_outros_erros_de_uso(pasta_de_exemplo, imovel, tmp_path):
     pedido = tmp_path / "pedido.json"
     pedido.write_text('{"id": "outro"}', encoding="utf-8")
     assert dd(pasta_de_exemplo, imovel["id"], "--sem-rede", "--pedido", pedido) == 2
+
+
+def test_pedido_com_numero_de_processo_informado(pasta_de_exemplo, tmp_path):
+    imoveis = ler(pasta_de_exemplo / "imoveis.json")
+    alvo = next(i for i in imoveis if i.get("modalidade") == "judicial")
+    alvo.update(processo=None, docs=[])
+    dados = tmp_path / "dados"
+    dados.mkdir()
+    (dados / "imoveis.json").write_text(json.dumps([alvo]), encoding="utf-8")
+    numero = cnj(sequencial="0010456", ano="2023", jtr="826", origem="0140")
+    pedido, saida = tmp_path / "pedido.json", tmp_path / "r.json"
+    pedido.write_text(json.dumps({"id": alvo["id"], "processo_informado": numero}), encoding="utf-8")
+    assert dd(dados, alvo["id"], "--sem-rede", "--pedido", pedido, "--saida", saida) == 0
+    r = ler(saida)
+    assert r["fatos"]["processo"] == numero and "informado por quem pediu" in r["fatos"]["processo_origem"]
+    (consulta,) = r["consultas"]
+    assert consulta["feita"] is False and "sem acesso à internet" in consulta["motivo"]  # e não "sem número"
+
+
+def test_processo_informado_vai_ao_datajud(pasta_de_exemplo, tmp_path, monkeypatch):
+    alvo = next(i for i in ler(pasta_de_exemplo / "imoveis.json") if i.get("modalidade") == "judicial")
+    alvo.update(processo=None, docs=[])
+    dados = tmp_path / "dados"
+    dados.mkdir()
+    (dados / "imoveis.json").write_text(json.dumps([alvo]), encoding="utf-8")
+    datajud = ClienteFalso({r"api_publica_tjsp": resposta(fonte())})
+    monkeypatch.setattr(cli, "_clientes_dd", lambda: (ClienteFalso({}), datajud))
+    monkeypatch.setenv(VARIAVEL_DA_CHAVE, "chave-de-teste")
+    pedido, saida = tmp_path / "pedido.json", tmp_path / "r.json"
+    pedido.write_text(json.dumps({"id": alvo["id"], "processo_informado": PROCESSO}), encoding="utf-8")
+    assert dd(dados, alvo["id"], "--pedido", pedido, "--saida", saida) == 0
+    r = ler(saida)
+    assert r["consultas"][0]["feita"] and "informado por quem pediu" in r["fatos"]["processo_origem"]
+    assert datajud.chamadas[0]["json"]["query"]["match"]["numeroProcesso"] == re.sub(r"\D", "", PROCESSO)
 
 
 def test_arquivo_binario_e_registrado_como_nao_lido(pasta_de_exemplo, imovel, tmp_path):

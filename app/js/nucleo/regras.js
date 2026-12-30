@@ -5,13 +5,13 @@
  * Toda informação jurídica mostrada pelo app sai daqui. As telas não escrevem texto jurídico próprio.
  * carregarRegras nunca lança erro: devolve null quando o arquivo não pôde ser lido, e a tela diz isso.
  *
- * Um catálogo antigo, sem os campos mais novos (em_resumo, controversia, ramos, notas_ramo, glossario),
- * continua valendo: os textos ficam vazios e os filtros por ramo não tiram nada.
+ * Um catálogo antigo, sem os campos mais novos (em_resumo, controversia, ramos, notas_ramo, por_que_partes,
+ * base, glossario), continua valendo: os textos ficam vazios e os filtros por ramo não tiram nada.
  */
 import { urlDoApp } from "./plataforma.js";
 import { useEffect, useState } from "../lib/preact-htm.js";
 import { ramoDe, tribunalDe } from "../dominio/imovel.js";
-import { semAcento, separarConfirmar, textoConfirmar } from "../dominio/formato.js";
+import { rotuloRamo, semAcento, separarConfirmar, textoConfirmar } from "../dominio/formato.js";
 
 const LIMITE_MS = 20000;
 let promessa = null;
@@ -56,6 +56,7 @@ export function prepararRegras(bruto) {
     r.ramos = listaOuVazia(r.ramos);
     r.em_resumo = textoOuVazio(r.em_resumo);
     r.controversia = textoOuVazio(r.controversia);
+    r.base = textoOuVazio(r.base);
     porId.set(r.id, r);
     if (typeof r.sinal === "string" && r.sinal) porSinal.set(r.sinal, r);
   }
@@ -90,12 +91,63 @@ export function checklistDaModalidade(catalogo, modalidade) {
  * Lista ausente ou vazia não restringe.
  */
 function valePara(item, imovel) {
-  const modalidade = imovel?.modalidade && imovel.modalidade !== "outro" ? imovel.modalidade : null;
+  const modalidade = modalidadeConhecida(imovel);
   if (modalidade && listaOuVazia(item.modalidades).length && !item.modalidades.includes(modalidade)) return false;
   if (listaOuVazia(item.ramos).length === 0 || !modalidade) return true;
   if (modalidade !== "judicial") return false;
   const ramo = ramoDe(imovel);
   return ramo === null || item.ramos.includes(ramo);
+}
+
+const modalidadeConhecida = (imovel) => (imovel?.modalidade && imovel.modalidade !== "outro" ? imovel.modalidade : null);
+
+/** Campo com o texto inteiro e o mesmo texto dividido por tipo de venda. */
+const EM_PARTES = { por_que_importa: "por_que_partes", o_que_fazer: "o_que_fazer_partes" };
+
+/**
+ * Texto de uma regra para o tipo de venda do imóvel: os trechos que valem para ele (mais os gerais) e, à parte,
+ * os que só valem em outros tipos de venda. Sem imóvel, sem modalidade conhecida ou sem a divisão no catálogo,
+ * vale o texto inteiro.
+ * @param {object} regra
+ * @param {"por_que_importa" | "o_que_fazer"} campo
+ * @param {object} [imovel]
+ * @returns {{aqui: string[], outras: {texto: string, modalidades: string[]}[]}} aqui: [] quando a regra não traz o texto
+ */
+export function textoParaVenda(regra, campo, imovel) {
+  const inteiro = textoOuVazio(regra?.[campo]);
+  const tudo = { aqui: inteiro ? [inteiro] : [], outras: [] };
+  const modalidade = modalidadeConhecida(imovel);
+  const partes = listaOuVazia(regra?.[EM_PARTES[campo]])
+    .map((p) => ({ texto: textoOuVazio(p?.texto), modalidades: listaOuVazia(p?.modalidades) }))
+    .filter((p) => p.texto);
+  if (!modalidade || partes.length === 0) return tudo;
+  const vale = (p) => p.modalidades.length === 0 || p.modalidades.includes(modalidade);
+  const aqui = partes.filter(vale).map((p) => p.texto);
+  // Nenhum trecho para este tipo de venda: melhor o texto inteiro do que uma explicação vazia.
+  return aqui.length ? { aqui, outras: partes.filter((p) => !vale(p)) } : tudo;
+}
+
+/**
+ * Condição de uma regra que só vale em certos ramos da Justiça, quando não se sabe em qual o leilão corre.
+ * @returns {string} "" quando a regra não depende do ramo, ou quando o ramo é conhecido
+ */
+export function condicaoDoRamo(regra, imovel) {
+  const nomes = listaOuVazia(regra?.ramos).map(rotuloRamo).filter(Boolean);
+  if (nomes.length === 0 || imovel?.modalidade !== "judicial" || ramoDe(imovel) !== null) return "";
+  return `Só vale se o processo correr na ${nomes.join(" ou na ")}. O anúncio não diz onde corre.`;
+}
+
+/**
+ * Consultas dos autos no portal do tribunal, como estão na lista de conferência do catálogo. Com o tribunal
+ * conhecido, só as dele; sabendo só o ramo, as dos tribunais desse ramo que o catálogo traz.
+ * @returns {object[]} [] quando não se sabe o tribunal nem o ramo
+ */
+export function consultasDosAutos(catalogo, imovel) {
+  const tribunal = tribunalDe(imovel);
+  if (!tribunal && !ramoDe(imovel)) return [];
+  return checklistDoImovel(catalogo, imovel).filter(
+    (i) => i.id.startsWith("autos_") && i.url && (tribunal ? i.tribunal === tribunal : Boolean(i.tribunal)),
+  );
 }
 
 /**
@@ -118,6 +170,18 @@ export function checklistDoImovel(catalogo, imovel) {
 export function baseLegalPara(regra, imovel) {
   const itens = listaOuVazia(regra?.base_legal);
   return imovel ? itens.filter((b) => b && valePara(b, imovel)) : itens;
+}
+
+/**
+ * O campo `base` de uma regra (dispositivos em uma linha) sem os que não valem para o tipo de venda do imóvel. As partes
+ * de `base` são os rótulos (`ref`) da base legal da própria regra; o que não for reconhecido fica.
+ * @returns {string} "" quando a regra não tem `base`
+ */
+export function basePara(regra, imovel) {
+  if (typeof regra?.base !== "string") return "";
+  const valem = new Set(baseLegalPara(regra, imovel).map((b) => b.ref));
+  const fora = listaOuVazia(regra.base_legal).map((b) => b.ref).filter((ref) => ref && !valem.has(ref));
+  return regra.base.split("; ").filter((parte) => !fora.includes(parte)).join("; ");
 }
 
 /**

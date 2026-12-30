@@ -95,7 +95,7 @@ test("juntar não altera os pontos recebidos; o conjunto mostra a contagem, e um
   assert.equal(juntarBolhas([a, b], 40).length, 2);
 });
 
-test("nomes: o de maior quantidade fica, o que cobriria outro some, e reservas são respeitadas", () => {
+test("nomes: embaixo da bolha; o que cobriria outro vai para o lado livre ou some, e reservas são respeitadas", () => {
   const bolhas = juntarBolhas(
     [
       { ibge: 1, nome: "Bragança Paulista", quantidade: 9, x: 0, y: 0 },
@@ -104,8 +104,11 @@ test("nomes: o de maior quantidade fica, o que cobriria outro some, e reservas s
     ],
     1,
   );
-  assert.deepEqual([...nomesSemColisao(bolhas, 1)], [1, 3]);
-  assert.deepEqual([...nomesSemColisao(bolhas, 1, [[380, 10, 420, 30]])], [1]);
+  assert.deepEqual([...nomesSemColisao(bolhas, 1)], [[1, "baixo"], [3, "baixo"], [2, "direita"]]);
+  assert.equal(nomesSemColisao(bolhas, 1, [[380, 10, 420, 30]]).get(3), "cima");
+  const varios = bolhas.map((b) => (b.ibge === 2 ? { ...b, membros: [{}, {}] } : b));
+  assert.equal(nomesSemColisao(varios, 1).has(2), false, "a contagem de vários municípios só fica embaixo");
+  assert.equal(nomesSemColisao(bolhas, 1, [[300, -40, 500, 40]]).has(3), false, "sem lugar nenhum, fica sem nome");
 });
 
 test("nome perto da borda anda para dentro do quadro, sem cobrir bolha vizinha", () => {
@@ -113,12 +116,15 @@ test("nome perto da borda anda para dentro do quadro, sem cobrir bolha vizinha",
   const caixa = { largura: 300, altura: 300 };
   const vista = { cx: 150, cy: 150, escala: 1 };
   const bolhas = [bolha(1, 280, 100), bolha(2, 20, 100), bolha(3, 150, 200), bolha(4, 305, 100), bolha(5, 600, 100)];
-  const desvios = desviosDosNomes(bolhas, new Set([1, 2, 3, 4, 5]), vista, caixa);
+  const desvios = desviosDosNomes(bolhas, new Map([1, 2, 3, 4, 5].map((i) => [i, "baixo"])), vista, caixa);
   assert.ok(desvios[1] < 0 && desvios[2] > 0);
   assert.deepEqual([3 in desvios, desvios[4], 5 in desvios], [false, null, false]);
-  const caixas = caixasDosNomes(bolhas, new Set([1, 2]), desvios, vista, caixa);
+  const caixas = caixasDosNomes(bolhas, new Map([[1, "baixo"], [2, "cima"]]), desvios, vista, caixa);
   assert.ok(caixas.length === 2 && caixas.every(([x0, , x1]) => x0 >= 5 && x1 <= 295), JSON.stringify(caixas));
-  assert.equal(desviosDosNomes([bolha(1, 280, 100), bolha(5, 200, 125)], new Set([1]), vista, caixa)[1], null);
+  assert.equal(desviosDosNomes([bolha(1, 280, 100), bolha(5, 200, 125)], new Map([[1, "baixo"]]), vista, caixa)[1], null);
+  assert.equal(desviosDosNomes([bolha(1, 280, 100)], new Map([[1, "direita"]]), vista, caixa)[1], null, "ao lado, cortado pela borda");
+  assert.equal(desviosDosNomes([bolha(1, 150, 20)], new Map([[1, "cima"]]), vista, caixa)[1], null, "em cima, cortado pela borda");
+  assert.deepEqual(desviosDosNomes([bolha(1, 280, 100)], new Map([[1, "esquerda"]]), vista, caixa), {});
 });
 
 test("níveis: a escala do nível nunca passa da escala real", () => {

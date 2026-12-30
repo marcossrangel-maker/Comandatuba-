@@ -102,12 +102,15 @@ async function regra({ abrir }, nome, opcoes) {
   await pagina.locator("#regra-imovel").click();
   await pagina.waitForSelector(t("bloco-regra"));
   const texto = await folha.innerText();
-  const ordem = ["Risco alto", "Discute-se se", "Pode haver alguém", "encontra-se ocupado", "Resumo técnico", "sobre a importância", "sobre o que fazer", "leilão trabalhista", "Quem paga a desocupação", "Base legal e fontes (2)", "Jurisprudência (1)"];
+  const ordem = ["Risco alto", "Discute-se se", "Pode haver alguém", "encontra-se ocupado", "Resumo técnico", "sobre a importância", "sobre o que fazer", "leilão trabalhista", "O que falta conferir (2)", "Base legal e fontes (2)", "Jurisprudência (1)"];
   const posicoes = ordem.map((trecho) => texto.indexOf(trecho));
   assert.ok(posicoes.every((p, i) => p >= 0 && (i === 0 || p > posicoes[i - 1])), `${nome}: ordem de leitura ${JSON.stringify(posicoes)}`);
   assert.doesNotMatch(texto, /CONFIRMAR:|\[/, `${nome}: nenhum marcador interno na tela`);
   assert.doesNotMatch(texto, /Lei fictícia geral/, `${nome}: a base legal começa recolhida`);
+  assert.doesNotMatch(texto, /Quem paga a desocupação/, `${nome}: o que falta conferir começa recolhido`);
   await foto(`pecas-${nome}-regra`);
+  await folha.locator(`${t("abrir-falta-conferir")} summary`).click();
+  assert.match(await folha.innerText(), /Quem paga a desocupação/, `${nome}: o que falta conferir abre no toque`);
 
   const resumo = folha.locator(`${t("abrir-base-legal-regra")} summary`);
   assert.ok((await resumo.boundingBox()).height >= 44, `${nome}: alvo de toque`);
@@ -136,11 +139,11 @@ async function regra({ abrir }, nome, opcoes) {
   await pagina.locator("#regra-simples").click();
   await pagina.waitForSelector(t("bloco-regra"));
   const passos = [];
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i < 6; i += 1) {
     await pagina.keyboard.press("Tab");
     passos.push(await pagina.evaluate(() => document.activeElement.textContent.trim() || document.activeElement.ariaLabel));
   }
-  assert.deepEqual(passos, ["Fechar", "Base legal e fontes (4)", "Jurisprudência (1)", "Entendi", "Fechar"], `${nome}: ordem do Tab`);
+  assert.deepEqual(passos, ["Fechar", "O que falta conferir (2)", "Base legal e fontes (4)", "Jurisprudência (1)", "Entendi", "Fechar"], `${nome}: ordem do Tab`);
   await pagina.keyboard.press("Escape");
   await pagina.waitForSelector(t("folha-regra"), { state: "detached" });
 
@@ -150,7 +153,9 @@ async function regra({ abrir }, nome, opcoes) {
   const antiga = await folha.innerText();
   assert.match(antiga, /Só o resumo antigo\./);
   assert.match(antiga, /Origem dada por quem abre/);
-  assert.match(antiga, /Alíquota fictícia/);
+  assert.match(antiga, /O que falta conferir \(1\)/);
+  await folha.locator(`${t("abrir-falta-conferir")} summary`).click();
+  assert.match(await folha.innerText(), /Alíquota fictícia/);
   assert.equal(await folha.locator(t("em-resumo")).count(), 0);
   await pagina.keyboard.press("Escape");
   await pagina.waitForSelector(t("folha-regra"), { state: "detached" });
@@ -222,9 +227,9 @@ async function avisos({ abrir }, nome, opcoes) {
   const aviso = pagina.locator(t("aviso"));
   const largura = opcoes.tela?.width ?? 390;
 
-  // Tempo na tela: 5 segundos sem ação, 8 com ação.
+  // Tempo na tela: 4 segundos sem ação, 7 com ação.
   await pagina.clock.pauseAt(new Date("2026-12-29T09:10:00-03:00"));
-  for (const [botao, ainda, passou] of [["#avisar", 4500, 1000], ["#avisar-acao", 7500, 1000]]) {
+  for (const [botao, ainda, passou] of [["#avisar", 3500, 1000], ["#avisar-acao", 6500, 1000]]) {
     await pagina.locator(botao).click();
     await aviso.waitFor();
     await pagina.clock.runFor(ainda);

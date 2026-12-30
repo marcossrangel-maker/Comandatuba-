@@ -7,6 +7,7 @@ import {
   checklistDaModalidade,
   checklistDoImovel,
   baseLegalPara,
+  basePara,
   regrasInformativasPara,
   notaDoRamo,
   notaDoCusto,
@@ -14,6 +15,9 @@ import {
   termoDoGlossario,
   buscarTermos,
   regrasDosSinais,
+  textoParaVenda,
+  condicaoDoRamo,
+  consultasDosAutos,
 } from "../../js/nucleo/regras.js";
 import { SINAIS } from "../../js/dominio/formato.js";
 
@@ -117,6 +121,18 @@ test("checklistDoImovel filtra por modalidade e ramo; ramo desconhecido mostra t
   assert.deepEqual(checklistDoImovel(null, semRamo), []);
 });
 
+test("basePara tira da linha da base o que não vale para o tipo de venda", () => {
+  const regra = { ...ficticio().porId.get("ocupacao"), base: "A; B; C; Edital, item 3" };
+  assert.equal(basePara(regra, doTrabalho), "A; C; Edital, item 3");
+  assert.equal(basePara(regra, extrajudicial), "A; B; Edital, item 3");
+  assert.equal(basePara(regra, null), regra.base);
+  assert.equal(basePara({ id: "sem" }, doTrabalho), "");
+  assert.equal(basePara(undefined, doTrabalho), "");
+  const comissao = catalogo.porId.get("comissao_leiloeiro");
+  assert.match(basePara(comissao, { modalidade: "judicial" }), /^CPC, art\. 884, .*; Decreto 21\.981\/1932.*; Resolução CNJ 236/);
+  assert.match(basePara(comissao, extrajudicial), /^Decreto 21\.981\/1932, [^;]*$/, "CPC e CNJ só valem no leilão judicial");
+});
+
 test("baseLegalPara, regrasInformativasPara e notaDoRamo", () => {
   const c = ficticio();
   const regra = c.porId.get("ocupacao");
@@ -133,6 +149,42 @@ test("baseLegalPara, regrasInformativasPara e notaDoRamo", () => {
   assert.equal(notaDoRamo(regra, semRamo), "");
   assert.equal(notaDoRamo(undefined, doTrabalho), "");
   assert.equal(regra.em_resumo, "Pode haver gente morando.");
+});
+
+test("textoParaVenda mostra o que vale para o tipo de venda e guarda o resto", () => {
+  const partes = [
+    { texto: "Vale sempre.", modalidades: null },
+    { texto: "Só no judicial.", modalidades: ["judicial"] },
+    { texto: "Fora do judicial.", modalidades: ["extrajudicial", "venda_direta"] },
+  ];
+  const regra = { por_que_importa: "Vale sempre. Só no judicial. Fora do judicial.", por_que_partes: partes, o_que_fazer: "Conferir." };
+  assert.deepEqual(textoParaVenda(regra, "por_que_importa", doTrabalho), { aqui: ["Vale sempre.", "Só no judicial."], outras: [partes[2]] });
+  assert.deepEqual(textoParaVenda(regra, "por_que_importa", extrajudicial).outras, [partes[1]]);
+  for (const semTipo of [null, undefined, {}, { modalidade: "outro" }]) {
+    assert.deepEqual(textoParaVenda(regra, "por_que_importa", semTipo), { aqui: [regra.por_que_importa], outras: [] });
+  }
+  assert.deepEqual(textoParaVenda(regra, "o_que_fazer", doTrabalho), { aqui: ["Conferir."], outras: [] }, "sem a divisão, o texto inteiro");
+  assert.deepEqual(textoParaVenda({ ...regra, por_que_partes: [partes[2]] }, "por_que_importa", doTrabalho).aqui, [regra.por_que_importa], "nenhum trecho serve");
+  assert.deepEqual(textoParaVenda({}, "por_que_importa", doTrabalho), { aqui: [], outras: [] });
+  assert.deepEqual(textoParaVenda({ ...regra, por_que_partes: "x" }, "por_que_importa", doTrabalho).aqui, [regra.por_que_importa]);
+});
+
+test("condicaoDoRamo só quando não se sabe onde o leilão judicial corre", () => {
+  const regra = ficticio().porId.get("execucao_trabalhista");
+  assert.equal(condicaoDoRamo(regra, semRamo), "Só vale se o processo correr na Justiça do Trabalho. O anúncio não diz onde corre.");
+  assert.equal(condicaoDoRamo(regra, doTrabalho), "");
+  assert.equal(condicaoDoRamo(regra, extrajudicial), "");
+  assert.equal(condicaoDoRamo(regra, null), "");
+  assert.equal(condicaoDoRamo({ ramos: [] }, semRamo), "");
+});
+
+test("consultasDosAutos: as do tribunal, ou as do ramo quando só ele é conhecido", () => {
+  assert.ok(ids(consultasDosAutos(catalogo, estadual)).includes("autos_processo"));
+  assert.deepEqual(ids(consultasDosAutos(catalogo, { modalidade: "judicial", tribunal: "TRT15", ramo: "trabalho" })), ["autos_trt15"]);
+  assert.deepEqual(ids(consultasDosAutos(catalogo, doTrabalho)).sort(), ["autos_trt15", "autos_trt2"]);
+  assert.deepEqual(consultasDosAutos(catalogo, semRamo), []);
+  assert.deepEqual(consultasDosAutos(catalogo, extrajudicial), []);
+  assert.deepEqual(consultasDosAutos(null, estadual), []);
 });
 
 test("notaDoCusto lê o catálogo novo e o antigo", () => {

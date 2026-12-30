@@ -82,6 +82,14 @@ export function CampoMunicipios({ lista, quantos, escolhidos, aoMudar, nomeMunic
     if (mostrar) raiz.current?.scrollIntoView({ block: "start" });
   }, [mostrar]);
 
+  // O texto digitado sozinho não filtra. A mensagem fica enquanto ele estiver no campo, mesmo com a lista fechada.
+  let aviso = "";
+  if (digitando && sugestoes.length === 0) {
+    aviso = "Nenhum município paulista com esse nome. O que está escrito aqui não entra no filtro.";
+  } else if (digitando && !mostrar) {
+    aviso = "Para filtrar pela cidade, escolha o nome na lista. Só digitar não entra no filtro.";
+  }
+
   const escolher = (municipio) => {
     aoMudar([...escolhidos, municipio.ibge]);
     definirTexto("");
@@ -161,9 +169,7 @@ export function CampoMunicipios({ lista, quantos, escolhidos, aoMudar, nomeMunic
           })
         : null}
     </ul>
-    <p class="filtros-ajuda" role="status">${mostrar && sugestoes.length === 0
-      ? "Nenhum município paulista com esse nome."
-      : ""}</p>
+    <p class="filtros-ajuda" role="status" data-teste="municipio-aviso">${aviso}</p>
     ${escolhidos.length
       ? html`<div class="chips">
           ${escolhidos.map(

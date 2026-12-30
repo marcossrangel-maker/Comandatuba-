@@ -40,6 +40,13 @@ export function contagemDaBusca(busca, imoveis, novos, agora) {
   return { total, novos: quantosNovos };
 }
 
+/** O nome digitado na edição, se for outro e servir para a busca; senão null. */
+export function nomeNovoDaBusca(digitado, busca, buscas) {
+  const limpo = String(digitado ?? "").trim();
+  if (!busca || limpo === busca.nome || erroDoNome(limpo, buscas, busca.id)) return null;
+  return limpo;
+}
+
 const chaveDoNome = (nome) => String(nome ?? "").trim().toLowerCase();
 
 /** Mensagem de erro para um nome, ou "" se ele serve. Dois nomes iguais se confundiriam ao salvar. */
@@ -82,15 +89,16 @@ export function documentoDaBusca({ nome, filtro, notificar = true, ativo = true,
  * @param {object[]} dados.buscas
  * @param {boolean} dados.trocouAberta o filtro em uso mudou com a folha aberta: só "Salvar busca" faz isso
  * @param {boolean} dados.trocouAoFechar o filtro em uso mudou junto com o fechamento
+ * @param {string | null} [dados.nomeNovo] nome novo e válido digitado na edição, ainda não gravado
  * @returns {"cancelada" | "salva" | "ver" | "confirmar"} ver: seguir para Explorar com o filtro aplicado
  */
-export function desfechoDaEdicao({ edicao, filtro, buscaAtivaId, buscas, trocouAberta, trocouAoFechar }) {
+export function desfechoDaEdicao({ edicao, filtro, buscaAtivaId, buscas, trocouAberta, trocouAoFechar, nomeNovo = null }) {
   if (trocouAberta) return "salva";
   if (!trocouAoFechar) return "cancelada";
   const mudou = !filtrosIguais(filtro, edicao.original);
   const ativa = buscas.find((b) => b.id === buscaAtivaId) ?? null;
   // Salvar e fechar podem chegar no mesmo desenho: a busca ativa já traz os critérios novos.
   if (mudou && ativa && filtrosIguais(ativa, filtro)) return "salva";
-  if (edicao.id === null || !mudou) return "ver";
+  if (edicao.id === null || (!mudou && !nomeNovo)) return "ver";
   return buscas.some((b) => b.id === edicao.id) ? "confirmar" : "ver";
 }

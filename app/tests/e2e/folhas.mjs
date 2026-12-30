@@ -1,6 +1,7 @@
 /**
  * Mecanismo de folhas da casca: usa uma tela de mentira no lugar de telas/ajustes.js, com duas folhas
- * declaradas na exportação `folhas`, e confere abrir, empilhar, fechar (Esc, voltar, botão), foco, histórico e erro.
+ * declaradas na exportação `folhas`, e confere abrir, empilhar, fechar (Esc, voltar, botão), foco, histórico, erro
+ * e o lugar dos avisos com uma folha aberta.
  * Rodar: node app/tests/e2e/folhas.mjs
  */
 import assert from "node:assert/strict";
@@ -14,6 +15,9 @@ import { Botao } from "../ui/Botao.js";
 export default function Tela() {
   const { acoes } = usarEstado();
   return html\`<h1>Teste</h1><\${Botao} id="abrir" onClick=\${() => acoes.abrirFolha("um", { n: 7 })}>Abrir<//>
+    <\${Botao} id="cheia" onClick=\${() => acoes.abrirFolha("cheia")}>Cheia<//>
+    <\${Botao} id="informar" onClick=\${() => acoes.avisar("Imóvel acompanhado")}>Informar<//>
+    <\${Botao} id="desfazer" onClick=\${() => acoes.avisar("Saiu do catálogo", { acao: { rotulo: "Desfazer", aoAcionar() {} } })}>Com desfazer<//>
     <\${Botao} id="quebrar" onClick=\${() => acoes.abrirFolha("quebrada")}>Quebrar<//>\`;
 }
 function Um({ dados, aoFechar, inerte }) {
@@ -23,7 +27,9 @@ function Um({ dados, aoFechar, inerte }) {
     <a id="sair" href="#catalogo">Ir para o catálogo</a><//>\`;
 }
 const Dois = ({ aoFechar, inerte }) => html\`<\${Folha} titulo="Segunda" aoFechar=\${aoFechar} inerte=\${inerte} idTeste="dois">Oi<//>\`;
-export const folhas = { um: Um, dois: Dois };
+const Cheia = ({ aoFechar, inerte }) => html\`<\${Folha} titulo="Opções" cheia aoFechar=\${aoFechar} inerte=\${inerte} idTeste="cheia"
+  rodape=\${html\`<\${Botao}>Aplicar<//>\`}>\${Array.from({ length: 30 }, (_, i) => html\`<p key=\${i}><\${Botao} classe="opcao">Opção \${i + 1}<//></p>\`)}<//>\`;
+export const folhas = { um: Um, dois: Dois, cheia: Cheia };
 `;
 
 const t = (nome) => `[data-teste="${nome}"]`;
@@ -177,6 +183,50 @@ await comNavegador(async ({ abrir }) => {
     assert.deepEqual(problemas, []);
     await fechar();
     console.log(`ok: folhas em ${modo}`);
+  }
+
+  // Avisos e folhas: o que só informa sai; o que tem "Desfazer" fica, sem cobrir a folha nem o que há nela.
+  for (const [nome, tela, tema] of [["360", { width: 360, height: 740 }, "dark"], ["390", { width: 390, height: 844 }, "light"], ["1280", { width: 1280, height: 800 }, "light"]]) {
+    const { pagina, problemas, foto, fechar } = await abrir({ tela, tema, reduzido: true });
+    await pagina.route("**/js/telas/ajustes.js", (rota) => rota.fulfill({ contentType: "text/javascript", body: TELA }));
+    await pagina.reload();
+    await pagina.locator(t("aba-ajustes")).click();
+    const aviso = pagina.locator(t("aviso"));
+    for (const folha of ["abrir", "cheia"]) {
+      await pagina.locator("#informar").click();
+      await aviso.waitFor();
+      const altura = (await aviso.boundingBox()).height;
+      assert.ok(altura <= 48, `${nome}: aviso de uma linha com ${altura}px`);
+      await pagina.locator("#desfazer").click();
+      await pagina.waitForFunction((s) => document.querySelectorAll(s).length === 2, t("aviso"));
+      await pagina.locator(`#${folha}`).click();
+      await pagina.waitForSelector(".folha");
+      await pagina.waitForTimeout(100);
+      assert.deepEqual(await pagina.locator(".aviso-texto").allInnerTexts(), ["Saiu do catálogo"], `${nome}, ${folha}: só fica o que dá para desfazer`);
+      const cobertos = await pagina.evaluate(() => {
+        const a = document.querySelector(".aviso").getBoundingClientRect();
+        const corpo = document.querySelector(".folha-corpo").getBoundingClientRect();
+        return [...document.querySelectorAll(".folha button, .folha a, .folha h2")]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            // Só o que está à vista: dentro da área que rola ou fora dela (cabeçalho e rodapé).
+            const visivel = !el.closest(".folha-corpo") || (r.bottom > corpo.top && r.top < corpo.bottom);
+            return visivel && a.top < Math.min(r.bottom, el.closest(".folha-corpo") ? corpo.bottom : r.bottom) && a.bottom > Math.max(r.top, el.closest(".folha-corpo") ? corpo.top : r.top) && a.left < r.right && a.right > r.left;
+          })
+          .map((el) => el.textContent.trim());
+      });
+      assert.deepEqual(cobertos, [], `${nome}, ${folha}: o aviso cobre a folha`);
+      const caixa = await aviso.boundingBox();
+      assert.ok(caixa.y >= 0 && caixa.y + caixa.height <= tela.height, `${nome}, ${folha}: aviso fora da tela`);
+      await foto(`folhas-aviso-${nome}-${folha}`);
+      await pagina.locator(".aviso-acao").click();
+      await aviso.waitFor({ state: "detached" });
+      await pagina.keyboard.press("Escape");
+      await pagina.waitForSelector(".folha", { state: "detached" });
+    }
+    assert.deepEqual(problemas, []);
+    await fechar();
+    console.log(`ok: avisos com folha aberta (${nome})`);
   }
 
   // Navegador que recusa entradas novas no histórico: o voltar fecha a folha assim mesmo.

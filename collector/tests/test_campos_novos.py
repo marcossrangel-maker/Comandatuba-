@@ -341,3 +341,66 @@ def test_validacao_dos_campos_novos():
     ruim = {"modalidade": "online", "tem_construcao": "sim", "ramo": "civil", "tribunal": "STJ",
             "sinais_trechos": {"ocupado": "x" * (TRECHO_MAX + 1)}, "data_divergente": {"data": "31/12"}}
     assert len(_validar_apurados(ruim, [])) == 6
+
+
+# ----- 7. lance divergente e área em hectare, are e centiare --------------------
+
+def _mesmo_dia(lance, dias=30, **outra) -> Imovel:
+    r = _duas(30, dias, lance_min=lance, **outra)
+    r.pracas = [Praca(1, r.pracas[0].data, 100_000), Praca(2, "2027-02-20T07:00:00-03:00", 60_000)]
+    return r
+
+
+def test_lance_divergente_guarda_o_menor_do_mesmo_dia_ou_sem_data():
+    r = _mesmo_dia(98_000)
+    r.outras_fontes += [
+        {"url": "https://a.exemplo.test/1", "lance_min": 97_000, "proxima_data": None},
+        {"url": "https://a.exemplo.test/2", "lance_min": 90_000, "proxima_data": "2027-02-05T07:00:00-03:00"},  # outro dia
+    ]
+    r = enriquecer(r, AGORA, fmp={})
+    assert r.lance_divergente == {"lance_min": 97_000, "fonte": "a.exemplo.test",
+                                  "url": "https://a.exemplo.test/1", "data": None}
+    assert recalcular_derivados(r, AGORA, fmp={}).lance_divergente == r.lance_divergente
+    r.outras_fontes = r.outras_fontes[:1]
+    refeito = recalcular_derivados(r, AGORA, fmp={}).lance_divergente
+    assert (refeito["lance_min"], refeito["fonte"], refeito["data"]) == (98_000, "Superbid", "2027-01-28T07:00:00-03:00")
+
+
+@pytest.mark.parametrize("outro", [
+    _mesmo_dia(99_600),                 # menos de 0,5%
+    _mesmo_dia(100_000),
+    _mesmo_dia(130_000),
+    _mesmo_dia(60_000),                 # é o lance da 2ª praça do próprio registro
+    _mesmo_dia(98_000, dias=20),        # outra data: é caso de data_divergente
+    _mesmo_dia(98_000, dias=-1),
+    _mesmo_dia(None),
+    _mesmo_dia(98_000, url=""),
+])
+def test_lance_divergente_nao_existe(outro):
+    assert enriquecer(outro, AGORA, fmp={}).lance_divergente is None
+
+
+def test_validacao_do_lance_divergente_e_das_outras_fontes():
+    bom = enriquecer(_mesmo_dia(98_000, processo="1000000-00.2025.8.26.0100"), AGORA, fmp={}).para_dict()
+    assert bom["lance_divergente"]["lance_min"] == 98_000 and _validar_apurados(bom, bom.get("sinais", [])) == []
+    for campo, valor in (("lance_min", 0), ("data", "31/12"), ("url", "x"), ("fonte", ""), ("lance_min", 100_000)):
+        ruim = {**bom, "lance_divergente": {**bom["lance_divergente"], campo: valor}}
+        assert len(_validar_apurados(ruim, bom.get("sinais", []))) == 1, (campo, valor)
+    for campo, valor in (("url", None), ("lance_min", "10"), ("proxima_data", "31/12"), ("processo", "123")):
+        ruim = {**bom, "outras_fontes": [{**bom["outras_fontes"][0], campo: valor}]}
+        assert len(_validar_apurados(ruim, bom.get("sinais", []))) == 1, (campo, valor)
+
+
+def test_area_em_centiares_vale_mais_que_o_campo_arredondado_da_fonte():
+    r = pronto(titulo="Sítio c/ 21,07,30 hectares", descricao="Sítio com 21,07,30 hectares em Atibaia/SP.", area_ha=21.0)
+    assert (r.area_ha, r.area_texto, r.titulo) == (21.073, "21,0730 hectares", "Sítio c/ 21,0730 hectares")
+    assert "21,07,30" in r.descricao  # a descrição fica como o anúncio escreveu
+    r = pronto(area_ha=5.0, area_texto="05,03,00 hectares")
+    assert (r.area_ha, r.area_texto) == (5.03, "5,0300 hectares")
+
+
+def test_confianca_baixa_pesa_mais_na_nota():
+    gleba = dict(titulo="Gleba com 13.000 m²", descricao="", categoria_fonte="Gleba")
+    certa, incerta = pronto(**gleba), pronto(**gleba, bairro="Residencial Exemplo", endereco="Rua Fictícia, Qd A, Lt 1")
+    assert (incerta.confianca_rural, fatores(incerta)["classificacao"]) == (0.55, -10)
+    assert "classificacao" not in fatores(certa) and "tipo" not in fatores(incerta)

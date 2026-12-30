@@ -4,11 +4,11 @@
  */
 import { html, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { notaDoCusto, notaDoRamo, usarRegras } from "../../nucleo/regras.js";
+import { basePara, notaDoCusto, notaDoRamo, usarRegras } from "../../nucleo/regras.js";
 import { ramoDe, situacao } from "../../dominio/imovel.js";
-import { juntarValores, moeda, plural, precoPorArea, rotuloRamo } from "../../dominio/formato.js";
+import { juntarValores, moeda, ORIGEM_INFORMADA, plural, precoPorArea, rotuloRamo } from "../../dominio/formato.js";
 import { calcularCustos, lanceParaTotal, simularParcelamento } from "../../dominio/custos.js";
-import { AvisoCatalogo, EtiquetaConfirmar } from "../../ui/Referencias.js";
+import { EtiquetaConfirmar } from "../../ui/Referencias.js";
 import { Botao, BotaoIcone } from "../../ui/Botao.js";
 import { Campo } from "../../ui/Campo.js";
 import { Chip } from "../../ui/Chip.js";
@@ -17,12 +17,11 @@ import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
 import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
 import { enxuto, pctDaAvaliacao, rotuloDoLance } from "./calculos.js";
-import { comValor, faltaOrcar, fraseDoTotal, itensDaConta, lerPercentual, lerQuantidade, valorEmUso } from "./custos-calculo.js";
+import { comValor, faltaOrcar, fraseDoTotal, itensDaConta, lerPercentual, lerQuantidade, rotuloDoTotal, valorEmUso } from "./custos-calculo.js";
 import { alternarAcompanhamento, chaveDoLimite, usarCustosGuardados } from "./custos-guardados.js";
 import { Secao } from "./Secao.js";
 import { ComSiglas, TalvezTermo } from "./Termos.js";
 
-const rotuloDoTotal = (parcial) => (parcial ? "Total parcial" : "Total estimado");
 const pct = (v) => `${enxuto(v, 2)}%`;
 
 /** Valor de campo guardado em `campos`: `{v}`; sem nada guardado vale o padrão. */
@@ -92,7 +91,7 @@ function NotaDoItem({ item }) {
   return html`${nota ? html`<span><${ComSiglas} texto=${nota} /></span>` : null}<${EtiquetaConfirmar} texto=${confirmar} />`;
 }
 
-function ItemDeCusto({ item, imovel, linha, valores, aoMudar, aoSair }) {
+function ItemDeCusto({ item, base, imovel, linha, valores, aoMudar, aoSair }) {
   const { acoes } = usarEstado();
   const percentual = item.tipo === "pct_lance";
   const emUso = valorEmUso(item, valores);
@@ -112,8 +111,10 @@ function ItemDeCusto({ item, imovel, linha, valores, aoMudar, aoSair }) {
     }
   };
   const apoio =
-    (percentual && linha) || item.nota || item.confirmar
-      ? html`${percentual && linha ? html`<strong>${moeda(linha.valor)}</strong>` : null}<${NotaDoItem} item=${item} />`
+    (percentual && linha) || item.nota || item.confirmar || base
+      ? html`${percentual && linha ? html`<strong>${moeda(linha.valor)}</strong>` : null}<${NotaDoItem} item=${item} />${base
+          ? html`<span data-teste=${`custo-base-${item.id}`}>Base: ${base}</span>`
+          : null}`
       : null;
 
   return html`<li class="detalhe-custo" data-teste=${`custo-${item.id}`}>
@@ -153,27 +154,31 @@ function Total({ conta, imovel, minimo, maximo, falta }) {
   }
   const venda = imovel.modalidade === "venda_direta";
   const parcial = falta.quantos > 0;
+  const com = { lance: conta.lance, total: conta.total, minimo, maximo, parcial, venda };
   const comparacoes = [
     conta.adicionais > 0 ? `${moeda(conta.adicionais)} além do ${venda ? "preço" : "lance"} (${pct(conta.acrescimoPct)})` : "",
     precoPorArea(conta.total, imovel.area_ha)?.texto,
     pctDaAvaliacao(conta.total, imovel.avaliacao),
   ].filter(Boolean);
   return html`<div class="detalhe-custos-total" data-teste="custos-total" data-parcial=${parcial ? "sim" : "nao"}>
-    <p class="detalhe-subtitulo" data-teste="custos-total-rotulo">${rotuloDoTotal(parcial)}</p>
+    <p class="detalhe-subtitulo" data-teste="custos-total-rotulo">${rotuloDoTotal(com)}</p>
     <p class="detalhe-custos-valor">${moeda(conta.total)}</p>
-    <p class="detalhe-custos-frase" aria-live="polite" data-teste="custos-frase">
-      ${juntarValores(fraseDoTotal({ lance: conta.lance, total: conta.total, minimo, maximo, parcial, venda }))}
-    </p>
-    <ul class="detalhe-custos-comparacoes">
-      ${comparacoes.map((c) => html`<li key=${c}>${c}</li>`)}
-    </ul>
+    <p class="so-leitor" aria-live="polite" data-teste="custos-frase">${fraseDoTotal(com)}</p>
     ${parcial
       ? html`<p class="detalhe-custos-falta" data-teste="custos-falta">
           <${Icone} nome="alerta" tamanho=${18} />
           <span>${falta.frase} O total sobe quando você preencher.</span>
         </p>`
       : null}
+    <ul class="detalhe-custos-comparacoes">
+      ${comparacoes.map((c) => html`<li key=${c}>${c}</li>`)}
+    </ul>
   </div>`;
+}
+
+/** Quando a Justiça foi deduzida do número que a pessoa informou, a tela diz isso junto do que depende dela. */
+function OrigemDoRamo({ imovel }) {
+  return imovel.ramo_informado ? html`<p class="texto-apoio">${ORIGEM_INFORMADA}</p>` : null;
 }
 
 /** Condição de pagamento própria da Justiça em que o leilão corre, quando o catálogo a traz. */
@@ -185,6 +190,7 @@ function PagamentoNoRamo({ imovel, catalogo }) {
   return html`<div class="detalhe-no-ramo" data-teste="pagamento-no-ramo">
     <h3 class="detalhe-custos-titulo">Pagamento na ${rotuloRamo(ramoDe(imovel))}</h3>
     <p>${nota}</p>
+    <${OrigemDoRamo} imovel=${imovel} />
     <${Botao} variante="fantasma" tamanho="pequeno" classe="detalhe-custos-restaurar" aria-haspopup="dialog"
       onClick=${() => acoes.abrirFolha("regra", { id: regra.id, imovel: imovel.id })} data-teste="pagamento-regra">Ver a regra e a base legal<//>
   </div>`;
@@ -318,6 +324,7 @@ function Parcelamento({ imovel, lance, catalogo }) {
         ? html`<div class="detalhe-no-ramo" data-teste="parcelas-no-ramo">
             <h4 class="detalhe-subtitulo">Na ${rotuloRamo(ramo)}</h4>
             <p>${doRamo || "O catálogo não traz nota sobre parcelamento neste ramo. Confirme no edital se ele é aceito e em que condições."}</p>
+            <${OrigemDoRamo} imovel=${imovel} />
           </div>`
         : null}
       ${regra?.em_resumo || regra?.resumo
@@ -399,6 +406,7 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
           (item) => html`<${ItemDeCusto}
             key=${item.id}
             item=${item}
+            base=${basePara(catalogo.porId.get(item.regra), imovel)}
             imovel=${imovel}
             linha=${conta?.linhas.find((l) => l.id === item.id)}
             valores=${valores}
@@ -408,7 +416,7 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
         )}
       </ul>
       ${conta
-        ? html`<p class="detalhe-custos-fecho"><span>${rotuloDoTotal(falta.quantos > 0)}</span><strong>${moeda(conta.total)}</strong></p>`
+        ? html`<p class="detalhe-custos-fecho"><span>${rotuloDoTotal({ lance: conta.lance, minimo, maximo, parcial: falta.quantos > 0, venda: imovel.modalidade === "venda_direta" })}</span><strong>${moeda(conta.total)}</strong></p>`
         : null}
       ${editados
         ? html`<${Botao} variante="fantasma" tamanho="pequeno" classe="detalhe-custos-restaurar" onClick=${() => mudar({})} data-teste="custos-padrao">Limpar o que editei<//>`
@@ -419,6 +427,5 @@ export function SecaoCustos({ imovel, agora, aoTentar }) {
     ${imovel.modalidade === "judicial" && custos.parcelamento_judicial
       ? html`<${Parcelamento} imovel=${imovel} lance=${lance.valor} catalogo=${catalogo} />`
       : null}
-    <${AvisoCatalogo} catalogo=${catalogo} />
   <//>`;
 }

@@ -1,9 +1,9 @@
 /** Nota da triagem, pontos de atenção e regras que valem para o tipo de venda. Os textos vêm do catálogo de regras. */
 import { html, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { regrasDosSinais, regrasInformativasPara, usarRegras } from "../../nucleo/regras.js";
+import { condicaoDoRamo, regrasDosSinais, regrasInformativasPara, usarRegras } from "../../nucleo/regras.js";
 import { maiuscula, plural, rotuloModalidade, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
-import { AvisoCatalogo, gravidadeInfo } from "../../ui/Referencias.js";
+import { gravidadeInfo } from "../../ui/Referencias.js";
 import { Botao } from "../../ui/Botao.js";
 import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
@@ -82,6 +82,12 @@ function SoRotulos({ sinais, imovel }) {
   </ul>`;
 }
 
+/** Regra que depende de onde o processo corre, quando isso não se sabe. */
+function Condicao({ regra, imovel }) {
+  const condicao = condicaoDoRamo(regra, imovel);
+  return condicao ? html`<span class="detalhe-regra-condicao" data-teste="regra-geral-condicao">${condicao}</span>` : null;
+}
+
 /** Regras sem alerta no anúncio que valem para a modalidade e o ramo: lista recolhida, para não competir com os alertas. */
 function RegrasGerais({ imovel }) {
   const { acoes } = usarEstado();
@@ -103,7 +109,7 @@ function RegrasGerais({ imovel }) {
               (r) => html`<li key=${r.id}>
                 <button type="button" aria-haspopup="dialog" onClick=${() => acoes.abrirFolha("regra", { id: r.id, imovel: imovel.id })}
                   data-teste="regra-geral" data-regra=${r.id}>
-                  <span>${r.titulo}</span><${Icone} nome="seta-direita" tamanho=${18} classe="detalhe-seta" />
+                  <span>${r.titulo}<${Condicao} regra=${r} imovel=${imovel} /></span><${Icone} nome="seta-direita" tamanho=${18} classe="detalhe-seta" />
                 </button>
               </li>`,
             )}
@@ -144,7 +150,6 @@ export function PontosDeAtencao({ imovel, aoTentar }) {
   return html`<${Secao} titulo="Pontos de atenção" nome="pontos">
     ${conteudo}
     <${RegrasGerais} imovel=${imovel} />
-    <${AvisoCatalogo} catalogo=${catalogo} />
   <//>`;
 }
 

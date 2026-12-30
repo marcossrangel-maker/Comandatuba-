@@ -5,8 +5,10 @@ import { readFileSync } from "node:fs";
 import { buscarMunicipios } from "../../js/ui/CampoMunicipios.js";
 import { juntarTermos } from "../../js/ui/CampoTermos.js";
 import { partesDoResumo } from "../../js/telas/explorar/resumo.js";
+import { poucoAlemDaDistancia, separarIncompletos } from "../../js/telas/explorar/avisos-calculo.js";
+import { criteriosDoPerfil } from "../../js/telas/explorar/perfil-filtro.js";
 import { saidasDoFiltro } from "../../js/telas/explorar/saidas.js";
-import { contar, filtroPadrao } from "../../js/dominio/filtros.js";
+import { contar, filtrar, filtroPadrao } from "../../js/dominio/filtros.js";
 
 const MUNICIPIOS = JSON.parse(readFileSync(new URL("../../ref/municipios.json", import.meta.url), "utf8"));
 const nomes = (texto, opcoes) => buscarMunicipios(MUNICIPIOS, texto, opcoes).map((m) => m.nome);
@@ -49,6 +51,63 @@ test("saídas da lista vazia: só critérios em uso, com o total que cada retira
   );
   for (const s of saidas) assert.equal(contar(imoveis, s.sem, AGORA), s.total);
   assert.deepEqual(saidasDoFiltro(imoveis, filtroPadrao(), AGORA), []);
+});
+
+test("incompletos: conta quem entrou sem o dado filtrado e deixa a ordem dos demais como veio", () => {
+  const base = { tipo: "sitio", status: "aberto", pracas: [], sinais: [] };
+  const imoveis = [
+    { ...base, id: "sem-preco", area_ha: 3 },
+    { ...base, id: "a", lance_min: 900, area_ha: 2 },
+    { ...base, id: "sem-area", lance_min: 800 },
+    { ...base, id: "b", lance_min: 700, area_ha: 1 },
+  ];
+  const separar = (parcial) => {
+    const f = { ...filtroPadrao(), ...parcial };
+    const r = separarIncompletos(filtrar(imoveis, f, AGORA), f, AGORA);
+    return [r.completos.map((i) => i.id), r.incompletos.map((i) => i.id), r.texto];
+  };
+  assert.deepEqual(separar({ preco_max: 1000 }), [["a", "sem-area", "b"], ["sem-preco"], "1 anúncio sem preço informado entrou na lista."]);
+  assert.deepEqual(separar({ preco_max: 1000, area_max_ha: 5 }), [
+    ["a", "b"],
+    ["sem-preco", "sem-area"],
+    "2 anúncios sem algum dado do filtro (preço, área) entraram na lista.",
+  ]);
+  assert.equal(separar({ dias_ate_leilao_max: 7 })[2], "4 anúncios sem data marcada entraram na lista.");
+  assert.equal(separar({ desagio_min_pct: 20 })[1].length, 4);
+  assert.deepEqual([separar({})[1], separar({})[2]], [[], ""], "sem filtro numérico não há o que explicar");
+  assert.deepEqual(separar({ preco_max: 1000, incluir_incompletos: false }), [["a", "sem-area", "b"], [], ""]);
+});
+
+test("pouco além da distância: até 10% e só quem passaria nos demais critérios", () => {
+  const base = { tipo: "sitio", status: "aberto", pracas: [], lance_min: 100 };
+  const imoveis = [
+    { ...base, id: "dentro", dist_capital_km: 100 },
+    { ...base, id: "101", dist_capital_km: 101 },
+    { ...base, id: "110", dist_capital_km: 110 },
+    { ...base, id: "111", dist_capital_km: 111 },
+    { ...base, id: "caro", dist_capital_km: 105, lance_min: 9000 },
+    { ...base, id: "sem-distancia" },
+  ];
+  const f = { ...filtroPadrao(), dist_max_km: 100, preco_max: 1000 };
+  const r = poucoAlemDaDistancia(imoveis, f, AGORA);
+  assert.deepEqual(r, { limite: 100, ate: 110, total: 2 });
+  assert.equal(contar(imoveis, { ...f, dist_max_km: r.ate }, AGORA) - contar(imoveis, f, AGORA), r.total, "o botão traz o que promete");
+  assert.equal(poucoAlemDaDistancia(imoveis, { ...f, dist_max_km: 200 }, AGORA), null);
+  assert.equal(poucoAlemDaDistancia(imoveis, filtroPadrao(), AGORA), null);
+  assert.equal(poucoAlemDaDistancia([{ ...base, dist_capital_km: 6 }], { ...filtroPadrao(), dist_max_km: 5 }, AGORA).ate, 6);
+});
+
+test("perfil: preenche só o que a pessoa disse; sem nada útil não há botão", () => {
+  assert.equal(criteriosDoPerfil(undefined), null);
+  assert.equal(criteriosDoPerfil({ preferencia: "terreno", orcamento_max: null }), null);
+  assert.deepEqual(criteriosDoPerfil({ orcamento_max: 1500000, dist_max_km: 150, area_min_ha: 1, area_max_ha: 10, preferencia: "casa" }), {
+    preco_max: 1500000,
+    dist_max_km: 150,
+    area_min_ha: 1,
+    area_max_ha: 10,
+    com_construcao: true,
+  });
+  assert.deepEqual(criteriosDoPerfil({ area_max_ha: 5 }), { area_min_ha: null, area_max_ha: 5 });
 });
 
 test("resumo da barra: pedaços curtos, e nada no filtro padrão", () => {

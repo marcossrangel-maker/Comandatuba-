@@ -11,6 +11,7 @@ import { RAMOS, deIso, paraIso } from "../../dominio/imovel.js";
 import { ETAPAS, MODALIDADES, TIPOS } from "../../dominio/formato.js";
 import { pecaValida } from "../../nucleo/imagens.js";
 import { fotoValida, urlSegura } from "../../nucleo/plataforma.js";
+import { normalizarVistos } from "../../nucleo/vistos.js";
 import { normalizarPerfil } from "./perfil.js";
 
 export const MARCA = "garimpo-rural";
@@ -32,6 +33,8 @@ function configDaCopia(bruto) {
   if (TEMAS.includes(c.tema)) saida.tema = c.tema;
   if (CRITERIOS_ORDENACAO.includes(c.ordenacao)) saida.ordenacao = c.ordenacao;
   if (data(c.visto_ate)) saida.visto_ate = c.visto_ate;
+  const vistos = normalizarVistos(c.vistos);
+  if (vistos.length) saida.vistos = vistos;
   if (objeto(c.perfil)) {
     saida.perfil = normalizarPerfil(c.perfil);
     if (data(c.perfil.atualizado_em)) saida.perfil.atualizado_em = c.perfil.atualizado_em;

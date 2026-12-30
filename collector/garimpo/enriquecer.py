@@ -21,6 +21,7 @@ from typing import Any, Callable, Iterator, Mapping, Optional
 
 from . import municipios
 from .classificar import classificar
+from .deduplicar import nome_do_site
 from .filtros import data_divergente
 from .modelo import (
     BRT,
@@ -38,6 +39,7 @@ from .texto import (
     AREA_MAX_HA,
     AREA_MIN_HA,
     UFS,
+    area_decimal,
     detectar_ocupacao,
     extrair_car,
     extrair_ccir,
@@ -57,6 +59,7 @@ __all__ = [
     "proxima_praca",
     "detectar_sinais",
     "justica_do_leilao",
+    "lance_divergente",
     "trechos_dos_sinais",
     "calcular_nota",
     "carregar_fmp",
@@ -88,6 +91,7 @@ PESOS_PADRAO: dict[str, float] = {
     "tipo_rural_generico": 3,      # fazenda, gleba ou área rural
     "tipo_terreno": -8,            # terreno sem característica rural clara
     "classificacao_incerta": -5,   # outros tipos com confiança de ser rural abaixo de 0,75
+    "classificacao_fraca": -10,    # e abaixo de 0,6 (endereço de loteamento urbano, por exemplo)
     # deságio: pontos por ponto percentual abaixo da avaliação, com teto
     "desagio_por_ponto": 0.3,
     "desagio_max": 15,
@@ -133,6 +137,8 @@ PESOS_PADRAO: dict[str, float] = {
 }
 
 PRECO_DE_GRANDE_PROPRIEDADE = 10_000_000.0
+DIFERENCA_DE_LANCE = 0.005  # abaixo disto, dois anúncios têm o mesmo lance mínimo (arredondamento)
+CONFIANCA_RURAL_BAIXA = 0.6  # o app escreve "Rural a confirmar" abaixo disto
 
 _TEXTO_SINAL = {
     "direitos_possessorios": "o anúncio indica venda de posse ou de direitos, não da propriedade",
@@ -1343,7 +1349,9 @@ def calcular_nota(
     elif not rural_incerto:  # não se soma "imóvel rural" a quem talvez não seja
         somar("tipo", p["tipo_rural_generico"], "imóvel rural")
     if rural_incerto:
-        somar("classificacao", p["classificacao_incerta"], "não é certo que seja imóvel rural")
+        fraca = imovel.confianca_rural < CONFIANCA_RURAL_BAIXA
+        somar("classificacao", p["classificacao_fraca" if fraca else "classificacao_incerta"],
+              "não é certo que seja imóvel rural")
 
     if imovel.desagio_pct is not None and imovel.desagio_pct > 0:
         somar("desagio", min(imovel.desagio_pct * p["desagio_por_ponto"], p["desagio_max"]),
@@ -1471,6 +1479,11 @@ def _preencher_area(imovel: Imovel, texto: str) -> None:
     ha = _positivo(imovel.area_ha)
     if ha is not None and not AREA_MIN_HA <= ha <= AREA_MAX_HA:
         ha = None
+    if imovel.area_texto:
+        escrita = parse_area(imovel.area_texto)
+        imovel.area_texto = area_decimal(imovel.area_texto)
+        if ha and escrita and escrita.centiares and abs(escrita.ha - ha) <= 0.02 * ha:
+            ha = escrita.ha
     lida = parse_area(texto) if ha is None or not imovel.area_texto else None
     if ha is None:
         ha = lida.ha if lida else None
@@ -1478,6 +1491,8 @@ def _preencher_area(imovel: Imovel, texto: str) -> None:
             imovel.area_texto = lida.texto
     elif not imovel.area_texto and lida and abs(lida.ha - ha) <= 0.02 * ha:
         imovel.area_texto = lida.texto
+        if lida.centiares:  # "13,91,10 hectares" é a medida exata; o campo da fonte vem arredondado
+            ha = lida.ha
     imovel.area_ha = ha
     imovel.area_construida_m2 = _positivo(imovel.area_construida_m2) or parse_area_construida(texto)
 
@@ -1519,12 +1534,41 @@ def _preencher_registro(imovel: Imovel, texto: str) -> None:
 # Interface
 # --------------------------------------------------------------------------- #
 
+def lance_divergente(imovel: Imovel, agora: datetime) -> Optional[dict]:
+    """Outro anúncio do mesmo imóvel, para o mesmo dia (ou sem data), com lance mínimo menor.
+
+    Exige diferença de pelo menos 0,5% e guarda o menor lance. O valor de outra praça do próprio
+    registro não conta: muitos sites mostram logo o lance da 2ª praça.
+    """
+    principal = imovel.lance_min
+    if not principal:
+        return None
+    dia = de_iso(imovel.proxima_data).astimezone(BRT).date() if imovel.proxima_data else None
+    proprios = [p.lance_min for p in imovel.pracas if p.lance_min]
+    achados: list[tuple[float, str, Optional[str]]] = []
+    for outra in imovel.outras_fontes:
+        lance, url = _positivo(outra.get("lance_min")), outra.get("url")
+        if lance is None or not isinstance(url, str) or not url or lance > principal * (1 - DIFERENCA_DE_LANCE):
+            continue
+        if any(abs(lance - p) < DIFERENCA_DE_LANCE * p for p in proprios):
+            continue
+        quando = _data_de_praca(outra.get("proxima_data"))
+        if quando is not None and (quando < agora or dia is not None and quando.astimezone(BRT).date() != dia):
+            continue
+        achados.append((lance, url, iso(quando)))
+    if not achados:
+        return None
+    lance, url, data = min(achados, key=lambda a: (a[0], a[2] or "9", a[1]))
+    return {"lance_min": lance, "fonte": nome_do_site(url), "url": url, "data": data}
+
+
 def _derivar_do_registro(imovel: Imovel, agora: datetime) -> None:
-    """Ramo, tribunal e data divergente: saem só dos campos e são sempre refeitos."""
+    """Ramo, tribunal, data e lance divergentes: saem só dos campos e são sempre refeitos."""
     imovel.ramo = imovel.tribunal = None
     if imovel.modalidade == "judicial":
         imovel.ramo, imovel.tribunal = justica_do_leilao(imovel.processo, imovel.origem)
     imovel.data_divergente = data_divergente(imovel, agora)
+    imovel.lance_divergente = lance_divergente(imovel, agora)
 
 
 def recalcular_derivados(
@@ -1600,6 +1644,8 @@ def enriquecer(
     for campo in ("bairro", "endereco", "leiloeiro", "origem", "area_texto"):
         setattr(novo, campo, _opcional(getattr(novo, campo), 300))
     completo = ". ".join(t.rstrip(" .") for t in (titulo, descricao) if t)
+    # "13,91,10 hectares" (hectare, are e centiare) sai decimal; a descrição fica como no anúncio
+    titulo = area_decimal(titulo)
 
     # 2. local
     if not _localizar(novo, ". ".join(t for t in (completo, novo.endereco) if t)):
@@ -1611,7 +1657,8 @@ def enriquecer(
 
     # 4. classificação (um registro já classificado, relido sem a categoria da fonte, a mantém)
     if not (novo.categoria_fonte is None and novo.confianca_rural > 0):
-        resultado = classificar(titulo, descricao, novo.categoria_fonte, novo.area_ha)
+        resultado = classificar(titulo, descricao, novo.categoria_fonte, novo.area_ha,
+                                bairro=novo.bairro, endereco=novo.endereco)
         if resultado.tipo is None:
             return None
         novo.tipo, novo.confianca_rural = resultado.tipo, resultado.confianca

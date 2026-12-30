@@ -1,6 +1,7 @@
 /**
  * Jornada completa em modo artefato: do primeiro filtro ao tema escuro, passando por imóvel, regra jurídica,
- * acompanhamento, custos, due diligence, catálogo, novidades, buscas, mapa e ajustes. No celular (390 x 844) e
+ * acompanhamento, custos, análise (também com o número do processo informado), catálogo, vistos recentemente,
+ * aviso de decisão na aba, novidades, buscas (com troca de nome), mapa e ajustes. No celular (390 x 844) e
  * em 1280 de largura, nos dois temas. Em cada passo: sem rolagem lateral, sem controle coberto ou pequeno, um
  * h1, sem valor cru, sem uso proibido do banco e sem erro de console.
  * Rodar: node app/tests/e2e/jornada.mjs        (imagens em app/tests/saida/jornada-*.png)
@@ -16,6 +17,13 @@ const RELATORIO = ler("../dados/relatorio-exemplo.json");
 const LARGA = { width: 1280, height: 800 };
 /** Judicial, com fração ideal, ocupação e risco de preço vil; é também o imóvel da análise de exemplo. */
 const ID = "demo-007";
+/** Tem outro anúncio com lance mínimo menor. */
+const COM_LANCE_MENOR = "demo-003";
+/** Leilão judicial cujo anúncio não traz o número do processo. */
+const SEM_PROCESSO = "demo-019";
+/** Leilão no dia seguinte ao do teste: acompanhado, pede decisão. */
+const PERTO = "demo-004";
+const PROCESSO = "0010456-74.2023.8.26.0140"; // fictício
 
 const numeroEm = (texto) => Number((texto.match(/\d+/) ?? ["0"])[0]);
 const rolagem = (pagina) => pagina.evaluate(() => document.getElementById("principal").scrollTop);
@@ -201,7 +209,7 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
   await um("secao-custos").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await conferir("custos");
 
-  /* Due diligence */
+  /* Pedido de análise */
   const fecharPedido = await abrirFolha(um("pedir-dd"), "folha-pedir-dd");
   await fecharPedido();
   await um("pedir-dd").click();
@@ -267,6 +275,40 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
   await pagina.waitForSelector(t("catalogo-item"));
   assert.equal(await um("catalogo-alerta").count(), 0, "o alerta da análise lida continua");
 
+  /* Outro anúncio com lance menor, e pedido com o número do processo que o anúncio não traz */
+  const abrirImovel = async (id) => {
+    await pagina.evaluate((h) => (location.hash = h), `#imovel-${id}`);
+    await pagina.waitForSelector(t("secao-leilao"));
+  };
+  await abrirImovel(COM_LANCE_MENOR);
+  assert.match(await um("outro-lance").innerText(), /Outro anúncio deste imóvel tem lance mínimo menor/);
+  await conferir("lance-menor");
+  await abrirImovel(SEM_PROCESSO);
+  await um("pedir-dd").click();
+  await um("dd-processo").fill(PROCESSO);
+  await conferir("pedir-dd-processo");
+  await um("confirmar-dd").click();
+  await pagina.waitForSelector(t("dd-resultado"));
+  await um("dd-pronto").click();
+  await semFolha();
+  await gravado(`dd_pedidos/${SEM_PROCESSO}`, (d) => d?.processo_informado === PROCESSO);
+  await pagina.waitForFunction((s) => document.querySelector(s)?.innerText.includes("informado por você"), t("processo"));
+  assert.match(await um("justica").innerText(), /Justiça Estadual, TJSP[\s\S]*que você informou, não pelo anúncio/);
+
+  /* Vistos recentemente e o aviso de decisão na aba (no celular, a tela do imóvel não mostra as abas) */
+  await pagina.evaluate(() => (location.hash = "#catalogo"));
+  await pagina.waitForSelector(t("vistos"));
+  const vistos = await um("visto").evaluateAll((l) => l.map((e) => e.dataset.id));
+  assert.deepEqual(vistos, [SEM_PROCESSO, COM_LANCE_MENOR], `${nome}: vistos, do último para o primeiro, sem o acompanhado`);
+  const marcador = pagina.locator(`${t("aba-catalogo")} .aba-ponto`);
+  assert.equal(await marcador.count(), 0, "sem prazo curto, a aba não avisa");
+  await definir(`catalogo/${PERTO}`, { id: PERTO, etapa: "interesse", lance_max: null, notas: "", checklist: {}, resumo: {} });
+  await pagina.waitForSelector(t("precisa-de-decisao"));
+  await marcador.waitFor();
+  assert.equal(Number(await marcador.innerText()), await um("decisao").count(), `${nome}: a aba conta o bloco Precisa de decisão`);
+  assert.equal(await um("aba-catalogo").getAttribute("aria-label"), "Catálogo, 1 item precisa de decisão");
+  await conferir("catalogo-decisao");
+
   /* Novidades e relatório */
   await definir("relatorios/2026-12-29", RELATORIO);
   await aba("novidades");
@@ -291,6 +333,14 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
   await um("sugestao-perto").getByRole("button").click();
   await pagina.waitForSelector(t("busca"));
   await conferir("buscas");
+  // Editar: o nome muda na mesma folha dos critérios.
+  await um("editar-busca").click();
+  await pagina.waitForSelector(t("nome-da-edicao"));
+  await conferir("editar-busca");
+  await um("nome-da-edicao").fill("Fim de semana");
+  await um("salvar-alteracoes").click();
+  await semFolha();
+  await pagina.waitForFunction((s) => document.querySelector(s).innerText.includes("Fim de semana"), t("busca"));
   await um("ver-busca").click();
   await pagina.waitForSelector(`${t("busca-salva")}[aria-pressed="true"]`);
   const daBusca = numeroEm(await um("contagem-resultados").innerText());

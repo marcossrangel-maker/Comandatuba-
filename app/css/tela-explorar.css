@@ -217,6 +217,43 @@
   background: var(--mata);
 }
 
+/*
+ * Celular: a faixa corta sempre entre dois tipos. Os cinco primeiros cabem antes da seta (46 px) e o sexto fica
+ * todo atrás dela; antes, sobrava uma letra solta de "Haras".
+ */
+@media (max-width: 431.98px) {
+  .tela-explorar .explorar-categorias {
+    gap: 0;
+  }
+
+  .tela-explorar .explorar-categoria {
+    flex: 0 0 max(60px, (100% - 38px) / 5);
+    min-width: 0;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  .tela-explorar .explorar-categoria:last-child {
+    flex-basis: auto;
+    padding-left: 18px;
+    padding-right: 8px;
+  }
+}
+
+/* Celular largo: os seis tipos cabem sem rolar */
+@media (min-width: 432px) and (max-width: 519.98px) {
+  .tela-explorar .explorar-categorias {
+    gap: 0;
+  }
+
+  .tela-explorar .explorar-categoria {
+    flex: 1 0 auto;
+    min-width: 62px;
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+}
+
 .tela-explorar .explorar-categoria:focus-visible {
   outline-offset: -3px;
 }
@@ -289,6 +326,35 @@
   text-decoration: underline;
   text-decoration-color: var(--linha-forte);
   text-underline-offset: 3px;
+}
+
+/* O anel acompanha o texto: em volta da área de toque ele ia para trás dos cartões */
+.tela-explorar .explorar-entenda:focus-visible {
+  outline: none;
+}
+
+.tela-explorar .explorar-entenda:focus-visible > span {
+  border-radius: 6px;
+  outline: 2px solid var(--mata);
+  outline-offset: 2px;
+}
+
+/* O que a lista precisa explicar sobre o filtro: uma linha por assunto, com a saída ao lado */
+.tela-explorar .explorar-avisos {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--superficie-2);
+  font-size: var(--t-13);
+  line-height: 1.45;
+  color: var(--tinta-2);
+}
+
+.tela-explorar .explorar-aviso + .explorar-aviso {
+  padding-top: 10px;
+  border-top: 1px solid var(--linha);
 }
 
 .tela-explorar .explorar-contagem {
@@ -419,6 +485,17 @@
 .filtros {
   display: grid;
   gap: 28px;
+}
+
+.filtros-perfil {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.filtros-perfil > .filtros-ajuda {
+  flex: 1 1 180px;
 }
 
 .filtros-secao {
@@ -797,7 +874,7 @@
 
 .tela-explorar .mapa-bolha-nome {
   position: absolute;
-  top: calc(50% + var(--lado) / 2 + 2px);
+  top: calc(50% + var(--lado) / 2 + var(--anel, 0px) + 2px);
   left: calc(50% + var(--desvio, 0px));
   transform: translateX(-50%);
   color: var(--tinta);
@@ -814,8 +891,27 @@
     0 -1px 2px var(--mapa-terra);
 }
 
-.tela-explorar .mapa-bolha-varios .mapa-bolha-nome {
-  top: calc(50% + var(--lado) / 2 + 6px);
+.tela-explorar .mapa-bolha-varios {
+  --anel: 4px;
+}
+
+/* Sem lugar embaixo, o nome vai para cima ou para o lado (nomesSemColisao, em mapa-calculo.js) */
+.tela-explorar .mapa-nome-cima {
+  top: auto;
+  bottom: calc(50% + var(--lado) / 2 + var(--anel, 0px) + 2px);
+}
+
+.tela-explorar .mapa-nome-direita {
+  top: 50%;
+  left: calc(50% + var(--lado) / 2 + var(--anel, 0px) + 5px);
+  transform: translateY(-50%);
+}
+
+.tela-explorar .mapa-nome-esquerda {
+  top: 50%;
+  right: calc(50% + var(--lado) / 2 + var(--anel, 0px) + 5px);
+  left: auto;
+  transform: translateY(-50%);
 }
 
 .tela-explorar .mapa-controles {

@@ -281,6 +281,12 @@ s {
   text-align: center;
 }
 
+/* Prazo a decidir, no Catálogo: cor de alerta. O dourado, em Novidades, é para achado novo */
+.aba-ponto-decisao {
+  background: var(--atencao);
+  color: var(--superficie);
+}
+
 /* Telas internas (detalhe) usam a tela inteira no celular */
 @media (max-width: 899.98px) {
   .casca.sem-abas .abas {

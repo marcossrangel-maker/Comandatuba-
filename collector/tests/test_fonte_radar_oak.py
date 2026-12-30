@@ -80,13 +80,13 @@ def test_anuncios_repetidos_sao_reunidos():
         {"fonte": "radar-oak", "url": "https://www.leiloesjudiciais.com.br/lote/999999/2"}]
     assert "Há mais 1 anúncio" in item.descricao
     assert item.leiloeiro is None and item.origem == "1ª VARA FICTÍCIA DE EXEMPLO"
-    assert item.area_ha == pytest.approx(13.911, abs=0.001)
+    assert item.area_ha == pytest.approx(12.473, abs=0.001)
 
 
 def test_area_com_separador_de_milhar_errado():
     _, itens = coletar(amostra())
-    # O título corrige a coluna "139.11"; sem título legível, a área fica vazia.
-    assert itens["lote-ficticio-3"].area_ha == pytest.approx(13.9113)
+    # O título corrige a coluna "124.73"; sem título legível, a área fica vazia.
+    assert itens["lote-ficticio-3"].area_ha == pytest.approx(12.4735)
     assert itens["lote-ficticio-4"].area_ha is None
 
 

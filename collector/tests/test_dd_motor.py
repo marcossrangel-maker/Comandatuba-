@@ -11,6 +11,7 @@ from pypdf import PdfWriter
 from garimpo import enriquecer
 from garimpo.dd import analisar, carregar_catalogo
 from garimpo.dd import motor
+from garimpo.dd.catalogo import texto_da_venda
 from garimpo.dd.datajud import consultar_processo, nao_consultada
 from garimpo.dd.pdf import ler_pdf, ler_texto
 from garimpo.modelo import BRT
@@ -147,7 +148,7 @@ def conferir_contrato(r):
             assert set(ev) <= {"trecho", "fonte", "url"} and 0 < len(ev["trecho"]) <= 240 and ev["fonte"]
         regra = CATALOGO.por_id.get(a["id"])
         if regra:
-            for campo in ("gravidade", "o_que_fazer", "confirmar", "controvertido", "em_resumo"):
+            for campo in ("gravidade", "confirmar", "controvertido", "em_resumo"):
                 assert a[campo] == regra[campo], (a["id"], campo)
             assert a["controversia"] == (regra["controversia"] or None)
             assert bool(a["controversia"]) == a["controvertido"]
@@ -155,9 +156,13 @@ def conferir_contrato(r):
             for campo in ("base_legal", "jurisprudencia"):
                 assert all(x in regra[campo] for x in a[campo]), (a["id"], campo)
                 assert [x["id"] for x in a[campo]] == [x["id"] for x in regra[campo] if x in a[campo]]
-            # o texto é o da regra; depois dele só pode vir o parágrafo do ramo da Justiça
-            assert a["por_que_importa"].startswith(regra["por_que_importa"]), a["id"]
-            resto = a["por_que_importa"][len(regra["por_que_importa"]):].strip()
+            # o texto é o da regra para alguma das vendas; depois dele só pode vir o parágrafo do ramo da Justiça
+            vendas = ("judicial", "extrajudicial", "venda_direta", "licitacao", None)
+            assert a["o_que_fazer"] in {texto_da_venda(regra, "o_que_fazer", m) for m in vendas}, a["id"]
+            textos_da_regra = sorted({texto_da_venda(regra, "por_que_importa", m) for m in vendas}, key=len)
+            assert a["por_que_importa"].startswith(tuple(textos_da_regra)), a["id"]
+            inicio = [t for t in textos_da_regra if a["por_que_importa"].startswith(t)][-1]
+            resto = a["por_que_importa"][len(inicio):].strip()
             assert resto == "" or resto in regra.get("notas_ramo", {}).values(), a["id"]
             assert not any("[" in c for c in a["confirmar"]), "pendência sem colchetes: quem marca é a tela"
         else:
@@ -484,6 +489,98 @@ def test_pedido_entra_so_como_limite():
 
 
 # --------------------------------------------------------------------------- #
+# Número do processo informado por quem pediu a análise (números inventados)
+# --------------------------------------------------------------------------- #
+
+DO_TRT15 = cnj(sequencial="0010456", ano="2023", jtr="515", origem="0140")
+OUTRO_NUMERO = cnj(sequencial="7000001", ano="2022", jtr="826", origem="0048")
+SEM_NUMERO_NO_EDITAL = EDITAL_LIMPO.replace(f" Processo nº {PROCESSO}.", "")
+
+
+def com_numero(numero):
+    return {"id": "f-1", "nivel": "automatica", "processo_informado": numero}
+
+
+def test_processo_informado_deduz_ramo_e_tribunal_e_declara_a_origem():
+    r = rodar(docs=[], consulta=None, pedido=com_numero(DO_TRT15))
+    conferir_contrato(r)
+    assert r["fatos"]["processo"] == DO_TRT15
+    assert r["fatos"]["processo_origem"] == "número do processo informado por quem pediu a análise; não consta do anúncio"
+    assert any(DO_TRT15 in x and "informado por quem pediu a análise; não consta do anúncio" in x for x in r["limites"])
+    assert "leilao_trabalhista" in por_id(r)
+    lista = {i["id"]: i for i in r["checklist"]}
+    assert {"autos_trt15", "recursos_trt"} <= set(lista) and not {"autos_trt2", "autos_processo", "autos_trf3"} & set(lista)
+    assert lista["tribunal_processo"]["estado"] == "pendente", "o número ainda não foi visto no edital"
+    assert "confirme no edital" in lista["tribunal_processo"]["nota"]
+    assert f"Processo informado: {DO_TRT15}." in lista["autos_trt15"]["nota"]
+    so_anuncio = next(x for x in r["limites"] if x.startswith("Dados tirados só do anúncio"))
+    assert "processo" not in so_anuncio
+    assert not any("três ramos" in x for x in r["limites"])
+
+
+def test_processo_informado_vai_para_a_consulta_so_quando_falta_o_do_anuncio_e_o_dos_documentos():
+    pedido = com_numero(DO_TRT15)
+    assert motor.numero_do_processo(imovel(), [], pedido) == DO_TRT15
+    assert motor.numero_do_processo(imovel(), [], com_numero(re.sub(r"\D", "", DO_TRT15))) == DO_TRT15
+    assert motor.numero_do_processo(imovel(), [documento("edital", SEM_NUMERO_NO_EDITAL)], pedido) == DO_TRT15
+    assert motor.numero_do_processo(imovel(processo=PROCESSO), [], pedido) == PROCESSO
+    assert motor.numero_do_processo(imovel(), [documento("edital", EDITAL_LIMPO)], pedido) == PROCESSO
+    assert motor.numero_do_processo(imovel(), []) is None and motor.numero_do_processo(imovel(), [], {}) is None
+
+
+@pytest.mark.parametrize("extra, docs, fonte_do_numero", [
+    ({"processo": PROCESSO}, [], "o anúncio"),
+    ({}, [("edital", EDITAL_LIMPO)], "o edital"),
+])
+def test_processo_do_anuncio_ou_do_edital_prevalece_sobre_o_informado(extra, docs, fonte_do_numero):
+    documentos = [documento(*d) for d in docs]
+    r = rodar(imovel(**extra), docs=documentos, consulta=None, pedido=com_numero(OUTRO_NUMERO))
+    assert r["fatos"]["processo"] == PROCESSO and "processo_origem" not in r["fatos"]
+    aviso = next(x for x in r["limites"] if "foi ignorado" in x)
+    assert OUTRO_NUMERO in aviso and f"{fonte_do_numero} traz outro ({PROCESSO})" in aviso
+    # informado igual ao que já se tem: nada a dizer
+    igual = rodar(imovel(**extra), docs=documentos, consulta=None, pedido=com_numero(PROCESSO))
+    assert igual == rodar(imovel(**extra), docs=documentos, consulta=None)
+
+
+def test_processo_do_anuncio_com_digito_errado_tambem_prevalece():
+    errado = "1000123-00.2024.8.26.0100"
+    r = rodar(imovel(processo=errado), docs=[], consulta=None, pedido=com_numero(DO_TRT15))
+    assert "processo" not in r["fatos"] and "leilao_trabalhista" not in por_id(r)
+    assert any("foi ignorado" in x and errado in x for x in r["limites"])
+
+
+@pytest.mark.parametrize("numero", ["1234", "processo da vara de Atibaia", DO_TRT15.replace("-", "-0", 1),
+                                    "0010456-00.2023.5.15.0140", "123.456.789-09"])
+def test_processo_informado_invalido_e_ignorado_com_aviso(numero):
+    r = rodar(docs=[], consulta=None, pedido=com_numero(numero))
+    conferir_contrato(r)
+    assert "processo" not in r["fatos"] and "processo_origem" not in r["fatos"]
+    aviso = next(x for x in r["limites"] if "informado por quem pediu a análise foi ignorado" in x)
+    assert "NNNNNNN-DD.AAAA.J.TR.OOOO" in aviso and numero not in aviso
+    assert motor.numero_do_processo(imovel(), [], com_numero(numero)) is None
+
+
+@pytest.mark.parametrize("valor", [None, "", "   ", 12345, ["x"]])
+def test_pedido_sem_numero_informado_nao_muda_o_resultado(valor):
+    assert rodar(docs=[], consulta=None, pedido=com_numero(valor)) == rodar(
+        docs=[], consulta=None, pedido={"id": "f-1", "nivel": "automatica"})
+
+
+def test_processo_informado_de_outra_justica_nao_troca_o_ramo_do_anuncio():
+    r = rodar(imovel(ramo="trabalho", tribunal="TRT2"), docs=[], consulta=None, pedido=com_numero(OUTRO_NUMERO))
+    assert "leilao_trabalhista" in por_id(r) and "autos_trt2" in {i["id"] for i in r["checklist"]}
+    assert any("não é da Justiça do Trabalho" in x for x in r["limites"])
+
+
+def test_movimentos_do_processo_informado_dizem_de_onde_veio_o_numero():
+    movimento = {"codigo": 25, "nome": "Suspensão ou sobrestamento", "dataHora": "2026-11-01T10:00:00.000Z"}
+    r = rodar(imovel(), docs=[], consulta=consulta_boa([movimento]), pedido=com_numero(PROCESSO))
+    achado = por_id(r)["datajud_movimentos"]
+    assert f"no processo {PROCESSO} (número informado por quem pediu a análise)" in achado["o_que_vimos"]
+
+
+# --------------------------------------------------------------------------- #
 # Garantias gerais
 # --------------------------------------------------------------------------- #
 
@@ -530,6 +627,7 @@ def test_limite_de_tamanho_corta_na_ordem_e_registra():
     for regra in grande.regras:
         if regra["gravidade"] == "info":
             regra["por_que_importa"] = "x" * 45_000
+            regra.pop("por_que_partes", None)
     edital = EDITAL_FRACAO
     r = rodar(docs=[documento("edital", edital)], catalogo=grande)
     assert len(json.dumps(r, ensure_ascii=False).encode()) <= motor.MAX_BYTES_RESULTADO
@@ -542,6 +640,7 @@ def test_limite_de_tamanho_vale_mesmo_no_pior_caso():
     grande = copy.deepcopy(CATALOGO)
     for regra in grande.regras:
         regra["por_que_importa"] = "x" * 90_000
+        regra.pop("por_que_partes", None)
     r = rodar(imovel(sinais=["ocupado", "fracao_ideal", "arrendamento"]), catalogo=grande)
     assert len(json.dumps(r, ensure_ascii=False).encode()) <= motor.MAX_BYTES_RESULTADO
     assert any("críticos foram retirados" in x or "de atenção foram retirados" in x for x in r["limites"])
@@ -654,6 +753,40 @@ def test_referencias_seguem_a_modalidade_da_venda():
     assert outro["ocupado"]["base_legal"] == CATALOGO.por_sinal["ocupado"]["base_legal"]
 
 
+def test_texto_do_achado_traz_so_o_que_vale_para_a_modalidade_da_venda():
+    sinais = ["ocupado", "debitos_arrematante", "indisponibilidade"]
+    vendas = {m: por_id(rodar(imovel(modalidade=m, sinais=sinais), docs=[]))
+              for m in ("judicial", "extrajudicial", "venda_direta", "licitacao")}
+    ocupado = {m: a["ocupado"]["por_que_importa"] for m, a in vendas.items()}
+    assert "imissão na posse" in ocupado["judicial"]
+    assert "extrajudicial" not in ocupado["judicial"] and "Caixa" not in ocupado["judicial"]
+    assert "60 dias" in ocupado["extrajudicial"] and "leilão judicial" not in ocupado["extrajudicial"]
+    assert ocupado["venda_direta"] == ocupado["licitacao"]
+    assert "Caixa" in ocupado["licitacao"] and "60 dias" not in ocupado["licitacao"]
+    assert "Tema Repetitivo 1.134" in vendas["judicial"]["debitos_arrematante"]["por_que_importa"]
+    assert "Tema Repetitivo 1.134" not in vendas["venda_direta"]["debitos_arrematante"]["por_que_importa"]
+    assert "perguntar ao vendedor" not in vendas["judicial"]["indisponibilidade"]["o_que_fazer"]
+    assert "juízo da execução" not in vendas["extrajudicial"]["indisponibilidade"]["o_que_fazer"]
+    outro = por_id(rodar(imovel(modalidade="outro", sinais=sinais), docs=[]))
+    assert outro["ocupado"]["por_que_importa"] == CATALOGO.por_sinal["ocupado"]["por_que_importa"]
+
+
+def test_nota_do_ramo_continua_depois_do_texto_da_modalidade():
+    pracas = [{"n": 2, "data": "2027-01-25T14:00:00-03:00", "lance_min": 600000.0}]
+    vil = por_id(rodar(imovel(ramo="trabalho", pracas=pracas), docs=[]))["preco_vil_risco"]["por_que_importa"]
+    regra = CATALOGO.por_sinal["preco_vil_risco"]
+    assert vil == f"{regra['por_que_partes'][0]['texto']} {regra['notas_ramo']['trabalho']}"
+
+
+def test_catalogo_sem_partes_continua_funcionando():
+    antigo = copy.deepcopy(CATALOGO)
+    for regra in antigo.regras:
+        regra.pop("por_que_partes", None)
+        regra.pop("o_que_fazer_partes", None)
+    ocupado = por_id(rodar(imovel(sinais=["ocupado"]), docs=[], catalogo=antigo))["ocupado"]
+    assert ocupado["por_que_importa"] == CATALOGO.por_sinal["ocupado"]["por_que_importa"]
+
+
 def test_indisponibilidade_e_lote_em_area_maior_viram_achados_proprios():
     edital = EDITAL_LIMPO + ("Consta indisponibilidade de bens averbada na matrícula do imóvel.\n"
                              "O lote corresponde a uma área a ser desmembrada da matrícula.\n")
@@ -677,6 +810,7 @@ def test_indisponibilidade_e_lote_em_area_maior_viram_achados_proprios():
 def test_custos_trazem_o_que_falta_confirmar_sem_colchetes():
     itens = {i["id"]: i for i in rodar()["custos"]["itens"]}
     assert itens["itbi"]["confirmar"] == "A alíquota e a base de cálculo na lei do município do imóvel."
-    assert "Comissão do leiloeiro" in itens["comissao"]["nota"] and "confirmar" not in itens["outros"]
+    assert itens["comissao"]["nota"] == "Percentual fixado no edital. O app parte de 5%."
+    assert "confirmar" not in itens["outros"]
     sem_lance = rodar(imovel(pracas=[], lance_min=None), docs=[], consulta=None)["custos"]["itens"]
     assert any(i.get("confirmar") for i in sem_lance) and all("[" not in i["nota"] for i in sem_lance)

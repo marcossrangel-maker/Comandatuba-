@@ -302,9 +302,49 @@ def test_sem_divergencia_o_item_segue_a_praca_principal():
     assert "outro anúncio" not in para_markdown(rel)
 
 
-def test_cabecalho_diz_de_quando_sao_as_contagens():
+def test_o_fim_do_texto_diz_de_quando_sao_as_contagens():
     md = para_markdown(montar([]))
-    assert 'Contagens de dias ("hoje", "amanhã", "em N dias") feitas a partir de 10/01/2027.' in md
+    frase = 'Contagens de dias ("hoje", "amanhã", "em N dias") feitas a partir de 10/01/2027.'
+    assert md.count(frase) == 1 and md.index(frase) > md.index("## Mudanças nos acompanhados")
+    assert md.rstrip().splitlines()[-1].startswith(frase)
+
+
+def _com_lance_menor(ident="a", **outro):
+    div = {"lance_min": 700_000, "fonte": "Site Fictício", "url": "https://exemplo.invalid/b", "data": None, **outro}
+    return imovel(ident, dias=40, lance_divergente=div)
+
+
+def test_lance_menor_em_outro_anuncio_do_acompanhado():
+    rel = montar([_com_lance_menor("a"), _com_lance_menor("b")], catalogo=[{"id": "a", "etapa": "interesse"}])
+    (alerta,) = rel["alertas"]
+    assert "outro anúncio do mesmo imóvel com lance mínimo menor: R$ 700.000" in alerta
+    assert "[Site Fictício](https://exemplo.invalid/b)" in alerta and "R$ 750.000" in alerta
+    assert para_markdown(rel).count("com lance mínimo menor") == 1
+    json.dumps(rel)
+    # sem interesse: ninguém acompanha, a data do outro já passou, não é menor
+    assert montar([_com_lance_menor()])["alertas"] == []
+    for outro in (dict(data="2027-01-09T10:00:00-03:00"), dict(lance_min=750_000), dict(lance_min=None)):
+        assert montar([_com_lance_menor(**outro)], catalogo=[{"id": "a", "etapa": "interesse"}])["alertas"] == []
+
+
+def test_anuncio_acompanhado_que_foi_reunido_a_outro_continua_acompanhado():
+    unido = imovel("fica", dias=2, outras_fontes=[{"fonte": "f", "url": "https://exemplo.invalid/x", "id": "saiu"}])
+    evento = {"quando": "2027-01-09T07:00:00-03:00", "id": "saiu", "tipo": "preco", "titulo": "Sítio", "de": 1, "para": 2}
+    rel = montar([unido], mudancas=[evento], catalogo=[{"id": "saiu", "etapa": "interesse", "resumo": {"titulo": "Sítio"}}])
+    assert [i["id"] for i in rel["proximos"] if i["acompanhado"]] == ["fica"]
+    assert rel["resumo"]["acompanhados"] == 1 and not any("não aparece" in a for a in rel["alertas"])
+    assert [e["id"] for e in rel["mudancas_acompanhados"]] == ["fica"]
+    # acompanhando os dois, é um só e vale o acompanhamento do que ficou
+    rel = montar([unido], catalogo=[{"id": "saiu", "etapa": "interesse"}, {"id": "fica", "etapa": "arrematado"}])
+    assert rel["resumo"]["acompanhados"] == 1 and rel["alertas"] == []
+
+
+def test_descartar_o_anuncio_absorvido_vale_para_o_registro_que_ficou():
+    unido = imovel("fica", dias=2, outras_fontes=[{"fonte": "f", "url": "https://exemplo.invalid/x", "id": "saiu"}])
+    assert [i["id"] for i in montar([unido])["proximos"]] == ["fica"]
+    assert montar([unido], catalogo=[{"id": "saiu", "etapa": "descartado"}])["proximos"] == []
+    rel = montar([unido], catalogo=[{"id": "saiu", "etapa": "descartado"}, {"id": "fica", "etapa": "interesse"}])
+    assert [i["id"] for i in rel["proximos"]] == ["fica"]
 
 
 def test_rotulos_dos_sinais_novos():

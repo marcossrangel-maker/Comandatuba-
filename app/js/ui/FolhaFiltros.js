@@ -6,10 +6,10 @@
  * Aberta pela tela Buscas (telas/buscas/edicao.js guarda a edição em `campos`), a folha diz qual busca está em
  * edição e o botão principal grava nela.
  */
-import { html, useMemo, useState } from "../lib/preact-htm.js";
+import { html, useMemo, useRef, useState } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
 import { termoDoGlossario, usarRegras } from "../nucleo/regras.js";
-import { contar, filtroEhPadrao, filtrosIguais, normalizarFiltro } from "../dominio/filtros.js";
+import { contar, descreverFiltro, filtroEhPadrao, filtroPadrao, filtrosIguais, normalizarFiltro } from "../dominio/filtros.js";
 import {
   MODALIDADES,
   SINAIS,
@@ -21,6 +21,8 @@ import {
   rotuloSinal,
   rotuloTipoPlural,
 } from "../dominio/formato.js";
+import { LIMITE_NOME, erroDoNome } from "../telas/buscas/calculo.js";
+import { criteriosDoPerfil } from "../telas/explorar/perfil-filtro.js";
 import { Botao } from "./Botao.js";
 import { Campo } from "./Campo.js";
 import { CampoMunicipios } from "./CampoMunicipios.js";
@@ -47,6 +49,8 @@ const SINAIS_SEMPRE_VISIVEIS = 5;
 const REGIOES_SEMPRE_VISIVEIS = 6;
 /** Campo onde a tela Buscas guarda a edição em curso: {id: string | null, original, anterior}. */
 const CAMPO_EDICAO = "buscas-edicao";
+/** Nome em edição: telas/buscas/edicao.js o preenche ao abrir e o apaga ao fechar. */
+const CAMPO_NOME = "salvar-busca-nome";
 
 /** Palavras do glossário ligadas a cada parte da folha. */
 const TERMOS_DO_LEILAO = [
@@ -133,8 +137,20 @@ function VerMais({ aberto, rotulo, aoAlternar, idTeste }) {
   >`;
 }
 
+/** Preenche os critérios com o perfil salvo em Ajustes. Sem perfil, não aparece. */
+function UsarPerfil({ perfil, filtro, aoUsar }) {
+  const criterios = useMemo(() => criteriosDoPerfil(perfil), [perfil]);
+  if (!criterios) return null;
+  const emUso = Object.keys(criterios).every((campo) => filtro[campo] === criterios[campo]);
+  const resumo = descreverFiltro({ ...filtroPadrao(), ...criterios }).join(" · ");
+  return html`<div class="filtros-perfil" data-teste="perfil">
+    <${Botao} variante="secundario" tamanho="pequeno" icone="filtros" onClick=${() => aoUsar(criterios)} data-teste="usar-perfil">Usar meu perfil<//>
+    <p class="filtros-ajuda" role="status">${emUso ? "Em uso: " : ""}${resumo}</p>
+  </div>`;
+}
+
 export function FolhaFiltros({ aoFechar, inerte }) {
-  const { dados, rascunho, filtro, municipios, nomeMunicipio, agora, buscas, campos, acoes } = usarEstado();
+  const { dados, rascunho, filtro, municipios, nomeMunicipio, agora, buscas, campos, config, acoes } = usarEstado();
   const f = rascunho ?? filtro;
   const editar = acoes.editarRascunho;
   const [todosOsSinais, definirTodosOsSinais] = useState(false);
@@ -143,6 +159,10 @@ export function FolhaFiltros({ aoFechar, inerte }) {
   const [salvando, definirSalvando] = useState(false);
   const edicao = campos[CAMPO_EDICAO] ?? null;
   const editada = edicao?.id ? (buscas.find((b) => b.id === edicao.id) ?? null) : null;
+
+  const nome = editada ? (campos[CAMPO_NOME] ?? editada.nome) : "";
+  const [erroNome, definirErroNome] = useState("");
+  const refNome = useRef(null);
 
   const total = useMemo(() => contar(dados.imoveis, f, agora), [dados.imoveis, f, agora]);
 
@@ -194,17 +214,25 @@ export function FolhaFiltros({ aoFechar, inerte }) {
   const mostrar = semContagem ? "Aplicar filtros" : total === 0 ? "Nenhum imóvel" : `Mostrar ${quantos}`;
   const ver = semContagem ? "Ver sem salvar" : total === 0 ? "Nenhum imóvel" : `Ver ${quantos}`;
 
-  /** Grava os critérios na busca em edição. O filtro em uso no Explorar volta a ser o de antes. */
+  /** Grava o nome e os critérios na busca em edição. O filtro em uso no Explorar volta a ser o de antes. */
   const salvarAlteracoes = async () => {
     if (salvando) return;
+    const problema = erroDoNome(nome, buscas, editada.id);
+    if (problema) {
+      // O botão está no rodapé e o campo, no alto da folha: o foco leva até ele.
+      definirErroNome(problema);
+      refNome.current?.querySelector("input")?.focus();
+      return;
+    }
     const criterios = normalizarFiltro(f);
-    if (filtrosIguais(editada, criterios)) {
+    const limpo = nome.trim();
+    if (limpo === editada.nome && filtrosIguais(editada, criterios)) {
       acoes.fecharFolhas();
       acoes.avisar("Nada mudou nesta busca");
       return;
     }
     definirSalvando(true);
-    const resposta = await acoes.atualizarBusca(editada.id, criterios);
+    const resposta = await acoes.atualizarBusca(editada.id, { ...criterios, nome: limpo });
     definirSalvando(false);
     if (!resposta.ok) return; // a ação já avisou o motivo; a folha fica aberta para tentar de novo
     // Se o Explorar já estava com esta busca, ele passa a usar os critérios novos.
@@ -247,6 +275,22 @@ export function FolhaFiltros({ aoFechar, inerte }) {
     rodape=${rodape}
   >
     <div class="filtros">
+      ${editada
+        ? html`<div class="filtros-nome" ref=${refNome}>
+            <${Campo}
+              rotulo="Nome da busca"
+              valor=${nome}
+              aoMudar=${(texto) => {
+                definirErroNome("");
+                acoes.guardarCampo(CAMPO_NOME, texto);
+              }}
+              erro=${erroNome}
+              maxlength=${LIMITE_NOME}
+              data-teste="nome-da-edicao"
+            />
+          </div>`
+        : null}
+      <${UsarPerfil} perfil=${config.perfil} filtro=${f} aoUsar=${editar} />
       <${Secao} titulo="O que você procura">
         <${CampoMunicipios}
           lista=${listaMunicipios}
@@ -282,9 +326,9 @@ export function FolhaFiltros({ aoFechar, inerte }) {
       <//>
 
       <${Secao} titulo="Distância e região">
-        <${Subgrupo} rotulo="Distância máxima da capital, em km">
+        <${Subgrupo} rotulo="Distância máxima da capital, em km (em linha reta)" ajuda="Pela estrada, o caminho é mais longo.">
           <${Segmentado}
-            rotulo="Distância máxima da capital, em km"
+            rotulo="Distância máxima da capital, em km, em linha reta"
             opcoes=${opcoesNumericas(DISTANCIAS, f.dist_max_km, { qualquerNoFim: true })}
             valor=${f.dist_max_km}
             aoMudar=${(v) => editar({ dist_max_km: v })}

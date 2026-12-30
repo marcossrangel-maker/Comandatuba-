@@ -211,7 +211,7 @@ POSITIVOS = {
         "Imóvel sem benfeitorias, fração ideal de 50% do imóvel.",
         "20% (vinte por cento) da nua propriedade do imóvel.",
         "Fração de 5% pertencente ao executado de um lote de terras.",
-        "(25%) Imóvel Rural, Estância Ramos.",
+        "(25%) Imóvel Rural, Estância Modelo.",
     ],
     "direitos_possessorios": [
         "Direitos possessórios sobre uma gleba.",

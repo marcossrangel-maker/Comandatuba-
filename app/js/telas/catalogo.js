@@ -1,6 +1,6 @@
 /**
  * Tela Catálogo: os imóveis acompanhados, em agenda (pela próxima data) ou por etapa. No alto, o que precisa de
- * decisão nos próximos dias e os avisos (análise pronta, anúncio que saiu do site).
+ * decisão nos próximos dias e os avisos (análise pronta, anúncio que saiu do site). No fim, os vistos recentemente.
  * As regras são funções puras em telas/catalogo/agenda.js e telas/catalogo/pendencias.js.
  */
 import { html, useMemo } from "../lib/preact-htm.js";
@@ -19,8 +19,9 @@ import { agruparPorData, agruparPorEtapa, alertasDe, textoDaData } from "./catal
 import { FolhaExportar } from "./catalogo/FolhaExportar.js";
 import { FolhaItem, FolhaRemover } from "./catalogo/FolhaItem.js";
 import { ItemCatalogo } from "./catalogo/ItemCatalogo.js";
-import { DIAS_DE_DECISAO, precisamDeDecisao, textoDaDecisao } from "./catalogo/pendencias.js";
+import { DIAS_DE_DECISAO, precisamDeDecisao, textoDasPendencias } from "./catalogo/pendencias.js";
 import { usarItens } from "./catalogo/usarItens.js";
+import { VistosRecentemente } from "./catalogo/Vistos.js";
 
 export const folhas = {
   "catalogo-item": FolhaItem,
@@ -47,7 +48,7 @@ function Decisao({ item }) {
   const conteudo = html`<span class="catalogo-decisao-texto">
       <span class="catalogo-decisao-titulo">${item.titulo}</span>
       <span class="catalogo-decisao-data"><span>${textoDaData(item)}</span><${Contagem} urgencia=${item.prazo.urgencia} /></span>
-      <span class="catalogo-decisao-falta" data-teste="decisao-falta">${textoDaDecisao(item.pendencias, item.sinais)}</span>
+      <span class="catalogo-decisao-falta" data-teste="decisao-falta">${textoDasPendencias(item.pendencias, item.sinais)}</span>
       ${item.prazo.divergente ? html`<span class="catalogo-decisao-data-outra">Data de outro anúncio do mesmo imóvel: confirme.</span>` : null}
     </span>
     <${Icone} nome="seta-direita" tamanho=${20} />`;
@@ -58,9 +59,12 @@ function Decisao({ item }) {
   </li>`;
 }
 
+/** O que o bloco mostra agora: o cartão desses imóveis não repete a linha. */
+const decisoesVisiveis = (itens, tudo) => (tudo ? itens : itens.slice(0, MAXIMO_DE_DECISOES));
+
 function PrecisaDeDecisao({ itens, tudo, aoAlternar }) {
   if (!itens.length) return null;
-  const visiveis = tudo ? itens : itens.slice(0, MAXIMO_DE_DECISOES);
+  const visiveis = decisoesVisiveis(itens, tudo);
   return html`<section class="catalogo-decisoes" aria-labelledby="catalogo-decisoes-titulo" data-teste="precisa-de-decisao">
     <div class="catalogo-decisoes-topo">
       <h2 class="catalogo-decisoes-titulo" id="catalogo-decisoes-titulo"><${Icone} nome="relogio" tamanho=${20} />Precisa de decisão</h2>
@@ -81,7 +85,7 @@ function conteudoDoAlerta({ tipo, item }) {
   if (tipo === "dd") {
     const info = item.dd.semaforo ? semaforoInfo(item.dd.semaforo) : null;
     const tom = info && info.tom !== "contorno" ? info.tom : "neutro";
-    return { icone: info ? info.icone : "escudo", tom, texto: `Due diligence pronta${info ? `: ${info.rotulo.toLowerCase()}` : ""}.`, acao: "Ler" };
+    return { icone: info ? info.icone : "escudo", tom, texto: `Análise do imóvel pronta${info ? `: ${info.rotulo.toLowerCase()}` : ""}.`, acao: "Ler" };
   }
   const texto = item.fora === "removido" ? "Saiu do site do leiloeiro." : "Não aparece mais na coleta.";
   return { icone: "alerta", tom: "atencao", texto, acao: "Conferir" };
@@ -120,7 +124,7 @@ function Alertas({ alertas }) {
 
 /* ------------------------------------------------------------------ grupos */
 
-function Grupo({ grupo, aberto, aoAlternar }) {
+function Grupo({ grupo, aberto, aoAlternar, noBloco }) {
   const { acoes } = usarEstado();
   const idLista = `catalogo-grupo-${grupo.id}`;
   const cabeca = html`<span>${grupo.titulo}</span><span class="catalogo-grupo-total">${grupo.itens.length}</span>`;
@@ -134,7 +138,7 @@ function Grupo({ grupo, aberto, aoAlternar }) {
         : cabeca}
     </h2>
     <ul class="catalogo-lista" id=${idLista} hidden=${!visivel}>
-      ${visivel ? grupo.itens.map((item) => html`<${ItemCatalogo} key=${item.id} item=${item} acoes=${acoes} />`) : null}
+      ${visivel ? grupo.itens.map((item) => html`<${ItemCatalogo} key=${item.id} item=${item} acoes=${acoes} noBloco=${noBloco.has(item.id)} />`) : null}
     </ul>
   </section>`;
 }
@@ -156,6 +160,7 @@ function EsqueletoLista() {
 function Conteudo({ itens, visao, abertos, decisoes, mudarTela }) {
   const { dados, banco, acoes } = usarEstado();
   const aDecidir = useMemo(() => precisamDeDecisao(itens), [itens]);
+  const noBloco = useMemo(() => new Set(decisoesVisiveis(aDecidir, decisoes).map((i) => i.id)), [aDecidir, decisoes]);
   const alertas = useMemo(() => alertasDe(itens), [itens]);
   const grupos = useMemo(() => (visao === "etapas" ? agruparPorEtapa(itens) : agruparPorData(itens)), [itens, visao]);
 
@@ -176,7 +181,8 @@ function Conteudo({ itens, visao, abertos, decisoes, mudarTela }) {
       texto="Toque no coração de um imóvel em Explorar. Ele aparece aqui com a data do leilão, seu limite e o que falta conferir."
       acao=${{ rotulo: "Procurar imóveis", href: hrefDe("explorar") }}
       data-teste="catalogo-vazio"
-    />`;
+    />
+    <${VistosRecentemente} />`;
   }
   if (dados.fase === "carregando") return html`<${EsqueletoLista} />`;
 
@@ -193,13 +199,15 @@ function Conteudo({ itens, visao, abertos, decisoes, mudarTela }) {
       (grupo) => html`<${Grupo}
         key=${`${visao}-${grupo.id}`}
         grupo=${grupo}
+        noBloco=${noBloco}
         aberto=${abertos.includes(`${visao}-${grupo.id}`)}
         aoAlternar=${() => {
           const chave = `${visao}-${grupo.id}`;
           mudarTela({ abertos: abertos.includes(chave) ? abertos.filter((c) => c !== chave) : [...abertos, chave] });
         }}
       />`,
-    )}`;
+    )}
+    <${VistosRecentemente} />`;
 }
 
 export default function TelaCatalogo() {

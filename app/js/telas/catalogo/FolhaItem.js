@@ -5,6 +5,7 @@
  */
 import { html, useEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
+import { documentoDoImovel } from "../../nucleo/reunidos.js";
 import { hrefDe } from "../../nucleo/rotas.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { ETAPAS, moeda, rotuloEtapa, rotuloModalidade, rotuloPraca, rotuloSinal } from "../../dominio/formato.js";
@@ -19,8 +20,8 @@ import { Icone } from "../../ui/icones.js";
 import { Marcacao } from "../../ui/Interruptor.js";
 import { AvisoCatalogo } from "../../ui/Referencias.js";
 import { Selo } from "../../ui/Selo.js";
-import { itensDoChecklist, progresso, textoDaData, textoDaLista, textoDaOrigem, textoDaOutraData } from "./agenda.js";
-import { AvisoDeData } from "./pecas.js";
+import { itensDoChecklist, progresso, textoDaData, textoDaLista, textoDaOrigem, textoDaOutraData, textoDoLanceMenor } from "./agenda.js";
+import { AvisoDeData, AvisoDeLance } from "./pecas.js";
 import { usarCampoAutomatico } from "../../ui/usarCampoAutomatico.js";
 import { usarItens } from "./usarItens.js";
 
@@ -60,7 +61,7 @@ function temConteudo(doc) {
 }
 
 export function FolhaItem({ dados, aoFechar, inerte }) {
-  const { acoes, banco } = usarEstado();
+  const { acoes, banco, dados: { porId } } = usarEstado();
   const { itens, regras, resultados } = usarItens();
   const [situacao, definirSituacao] = useState(null);
   const item = itens.find((i) => i.id === dados?.id) ?? null;
@@ -101,7 +102,7 @@ export function FolhaItem({ dados, aoFechar, inerte }) {
       gravar=${gravar}
       aoMudarSituacao=${definirSituacao}
       regras=${regras}
-      analise=${resultados.find((d) => d.id === item.id) ?? null}
+      analise=${documentoDoImovel(resultados, item.id, porId)}
     />
   <//>`;
 }
@@ -148,6 +149,8 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
     : `${rotuloMinimo} não informado.`;
   const site = atributosLinkExterno(item.url);
   const outroAnuncio = atributosLinkExterno(item.prazo.divergente?.url);
+  // O lance menor costuma estar no mesmo anúncio da outra data: um endereço só, um link só.
+  const comLanceMenor = item.outroLance && item.outroLance.url !== item.prazo.divergente?.url ? atributosLinkExterno(item.outroLance.url) : null;
   const data = textoDaData(item);
   const origem = textoDaOrigem(item);
 
@@ -156,11 +159,13 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
       <p class="catalogo-folha-data">${data ? html`<span>${data}</span>` : null}<${Contagem} urgencia=${item.prazo.urgencia} /></p>
       <${Evento} item=${item} />
       <${AvisoDeData} texto=${textoDaOutraData(item)} />
+      <${AvisoDeLance} texto=${textoDoLanceMenor(item)} />
       ${origem ? html`<p class="catalogo-folha-apoio">${origem}</p>` : null}
       <p class="catalogo-folha-links">
         <a class="catalogo-folha-link" href=${hrefDe("imovel", item.id)} data-teste="catalogo-ver-imovel">Ver o imóvel<${Icone} nome="seta-direita" tamanho=${18} /></a>
         ${site ? html`<a class="catalogo-folha-link" ...${site}>Site do leilão<${Icone} nome="link-externo" tamanho=${16} /></a>` : null}
         ${outroAnuncio ? html`<a class="catalogo-folha-link" ...${outroAnuncio} data-teste="catalogo-outro-anuncio">Ver o outro anúncio<${Icone} nome="link-externo" tamanho=${16} /></a>` : null}
+        ${comLanceMenor ? html`<a class="catalogo-folha-link" ...${comLanceMenor} data-teste="catalogo-anuncio-menor">Ver o anúncio com lance menor<${Icone} nome="link-externo" tamanho=${16} /></a>` : null}
       </p>
     </section>
 

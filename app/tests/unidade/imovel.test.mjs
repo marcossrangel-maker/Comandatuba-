@@ -25,6 +25,8 @@ import {
   ramoDe,
   tribunalDe,
   trechoDoSinal,
+  lerProcesso,
+  comProcessoInformado,
 } from "../../js/dominio/imovel.js";
 
 const AGORA = "2026-12-29T10:00:00-03:00";
@@ -382,6 +384,36 @@ test("ramoDe e tribunalDe: campo do contrato, depois o número CNJ, só em leil�
   assert.equal(ramoDe({ modalidade: "extrajudicial", ramo: "federal" }), null);
   assert.equal(tribunalDe({ modalidade: "venda_direta", tribunal: "TRF3" }), null);
   assert.equal(ramoDe(null), null);
+});
+
+test("lerProcesso aceita o formato CNJ, com ou sem pontuação, e confere os dígitos", () => {
+  const numero = "0010777-93.2023.5.15.0099";
+  assert.deepEqual(lerProcesso(` ${numero} `), { valor: numero, problema: "" });
+  assert.deepEqual(lerProcesso("00107779320235150099"), { valor: numero, problema: "" });
+  assert.deepEqual(lerProcesso("0010777-39.2023.5.15.0099"), { valor: "", problema: "digito" });
+  for (const ruim of ["123", "0010777-93.2023.5.15", "processo 0010777-93.2023.5.15.0099", "0010777 93 2023 5 15 0099"]) {
+    assert.deepEqual(lerProcesso(ruim), { valor: "", problema: "formato" }, ruim);
+  }
+  for (const vazio of ["", "   ", null, undefined, 5]) assert.deepEqual(lerProcesso(vazio), { valor: "", problema: "" });
+});
+
+test("comProcessoInformado completa a Justiça sem trocar o que o anúncio diz", () => {
+  const pedido = { processo_informado: "0010777-93.2023.5.15.0099" };
+  const semNada = { id: "x", modalidade: "judicial", processo: null };
+  const completo = comProcessoInformado(semNada, pedido);
+  assert.deepEqual([ramoDe(completo), tribunalDe(completo), completo.ramo_informado, completo.processo], ["trabalho", "TRT15", true, null]);
+  const estadual = comProcessoInformado({ ...semNada, ramo: "estadual" }, pedido);
+  assert.deepEqual([ramoDe(estadual), tribunalDe(estadual), estadual.ramo_informado], ["estadual", null, false], "ramo do anúncio prevalece");
+  for (const [imovel, p] of [
+    [{ ...semNada, processo: "1000777-25.2024.8.26.0099" }, pedido],
+    [{ ...semNada, modalidade: "extrajudicial" }, pedido],
+    [semNada, { processo_informado: "0010777-39.2023.5.15.0099" }],
+    [semNada, {}],
+    [semNada, null],
+    [undefined, pedido],
+  ]) {
+    assert.equal(comProcessoInformado(imovel, p), imovel);
+  }
 });
 
 test("trechoDoSinal devolve a origem registrada na coleta, ou vazio", () => {

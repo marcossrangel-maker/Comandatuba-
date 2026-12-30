@@ -1,18 +1,18 @@
 /** Documentos e links, descrição do anúncio, histórico e outras fontes. */
 import { html, useLayoutEffect, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { usarRegras } from "../../nucleo/regras.js";
+import { consultasDosAutos, usarRegras } from "../../nucleo/regras.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
 import { hrefDe } from "../../nucleo/rotas.js";
 import { dataCurta, dataHoraBreve, juntarValores, moeda, plural, rotuloStatus, tituloCurto } from "../../dominio/formato.js";
 import { nomeDaFonte } from "../../dominio/fontes.js";
-import { situacao, tribunalDe } from "../../dominio/imovel.js";
+import { situacao } from "../../dominio/imovel.js";
 import { Botao } from "../../ui/Botao.js";
 import { copiarComAviso } from "../../ui/Copiar.js";
 import { Icone } from "../../ui/icones.js";
 import { classes, usarId } from "../../ui/util.js";
-import { buscaNoMapa, documentosAusentes, documentosDe, dominioDe, historicoDe, processoDoTjsp } from "./calculos.js";
-import { agruparOutrasFontes } from "./fontes-calculo.js";
+import { buscaNoMapa, documentosAusentes, documentosDe, dominioDe, historicoDe, reais } from "./calculos.js";
+import { dataDaLinha, linhasDeOutrasFontes } from "./fontes-calculo.js";
 import { OutraData } from "./OutraData.js";
 import { NomesExplicados } from "./Termos.js";
 import { Secao } from "./Secao.js";
@@ -33,38 +33,67 @@ function LinhaLink({ icone, titulo, apoio, url, teste }) {
   </li>`;
 }
 
-/** Consultas dos autos no portal do tribunal em que o processo corre, conforme a lista do catálogo. */
-function consultasDoProcesso(catalogo, imovel) {
-  const tribunal = tribunalDe(imovel) ?? (processoDoTjsp(imovel.processo) ? "TJSP" : null);
-  if (!catalogo || !tribunal) return [];
-  return catalogo.checklist.filter((i) => i.tribunal === tribunal && i.id.startsWith("autos_") && i.url);
-}
+/** Links para consultar os autos, com o número do processo à mão ou não. */
+const linksDosAutos = (consultas, comNumero) =>
+  consultas.map(
+    (item, i) => html`<${LinhaLink}
+      key=${item.id}
+      icone="martelo"
+      titulo=${comNumero && i === 0 && item.id === "autos_processo" ? "Consultar processo" : item.titulo}
+      apoio=${[dominioDe(item.url), item.url_confirmada === false ? "endereço a conferir" : ""].filter(Boolean).join(", ")}
+      url=${item.url}
+      teste=${`consulta-${item.id}`}
+    />`,
+  );
 
 /** Número do processo com cópia: os portais abrem em um formulário, e o número precisa ser colado lá. */
 function Processo({ imovel }) {
-  const { processo } = imovel;
+  const informado = !imovel.processo;
+  const processo = informado ? imovel.processo_informado : imovel.processo;
   const { acoes } = usarEstado();
   const { catalogo } = usarRegras();
-  const consultas = consultasDoProcesso(catalogo, imovel);
+  // Há processo: para achar o portal vale a leitura de leilão judicial, mesmo que o anúncio não diga a modalidade.
+  const consultas = consultasDosAutos(catalogo, { ...imovel, modalidade: "judicial" });
   return html`<li class="detalhe-processo" data-teste="processo">
       <span class="detalhe-link-texto">
-        <span class="texto-apoio">Processo</span>
+        <span class="texto-apoio">${informado ? "Processo informado por você:" : "Processo"}</span>
         <span class="detalhe-link-titulo detalhe-numeral">${processo}</span>
+        ${informado ? html`<span class="texto-apoio">O anúncio não traz o número: confira no edital se é o deste leilão.</span>` : null}
         ${consultas.length ? null : html`<span class="texto-apoio">Consulte no portal do tribunal onde ele corre.</span>`}
       </span>
       <${Botao} variante="fantasma" tamanho="pequeno" data-teste="copiar-processo"
         onClick=${() => copiarComAviso(acoes, processo, "Número do processo copiado")}>Copiar<span class="so-leitor"> número do processo</span><//>
     </li>
-    ${consultas.map(
-      (item, i) => html`<${LinhaLink}
-        key=${item.id}
-        icone="martelo"
-        titulo=${i === 0 && item.id === "autos_processo" ? "Consultar processo" : item.titulo}
-        apoio=${[dominioDe(item.url), item.url_confirmada === false ? "endereço a conferir" : ""].filter(Boolean).join(", ")}
-        url=${item.url}
-        teste=${`consulta-${item.id}`}
-      />`,
-    )}`;
+    ${linksDosAutos(consultas, true)}`;
+}
+
+/**
+ * O que fazer quando faltam o edital, a matrícula ou o processo: abrir o anúncio de origem, consultar os autos
+ * no tribunal (com o endereço que o checklist do catálogo traz) e anotar o que achar.
+ */
+function OndeProcurar({ imovel }) {
+  const { catalogo: acompanhados, acoes } = usarEstado();
+  const { catalogo } = usarRegras();
+  const semProcesso = imovel.modalidade === "judicial" && !imovel.processo && !imovel.processo_informado;
+  const falta = semProcesso || documentosAusentes(imovel).some((d) => d.termo === "edital" || d.termo === "matricula");
+  if (!falta) return null;
+  const consultas = semProcesso ? consultasDosAutos(catalogo, imovel) : [];
+  const acompanha = acompanhados.has(imovel.id);
+  return html`<div class="detalhe-onde" data-teste="onde-procurar">
+    <h3 class="detalhe-subtitulo">Onde procurar</h3>
+    <ul class="detalhe-links">
+      <${LinhaLink} icone="link-externo" titulo="Anúncio de origem" apoio=${dominioDe(imovel.url)} url=${imovel.url} teste="onde-anuncio" />
+      ${linksDosAutos(consultas, false)}
+    </ul>
+    <p class="texto-apoio">
+      ${semProcesso ? "Se achar o número do processo, informe ao pedir a análise do imóvel. " : ""}Anote o que achar em
+      "Checklist e anotações"${acompanha ? "." : ", que aparece quando você acompanha o imóvel."}
+    </p>
+    ${acompanha
+      ? html`<${Botao} variante="fantasma" tamanho="pequeno" aria-haspopup="dialog"
+          onClick=${() => acoes.abrirFolha("catalogo-item", { id: imovel.id, foco: "checklist" })} data-teste="onde-anotar">Abrir checklist e anotações<//>`
+      : null}
+  </div>`;
 }
 
 /** @param {{imovel: object}} props */
@@ -91,9 +120,10 @@ export function Documentos({ imovel }) {
             <${Icone} nome="info" tamanho=${22} /><span>Sem link no anúncio: <${NomesExplicados} itens=${ausentes} />.</span>
           </li>`
         : null}
-      ${imovel.processo ? html`<${Processo} imovel=${imovel} />` : null}
+      ${imovel.processo || imovel.processo_informado ? html`<${Processo} imovel=${imovel} />` : null}
       ${mapa ? html`<${LinhaLink} icone="mapa" titulo="Ver no mapa" apoio=${mapa.apoio} url=${mapa.url} teste="ver-mapa" />` : null}
     </ul>
+    <${OndeProcurar} imovel=${imovel} />
   <//>`;
 }
 
@@ -148,22 +178,38 @@ export function Historico({ id, primeiraVez }) {
   <//>`;
 }
 
-/** Vários anúncios do mesmo site: uma linha que abre a lista, para não tomar a tela. */
-function GrupoDeAnuncios({ grupo }) {
-  return html`<li>
+/** Data, valor e site de uma linha da tabela, com a marca do que não bate com o anúncio mostrado. */
+function TextoDaLinha({ linha }) {
+  return html`<span class="detalhe-link-texto">
+    <span class="detalhe-link-titulo detalhe-fonte-dados">
+      <span>${linha.data || "Sem data"}</span> · <span>${linha.lance || "Sem valor"}</span> · ${" "}
+      <span>${linha.site} (${plural(linha.itens.length, "anúncio", "anúncios")})</span>
+    </span>
+    ${linha.difere ? html`<span class="detalhe-fonte-difere"><${Icone} nome="alerta" tamanho=${16} />${linha.difere}</span>` : null}
+  </span>`;
+}
+
+/** Linha da tabela de outros anúncios: um só abre direto; vários no mesmo site ficam recolhidos. */
+function LinhaDeFonte({ linha }) {
+  const sozinho = linha.itens.length === 1 ? atributosLinkExterno(linha.itens[0].url) : null;
+  const difere = linha.difere ? "sim" : "nao";
+  if (sozinho) {
+    return html`<li data-teste="linha-de-fonte" data-difere=${difere}>
+      <a class="detalhe-link" ...${sozinho} data-teste="outra-fonte">
+        <${TextoDaLinha} linha=${linha} />
+        <${Icone} nome="link-externo" tamanho=${18} classe="detalhe-seta" />
+        <span class="so-leitor">(abre em outra janela)</span>
+      </a>
+    </li>`;
+  }
+  return html`<li data-teste="linha-de-fonte" data-difere=${difere}>
     <details class="detalhe-grupo" data-teste="grupo-de-anuncios">
       <summary class="detalhe-link">
-        <${Icone} nome="link-externo" tamanho=${22} />
-        <span class="detalhe-link-texto">
-          <span class="detalhe-link-titulo">${grupo.dominio}</span>
-          <span class="texto-apoio">${grupo.resumo} do mesmo imóvel</span>
-        </span>
+        <${TextoDaLinha} linha=${linha} />
         <${Icone} nome="seta-baixo" tamanho=${18} classe="detalhe-seta" />
       </summary>
       <ul class="detalhe-links detalhe-grupo-itens">
-        ${grupo.itens.map(
-          (item, i) => html`<${LinhaLink} key=${item.url} icone="link-externo" titulo=${`Anúncio ${i + 1}`} apoio=${item.apoio} url=${item.url} teste="outra-fonte" />`,
-        )}
+        ${linha.itens.map((item, i) => html`<${LinhaLink} key=${item.url} icone="link-externo" titulo=${`Anúncio ${i + 1}`} url=${item.url} teste="outra-fonte" />`)}
       </ul>
     </details>
   </li>`;
@@ -192,40 +238,27 @@ function LinhaRelacionado({ imovel, agora }) {
 }
 
 /**
- * Outros anúncios do mesmo imóvel, agrupados pelo site, e outros registros da mesma matrícula.
+ * Outros anúncios do mesmo imóvel, em ordem de data, com o que cada um diz, e outros registros da mesma matrícula.
  * @param {{imovel: object}} props
  */
 export function OutrasFontes({ imovel }) {
   const { dados, agora } = usarEstado();
   const nome = (id) => nomeDaFonte((dados.meta?.fontes ?? []).find((f) => f?.id === id) ?? { id }).nome;
-  const grupos = agruparOutrasFontes(imovel.outras_fontes, { lance: imovel.lance_min });
-  const total = grupos.reduce((n, g) => n + g.itens.length, 0);
+  const linhas = linhasDeOutrasFontes(imovel);
+  const total = linhas.reduce((n, l) => n + l.itens.length, 0);
+  const s = situacao(imovel, agora);
+  const mostrado = [s.quando !== null ? dataDaLinha(s.praca.data) : "", s.lance !== null ? reais(s.lance) : ""].filter(Boolean).join(" · ");
   const relacionados = (imovel.relacionados ?? []).map((id) => dados.porId.get(id)).filter(Boolean);
   const visto = dataHoraBreve(imovel.visto_em);
-  return html`${grupos.length
+  return html`${linhas.length
       ? html`<${Secao} titulo="Também anunciado em" nome="outras-fontes">
-          ${total > 1
-            ? html`<p class="texto-apoio" data-teste="outras-fontes-nota">
-                É o mesmo imóvel em ${plural(total, "outro anúncio", "outros anúncios")}. Valor e data podem divergir de um para
-                outro: confira no site antes de decidir.
-              </p>`
-            : null}
+          <p class="texto-apoio" data-teste="outras-fontes-nota">
+            É o mesmo imóvel em ${plural(total, "outro anúncio", "outros anúncios")}. ${mostrado ? `Esta tela usa ${mostrado}. ` : ""}Confira
+            no site antes de decidir.
+          </p>
           <${OutraData} imovel=${imovel} agora=${agora} nome="outra-data-fontes" />
           <ul class="detalhe-links">
-            ${grupos.map((g) =>
-              g.recolhido
-                ? html`<${GrupoDeAnuncios} key=${g.dominio} grupo=${g} />`
-                : g.itens.map(
-                    (item, i) => html`<${LinhaLink}
-                      key=${item.url}
-                      icone="link-externo"
-                      titulo=${g.dominio}
-                      apoio=${[g.itens.length > 1 ? `Anúncio ${i + 1} de ${g.itens.length}` : "", item.apoio].filter(Boolean).join(" · ")}
-                      url=${item.url}
-                      teste="outra-fonte"
-                    />`,
-                  ),
-            )}
+            ${linhas.map((l) => html`<${LinhaDeFonte} key=${l.chave} linha=${l} />`)}
           </ul>
         <//>`
       : null}

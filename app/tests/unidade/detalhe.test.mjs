@@ -12,12 +12,14 @@ import {
   faltamNoAnuncio,
   historicoDe,
   justicaDe,
+  lanceDianteDaAvaliacao,
   linhaDoTempo,
   nomeDoCartorio,
   outraDataDe,
+  outroLanceDe,
   pctDaAvaliacao,
   procedenciaDoSinal,
-  processoDoTjsp,
+  rotuloDaMatricula,
   ruralAConfirmar,
   seloDoLeilao,
   textoDaMudanca,
@@ -118,10 +120,30 @@ test("texto do leilão traz data, valores, processo e link", () => {
   assert.match(textoDoLeilao(IMOVEL, { n: 1, data: "2027-01-15" }, null), /horário não informado no anúncio/);
 });
 
-test("consulta do TJSP só para processo da Justiça estadual de São Paulo", () => {
-  assert.equal(processoDoTjsp("1001234-56.2024.8.26.0048"), true);
-  assert.equal(processoDoTjsp("0001234-56.2024.5.15.0048"), false);
-  assert.equal(processoDoTjsp(null), false);
+test("lance diante da avaliação: deságio só quando está abaixo", () => {
+  const de = (lance, extra) => lanceDianteDaAvaliacao({ avaliacao: 1000000, ...extra }, lance);
+  assert.deepEqual(de(600000), { rotulo: "Deságio", termo: "desagio", valor: "40% abaixo da avaliação" });
+  assert.deepEqual(de(1010000), { rotulo: "Lance e avaliação", termo: "", valor: "1% acima da avaliação" });
+  assert.deepEqual(de(1000000), { rotulo: "Lance e avaliação", termo: "", valor: "Igual à avaliação" });
+  assert.equal(de(1000001).valor, "Menos de 1% acima da avaliação");
+  assert.equal(de(999999).valor, "Menos de 1% abaixo da avaliação");
+  assert.equal(de(1000000, { modalidade: "venda_direta" }).rotulo, "Preço e avaliação");
+  assert.equal(de(null), null);
+  assert.equal(lanceDianteDaAvaliacao({ avaliacao: null }, 10), null);
+});
+
+test("lance menor em outro anúncio: valor, site e link, só com o leilão aberto", () => {
+  const com = { ...IMOVEL, lance_divergente: { lance_min: 600000, fonte: "Site Fictício", url: "https://www.example.org/9", data: null } };
+  assert.deepEqual(outroLanceDe(com, AGORA), { valor: "R$ 600.000", site: "Site Fictício", url: "https://www.example.org/9" });
+  assert.equal(outroLanceDe({ ...com, status: "arrematado" }, AGORA), null);
+  assert.equal(outroLanceDe({ ...com, lance_divergente: { ...com.lance_divergente, lance_min: 900000 } }, AGORA), null);
+  assert.equal(outroLanceDe(IMOVEL, AGORA), null);
+});
+
+test("matrícula no formato nacional ganha o nome por extenso", () => {
+  assert.equal(rotuloDaMatricula("000000.2.0000000-00"), "Código nacional de matrícula (CNM)");
+  assert.equal(rotuloDaMatricula("12.345"), "Matrícula");
+  assert.equal(rotuloDaMatricula(null), "Matrícula");
 });
 
 test("mapa externo busca pelo município e avisa que não é o ponto exato", () => {
@@ -129,6 +151,10 @@ test("mapa externo busca pelo município e avisa que não é o ponto exato", () 
   assert.equal(m.url, "https://www.google.com/maps/search/?api=1&query=Mata%20%26%20Cia%2C%20S%C3%A3o%20Roque%2C%20SP");
   assert.match(m.apoio, /Não é a localização exata/);
   assert.equal(buscaNoMapa({}), null);
+  // bairro e cidade que o endereço já traz não se repetem; rua com o nome da cidade não conta como cidade
+  const busca = (endereco, bairro) => buscaNoMapa({ municipio: "São Roque", endereco, bairro }).apoio.split('"')[1];
+  assert.equal(busca("Estrada da Serra, 10, Mata Alta, São Roque/SP", "Mata Alta"), "Estrada da Serra, 10, Mata Alta, São Roque/SP");
+  assert.equal(busca("Estrada de São Roque, 10", "Mata Alta"), "Estrada de São Roque, 10, Mata Alta, São Roque, SP");
 });
 
 test("documentos: ordem de leitura, só https, e o que falta", () => {

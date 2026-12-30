@@ -306,3 +306,23 @@ def test_data_invalida(tmp_path):
 
 def test_quando_usa_horario_de_brasilia():
     assert cli._quando("2027-01-10T15:00:00+00:00") == datetime(2027, 1, 10, 12, 0, tzinfo=BRT)
+
+
+def test_dd_de_anuncio_reunido_a_outro_usa_o_registro_que_ficou(tmp_path):
+    imovel = base_valida(tmp_path)
+    imovel["outras_fontes"] = [{"fonte": "f", "url": "https://leiloes.test/lote/2", "id": "f-2"}]
+    gravar(tmp_path / "imoveis.json", [imovel])
+    r = rodar("dd", "f-2", "--dados", tmp_path, "--sem-rede", "--agora", AGORA)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert json.loads((tmp_path / "dd" / "f-2.json").read_text("utf-8"))["id"] == "f-2"
+    assert rodar("dd", "f-3", "--dados", tmp_path, "--sem-rede").returncode == 2
+
+
+def test_validar_acusa_lance_divergente_que_nao_e_menor(tmp_path):
+    imovel = base_valida(tmp_path)
+    imovel["lance_min"] = 750000
+    outro = {"fonte": "Site Fictício", "url": "https://leiloes.test/lote/2", "data": None}
+    for lance, codigo in ((700000, 0), (750000, 1)):
+        gravar(tmp_path / "imoveis.json", [{**imovel, "lance_divergente": {**outro, "lance_min": lance}}])
+        r = rodar("validar", "--dados", tmp_path)
+        assert r.returncode == codigo and ("lance_divergente" in r.stdout + r.stderr) == bool(codigo)

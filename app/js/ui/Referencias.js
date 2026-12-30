@@ -3,7 +3,8 @@
  * base legal, jurisprudência, itens a confirmar e o bloco completo de uma regra.
  *
  * O bloco de uma regra se lê de cima para baixo por qualquer pessoa: em resumo, de onde veio, por que
- * importa, o que fazer. A base legal e a jurisprudência ficam recolhidas no fim, para quem é da área.
+ * importa, o que fazer. Aberto a partir de um imóvel, só mostra o que vale para o tipo de venda dele. O que vale
+ * para outros tipos, o que falta conferir, a base legal e a jurisprudência ficam recolhidos no fim.
  *
  * Regras de exibição (docs/due-diligence.md, seção 1): a nota de uma referência é sempre um resumo e
  * aparece rotulada assim; referência não conferida aparece como "a conferir"; precedente com link de
@@ -13,11 +14,13 @@
 import { html } from "../lib/preact-htm.js";
 import { atributosLinkExterno } from "../nucleo/plataforma.js";
 import { usarEstado } from "../nucleo/estado.js";
-import { baseLegalPara, jurisprudenciaPara, notaDoRamo, usarRegras } from "../nucleo/regras.js";
-import { ramoDe, trechoDoSinal } from "../dominio/imovel.js";
-import { dataNumerica, plural, rotuloRamo, textoConfirmar } from "../dominio/formato.js";
+import { usarDocumento } from "../nucleo/colecoes.js";
+import { baseLegalPara, condicaoDoRamo, jurisprudenciaPara, notaDoRamo, textoParaVenda, usarRegras } from "../nucleo/regras.js";
+import { comProcessoInformado, ramoDe, trechoDoSinal } from "../dominio/imovel.js";
+import { dataNumerica, ORIGEM_INFORMADA, plural, rotuloModalidade, rotuloRamo, separarEnderecos, textoConfirmar } from "../dominio/formato.js";
 import { Folha } from "./Folha.js";
 import { Botao } from "./Botao.js";
+import { ComTermos } from "./Glossario.js";
 import { Icone } from "./icones.js";
 import { Selo } from "./Selo.js";
 import { Esqueleto } from "./Esqueleto.js";
@@ -51,7 +54,7 @@ function LinkFonte({ url, rotulo = "Abrir a fonte" }) {
 /** Selo de controvérsia seguido da frase que diz o que é controvertido, quando o catálogo a traz. */
 function Controversia({ texto, semTexto = "Controvertido" }) {
   if (!texto) return html`<${Selo} tom="atencao">${semTexto}<//>`;
-  return html`<span class="ref-controversia" data-teste="controversia"><${Selo} tom="atencao">Controvertido<//> <span>${texto}</span></span>`;
+  return html`<span class="ref-controversia" data-teste="controversia"><${Selo} tom="atencao">Controvertido<//> <span><${ComTermos} texto=${texto} /></span></span>`;
 }
 
 /** Data de um precedente: aceita "2024-10-09", "2025-12" e "2018". */
@@ -126,12 +129,24 @@ export function ListaJurisprudencia({ itens }) {
   </ul>`;
 }
 
-/** Itens que faltam conferir, em frases limpas (sem os marcadores "[CONFIRMAR: ...]" das análises). */
+/** Frase do catálogo com cada endereço trocado por um link curto. Endereço que não é https fica como está. */
+function ComLinks({ texto }) {
+  return separarEnderecos(texto).map((parte, i) => {
+    const atributos = parte.url ? atributosLinkExterno(parte.url) : null;
+    if (!atributos) return parte.texto;
+    return html`<a key=${i} class="ref-link-curto" ...${atributos}>abrir a fonte<span class="so-leitor"> (abre em outra janela)</span></a>`;
+  });
+}
+
+/**
+ * Itens que faltam conferir, um por linha, em frases limpas (sem os marcadores "[CONFIRMAR: ...]" das análises)
+ * e com os endereços em links curtos.
+ */
 export function ListaConfirmar({ itens }) {
   const frases = Array.isArray(itens) ? itens.map(textoConfirmar).filter(Boolean) : [];
   if (frases.length === 0) return null;
   return html`<ul class="ref-confirmar" data-teste="confirmar">
-    ${frases.map((frase, i) => html`<li key=${i}><${Icone} nome="busca" tamanho=${18} /><span>${frase}</span></li>`)}
+    ${frases.map((frase, i) => html`<li key=${i}><${Icone} nome="busca" tamanho=${18} /><span><${ComLinks} texto=${frase} /></span></li>`)}
   </ul>`;
 }
 
@@ -158,7 +173,7 @@ export function AvisoCatalogo({ catalogo }) {
 }
 
 /** Parte recolhida do bloco: a contagem fica no título, para quem lê saber o que há antes de abrir. */
-function Recolhido({ titulo, quantos, children, ...resto }) {
+export function Recolhido({ titulo, quantos, children, ...resto }) {
   return html`<details class="ref-recolhido" ...${resto}>
     <summary>
       <h4 class="ref-recolhido-titulo">${titulo} (${quantos})</h4>
@@ -168,13 +183,33 @@ function Recolhido({ titulo, quantos, children, ...resto }) {
   </details>`;
 }
 
+/** O que falta conferir, recolhido: é trabalho de quem vai usar a referência, não o que decide o alerta. */
+export function FaltaConferir({ itens }) {
+  const quantos = Array.isArray(itens) ? itens.map(textoConfirmar).filter(Boolean).length : 0;
+  if (quantos === 0) return null;
+  return html`<${Recolhido} titulo="O que falta conferir" quantos=${quantos} data-teste="abrir-falta-conferir">
+    <${ListaConfirmar} itens=${itens} />
+  <//>`;
+}
+
+/** Trechos da regra que só valem em outros tipos de venda, cada um com o nome do tipo. */
+function OutrosTipos({ partes }) {
+  if (partes.length === 0) return null;
+  const nome = (m) => rotuloModalidade(m).toLowerCase();
+  return html`<${Recolhido} titulo="Em outros tipos de venda" quantos=${partes.length} data-teste="outros-tipos-de-venda">
+    <ul class="ref-outros-tipos">
+      ${partes.map((p, i) => html`<li key=${i}><strong>${p.modalidades.map(nome).join(", ")}${p.fazer ? ": o que fazer" : ""}</strong><p class="ref-texto"><${ComTermos} texto=${p.texto} /></p></li>`)}
+    </ul>
+  <//>`;
+}
+
 /**
  * Bloco completo de uma regra.
  * @param {object} props
  * @param {object} props.regra regra do catálogo
  * @param {object} [props.catalogo] mostra a data de conferência no fim
  * @param {string} [props.origem] de onde veio o ponto neste imóvel (normalmente o trecho do anúncio)
- * @param {object} [props.imovel] filtra a base legal pela modalidade e pelo ramo e mostra a nota do ramo
+ * @param {object} [props.imovel] filtra os textos e a base legal pela modalidade e pelo ramo e mostra a nota do ramo
  * @param {boolean} [props.semTitulo]
  * @param {string} [props.classe]
  */
@@ -184,9 +219,13 @@ export function BlocoRegra({ regra, catalogo, origem, imovel, semTitulo = false,
   const omitidas = (regra.base_legal?.length ?? 0) - base.length;
   const precedentes = jurisprudenciaPara(regra, imovel).filter((j) => j && j.tribunal && j.numero);
   const doRamo = notaDoRamo(regra, imovel);
+  const condicao = condicaoDoRamo(regra, imovel);
+  const porQue = textoParaVenda(regra, "por_que_importa", imovel);
+  const oQueFazer = textoParaVenda(regra, "o_que_fazer", imovel);
   const procedencia = typeof origem === "string" ? origem.trim() : "";
   return html`<div class=${classes("ref-bloco", classe)} data-teste="bloco-regra">
     ${semTitulo ? null : html`<h3 class="ref-bloco-titulo">${regra.titulo}</h3>`}
+    ${condicao ? html`<p class="ref-condicao" data-teste="regra-condicao"><${Icone} nome="info" tamanho=${20} /><span>${condicao}</span></p>` : null}
     <p class="ref-selos">
       <${SeloGravidade} gravidade=${regra.gravidade} />
       ${regra.controvertido
@@ -196,10 +235,10 @@ export function BlocoRegra({ regra, catalogo, origem, imovel, semTitulo = false,
     ${regra.em_resumo
       ? html`<div class="ref-em-resumo" data-teste="em-resumo">
           <h4 class="ref-subtitulo">Em resumo</h4>
-          <p>${regra.em_resumo}</p>
+          <p><${ComTermos} texto=${regra.em_resumo} /></p>
         </div>`
       : regra.resumo
-        ? html`<p class="ref-resumo">${regra.resumo}</p>`
+        ? html`<p class="ref-resumo"><${ComTermos} texto=${regra.resumo} /></p>`
         : null}
     ${procedencia
       ? html`<div class="ref-origem" data-teste="regra-origem">
@@ -207,13 +246,20 @@ export function BlocoRegra({ regra, catalogo, origem, imovel, semTitulo = false,
           <p>${procedencia}</p>
         </div>`
       : null}
-    ${regra.em_resumo && regra.resumo ? html`<h4 class="ref-subtitulo">O que é</h4><p class="ref-texto">${regra.resumo}</p>` : null}
-    ${regra.por_que_importa ? html`<h4 class="ref-subtitulo">Por que importa</h4><p class="ref-texto">${regra.por_que_importa}</p>` : null}
-    ${regra.o_que_fazer ? html`<h4 class="ref-subtitulo">O que fazer</h4><p class="ref-texto">${regra.o_que_fazer}</p>` : null}
-    ${doRamo
-      ? html`<h4 class="ref-subtitulo">Na ${rotuloRamo(ramoDe(imovel))}</h4><p class="ref-texto" data-teste="nota-ramo">${doRamo}</p>`
+    ${regra.em_resumo && regra.resumo ? html`<h4 class="ref-subtitulo">O que é</h4><p class="ref-texto"><${ComTermos} texto=${regra.resumo} /></p>` : null}
+    ${porQue.aqui.length
+      ? html`<h4 class="ref-subtitulo">Por que importa</h4>
+          <p class="ref-texto" data-teste="por-que-importa"><${ComTermos} texto=${porQue.aqui.join(" ")} /></p>`
       : null}
-    ${regra.confirmar?.length ? html`<h4 class="ref-subtitulo">A confirmar antes de usar</h4><${ListaConfirmar} itens=${regra.confirmar} />` : null}
+    ${oQueFazer.aqui.length
+      ? html`<h4 class="ref-subtitulo">O que fazer</h4><p class="ref-texto" data-teste="o-que-fazer"><${ComTermos} texto=${oQueFazer.aqui.join(" ")} /></p>`
+      : null}
+    ${doRamo
+      ? html`<h4 class="ref-subtitulo">Na ${rotuloRamo(ramoDe(imovel))}</h4><p class="ref-texto" data-teste="nota-ramo">${doRamo}</p>
+          ${imovel.ramo_informado ? html`<p class="ref-nota-origem">${ORIGEM_INFORMADA}</p>` : null}`
+      : null}
+    <${OutrosTipos} partes=${[...porQue.outras, ...oQueFazer.outras.map((p) => ({ ...p, fazer: true }))]} />
+    <${FaltaConferir} itens=${regra.confirmar} />
     ${base.length
       ? html`<${Recolhido} titulo="Base legal e fontes" quantos=${base.length} data-teste="abrir-base-legal-regra">
           <${ListaBaseLegal} itens=${base} />
@@ -236,14 +282,17 @@ export function BlocoRegra({ regra, catalogo, origem, imovel, semTitulo = false,
  * abre com `acoes.abrirFolha("regra", dados)`.
  *
  * dados: `{id}` ou `{sinal}` escolhe a regra; opcionais: `imovel` (o id do imóvel ou o próprio registro),
- * que filtra a base legal e mostra a nota do ramo; `origem` (texto), a procedência do ponto. Com `imovel` e
- * sem `origem`, vale o trecho que a coleta guardou para o sinal da regra.
+ * que filtra os textos e a base legal e mostra a nota do ramo; `origem` (texto), a procedência do ponto. Com
+ * `imovel` e sem `origem`, vale o trecho que a coleta guardou para o sinal da regra. O número de processo que a
+ * pessoa informou no pedido de análise também conta para saber o ramo.
  */
 export function FolhaRegra({ dados, aoFechar, inerte }) {
   const { fase, catalogo } = usarRegras();
   const { dados: coleta } = usarEstado();
   const regra = catalogo ? (dados?.id ? catalogo.porId.get(dados.id) : catalogo.porSinal.get(dados?.sinal)) : null;
-  const imovel = (typeof dados?.imovel === "string" ? coleta.porId.get(dados.imovel) : dados?.imovel) ?? null;
+  const publicado = (typeof dados?.imovel === "string" ? coleta.porId.get(dados.imovel) : dados?.imovel) ?? null;
+  const { doc: pedido } = usarDocumento("dd_pedidos", publicado?.id);
+  const imovel = comProcessoInformado(publicado, pedido);
   const origem = dados?.origem || (regra?.sinal ? trechoDoSinal(imovel, regra.sinal) : "");
   const titulo = regra ? regra.titulo : "Ponto de atenção";
   return html`<${Folha} titulo=${titulo} aoFechar=${aoFechar} inerte=${inerte} cheia idTeste="folha-regra"

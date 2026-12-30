@@ -181,6 +181,13 @@ export function relatorioEhNovo(relatorio, vistoAte, agora) {
   return quandoDoRelatorio(relatorio) > inicioDasNovidades(vistoAte, agora);
 }
 
+/** Relatório a sinalizar com "Não lido": recente, ainda não aberto e não de demonstração. */
+export function relatorioNaoLido(relatorio, config, agora) {
+  if (relatorio.exemplo === true) return false;
+  const lidos = Array.isArray(config?.relatorios_lidos) ? config.relatorios_lidos : [];
+  return !lidos.includes(relatorio.id) && relatorioEhNovo(relatorio, config?.visto_ate, agora);
+}
+
 /** Uma linha com o que o relatório traz. Número ausente não aparece. */
 export function resumoDoRelatorio(relatorio) {
   const r = relatorio?.resumo && typeof relatorio.resumo === "object" ? relatorio.resumo : {};

@@ -52,9 +52,15 @@ export function Fontes({ fontes }) {
     </ul>`;
 }
 
-/** @param {{linhas: object[], soAnuncio: boolean}} props soAnuncio: nenhum documento foi lido */
-export function Fatos({ linhas, soAnuncio }) {
-  return html`${soAnuncio ? html`<p class="dd-rodape">Tudo veio do anúncio, sem conferência em documento.</p>` : null}<dl class="dd-fatos" data-teste="fatos">
+/**
+ * @param {{linhas: object[], soAnuncio: boolean, comInformado: boolean}} props soAnuncio: nenhum documento foi lido;
+ *   comInformado: o número do processo veio de quem pediu a análise
+ */
+export function Fatos({ linhas, soAnuncio, comInformado }) {
+  const origem = comInformado
+    ? "Tudo veio do anúncio, sem conferência em documento, menos o número do processo, que foi informado por você."
+    : "Tudo veio do anúncio, sem conferência em documento.";
+  return html`${soAnuncio ? html`<p class="dd-rodape" data-teste="fatos-origem">${origem}</p>` : null}<dl class="dd-fatos" data-teste="fatos">
     ${linhas.map(
       (l) => html`<div key=${l.id} data-fato=${l.id}>
         <dt>${l.rotulo}</dt>

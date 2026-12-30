@@ -209,6 +209,59 @@
   color: var(--atencao-texto);
 }
 
+/* Endereço no meio de uma frase: link curto, com área de toque maior que a linha. */
+.ref-link-curto {
+  position: relative;
+  display: inline-block;
+  margin: -13px -4px;
+  padding: 13px 4px;
+  font-weight: 600;
+  color: var(--mata-forte);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.ref-outros-tipos {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.ref-outros-tipos strong {
+  display: block;
+  font-size: var(--t-13);
+}
+
+.ref-outros-tipos strong::first-letter {
+  text-transform: uppercase;
+}
+
+/* Regra que depende de onde o processo corre, sem que se saiba onde: é a primeira coisa a ler. */
+.ref-condicao {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--atencao-suave);
+  font-size: var(--t-15);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.ref-condicao .icone {
+  flex: none;
+  color: var(--atencao);
+}
+
+.ref-nota-origem {
+  font-size: var(--t-13);
+  color: var(--tinta-2);
+}
+
 .ref-confirmar {
   display: grid;
   gap: 8px;

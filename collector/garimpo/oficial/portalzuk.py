@@ -70,6 +70,7 @@ _RE_HREF = re.compile(r'\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', re.I)
 _RE_NOTAS_GERAIS = re.compile(r"(?:^|\n)\s*NOTAS:\s*\n(?=[\s\S]{0,300}?(?:TEMA\s+[\d.]+/\d{4}|PROVIMENTO\s+CNJ))")
 
 _TEXTO_DA_PROPOSTA = "Envio de Proposta"
+_AVISO_SEM_QUADRO = "A página não traz o quadro do leilão: data, valor e situação não foram lidos."
 _AVISO_PROPOSTAS = ("O leilão terminou e o lote segue recebendo propostas. A página não diz o valor mínimo "
                     "delas: o valor mostrado é o lance do leilão.")
 
@@ -278,7 +279,9 @@ class _Leitor:
         por_proposta = bool(re.search(r'\bid="formulario_proposta_venda"', quadro, re.I))
         pracas = _pracas(quadro)
         situacao, situacao_texto, aceita_propostas = _situacao(quadro, por_proposta)
-        if quadro and situacao is None:
+        if not quadro:
+            avisos.append(_AVISO_SEM_QUADRO)
+        elif situacao is None:
             avisos.append("A página não deixa clara a situação do lote.")
 
         avaliacao = None

@@ -1,5 +1,7 @@
 /**
- * Quadro do mapa: malha do estado, círculos de distância, bolhas por município e botões de zoom.
+ * Quadro do mapa: malha do estado, círculos de distância, bolhas por município e botões de zoom. Para a
+ * busca no mapa, desenha também a área da busca (o resto do estado fica esmaecido), o raio escolhido a
+ * partir da capital e, no modo de regiões, as divisas e os nomes das regiões.
  *
  * Desempenho: a malha é desenhada uma vez (um caminho só). Arrastar e aproximar mudam apenas a
  * transformação do grupo SVG e da camada das bolhas, direto no elemento e no máximo uma vez por quadro de
@@ -10,8 +12,10 @@ import { estadoInteiro } from "../../nucleo/mapa.js";
 import { plural } from "../../dominio/formato.js";
 import { Icone } from "../../ui/icones.js";
 import { classes, memo } from "../../ui/util.js";
+import { rotulosDasRegioes } from "./mapa-area.js";
 import { ligarGestos } from "./mapa-gestos.js";
 import {
+  ESCALA_DE_ENQUADRE,
   ESCALA_MAXIMA,
   RAIOS_KM,
   aproximarEm,
@@ -31,6 +35,7 @@ import {
   desviosDosNomes,
   caixasDosNomes,
   vistaDoAgrupamento,
+  vistaSemBolhaCoberta,
 } from "./mapa-calculo.js";
 
 const DURACAO = 260;
@@ -43,13 +48,24 @@ let ultimaVista = null;
 
 /* ------------------------------------------------------------------ camadas */
 
-const Malha = memo(function Malha({ mapa, destaque }) {
+const Malha = memo(function Malha({ mapa, destaque, area, raioKm, divisas, semCirculos }) {
   return html`<path class="mapa-terra" d=${estadoInteiro(mapa).formas} />
     <path class="mapa-com-imoveis" d=${destaque} />
-    ${RAIOS_KM.map(
-      (km) => html`<circle key=${km} class="mapa-circulo" cx=${mapa.capital.x} cy=${mapa.capital.y} r=${km / mapa.kmPorUnidade} />`,
-    )}`;
+    ${area?.fora ? html`<path class="mapa-fora" d=${area.fora} />` : null}
+    ${divisas ? html`<path class="mapa-divisas" d=${divisas} />` : null}
+    ${semCirculos
+      ? null
+      : RAIOS_KM.map(
+          (km) => html`<circle key=${km} class="mapa-circulo" cx=${mapa.capital.x} cy=${mapa.capital.y} r=${km / mapa.kmPorUnidade} />`,
+        )}
+    ${area?.contorno ? html`<path class="mapa-area" d=${area.contorno} />` : null}
+    ${raioKm
+      ? html`<circle class="mapa-raio" cx=${mapa.capital.x} cy=${mapa.capital.y} r=${raioKm / mapa.kmPorUnidade} data-km=${raioKm} />`
+      : null}`;
 });
+
+/** Canto do quadro tomado pelos botões de zoom (três de 44 px, com 10 px de margem e folga). */
+const CONTROLES = { largura: 62, altura: 150 };
 
 /** Posição na malha dos elementos de tamanho fixo; `posicionar` os põe no lugar a cada mudança de escala. */
 const posicao = (p) => ({ "data-x": p.x, "data-y": p.y });
@@ -108,8 +124,19 @@ function semMovimento() {
  * @param {Array<{ibge: number, nome: string, quantidade: number, x: number, y: number}>} props.pontos
  * @param {(ibges: number[], titulo: string) => void} props.aoAbrir
  * @param {string} props.idDescricao id do texto que explica o mapa
+ * @param {{fora: string, contorno: string} | null} [props.area] área da busca: o que fica fora dela e o contorno
+ * @param {number | null} [props.raioKm] raio escolhido a partir da capital
+ * @param {string} [props.divisas] divisas entre regiões (modo de regiões)
+ * @param {Array<{chave: string, nome: string, x: number, y: number, quantidade: number, ativa: boolean}> | null} [props.regioes]
+ *   regiões a nomear no mapa (modo de regiões); com elas, as bolhas e os rótulos de distância saem
+ * @param {{chave: string, pontos: Array<{x: number, y: number}>, maxima?: number} | null} [props.enquadre]
+ *   o que enquadrar no lugar dos resultados; a vista muda quando a chave muda
+ * @param {string} [props.nota] frase curta no pé do quadro (a região que acabou de entrar ou sair da busca)
+ * @param {((ponto: {x: number, y: number}) => void) | null} [props.aoTocarNaTerra] toque simples fora das bolhas,
+ *   em unidades da malha. Com as regiões no mapa o toque vale na hora; sem elas, espera o toque duplo.
+ * @param {((chave: string) => void) | null} [props.aoTocarNaRegiao] toque no rótulo de uma região
  */
-export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
+export function Quadro({ mapa, pontos, aoAbrir, idDescricao, area = null, raioKm = null, divisas = "", regioes = null, enquadre = null, nota = "", aoTocarNaTerra = null, aoTocarNaRegiao = null }) {
   const refQuadro = useRef(null);
   const refGrupo = useRef(null);
   const refSobre = useRef(null);
@@ -128,9 +155,11 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
   const [nivel, definirNivel] = useState(null);
   const [parada, definirParada] = useState(null);
 
-  const assinatura = useMemo(() => pontos.map((p) => p.ibge).sort((a, b) => a - b).join(","), [pontos]);
+  const municipiosComImoveis = useMemo(() => pontos.map((p) => p.ibge).sort((a, b) => a - b).join(","), [pontos]);
+  /** Muda quando os resultados ou o alvo do enquadramento mudam: aí o mapa volta a enquadrar. */
+  const assinatura = `${municipiosComImoveis}|${enquadre?.chave ?? ""}`;
   const atual = useRef(null);
-  atual.current = { mapa, pontos, assinatura };
+  atual.current = { mapa, pontos, assinatura, enquadre, aoTocarNaTerra, aoTocarNaRegiao, toqueImediato: Boolean(regioes) };
 
   /** Operações do mapa: uma referência só durante toda a vida do quadro. */
   const operar = useMemo(() => {
@@ -197,8 +226,18 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
       return undefined;
     };
     const vistaDosResultados = () => {
-      const { mapa: m, pontos: ps } = atual.current;
-      return enquadrar(ps.length ? [...ps, m.capital] : [], m, vivo.quadro);
+      const { mapa: m, pontos: ps, enquadre: alvo } = atual.current;
+      const enquadrarEm = (quadro) =>
+        alvo?.pontos.length
+          ? enquadrar(alvo.pontos, m, quadro, { margem: 22, maxima: alvo.maxima ?? ESCALA_DE_ENQUADRE })
+          : enquadrar(ps.length ? [...ps, m.capital] : [], m, quadro);
+      return vistaSemBolhaCoberta(enquadrarEm, ps, m, vivo.quadro, CONTROLES);
+    };
+    const tocarNaTerra = (x, y) => {
+      const { vista, quadro } = vivo;
+      const avisar = atual.current.aoTocarNaTerra;
+      if (!vista || !avisar) return;
+      avisar({ x: vista.cx + (x - quadro.largura / 2) / vista.escala, y: vista.cy + (y - quadro.altura / 2) / vista.escala });
     };
     return {
       /** Depois de cada desenho do Preact: anota os elementos da camada e põe os novos no lugar. */
@@ -231,6 +270,16 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
       agrupamento(bolha) {
         vivo.automatica = false;
         irPara(vistaDoAgrupamento(bolha, vivo.vista, atual.current.mapa, vivo.quadro));
+      },
+      /** Toque simples na terra: entrega o ponto em unidades da malha. */
+      tocar: tocarNaTerra,
+      tocarJa(x, y, alvo) {
+        if (!atual.current.toqueImediato) return false;
+        // O rótulo pode ter deslizado para cima da região vizinha: o toque nele vale para a região dele.
+        const rotulo = alvo?.closest?.(".mapa-regiao");
+        if (rotulo?.dataset.regiao && atual.current.aoTocarNaRegiao) atual.current.aoTocarNaRegiao(rotulo.dataset.regiao);
+        else tocarNaTerra(x, y);
+        return true;
       },
       medir() {
         const el = refQuadro.current;
@@ -281,7 +330,7 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
     if (vivo.vista) operar.enquadrar();
   }, [assinatura]);
 
-  const destaque = useMemo(() => pontos.map((p) => mapa.porIbge.get(p.ibge).d).join(""), [mapa, assinatura]);
+  const destaque = useMemo(() => pontos.map((p) => mapa.porIbge.get(p.ibge).d).join(""), [mapa, municipiosComImoveis]);
   const bolhas = useMemo(() => (nivel === null ? [] : juntarBolhas(pontos, escalaDoNivel(nivel))), [pontos, nivel]);
   const { nomes, capital } = useMemo(() => {
     if (nivel === null) return { nomes: new Map(), capital: false };
@@ -297,13 +346,25 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
     if (texto !== guardados.current.texto) guardados.current = { texto, desvios: novos };
     return guardados.current.desvios;
   }, [bolhas, nomes, parada]);
+  // Rótulos das regiões para a vista parada: dentro do quadro e fora dos botões de zoom.
+  const nomesDasRegioes = useMemo(() => {
+    if (!regioes || !parada) return [];
+    const { vista, quadro } = parada;
+    const x0 = vista.cx * vista.escala - quadro.largura / 2;
+    const y0 = vista.cy * vista.escala - quadro.altura / 2;
+    const x1 = x0 + quadro.largura;
+    return rotulosDasRegioes(regioes, vista.escala, {
+      janela: [x0 + 6, y0 + 6, x1 - 6, y0 + quadro.altura - 6],
+      evitar: [[x1 - CONTROLES.largura, y0, x1, y0 + CONTROLES.altura]],
+    });
+  }, [regioes, parada]);
   const rotulos = useMemo(() => {
-    if (!parada) return [];
+    if (!parada || regioes) return [];
     const { vista, quadro } = parada;
     const controles = [quadro.largura - 64, 0, quadro.largura, 168];
     const ocupadas = [controles, ...caixasDosNomes(bolhas, nomes, desvios, vista, quadro)];
     return rotulosDosCirculos(mapa.capital, mapa.kmPorUnidade, [...bolhas, mapa.capital], vista, quadro, ocupadas);
-  }, [mapa, bolhas, nomes, desvios, parada]);
+  }, [mapa, bolhas, nomes, desvios, parada, regioes]);
 
   // Uma referência só, para as bolhas não serem redesenhadas à toa.
   const aoAbrirAtual = useRef(aoAbrir);
@@ -330,17 +391,32 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
     aria-describedby=${idDescricao}
     data-teste="mapa-quadro"
     data-agrupadas=${agrupadas ? "sim" : "nao"}
+    data-modo=${regioes ? "regioes" : "bolhas"}
   >
     <svg class="mapa-desenho" aria-hidden="true" focusable="false">
-      <g ref=${refGrupo}><${Malha} mapa=${mapa} destaque=${destaque} /></g>
+      <g ref=${refGrupo}>
+        <${Malha} mapa=${mapa} destaque=${destaque} area=${area} raioKm=${raioKm} divisas=${divisas} semCirculos=${Boolean(regioes)} />
+      </g>
     </svg>
     <div class="mapa-sobre" ref=${refSobre}>
       ${rotulos.map(
         (r) => html`<span key=${`km-${r.km}`} class="mapa-rotulo-km" ...${posicao(r)} data-teste="mapa-rotulo-km">${r.km} km</span>`,
       )}
-      ${capital ? html`<span key="capital" class="mapa-capital" ...${posicao(mapa.capital)}>São Paulo</span>` : null}
+      ${capital && !regioes ? html`<span key="capital" class="mapa-capital" ...${posicao(mapa.capital)}>São Paulo</span>` : null}
+      ${nomesDasRegioes.map(
+        (r) => html`<span
+          key=${`regiao-${r.chave}`}
+          class=${classes("mapa-regiao", r.ativa && "mapa-regiao-ativa", r.quantidade === 0 && "mapa-regiao-vazia")}
+          ...${posicao(r)}
+          data-teste="mapa-rotulo-regiao"
+          data-regiao=${r.chave}
+          title=${`${r.nome}: ${r.quantidade === 0 ? "nenhum imóvel" : plural(r.quantidade, "imóvel", "imóveis")}`}
+          >${r.curto ? null : html`<span class="mapa-regiao-nome">${r.nome}</span>`}<span class="mapa-regiao-numero">${r.quantidade}</span></span
+        >`,
+      )}
       <${Bolhas} key="bolhas" bolhas=${bolhas} nomes=${nomes} desvios=${desvios} aoTocar=${tocar} />
     </div>
+    ${nota ? html`<p class="mapa-nota" aria-hidden="true" data-teste="mapa-nota">${nota}</p>` : null}
     <div class="mapa-controles">
       <${BotaoDoMapa} rotulo="Aproximar" teste="mapa-mais" limite=${escala >= ESCALA_MAXIMA - 0.01} onClick=${() => operar.saltar(PASSO_DO_ZOOM)}>
         <${Icone} nome="mais" tamanho=${22} />
@@ -348,7 +424,11 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao }) {
       <${BotaoDoMapa} rotulo="Afastar" teste="mapa-menos" limite=${noMinimo} onClick=${() => operar.saltar(1 / PASSO_DO_ZOOM)}>
         <${Icone} nome="menos" tamanho=${22} />
       <//>
-      <${BotaoDoMapa} rotulo="Enquadrar os resultados" teste="mapa-enquadrar" onClick=${() => operar.enquadrar()}>
+      <${BotaoDoMapa}
+        rotulo=${regioes ? "Enquadrar o estado" : enquadre ? "Enquadrar a área da busca" : "Enquadrar os resultados"}
+        teste="mapa-enquadrar"
+        onClick=${() => operar.enquadrar()}
+      >
         <${Icone} nome="enquadrar" tamanho=${22} />
       <//>
     </div>

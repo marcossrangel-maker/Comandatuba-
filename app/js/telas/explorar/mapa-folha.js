@@ -1,6 +1,8 @@
 /**
  * Folha "mapa-municipio": os imóveis de um município (ou os sem município identificado) em carrossel.
  * Lê os resultados em uso, então respeita os filtros e acompanha o coração e a atualização dos dados.
+ * Com um município só, a folha também oferece buscar apenas nele ou na região dele: é o que abre ao tocar
+ * em qualquer cidade do mapa, tenha ela imóveis ou não.
  *
  * dados: {ibges: number[], titulo: string} ou {semMunicipio: true}
  */
@@ -8,10 +10,11 @@ import { html, useEffect, useMemo, useRef, useState } from "../../lib/preact-htm
 import { distancia, plural } from "../../dominio/formato.js";
 import { mapaCarregado } from "../../nucleo/mapa.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { BotaoIcone } from "../../ui/Botao.js";
+import { Botao, BotaoIcone } from "../../ui/Botao.js";
 import { CartaoImovel } from "../../ui/CartaoImovel.js";
 import { Folha } from "../../ui/Folha.js";
 import { usarAcompanhar } from "../../ui/usarAcompanhar.js";
+import { nomeCurtoDaRegiao, regioesDoEstado, soNaCidade, soNaRegiao } from "./mapa-busca-calculo.js";
 import { temMunicipio } from "./mapa-calculo.js";
 
 /** O código está na malha do estado? Sem a malha carregada, aceita qualquer código. */
@@ -75,6 +78,45 @@ function Carrossel({ imoveis }) {
       : null}`;
 }
 
+/** Buscar só nesta cidade ou na região dela. Quem já está assim pode tirar o critério por aqui. */
+function BuscarAqui({ municipio, aoFechar }) {
+  const { filtro, municipios, acoes } = usarEstado();
+  const regiao = useMemo(
+    () => regioesDoEstado(municipios).find((r) => r.nome === municipio.mesorregiao) ?? null,
+    [municipios, municipio.mesorregiao],
+  );
+  const soCidade = filtro.mesorregioes.length === 0 && filtro.municipios.length === 1 && filtro.municipios[0] === municipio.ibge;
+  const soRegiao = regiao !== null && filtro.municipios.length === 0 && filtro.mesorregioes.length === 1 && filtro.mesorregioes[0] === regiao.nome;
+  const aplicar = (novo, texto) => {
+    aoFechar();
+    acoes.trocarFiltroComDesfazer(novo, texto);
+  };
+  return html`<div class="mapa-municipio-buscar" data-teste="mapa-buscar-aqui">
+    <${Botao}
+      variante="secundario"
+      icone="localizacao"
+      data-teste="mapa-so-cidade"
+      onClick=${() =>
+        soCidade
+          ? aplicar({ ...filtro, municipios: [] }, `${municipio.nome} saiu da busca`)
+          : aplicar(soNaCidade(filtro, municipio), `Busca só em ${municipio.nome}`)}
+      >${soCidade ? `Tirar ${municipio.nome} da busca` : `Buscar só em ${municipio.nome}`}<//
+    >
+    ${regiao
+      ? html`<${Botao}
+          variante="secundario"
+          icone="mapa"
+          data-teste="mapa-so-regiao"
+          onClick=${() =>
+            soRegiao
+              ? aplicar({ ...filtro, mesorregioes: [] }, `Região ${regiao.curto} saiu da busca`)
+              : aplicar(soNaRegiao(filtro, regiao), `Busca na região ${regiao.curto}`)}
+          >${soRegiao ? `Tirar a região ${regiao.curto} da busca` : `Buscar na região ${regiao.curto}`}<//
+        >`
+      : null}
+  </div>`;
+}
+
 export function FolhaMapaMunicipio({ dados, aoFechar, inerte }) {
   const { resultados, municipios } = usarEstado();
   const semMunicipio = dados?.semMunicipio === true;
@@ -84,10 +126,13 @@ export function FolhaMapaMunicipio({ dados, aoFechar, inerte }) {
     () => resultados.filter((i) => (semMunicipio ? !temMunicipio(i, existeNaMalha) : ibges.includes(i.ibge))),
     [resultados, semMunicipio, chave],
   );
-  const km = ibges.length === 1 ? municipios?.porIbge.get(ibges[0])?.dist_capital_km : null;
+  const municipio = !semMunicipio && ibges.length === 1 ? (municipios?.porIbge.get(ibges[0]) ?? null) : null;
+  const km = municipio?.dist_capital_km ?? null;
+  const regiao = municipio?.mesorregiao ? `região ${nomeCurtoDaRegiao(municipio.mesorregiao)}` : "";
   const apoio = [
-    plural(imoveis.length, "imóvel", "imóveis"),
+    imoveis.length ? plural(imoveis.length, "imóvel", "imóveis") : "",
     semMunicipio ? "O anúncio não diz o município ou ele não foi reconhecido" : distancia(km),
+    regiao,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -102,7 +147,10 @@ export function FolhaMapaMunicipio({ dados, aoFechar, inerte }) {
       ${imoveis.length
         ? html`<p class="mapa-municipio-apoio">${apoio}</p>
             <${Carrossel} key=${chave} imoveis=${imoveis} />`
-        : html`<p class="mapa-municipio-apoio">Nenhum imóvel aqui com os filtros em uso.</p>`}
+        : html`<p class="mapa-municipio-apoio" data-teste="mapa-municipio-vazio">
+            Nenhum imóvel aqui com os filtros em uso.${apoio ? html`<br />${apoio}` : null}
+          </p>`}
+      ${municipio ? html`<${BuscarAqui} municipio=${municipio} aoFechar=${aoFechar} />` : null}
     </div>
   <//>`;
 }

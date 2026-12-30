@@ -1,19 +1,30 @@
 /**
- * Visão de mapa da tela Explorar: bolhas por município sobre a malha do estado e, abaixo, a mesma
- * informação em lista. Carregada sob demanda por telas/explorar.js, que passa os imóveis já filtrados.
+ * Visão de mapa da tela Explorar: busca no mapa (cidade, regiões e distância da capital), bolhas por
+ * município sobre a malha do estado e, abaixo, a mesma informação em lista. Carregada sob demanda por
+ * telas/explorar.js, que passa os imóveis já filtrados.
+ *
+ * O local escolhido no mapa é o do filtro em uso: a área da busca fica destacada (o resto do estado,
+ * esmaecido) e o mapa a enquadra. Tocar em qualquer cidade abre a folha dela, com "buscar só aqui" e
+ * "buscar na região". No modo de regiões, o toque põe ou tira a região da busca.
  */
-import { html, useEffect, useMemo, useState } from "../lib/preact-htm.js";
+import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from "../lib/preact-htm.js";
 import { usarEstado } from "../nucleo/estado.js";
 import { carregarMapa, mapaCarregado } from "../nucleo/mapa.js";
 import { numero, plural } from "../dominio/formato.js";
 import { Botao } from "../ui/Botao.js";
 import { EstadoVazio } from "../ui/EstadoVazio.js";
 import { Icone } from "../ui/icones.js";
+import { contornoDe, divisasEntre, formasDe, lugarDoGrupo, municipioEm } from "./explorar/mapa-area.js";
+import { BuscaNoMapa } from "./explorar/mapa-busca.js";
+import { alternar, chaveDoLocal, contagensDoMapa, regioesDoEstado, temLocal, testeDeArea } from "./explorar/mapa-busca-calculo.js";
 import { agruparPorMunicipio } from "./explorar/mapa-calculo.js";
 import { existeNaMalha } from "./explorar/mapa-folha.js";
 import { Quadro } from "./explorar/mapa-quadro.js";
+import { atenderMapaNoAlto } from "./explorar/rolar.js";
 
 const PRIMEIROS = 8;
+/** Uma lista só, para o quadro não se redesenhar à toa no modo de regiões. */
+const SEM_PONTOS = [];
 const ID_LEGENDA = "mapa-legenda";
 
 function usarMalha() {
@@ -68,10 +79,100 @@ function ListaDeMunicipios({ grupos, aoAbrir }) {
   </section>`;
 }
 
-/** @param {{imoveis: object[]}} props resultados filtrados e ordenados, nunca vazios */
-export default function MapaDosResultados({ imoveis }) {
-  const { municipios, nomeMunicipio, acoes } = usarEstado();
+const LEGENDA =
+  "Toque no número para ver os imóveis. O número com anel soma municípios vizinhos: o toque aproxima o mapa. " +
+  "Toque em qualquer cidade para buscar ali ou na região dela. Círculos tracejados: distância em linha reta da capital.";
+const LEGENDA_DAS_REGIOES =
+  "Toque em uma região para pôr ou tirar da busca. O número conta os imóveis da região com os outros filtros em uso.";
+const LEGENDA_SEM_RESULTADOS = "Toque em qualquer cidade do mapa para buscar ali ou na região dela.";
+
+/** Cantos da caixa, para enquadrar. */
+const cantos = ([x0, y0, x1, y1]) => [
+  { x: x0, y: y0 },
+  { x: x1, y: y1 },
+];
+
+/**
+ * @param {{imoveis: object[], vazio?: unknown}} props resultados filtrados e ordenados; `vazio` é o que mostrar
+ *   abaixo do mapa quando a busca não trouxe nada (o mapa continua, para mudar o local ali mesmo)
+ */
+export default function MapaDosResultados({ imoveis, vazio = null }) {
+  const { dados, filtro, agora, municipios, nomeMunicipio, acoes } = usarEstado();
   const { mapa, fase, repetir } = usarMalha();
+  /** Painel aberto na busca: null, "regioes" ou "distancia". */
+  const [modo, definirModo] = useState(null);
+  /** Distância em prévia enquanto a régua é arrastada (undefined: nenhuma; null: qualquer distância). */
+  const [previa, definirPrevia] = useState(undefined);
+  /** Região que acabou de entrar ou sair da busca: o pé do mapa diz o nome dela. */
+  const [tocada, definirTocada] = useState(null);
+
+  // O que há acima do mapa muda de altura com o filtro (avisos, buscas salvas, o painel de regiões). O quadro
+  // fica na mesma altura da tela: quem está tocando nas regiões não pode ver o mapa fugir do dedo. O navegador
+  // faria algo parecido sozinho (ancoragem da rolagem), mas ao trocar a lista pelo mapa ele devolve a rolagem
+  // antiga da lista: aqui a ancoragem fica desligada e a conta é feita a cada mudança de altura da tela.
+  // O que há abaixo do mapa também encolhe (a lista de cidades fica menor com menos resultados): com a página
+  // rolada até perto do fim, o navegador puxaria a rolagem para trás e o mapa desceria. A tela ganha então, no
+  // pé, o espaço que a rolagem em uso pede, e o devolve conforme a pessoa rola de volta. É espaço a mais, e não
+  // altura mínima: assim uma mudança de altura acima do mapa continua mudando a altura da tela e sendo vista aqui.
+  const raiz = useRef(null);
+  useLayoutEffect(() => {
+    const area = raiz.current?.closest("[data-rolagem]");
+    const tela = raiz.current?.closest(".tela");
+    if (!area || !tela) return undefined;
+    const ancoragem = area.style.overflowAnchor;
+    area.style.overflowAnchor = "none";
+    atenderMapaNoAlto(raiz.current);
+    const quadroNaTela = () => raiz.current?.querySelector(".mapa-quadro") ?? null;
+    const peDaTela = parseFloat(getComputedStyle(tela).paddingBottom) || 0;
+    let topo = null;
+    let alturaDaTela = null;
+    let calco = 0;
+    /** Dá à tela o espaço no pé que falta para a rolagem pedida caber, ou tira o que sobra. */
+    const segurar = (rolagem) => {
+      const caixa = tela.getBoundingClientRect();
+      const antes = caixa.top - area.getBoundingClientRect().top + area.scrollTop;
+      const novo = Math.max(0, Math.ceil(rolagem + area.clientHeight - antes - (caixa.height - calco)));
+      if (novo === calco) return;
+      calco = novo;
+      tela.style.paddingBottom = calco ? `${peDaTela + calco}px` : "";
+    };
+    const anotar = () => {
+      topo = quadroNaTela()?.getBoundingClientRect().top ?? null;
+      alturaDaTela = tela.getBoundingClientRect().height;
+    };
+    const aoRolar = () => {
+      // Com a altura da tela mudada, esta rolagem pode ser o navegador recuando porque a página encolheu, e
+      // não a pessoa rolando: o lugar anotado do quadro fica como está, para firmar() devolvê-lo logo a seguir.
+      if (alturaDaTela !== null && Math.abs(tela.getBoundingClientRect().height - alturaDaTela) >= 0.5) return;
+      if (calco) segurar(area.scrollTop);
+      anotar();
+    };
+    const firmar = () => {
+      const quadro = quadroNaTela();
+      if (quadro && topo !== null) {
+        const desvio = quadro.getBoundingClientRect().top - topo;
+        if (Math.abs(desvio) >= 0.5) {
+          // A rolagem de destino é lida antes: tirar o espaço do pé pode fazer o navegador recuar a rolagem atual.
+          const destino = area.scrollTop + desvio;
+          segurar(destino);
+          area.scrollTop = destino;
+        } else if (calco) {
+          segurar(area.scrollTop);
+        }
+      }
+      anotar();
+    };
+    anotar();
+    area.addEventListener("scroll", aoRolar, { passive: true });
+    const vigia = typeof ResizeObserver === "function" ? new ResizeObserver(firmar) : null;
+    vigia?.observe(tela);
+    return () => {
+      area.style.overflowAnchor = ancoragem;
+      tela.style.paddingBottom = "";
+      area.removeEventListener("scroll", aoRolar);
+      vigia?.disconnect();
+    };
+  }, []);
 
   const { grupos, semMunicipio } = useMemo(
     () =>
@@ -88,8 +189,90 @@ export default function MapaDosResultados({ imoveis }) {
   );
   const abrir = (ibges, titulo) => acoes.abrirFolha("mapa-municipio", { ibges, titulo });
 
-  return html`<div class="mapa-visao" data-teste="mapa">
+  /* ---- busca no mapa */
+  const regioes = useMemo(() => regioesDoEstado(municipios), [municipios]);
+  const contagens = useMemo(() => contagensDoMapa(dados.imoveis, filtro, agora), [dados.imoveis, filtro, agora]);
+  // O local como está valendo no desenho: o do filtro, com a distância da régua enquanto ela é arrastada.
+  const local = previa === undefined ? filtro : { ...filtro, dist_max_km: previa };
+  const chaveLocal = chaveDoLocal(local);
+  const area = useMemo(() => {
+    if (!mapa || !municipios || !temLocal(local)) return null;
+    const teste = testeDeArea(local);
+    const dentro = (ibge) => teste(municipios.porIbge.get(ibge));
+    const dentroDaMalha = mapa.formas.filter((f) => dentro(f.i)).map((f) => f.i);
+    // Só com a distância, o círculo do raio já desenha o limite: o contorno dos municípios ao lado dele seria ruído.
+    const comLugares = local.municipios.length > 0 || local.mesorregioes.length > 0;
+    return {
+      fora: formasDe(mapa, (ibge) => !dentro(ibge)),
+      contorno: comLugares ? contornoDe(mapa, dentro) : "",
+      lugar: lugarDoGrupo(mapa, dentroDaMalha),
+    };
+  }, [mapa, municipios, chaveLocal]);
+  const divisas = useMemo(
+    () => (mapa && municipios && modo === "regioes" ? divisasEntre(mapa, (ibge) => municipios.porIbge.get(ibge)?.mesorregiao) : ""),
+    [mapa, municipios, modo],
+  );
+  const regioesNoMapa = useMemo(() => {
+    if (!mapa || modo !== "regioes") return null;
+    return regioes
+      .map((r) => ({ regiao: r, lugar: lugarDoGrupo(mapa, r.ibges) }))
+      .filter((r) => r.lugar)
+      .map(({ regiao, lugar }) => ({
+        chave: regiao.nome,
+        nome: regiao.curto,
+        x: lugar.x,
+        y: lugar.y,
+        alternativas: lugar.alternativas,
+        quantidade: contagens.porRegiao.get(regiao.nome) ?? 0,
+        ativa: filtro.mesorregioes.includes(regiao.nome),
+      }));
+  }, [mapa, modo, regioes, contagens, filtro.mesorregioes]);
+  const enquadre = useMemo(() => {
+    if (!mapa) return null;
+    if (modo === "regioes") return { chave: "estado", pontos: cantos([0, 0, mapa.largura, mapa.altura]) };
+    if (area?.lugar) return { chave: chaveLocal, pontos: cantos(area.lugar.caixa) };
+    return null;
+  }, [mapa, modo, area, chaveLocal]);
+
+  const alternarRegiao = (nome) => {
+    definirTocada(nome);
+    acoes.definirFiltro({ ...filtro, mesorregioes: alternar(filtro.mesorregioes, nome) });
+  };
+  // A nota vale enquanto o painel de regiões está aberto e a região continua existindo.
+  const regiaoTocada = modo === "regioes" && tocada ? regioes.find((r) => r.nome === tocada) : null;
+  // Pé do quadro: a região que acabou de entrar ou sair; fora do modo de regiões, a busca que não trouxe nada
+  // (a contagem fica na barra de resultados, que pode estar rolada para fora da tela).
+  const nota = regiaoTocada
+    ? filtro.mesorregioes.includes(regiaoTocada.nome)
+      ? `${regiaoTocada.curto} na busca: ${plural(contagens.porRegiao.get(regiaoTocada.nome) ?? 0, "imóvel", "imóveis")}`
+      : `${regiaoTocada.curto} saiu da busca`
+    : modo !== "regioes" && imoveis.length === 0
+      ? "Nenhum imóvel nesta busca"
+      : "";
+
+  const tocarNaTerra = (ponto) => {
+    const forma = mapa ? municipioEm(mapa, ponto.x, ponto.y) : null;
+    if (!forma) return;
+    const municipio = municipios?.porIbge.get(forma.i);
+    if (modo === "regioes") {
+      if (municipio?.mesorregiao) alternarRegiao(municipio.mesorregiao);
+      return;
+    }
+    abrir([forma.i], municipio?.nome ?? nomeMunicipio(forma.i) ?? "Município");
+  };
+
+  return html`<div class="mapa-visao" data-teste="mapa" ref=${raiz}>
     <div class="mapa-coluna">
+      <${BuscaNoMapa}
+        modo=${modo}
+        aoMudarModo=${definirModo}
+        aoAlternarRegiao=${alternarRegiao}
+        regiaoTocada=${regiaoTocada}
+        regioes=${regioes}
+        contagens=${contagens}
+        previa=${previa}
+        aoPrever=${definirPrevia}
+      />
       ${fase === "carregando"
         ? html`<div class="mapa-quadro mapa-carregando esqueleto" role="status"><span class="so-leitor">Carregando o mapa</span></div>`
         : null}
@@ -104,10 +287,22 @@ export default function MapaDosResultados({ imoveis }) {
           </div>`
         : null}
       ${fase === "ok"
-        ? html`<${Quadro} mapa=${mapa} pontos=${pontos} aoAbrir=${abrir} idDescricao=${ID_LEGENDA} />
+        ? html`<${Quadro}
+              mapa=${mapa}
+              pontos=${modo === "regioes" ? SEM_PONTOS : pontos}
+              aoAbrir=${abrir}
+              idDescricao=${ID_LEGENDA}
+              area=${area}
+              raioKm=${local.dist_max_km}
+              divisas=${divisas}
+              regioes=${regioesNoMapa}
+              enquadre=${enquadre}
+              nota=${nota}
+              aoTocarNaRegiao=${alternarRegiao}
+              aoTocarNaTerra=${tocarNaTerra}
+            />
             <p class="mapa-legenda" id=${ID_LEGENDA}>
-              Toque no número para ver os imóveis. O número com anel soma municípios vizinhos: o toque aproxima o mapa.
-              Círculos: distância em linha reta da capital.
+              ${modo === "regioes" ? LEGENDA_DAS_REGIOES : imoveis.length === 0 ? LEGENDA_SEM_RESULTADOS : LEGENDA}
             </p>`
         : null}
       ${semMunicipio
@@ -125,5 +320,6 @@ export default function MapaDosResultados({ imoveis }) {
         : null}
     </div>
     ${grupos.length ? html`<${ListaDeMunicipios} grupos=${grupos} aoAbrir=${abrir} />` : null}
+    ${imoveis.length === 0 && vazio ? html`<div class="mapa-vazio" data-teste="mapa-vazio">${vazio}</div>` : null}
   </div>`;
 }

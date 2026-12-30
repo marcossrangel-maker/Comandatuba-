@@ -121,6 +121,13 @@ escapes de barra invertida. Área em hectare, are e centiare ("21,07,30 hectares
 `area_texto` e no `titulo` ("21,0730 hectares"), e `area_ha` recebe a medida exata; a `descricao` fica
 como no anúncio.
 
+Documentos pessoais: CPF, CNPJ e RG que venham no anúncio nunca ficam guardados com os dígitos à
+mostra. `mascarar_documentos` (`collector/garimpo/texto.py`) troca cada dígito por `*`, sem mudar o
+comprimento do texto, em `titulo`, `descricao`, `endereco`, `construcao_trecho` e em todos os trechos de
+`sinais_trechos`, antes de o registro ser gravado; registros antigos são mascarados de novo a cada
+coleta. `garimpo validar` recusa o registro que trouxer algum desses números em um desses campos. O
+número do processo (CNJ) e o da matrícula não são documentos pessoais e ficam como estão.
+
 `confianca_rural`: fica em 0,55 no máximo (o app escreve "Rural a confirmar" abaixo de 0,6) quando o
 endereço ou o bairro é de loteamento urbano (quadra e lote, "Residencial", "Loteamento", "Conjunto
 Habitacional", "Jardim ...", "Vila ...", "Distrito Industrial") e o próprio anúncio não diz zona rural,
@@ -151,6 +158,7 @@ conferida (coleta sem a etapa, anúncio fechado ou ambiente sem acesso aos sites
 | `compre_ja` | número, opcional | Preço de compra imediata mostrado pelo site, quando difere do lance mínimo. |
 | `corrigido` | lista, opcional | O que a página trocou em relação à fonte: `{"campo": "data" \| "lance_min" \| "avaliacao" \| "status", "de", "para"}`. |
 | `avisos` | lista de textos, opcional | Frases para a pessoa: valor lido muito diferente do anunciado (não aplicado), página só com datas passadas (não aplicada), leitura de situação desconsiderada. |
+| `notas` | lista de até 3 textos de até 160 caracteres, opcional | O que a página informa e não põe a leitura em dúvida: documento que só abre com cadastro no site, página sem o edital, documentos sem endereço direto, lance que corre em outro sistema (por exemplo, o "Comprei" da PGFN). Nota igual a um aviso não é repetida. O app mostra as notas depois dos avisos, no bloco "No site do leiloeiro", e a análise as repete nos limites. |
 | `fonte_ate` | ISO, opcional | A data mais distante que a fonte informava quando a página foi lida. Serve para saber, em uma coleta posterior sem acesso ao site, se a fonte trouxe uma data nova. |
 
 Regras:

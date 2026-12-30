@@ -25,6 +25,7 @@ import { Segmentado } from "../ui/Segmentado.js";
 import { leiloesProximos, textoDosProximos } from "./explorar/proximos.js";
 import { poucoAlemDaDistancia, separarIncompletos } from "./explorar/avisos-calculo.js";
 import { FolhaMapaMunicipio } from "./explorar/mapa-folha.js";
+import { cancelarMapaNoAlto, pedirMapaNoAlto } from "./explorar/rolar.js";
 import { partesDoResumo } from "./explorar/resumo.js";
 import { saidasDoFiltro } from "./explorar/saidas.js";
 import { FolhaTermosDoCartao } from "./explorar/termos-folha.js";
@@ -185,21 +186,24 @@ function BuscasSalvas() {
 /* ------------------------------------------------------------------ resultados */
 
 function BarraDeResultados() {
-  const { dados, resultados, ordenacao, visao, acoes } = usarEstado();
-  // Sem resultados, o aviso no lugar da lista já diz tudo.
-  if (dados.fase !== "ok" || resultados.length === 0) return null;
+  const { dados, resultados, ordenacao, visao, filtro, acoes } = usarEstado();
+  // Sem imóvel nenhum na base, o aviso no lugar da lista já diz tudo. Com a busca vazia por causa dos filtros,
+  // a barra fica: é por ela que se troca entre a lista e o mapa, onde se muda a cidade, a região ou a distância.
+  if (dados.fase !== "ok" || (resultados.length === 0 && filtroEhPadrao(filtro))) return null;
   return html`<div class="explorar-barra">
-    <h2 class="explorar-contagem" tabindex="-1" data-teste="contagem-resultados"><span role="status">${plural(resultados.length, "imóvel", "imóveis")}</span></h2>
-    <button
-      type="button"
-      class="explorar-ordem"
-      aria-haspopup="dialog"
-      data-teste="ordenar"
-      onClick=${() => acoes.abrirFolha("ordenar")}
-    >
-      <${Icone} nome="ordenar" tamanho=${20} />
-      <span><span class="so-leitor">Ordenar por: </span>${rotuloOrdenacao(ordenacao, { curto: true })}</span>
-    </button>
+    <h2 class="explorar-contagem" tabindex="-1" data-teste="contagem-resultados"><span role="status">${resultados.length === 0 ? "Nenhum imóvel" : plural(resultados.length, "imóvel", "imóveis")}</span></h2>
+    ${resultados.length === 0
+      ? null
+      : html`<button
+          type="button"
+          class="explorar-ordem"
+          aria-haspopup="dialog"
+          data-teste="ordenar"
+          onClick=${() => acoes.abrirFolha("ordenar")}
+        >
+          <${Icone} nome="ordenar" tamanho=${20} />
+          <span><span class="so-leitor">Ordenar por: </span>${rotuloOrdenacao(ordenacao, { curto: true })}</span>
+        </button>`}
     <${Segmentado} compacto=${true} rotulo="Modo de exibição" opcoes=${VISOES} valor=${visao} aoMudar=${acoes.definirVisao} data-teste="visao" />
   </div>`;
 }
@@ -302,7 +306,7 @@ function SemResultados() {
 let moduloDoMapa = null;
 
 /** O mapa é carregado na primeira vez que é aberto. Se o módulo não vier, fica o aviso com a lista. */
-function Mapa({ imoveis }) {
+function Mapa({ imoveis, vazio }) {
   const { acoes } = usarEstado();
   const [estado, definirEstado] = useState(moduloDoMapa ? "pronto" : "carregando");
 
@@ -323,7 +327,7 @@ function Mapa({ imoveis }) {
     };
   }, []);
 
-  if (estado === "pronto") return html`<${moduloDoMapa} imoveis=${imoveis} />`;
+  if (estado === "pronto") return html`<${moduloDoMapa} imoveis=${imoveis} vazio=${vazio} />`;
   if (estado === "carregando") {
     return html`<div class="esqueleto explorar-mapa-carregando" role="status"><span class="so-leitor">Carregando o mapa</span></div>`;
   }
@@ -337,11 +341,14 @@ function Mapa({ imoveis }) {
 }
 
 function Resultados({ imoveis }) {
-  const { dados, resultados, visao } = usarEstado();
+  const { dados, resultados, visao, filtro } = usarEstado();
   if (dados.fase === "carregando") return html`<${EsqueletoGrade} />`;
   if (dados.fase === "erro") return html`<${ErroDosDados} />`;
+  // No mapa a busca vazia não tira o mapa da tela: é nele que se muda a cidade, a região ou a distância.
+  if (visao === "mapa" && (resultados.length > 0 || !filtroEhPadrao(filtro))) {
+    return html`<${Mapa} imoveis=${resultados} vazio=${html`<${SemResultados} />`} />`;
+  }
   if (resultados.length === 0) return html`<${SemResultados} />`;
-  if (visao === "mapa") return html`<${Mapa} imoveis=${resultados} />`;
   return html`<${GradeImoveis} imoveis=${imoveis} />`;
 }
 
@@ -363,18 +370,23 @@ function usarGuardaDeToque(filtro, ordenacao) {
   }, [filtro, ordenacao]);
   return (evento) => {
     if (evento.detail === 0 || performance.now() - trocou.current.em > ESPERA_DO_TOQUE_MS) return;
-    if (!evento.target.closest?.(".cartao, .mapa-quadro, .mapa-linha")) return;
+    // No modo de regiões do mapa nada muda de lugar: tocar em uma região logo depois da outra vale.
+    if (!evento.target.closest?.('.cartao, .mapa-quadro:not([data-modo="regioes"]), .mapa-linha')) return;
     evento.preventDefault();
     evento.stopPropagation();
   };
 }
 
-/** Mudou o filtro ou a ordem com a lista rolada: volta ao começo dos resultados, logo abaixo do topo fixo. */
-function usarVoltaAoComeco(marca, filtro, ordenacao) {
+/**
+ * Mudou o filtro ou a ordem com a lista rolada: volta ao começo dos resultados, logo abaixo do topo fixo.
+ * No mapa a página fica onde está: quem escolhe a cidade, a região ou a distância está olhando para ele.
+ */
+function usarVoltaAoComeco(marca, filtro, ordenacao, noMapa) {
   const anterior = useRef({ filtro, ordenacao });
   useLayoutEffect(() => {
     if (anterior.current.filtro === filtro && anterior.current.ordenacao === ordenacao) return;
     anterior.current = { filtro, ordenacao };
+    if (noMapa) return;
     const area = marca.current?.closest("[data-rolagem]");
     if (!area) return;
     const comeco = marca.current.getBoundingClientRect().bottom - area.getBoundingClientRect().top + area.scrollTop;
@@ -383,9 +395,17 @@ function usarVoltaAoComeco(marca, filtro, ordenacao) {
 }
 
 export default function TelaExplorar() {
-  const { dados, resultados, filtro, ordenacao, agora } = usarEstado();
+  const { dados, resultados, filtro, ordenacao, visao, agora, acoes } = usarEstado();
   const marca = useRef(null);
-  usarVoltaAoComeco(marca, filtro, ordenacao);
+  usarVoltaAoComeco(marca, filtro, ordenacao, visao === "mapa");
+  // Ao abrir o mapa, a barra de resultados sobe para junto do topo fixo: sobra a tela toda para ele.
+  const visaoAnterior = useRef(visao);
+  useLayoutEffect(() => {
+    if (visaoAnterior.current === visao) return;
+    visaoAnterior.current = visao;
+    if (visao === "mapa") pedirMapaNoAlto(marca.current);
+    else cancelarMapaNoAlto();
+  }, [visao]);
   const guardarToque = usarGuardaDeToque(filtro, ordenacao);
   const { completos, incompletos, texto } = useMemo(
     () => separarIncompletos(resultados, filtro, agora),
@@ -420,5 +440,12 @@ export default function TelaExplorar() {
     <${BarraDeResultados} />
     <${LinhaDeApoio} />
     <${AvisosDaLista} incompletos=${texto} />
-    <div key=${dados.fase} onClickCapture=${guardarToque}><${Resultados} imoveis=${imoveis} /></div>`;
+    <div key=${dados.fase} onClickCapture=${guardarToque}><${Resultados} imoveis=${imoveis} /></div>
+    ${dados.fase === "ok" && visao === "lista" && resultados.length > 0
+      ? html`<div class="explorar-flutuante">
+          <button type="button" class="explorar-ver-mapa" data-teste="buscar-no-mapa" onClick=${() => acoes.definirVisao("mapa")}>
+            <${Icone} nome="mapa" tamanho=${20} /><span>Buscar no mapa</span>
+          </button>
+        </div>`
+      : null}`;
 }

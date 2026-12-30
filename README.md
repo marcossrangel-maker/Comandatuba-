@@ -30,6 +30,9 @@ O passo a passo está em `docs/operacao.md`.
 
 - **Explorar**: lista e mapa com filtros e buscas salvas. O perfil de busca, em Ajustes, preenche os filtros
   com um toque ("Usar meu perfil").
+- **Busca no mapa**: no mapa do estado, a busca pode ser fechada por cidade (campo com sugestões), por região
+  (as 15 mesorregiões do IBGE, marcadas no próprio mapa) e por distância da capital (régua em km, medida em
+  linha reta até a sede do município). Tocar em qualquer cidade oferece buscar só nela ou na região dela.
 - **Imóvel**: leilão, custos, pontos de atenção com base legal e pedido de análise. O bloco "No site do
   leiloeiro" diz quando a página oficial foi conferida e o que ela corrigiu em relação à base.
 - **Catálogo**: o que está sendo acompanhado, com o bloco "Precisa de decisão" para leilões em até 7 dias (a
@@ -55,7 +58,7 @@ cd collector
 .venv/bin/python -m pytest collector/tests -q          # coletor, rotina e due diligence, sem rede
 node --test "app/tests/unidade/*.test.mjs"             # regras do aplicativo
 node collector/tests/conferir_vetores_js.mjs           # filtros do coletor e do aplicativo dão o mesmo resultado
-for r in casca folhas pecas fumaca banco ajustes-dd catalogo detalhe mapa novidades-buscas jornada; do
+for r in casca folhas pecas fumaca banco ajustes-dd catalogo detalhe mapa mapa-busca novidades-buscas jornada; do
   node "app/tests/e2e/$r.mjs" || break                 # roteiros de navegador (Playwright), um por vez
 done
 ```

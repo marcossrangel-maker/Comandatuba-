@@ -305,10 +305,21 @@ export function ProvedorEstado({ inicial, children }) {
       return carregando;
     };
 
+    /** Aviso com "Desfazer" da última mudança de busca feita por um atalho (limpar o local, buscar só em uma cidade). */
+    let ultimoDaBusca = null;
     const definirFiltro = (filtro, buscaAtivaId = null) => {
       // Filtro trocado em outra tela: a lista é outra, então Explorar abre do começo.
       if (rotaAtual().nome !== "explorar") rolagem.guardar("explorar", 0);
+      // O "Desfazer" de uma mudança anterior voltaria a uma busca mais velha que esta: sai junto.
+      if (ultimoDaBusca !== null) despachar({ tipo: "dispensarAviso", id: ultimoDaBusca });
+      ultimoDaBusca = null;
       despachar({ tipo: "filtro", filtro, buscaAtivaId });
+    };
+    const trocarFiltroComDesfazer = (filtro, texto) => {
+      const anterior = ref.current.filtro;
+      const busca = ref.current.buscaAtivaId;
+      definirFiltro(filtro);
+      ultimoDaBusca = avisar(texto, { acao: { rotulo: "Desfazer", aoAcionar: () => definirFiltro(anterior, busca) } });
     };
 
     return {
@@ -361,6 +372,13 @@ export function ProvedorEstado({ inicial, children }) {
 
       /** Troca o filtro em uso. buscaAtivaId: id da busca salva de onde ele veio, se houver. */
       definirFiltro,
+      /**
+       * Troca o filtro em uso e mostra um aviso com "Desfazer", que devolve o filtro e a busca salva de antes.
+       * Só o aviso da última troca fica na tela: qualquer outra mudança do filtro tira o anterior.
+       * @param {object} filtro
+       * @param {string} texto
+       */
+      trocarFiltroComDesfazer,
       limparFiltro: () => definirFiltro(filtroPadrao(), null),
       /** Barra de categorias: troca só os tipos, mantendo os demais critérios. */
       definirTipos: (tipos) => despachar({ tipo: "tipos", tipos }),

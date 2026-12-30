@@ -25,6 +25,7 @@ import {
   caixasDosNomes,
   rotulosDosCirculos,
   vistaDoAgrupamento,
+  vistaSemBolhaCoberta,
 } from "../../js/telas/explorar/mapa-calculo.js";
 
 const mapa = prepararMapa(JSON.parse(readFileSync(new URL("../../ref/sp-mapa.json", import.meta.url), "utf8")));
@@ -205,4 +206,43 @@ test("a capital só aparece quando nenhuma bolha passa por cima", () => {
   const bolha = (x) => juntarBolhas([{ ibge: 1, nome: "A", quantidade: 1, x, y: 100 }], 1);
   assert.equal(caixaDaCapital(capital, bolha(120), 1), null);
   assert.deepEqual(caixaDaCapital(capital, bolha(200), 1), [64, 94, 136, 124]);
+});
+
+test("o enquadramento automático não deixa bolha debaixo dos botões de zoom", () => {
+  const controles = { largura: 62, altura: 150 };
+  const naZona = (vista, p) => {
+    const x = (p.x - vista.cx) * vista.escala + quadro.largura / 2;
+    const y = (p.y - vista.cy) * vista.escala + quadro.altura / 2;
+    return x > quadro.largura - controles.largura - 26 && y < controles.altura + 26;
+  };
+  const cantos = [
+    { x: 600, y: 300 },
+    { x: 700, y: 400 },
+  ];
+  const enquadrarEm = (q) => enquadrar(cantos, mapa, q, { margem: 22 });
+  // Bolha no canto de baixo à esquerda da área: longe dos botões, vale a primeira conta.
+  const longe = [{ x: 600, y: 400 }];
+  assert.deepEqual(vistaSemBolhaCoberta(enquadrarEm, longe, mapa, quadro, controles), enquadrarEm(quadro));
+  // Bolha no canto de cima à direita: a primeira conta a põe debaixo dos botões.
+  const noCanto = [...longe, { x: 700, y: 300 }];
+  assert.ok(naZona(enquadrarEm(quadro), noCanto[1]), "o caso do teste precisa começar com a bolha coberta");
+  const vista = vistaSemBolhaCoberta(enquadrarEm, noCanto, mapa, quadro, controles);
+  assert.ok(!noCanto.some((p) => naZona(vista, p)), "nenhuma bolha debaixo dos botões");
+  assert.ok(vista.escala < enquadrarEm(quadro).escala, "a área fica um pouco menor para caber ao lado dos botões");
+  for (const p of [...cantos, ...noCanto]) {
+    const x = (p.x - vista.cx) * vista.escala + quadro.largura / 2;
+    const y = (p.y - vista.cy) * vista.escala + quadro.altura / 2;
+    assert.ok(x >= 20 && x <= quadro.largura - controles.largura && y >= 20 && y <= quadro.altura - 20, `(${p.x}, ${p.y}) fora da parte livre do quadro`);
+  }
+  // Sem bolhas, nada a evitar.
+  assert.deepEqual(vistaSemBolhaCoberta(enquadrarEm, [], mapa, quadro, controles), enquadrarEm(quadro));
+  // Estado inteiro à vista: não há para onde levar a bolha, fica a primeira conta.
+  const estado = (q) => enquadrar([], mapa, q);
+  const noNordeste = [{ x: mapa.largura * 0.8, y: mapa.altura * 0.1 }];
+  assert.ok(naZona(estado(quadro), noNordeste[0]));
+  assert.deepEqual(vistaSemBolhaCoberta(estado, noNordeste, mapa, quadro, controles), estado(quadro));
+  // Quadro estreito demais para abrir mão da faixa dos botões: fica a primeira conta.
+  const estreito = { largura: 200, altura: 380 };
+  const emEstreito = (q) => enquadrar(cantos, mapa, q, { margem: 22 });
+  assert.deepEqual(vistaSemBolhaCoberta(emEstreito, [{ x: 700, y: 300 }], mapa, estreito, controles), emEstreito(estreito));
 });

@@ -324,6 +324,34 @@ export function enquadrar(pontos, mapa, quadro, { margem = 40, maxima = ESCALA_D
 }
 
 /**
+ * Vista automática sem bolha debaixo dos botões de zoom (canto superior direito do quadro), onde ela não dá
+ * para ler nem tocar. Se a primeira conta cobre alguma, o enquadramento é refeito na faixa à esquerda dos
+ * botões e, se a bolha ainda encostar neles, em uma faixa meia bolha mais estreita; se nem assim (estado
+ * inteiro à vista, sem para onde ir), fica a primeira.
+ * @param {(quadro: {largura: number, altura: number}) => {cx: number, cy: number, escala: number}} enquadrarEm
+ * @param {Array<{x: number, y: number}>} pontos bolhas, em unidades da malha
+ * @param {{largura: number, altura: number}} controles canto tomado pelos botões, em px
+ * @param {number} [raio] meia largura de uma bolha, em px
+ */
+export function vistaSemBolhaCoberta(enquadrarEm, pontos, mapa, quadro, controles, raio = 26) {
+  const vista = enquadrarEm(quadro);
+  const coberta = (v) =>
+    pontos.some((p) => {
+      const x = (p.x - v.cx) * v.escala + quadro.largura / 2;
+      const y = (p.y - v.cy) * v.escala + quadro.altura / 2;
+      return x > quadro.largura - controles.largura - raio && x < quadro.largura + raio && y > -raio && y < controles.altura + raio;
+    });
+  if (!coberta(vista)) return vista;
+  for (const faixa of [controles.largura, controles.largura + raio]) {
+    if (quadro.largura - faixa < 160) break;
+    const estreita = enquadrarEm({ largura: quadro.largura - faixa, altura: quadro.altura });
+    const deslocada = limitarVista({ ...estreita, cx: estreita.cx + faixa / 2 / estreita.escala }, mapa, quadro);
+    if (!coberta(deslocada)) return deslocada;
+  }
+  return vista;
+}
+
+/**
  * Muda a escala mantendo parado o ponto do quadro (px, py), medido do canto superior esquerdo.
  */
 export function aproximarEm(vista, fator, px, py, mapa, quadro) {

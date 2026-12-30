@@ -1,18 +1,25 @@
 /**
  * Gestos do quadro do mapa: arrasto com um dedo ou com o mouse, pinça com dois dedos, pinça do
- * touchpad (roda com Ctrl), toque duplo e teclado. A roda comum continua rolando a página.
+ * touchpad (roda com Ctrl), toque duplo, toque simples na terra e teclado. A roda comum continua rolando
+ * a página.
  *
  * O quadro diz em `touch-action` se o gesto vertical é dele ou da página (ver mapa-quadro.js).
  */
 
 /** Movimento em px a partir do qual um toque vira arrasto. */
 const LIMIAR = 7;
+/** Espera pelo segundo toque: só depois dela o toque simples na terra vale (o duplo aproxima o mapa). */
+const ESPERA_DO_TOQUE_DUPLO = 280;
 
 /**
  * @param {HTMLElement} quadro
  * @param {{arrastar: (dx: number, dy: number) => void, aproximar: (fator: number, x: number, y: number) => void,
- *          saltar: (fator: number, x: number, y: number) => void, enquadrar: () => void}} acoes
- *   posições em px a partir do canto do quadro; `saltar` é a versão animada de `aproximar`
+ *          saltar: (fator: number, x: number, y: number) => void, enquadrar: () => void,
+ *          tocar?: (x: number, y: number) => void,
+ *          tocarJa?: (x: number, y: number, alvo: Element) => boolean}} acoes
+ *   posições em px a partir do canto do quadro; `saltar` é a versão animada de `aproximar`; `tocar` recebe o
+ *   toque simples fora das bolhas e dos botões, depois da espera pelo toque duplo; `tocarJa` recebe o mesmo
+ *   toque na hora e devolve true quando já cuidou dele
  * @returns {() => void} desliga os gestos
  */
 export function ligarGestos(quadro, acoes) {
@@ -21,6 +28,8 @@ export function ligarGestos(quadro, acoes) {
   let inicio = null;
   let arrastando = false;
   let ignorarClique = false;
+  let toqueSimples = 0;
+  let ultimoToque = -Infinity;
 
   const posicao = (evento) => {
     const r = quadro.getBoundingClientRect();
@@ -91,6 +100,20 @@ export function ligarGestos(quadro, acoes) {
     evento.stopPropagation();
   };
 
+  // Toque na terra (fora das bolhas e dos botões). Espera um instante: se vier o segundo, é toque duplo.
+  const aoTocarNaTerra = (evento) => {
+    if (evento.defaultPrevented || !acoes.tocar) return;
+    if (evento.target.closest("button, a, input, .mapa-controles")) return;
+    const p = posicao(evento);
+    clearTimeout(toqueSimples);
+    if (acoes.tocarJa?.(p.x, p.y, evento.target)) return;
+    const agora = performance.now();
+    const duplo = agora - ultimoToque < ESPERA_DO_TOQUE_DUPLO + 40;
+    ultimoToque = agora;
+    if (duplo) return;
+    toqueSimples = setTimeout(() => acoes.tocar(p.x, p.y), ESPERA_DO_TOQUE_DUPLO);
+  };
+
   const aoClicarDuasVezes = (evento) => {
     if (evento.target.closest("button")) return;
     const p = posicao(evento);
@@ -135,6 +158,7 @@ export function ligarGestos(quadro, acoes) {
     ["pointerup", aoSoltar],
     ["pointercancel", aoSoltar],
     ["click", aoClicar, { capture: true }],
+    ["click", aoTocarNaTerra],
     ["dblclick", aoClicarDuasVezes],
     ["wheel", aoRodar, { passive: false }],
     ["touchmove", aoTocarComDois, { passive: false }],
@@ -146,6 +170,7 @@ export function ligarGestos(quadro, acoes) {
   window.addEventListener("pointerup", soltarFora);
   window.addEventListener("pointercancel", soltarFora);
   return () => {
+    clearTimeout(toqueSimples);
     for (const [tipo, fn, opcoes] of ouvintes) quadro.removeEventListener(tipo, fn, opcoes);
     window.removeEventListener("pointerup", soltarFora);
     window.removeEventListener("pointercancel", soltarFora);

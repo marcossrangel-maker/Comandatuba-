@@ -615,9 +615,10 @@ _BLOCOS = (
     ("pracas", ("pracas", "proxima_data", "lance_min")),
     ("nota", ("nota", "nota_fatores")),
 )
+# "oficial" é a conferência na página de UM anúncio: não passa a outro anúncio nem à coleta seguinte.
 _NUNCA = {"id", "fonte", "url", "outras_fontes", "relacionados", "fotos", "docs", "sinais",
           "sinais_trechos", "tem_construcao", "construcao_trecho", "data_divergente", "lance_divergente",
-          "desagio_pct", "preco_ha"}
+          "desagio_pct", "preco_ha", "oficial"}
 # Campos calculados a partir dos outros: não contam para escolher o registro principal.
 _DERIVADOS = {"tem_construcao", "construcao_trecho", "ramo", "tribunal", "sinais_trechos", "data_divergente",
               "lance_divergente"}

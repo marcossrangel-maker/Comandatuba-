@@ -19,8 +19,9 @@ a due diligence e entrega um relatório duas vezes por semana.
 Duas tarefas agendadas na conta do Claude do dono do projeto:
 
 - **Coleta e relatório**, todo dia de manhã: baixa este repositório, lê o banco do aplicativo, coleta as
-  fontes, grava a coleta nova, processa os pedidos de due diligence feitos no aplicativo e, às segundas e
-  quintas, grava o relatório do período e avisa por notificação.
+  fontes, confere cada anúncio aberto na página do leiloeiro (data, valor e situação), grava a coleta nova,
+  processa os pedidos de due diligence feitos no aplicativo e, às segundas e quintas, grava o relatório do
+  período e avisa por notificação.
 - **Widget**, todo dia depois da coleta: copia o resumo do dia para o widget.
 
 O passo a passo está em `docs/operacao.md`.
@@ -29,7 +30,8 @@ O passo a passo está em `docs/operacao.md`.
 
 - **Explorar**: lista e mapa com filtros e buscas salvas. O perfil de busca, em Ajustes, preenche os filtros
   com um toque ("Usar meu perfil").
-- **Imóvel**: leilão, custos, pontos de atenção com base legal e pedido de análise.
+- **Imóvel**: leilão, custos, pontos de atenção com base legal e pedido de análise. O bloco "No site do
+  leiloeiro" diz quando a página oficial foi conferida e o que ela corrigiu em relação à base.
 - **Catálogo**: o que está sendo acompanhado, com o bloco "Precisa de decisão" para leilões em até 7 dias (a
   aba mostra quantos são) e a lista "Vistos recentemente".
 - **Novidades**: o que entrou nas buscas, o que mudou nos acompanhados e os relatórios.
@@ -43,6 +45,7 @@ python3 -m venv .venv
 cd collector
 ../.venv/bin/python -m garimpo fontes                    # fontes registradas
 ../.venv/bin/python -m garimpo coletar --dados ../data   # coleta (a pasta data/ fica fora do git)
+../.venv/bin/python -m garimpo coletar --dados ../data --paginas-oficiais   # e confere nos sites dos leiloeiros
 ../.venv/bin/python -m garimpo validar --dados ../data   # confere a coleta contra o contrato de dados
 ```
 
@@ -70,9 +73,13 @@ de ponta a ponta em celular e em tela larga, no tema claro e no escuro.
 
 ## Limites conhecidos
 
-- As três fontes atuais são bases abertas mantidas por terceiros e hospedadas no GitHub. Elas reúnem
-  anúncios de vários leiloeiros, da Caixa e da PGFN, mas não foram conferidas contra as páginas oficiais.
-  Confira sempre o anúncio e o edital no site de origem antes de decidir.
+- A lista de anúncios vem de três bases abertas mantidas por terceiros e hospedadas no GitHub, que reúnem
+  anúncios de vários leiloeiros, da Caixa e da PGFN. Data, valor e situação de cada anúncio aberto são
+  conferidos na página do leiloeiro quando o ambiente da rodada alcança o site e o site permite a leitura
+  automática (`docs/operacao.md`, seção 4). A Caixa recusa acesso automatizado e a PGFN não é alcançada:
+  para esses, valem os dados das bases. Confira sempre o anúncio e o edital no site de origem antes de decidir.
+- Editais, matrículas e laudos só são baixados quando o site que guarda o arquivo permite robôs. Mega Leilões
+  e Portal Zuk não permitem: a análise mostra o link e lê o arquivo quando ele é anexado ao pedido.
 - O mesmo imóvel pode aparecer em mais de um anúncio, com datas diferentes. O aplicativo junta os anúncios,
   mostra a data mais próxima e avisa quando ela vem de outro anúncio ou quando outro anúncio tem lance mínimo
   menor; a data e o valor que valem são os do edital. Quem acompanhava um anúncio que foi juntado a outro

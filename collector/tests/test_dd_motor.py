@@ -184,7 +184,9 @@ def conferir_contrato(r):
     for d in r["documentos"]:
         assert set(d) <= {"tipo", "titulo", "url", "lido", "paginas", "obs"} and {"tipo", "lido", "obs"} <= set(d)
     for c in r["consultas"]:
-        assert set(c) == {"base", "feita", "quando", "resultado", "motivo"}
+        assert {"base", "feita", "quando", "resultado", "motivo"} <= set(c) <= {"base", "feita", "quando", "resultado", "motivo", "url"}
+        assert c["base"] and isinstance(c["feita"], bool) and c.get("url", "https://").startswith("https://")
+        assert bool(c["motivo"]) != c["feita"] and (c["quando"] is not None) == c["feita"]
     assert set(r["custos"]) == {"base", "itens", "total"}
     assert r["limites"] and r["data_corte"].startswith("Análise feita em 29/12/2026.")
     tudo = list(textos(r))

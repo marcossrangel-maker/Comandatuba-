@@ -315,12 +315,18 @@ def test_preparar_recusa_queda_suspeita_e_falha_de_coleta(tmp_path, capsys, monk
         "imoveis-000": {"versao": "v1", "parte": 0, "partes": 1, "imoveis": abertos},
     })
     sobra = {"n": 5, "codigo": 0}
+    coletas = []
 
     def falso(*args):
+        if args[0] == "coletar":
+            coletas.append(args)
         if args[0] == "coletar" and sobra["codigo"] == 0:
             dados = Path(args[args.index("--dados") + 1])
             (dados / "imoveis.json").write_text(json.dumps(abertos[: sobra["n"]]), "utf-8")
-            (dados / "meta.json").write_text(json.dumps({"total": sobra["n"], "fontes": [{"id": "caixa", "ok": False}]}), "utf-8")
+            meta = {"total": sobra["n"], "fontes": [{"id": "caixa", "ok": False}]}
+            if "--paginas-oficiais" in args:
+                meta["oficial"] = {"tentados": sobra["n"], "lidos": 0, "sem_acesso": True}
+            (dados / "meta.json").write_text(json.dumps(meta), "utf-8")
         return subprocess.CompletedProcess(args, sobra["codigo"] if args[0] == "coletar" else 0, "", "fonte fora do ar")
 
     monkeypatch.setattr(rotina, "_garimpo", falso)
@@ -333,8 +339,14 @@ def test_preparar_recusa_queda_suspeita_e_falha_de_coleta(tmp_path, capsys, monk
     assert rotina.main(argumentos) == 0
     saida = json.loads(capsys.readouterr().out)
     assert saida["coleta"] == {"imoveis": 28, "abertos": 28, "abertos_antes": 30, "primeira_coleta": False,
-                               "fontes_com_erro": ["caixa"]}
+                               "fontes_com_erro": ["caixa"],
+                               "paginas_oficiais": {"tentados": 28, "lidos": 0, "sem_acesso": True}}
     assert saida["folhas"] == [] and json.loads((trabalho / "rotina.json").read_text("utf-8"))["despejos"]["dados"] == banco
+    # a conferência nas páginas dos leiloeiros faz parte da coleta, a menos que seja dispensada
+    assert coletas[-1][-3:] == ("--paginas-oficiais", "--oficial-segundos", "240.0")
+    assert rotina.main([*argumentos, "--sem-paginas-oficiais"]) == 0
+    assert "--paginas-oficiais" not in coletas[-1]
+    assert json.loads(capsys.readouterr().out)["coleta"]["paginas_oficiais"] is None
 
     sobra["codigo"] = 2
     assert rotina.main(argumentos) == 1

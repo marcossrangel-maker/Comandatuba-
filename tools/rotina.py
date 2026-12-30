@@ -187,6 +187,9 @@ def preparar(a: argparse.Namespace) -> dict:
         coleta += ["--capas-publicadas", str(dados / "capas-publicadas.json")]
     if a.fontes:
         coleta += ["--fontes", a.fontes]
+    if not a.sem_paginas_oficiais:
+        # confere data, valor e situação na página de cada leiloeiro; sem acesso aos sites, nada muda
+        coleta += ["--paginas-oficiais", "--oficial-segundos", str(a.oficial_segundos)]
     _exigir(_garimpo(*coleta), "a coleta falhou")
     _exigir(_garimpo("validar", "--dados", str(dados)), "a base coletada não passou na conferência")
 
@@ -211,7 +214,8 @@ def preparar(a: argparse.Namespace) -> dict:
     return {
         "etapa": "preparar", "ok": True,
         "coleta": {"imoveis": meta.get("total"), "abertos": depois, "abertos_antes": antes,
-                   "primeira_coleta": primeira, "fontes_com_erro": com_erro},
+                   "primeira_coleta": primeira, "fontes_com_erro": com_erro,
+                   "paginas_oficiais": meta.get("oficial")},
         "folhas": folhas,
         "pedidos_de_dd": pedidos,
         "proximo": ("Olhe cada folha com Read e envie com upload_asset; depois rode fechar com um "
@@ -480,6 +484,10 @@ def main(argv: list[str] | None = None) -> int:
                        f"{'dd_pedidos' if nome == 'pedidos' else nome}")
     p.add_argument("--fontes", help="ids das fontes, separados por vírgula (padrão: as não experimentais)")
     p.add_argument("--forcar", action="store_true", help="aceita queda grande no número de anúncios abertos")
+    p.add_argument("--sem-paginas-oficiais", action="store_true",
+                   help="não confere data, valor e situação nas páginas dos leiloeiros")
+    p.add_argument("--oficial-segundos", type=float, default=240.0,
+                   help="tempo máximo da conferência nas páginas dos leiloeiros (padrão: 240)")
     p.add_argument("--agora")
     f = sub.add_parser("fechar", help="prepara os documentos e diz o que gravar e avisar")
     f.add_argument("--trabalho", type=Path, required=True)

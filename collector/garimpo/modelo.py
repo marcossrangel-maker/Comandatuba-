@@ -217,6 +217,11 @@ class Imovel:
     nota: Optional[int] = None                                # 0 a 100
     nota_fatores: list[dict] = field(default_factory=list)   # [{"fator":..., "pontos":..., "texto":...}]
 
+    # Conferência na página oficial do lote (garimpo.oficial), quando a coleta teve acesso ao site:
+    # {"em", "site", "lido", "motivo"?, "metodo"?, "confere"?, "situacao"?, "situacao_texto"?, "modalidade"?,
+    #  "compre_ja"?, "corrigido"?: [{"campo", "de", "para"}], "rotulos"?, "avisos"?}
+    oficial: Optional[dict] = None
+
     # Uso interno da coleta (não é publicado): categoria que a fonte atribuiu ao anúncio
     # ("Rural", "Imóveis Rurais", "Terrenos"...). Serve de pista para a classificação.
     categoria_fonte: Optional[str] = None

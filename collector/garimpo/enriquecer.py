@@ -1348,7 +1348,11 @@ def _calcular_leilao(imovel: Imovel, agora: datetime) -> None:
 
     status = sem_acento(imovel.status).replace(" ", "_")
     status = status if status in STATUS else "aberto"
-    if status not in ("suspenso", "cancelado", "arrematado", "removido"):
+    # Lote que o próprio site dá por encerrado não reabre por ainda ter praça com data futura.
+    fechado_no_site = (isinstance(imovel.oficial, dict) and imovel.oficial.get("lido") is True
+                       and imovel.oficial.get("situacao") in ("encerrado", "sem_lance")
+                       and status in ("encerrado", "sem_lance"))
+    if status not in ("suspenso", "cancelado", "arrematado", "removido") and not fechado_no_site:
         if not imovel.pracas:
             status = status if status in ("encerrado", "sem_lance") else "aberto"
         elif proxima:
@@ -1581,6 +1585,7 @@ def _copiar(imovel: Imovel) -> Imovel:
         sinais=list(imovel.sinais),
         sinais_trechos=dict(imovel.sinais_trechos),
         nota_fatores=[dict(f) for f in imovel.nota_fatores],
+        oficial=dict(imovel.oficial) if isinstance(imovel.oficial, dict) else None,
     )
 
 

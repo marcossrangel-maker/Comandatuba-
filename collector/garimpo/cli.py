@@ -183,8 +183,11 @@ def _coletar(args: argparse.Namespace) -> int:
     publicadas = _capas_publicadas(args.capas_publicadas)  # erro de uso antes de ir à rede
     cliente = Cliente(cache_dir=Path(args.cache)) if args.cache else Cliente()
 
-    principais = {i.id for i in carregar_imoveis(dados)}  # base corrompida é erro antes de ir à rede
+    anteriores = carregar_imoveis(dados)  # base corrompida é erro antes de ir à rede
+    principais = {i.id for i in anteriores}
     resultado = executar_coleta(fontes, cliente, agora, principais=principais)
+    if args.paginas_oficiais:
+        _conferir_paginas_oficiais(resultado, anteriores, agora, args.oficial_segundos)
     dados.mkdir(parents=True, exist_ok=True)
     if (_meta_da_pasta(dados) or {}).get("exemplo") is True:
         _avisar("a pasta tinha dados fictícios de demonstração, que serão substituídos")
@@ -205,6 +208,23 @@ def _coletar(args: argparse.Namespace) -> int:
         print("Erro: todas as fontes falharam.", file=sys.stderr)
         return FALHA
     return SUCESSO
+
+
+def _conferir_paginas_oficiais(resultado: Any, anteriores: list, agora: datetime, segundos: float) -> None:
+    """Lê a página do lote no site de cada leiloeiro. Qualquer falha deixa a coleta como veio das fontes."""
+    try:
+        from .oficial import erros_de_carga
+        from .oficial.etapa import complementar, frase_do_resumo
+
+        imoveis, resumo = complementar(resultado.imoveis, agora, anteriores={i.id: i for i in anteriores},
+                                       segundos=segundos)
+        for nome, erro in sorted(erros_de_carga().items()):
+            _avisar(f"leitor de página oficial indisponível ({nome}): {erro}")
+    except Exception as erro:  # noqa: BLE001
+        _avisar(f"a conferência nas páginas oficiais falhou e foi pulada: {type(erro).__name__}: {erro}")
+        return
+    resultado.imoveis, resultado.oficial = imoveis, resumo
+    print(frase_do_resumo(resumo))
 
 
 def _fontes(args: argparse.Namespace) -> int:
@@ -237,7 +257,7 @@ def _exemplo(args: argparse.Namespace) -> int:
                         "vazia (ou use --forcar para apagá-los)")
 
     from .deduplicar import deduplicar
-    from .exemplos import FONTES_EXEMPLO, acrescentar_divergencias, gerar_exemplos
+    from .exemplos import FONTES_EXEMPLO, acrescentar_conferencias, acrescentar_divergencias, gerar_exemplos
     from .repositorio import ResultadoColeta, consolidar
 
     imoveis = gerar_exemplos(agora, args.quantidade, args.semente)
@@ -250,11 +270,13 @@ def _exemplo(args: argparse.Namespace) -> int:
     # mesma fusão de anúncios repetidos que a coleta real faz
     imoveis = deduplicar(imoveis, {"exemplo-judicial": 10, "exemplo-leiloeiro": 20,
                                    "exemplo-banco": 30})
+    # conferência na página do leiloeiro: alguns imóveis com o bloco "oficial" e o resumo no meta
+    conferencia = acrescentar_conferencias(imoveis, agora)
     acrescentar_divergencias(imoveis, agora)
     dados.mkdir(parents=True, exist_ok=True)
     for nome in ARQUIVOS_DE_DADOS:  # demonstração não acumula histórico de uma geração anterior
         (dados / nome).unlink(missing_ok=True)
-    consolidar(dados, ResultadoColeta(imoveis=imoveis, saude=saude), agora, exemplo=True)
+    consolidar(dados, ResultadoColeta(imoveis=imoveis, saude=saude, oficial=conferencia), agora, exemplo=True)
 
     meta = _meta_da_pasta(dados) or {}
     print(f"Dados fictícios gravados em {dados.resolve()}: {meta.get('total', len(imoveis))} "
@@ -426,6 +448,57 @@ def _validar_imovel(d: dict, municipios_sp: dict[int, str]) -> list[str]:
         problemas.append("docs com tipo desconhecido ou sem url")
     problemas += _validar_pracas(d.get("pracas", []))
     problemas += _validar_apurados(d, sinais if isinstance(sinais, list) else [])
+    problemas += _validar_oficial(d.get("oficial"), d.get("pracas", []))
+    return problemas
+
+
+_SITUACOES_OFICIAIS = ("aberto", "em_breve", "encerrado", "arrematado", "sem_lance", "suspenso", "cancelado")
+_MOTIVOS_OFICIAIS = ("bloqueio", "robots", "nao_encontrada", "rede", "layout", "tempo")
+_CAMPOS_CORRIGIDOS = ("data", "lance_min", "avaliacao", "status")
+
+
+def _validar_oficial(bloco: Any, pracas: Any) -> list[str]:
+    """Bloco ``oficial`` (conferência na página do leiloeiro): opcional, mas coerente quando existe."""
+    if bloco is None:
+        return []
+    if not isinstance(bloco, dict):
+        return ["oficial precisa ser um objeto"]
+    problemas = []
+    if not _data_valida(bloco.get("em")):
+        problemas.append(f"oficial.em não é data ISO válida: {bloco.get('em')!r}")
+    if not isinstance(bloco.get("site"), str) or not bloco["site"].strip():
+        problemas.append("oficial.site obrigatório")
+    if "fonte_ate" in bloco and _iso_com_fuso(bloco["fonte_ate"]) is None:
+        problemas.append(f"oficial.fonte_ate fora do padrão ISO com -03:00: {bloco['fonte_ate']!r}")
+    lido = bloco.get("lido")
+    if not isinstance(lido, bool):
+        problemas.append("oficial.lido precisa ser verdadeiro ou falso")
+    if lido is False and bloco.get("motivo") not in _MOTIVOS_OFICIAIS:
+        problemas.append(f"oficial.motivo desconhecido: {bloco.get('motivo')!r}")
+    if lido is True and "motivo" in bloco:
+        problemas.append("oficial.motivo só cabe quando a página não foi lida")
+    if "metodo" in bloco and bloco["metodo"] != "presenca":
+        problemas.append(f"oficial.metodo desconhecido: {bloco['metodo']!r}")
+    if "situacao" in bloco and bloco["situacao"] not in _SITUACOES_OFICIAIS:
+        problemas.append(f"oficial.situacao desconhecida: {bloco['situacao']!r}")
+    compre = bloco.get("compre_ja")
+    if compre is not None and (isinstance(compre, bool) or not isinstance(compre, (int, float)) or compre <= 0):
+        problemas.append(f"oficial.compre_ja precisa ser número positivo: {compre!r}")
+    corrigido = bloco.get("corrigido", [])
+    if not isinstance(corrigido, list) or any(
+        not isinstance(c, dict) or c.get("campo") not in _CAMPOS_CORRIGIDOS or "para" not in c or "de" not in c
+        for c in corrigido
+    ):
+        problemas.append("oficial.corrigido com item fora do padrão {campo, de, para}")
+    rotulos = bloco.get("rotulos")
+    if rotulos is not None and (
+        not isinstance(rotulos, list) or any(not isinstance(r, str) for r in rotulos)
+        or len(rotulos) != (len(pracas) if isinstance(pracas, list) else -1)
+    ):
+        problemas.append("oficial.rotulos precisa ter um texto por praça, na mesma ordem")
+    avisos = bloco.get("avisos", [])
+    if not isinstance(avisos, list) or any(not isinstance(a, str) or not a.strip() for a in avisos):
+        problemas.append("oficial.avisos precisa ser lista de textos")
     return problemas
 
 
@@ -696,8 +769,19 @@ def _documento_local(tipo: str, origem: str) -> dict:
     return {"tipo": tipo, "lido": lido, "obs": ""}
 
 
-def _documento_remoto(tipo: str, url: str, cliente: Any) -> dict:
-    """``cliente`` é ``None`` sem rede. Falha de download vira documento não lido, com o motivo."""
+_MOTIVOS_DO_PORTEIRO = {
+    "robots": "o site não permite que robôs baixem este arquivo",
+    "bloqueio": "o site bloqueou o acesso automatizado",
+    "rede": "sem conexão",
+}
+
+
+def _documento_remoto(tipo: str, url: str, cliente: Any, porteiro: Any = None) -> dict:
+    """``cliente`` é ``None`` sem rede. Falha de download vira documento não lido, com o motivo.
+
+    ``porteiro`` (:class:`garimpo.oficial.robos.Porteiro`) aplica o ``robots.txt`` do site que guarda
+    o arquivo: o que o site veda a robôs não é baixado, e a pessoa recebe o link para anexar.
+    """
     from .dd.motor import motivo_de_download
 
     entrada = {"tipo": tipo, "url": url, "lido": None, "obs": ""}
@@ -706,6 +790,14 @@ def _documento_remoto(tipo: str, url: str, cliente: Any) -> dict:
         return entrada
     from .rede import ErroDeRede
 
+    if porteiro is not None:
+        try:
+            vedado = porteiro.motivo(url)
+        except Exception:  # noqa: BLE001  (sem conseguir ler as regras do site, não se baixa)
+            vedado = "rede"
+        if vedado:
+            entrada["obs"] = motivo_de_download(_MOTIVOS_DO_PORTEIRO.get(vedado, "falha de rede"))
+            return entrada
     try:
         dados = cliente.get_bytes(url)
     except ErroDeRede as erro:
@@ -717,10 +809,12 @@ def _documento_remoto(tipo: str, url: str, cliente: Any) -> dict:
     return entrada
 
 
-def _documentos_da_analise(imovel: dict, pedidos: list[tuple[str, str]], cliente: Any) -> list[dict]:
+def _documentos_da_analise(imovel: dict, pedidos: list[tuple[str, str]], cliente: Any,
+                           porteiro: Any = None) -> list[dict]:
     """Os de ``--doc`` ou, sem eles, os do registro do imóvel (edital, matrícula e laudo primeiro)."""
     if pedidos:
-        return [_documento_remoto(t, o, cliente) if _eh_url(o) else _documento_local(t, o) for t, o in pedidos]
+        return [_documento_remoto(t, o, cliente, porteiro) if _eh_url(o) else _documento_local(t, o)
+                for t, o in pedidos]
     ordem = {"edital": 0, "matricula": 1, "laudo": 2}
     registrados, vistos = [], set()
     for doc in imovel.get("docs") or []:
@@ -731,17 +825,117 @@ def _documentos_da_analise(imovel: dict, pedidos: list[tuple[str, str]], cliente
         tipo = doc.get("tipo") if doc.get("tipo") in _TIPOS_DE_ENTRADA_DD else "outro"
         registrados.append((tipo, url))
     registrados.sort(key=lambda d: ordem.get(d[0], 3))
-    entradas = [_documento_remoto(t, u, cliente) for t, u in registrados[:MAX_DOCUMENTOS_DD]]
+    entradas = [_documento_remoto(t, u, cliente, porteiro) for t, u in registrados[:MAX_DOCUMENTOS_DD]]
     entradas += [{"tipo": t, "url": u, "lido": None, "obs": "limite de documentos por análise atingido"}
                  for t, u in registrados[MAX_DOCUMENTOS_DD:]]
     return entradas
 
 
+BASE_DA_PAGINA_OFICIAL = "Página do lote no site do leiloeiro"
+_SITUACAO_NO_SITE = {
+    "aberto": "aberto para lances", "em_breve": "ainda não aberto para lances", "encerrado": "encerrado",
+    "arrematado": "arrematado", "sem_lance": "encerrado sem lance", "suspenso": "suspenso", "cancelado": "cancelado",
+}
+_MOTIVOS_DA_PAGINA = {
+    "robots": "o site não permite a leitura automática desta página",
+    "bloqueio": "o site bloqueou o acesso automatizado",
+    "rede": "sem conexão com o site",
+    "nao_encontrada": "a página do lote não foi encontrada no site",
+    "layout": "a página não pôde ser interpretada",
+    "sem_leitor": "ainda não há leitura automática para este site",
+    "sem_rede": "sem acesso à internet desta vez",
+}
+
+
+def _pagina_oficial_da_analise(imovel: dict, cliente: Any, porteiro: Any,
+                               agora: datetime) -> tuple[dict, Optional[dict], list[str]]:
+    """Relê a página do lote no site do leiloeiro para a análise.
+
+    Devolve ``(imóvel para a análise, entrada de "consultas", frases para "limites")``. Com a página
+    lida, o imóvel da análise leva a descrição inteira (a guardada na base é cortada), os documentos
+    que a página oferece e as datas e valores do site, pelas mesmas regras da conferência diária.
+    Em qualquer falha o imóvel volta como está, e a consulta diz por que não foi feita.
+    """
+    url = imovel.get("url")
+    if not isinstance(url, str) or not url.lower().startswith("https://"):
+        return imovel, None, []
+
+    def nao_feita(motivo: str) -> tuple[dict, dict, list[str]]:
+        return imovel, {"base": BASE_DA_PAGINA_OFICIAL, "feita": False, "quando": None, "resultado": "",
+                        "motivo": _MOTIVOS_DA_PAGINA[motivo], "url": url}, []
+
+    if cliente is None:
+        return nao_feita("sem_rede")
+    from .enriquecer import enriquecer, recalcular_derivados
+    from .oficial import leitor_para
+    from .oficial.aplicar import STATUS_POR_SITUACAO, aplicar
+    from .oficial.base import PaginaIlegivel
+    from .oficial.etapa import refazer
+    from .rede import ErroDeRede
+
+    leitor = leitor_para(url)
+    if leitor is None:
+        return nao_feita("sem_leitor")
+    try:
+        vedado = porteiro.motivo(url) if porteiro is not None else None
+    except Exception:  # noqa: BLE001
+        vedado = "rede"
+    if vedado:
+        return nao_feita(vedado if vedado in _MOTIVOS_DA_PAGINA else "rede")
+    try:
+        pagina = leitor.ler(cliente.get_texto(url), url)
+        registro = modelo.Imovel.de_dict(imovel)
+        candidato = aplicar(registro, pagina, agora)
+        inteira = candidato.descricao
+        lido = refazer(candidato, registro, agora, enriquecer, recalcular_derivados)
+        if (lido.descricao or "") != (registro.descricao or ""):
+            lido.descricao = inteira  # a base guarda o texto cortado; a análise lê o texto inteiro
+    except ErroDeRede as erro:
+        if erro.status in (404, 410):
+            return nao_feita("nao_encontrada")
+        return nao_feita("bloqueio" if erro.status in (401, 403, 429, 451) else "rede")
+    except PaginaIlegivel:
+        return nao_feita("layout")
+    except Exception:  # noqa: BLE001  (um leitor com defeito não derruba a análise)
+        return nao_feita("layout")
+
+    from .relatorio import _data_curta, _reais
+
+    bloco = lido.oficial or {}
+    partes, limites = [], []
+    situacao = bloco.get("situacao")
+    if situacao in _SITUACAO_NO_SITE:
+        partes.append(f"Situação no site: {_SITUACAO_NO_SITE[situacao]}")
+    futuras = [p for p in lido.pracas if p.data and de_iso(p.data) >= agora]
+    if futuras and lido.status == "aberto":
+        proxima = min(futuras, key=lambda p: de_iso(p.data))
+        valor = f", lance mínimo {_reais(proxima.lance_min)}" if proxima.lance_min else ""
+        partes.append(f"Próxima data no site: {_data_curta(proxima.data)}{valor}")
+    tipos = []
+    for doc in pagina.documentos:
+        if doc.tipo not in tipos:
+            tipos.append(doc.tipo)
+    if tipos:
+        nomes = {"edital": "edital", "matricula": "matrícula", "laudo": "laudo de avaliação", "certidao": "certidão",
+                 "processo": "peças do processo", "outro": "outros documentos"}
+        partes.append("Documentos oferecidos na página: " + ", ".join(nomes.get(t, t) for t in tipos))
+    if len(lido.descricao or "") > len(imovel.get("descricao") or ""):
+        partes.append("A descrição completa do anúncio foi usada na análise")
+    if situacao in STATUS_POR_SITUACAO:
+        limites.append(f"No site do leiloeiro, o lote aparece como {_SITUACAO_NO_SITE[situacao]} (consulta de "
+                       f"{agora.astimezone(BRT):%d/%m/%Y}). Confirme a situação antes de se programar.")
+    limites += [a for a in bloco.get("avisos") or [] if isinstance(a, str) and a.strip()]
+    consulta = {"base": BASE_DA_PAGINA_OFICIAL, "feita": True, "quando": modelo.iso(agora),
+                "resultado": ". ".join(partes) + ("." if partes else ""), "motivo": "", "url": url}
+    return lido.para_dict(), consulta, limites
+
+
 def _clientes_dd() -> tuple[Any, Any]:
     """``(para os documentos, para o DataJud)``: o DataJud é lento e não se insiste nele."""
+    from .oficial.robos import AGENTE
     from .rede import Cliente
 
-    return (Cliente(tentativas=2, max_bytes=MAX_BYTES_DOCUMENTO_DD),
+    return (Cliente(tentativas=2, max_bytes=MAX_BYTES_DOCUMENTO_DD, intervalo_por_host=2.0, agente_usuario=AGENTE),
             Cliente(tentativas=1, timeout=35, intervalo_por_host=2.0, agente_usuario="GarimpoRural/1.0"))
 
 
@@ -778,7 +972,13 @@ def _dd(args: argparse.Namespace) -> int:
 
     catalogo = carregar_catalogo()
     cliente, cliente_datajud = (None, None) if args.sem_rede else _clientes_dd()
-    documentos = _documentos_da_analise(imovel, pedidos, cliente)
+    porteiro = None
+    if cliente is not None:
+        from .oficial.robos import Porteiro
+
+        porteiro = Porteiro(cliente)
+    imovel, da_pagina, limites_da_pagina = _pagina_oficial_da_analise(imovel, cliente, porteiro, agora)
+    documentos = _documentos_da_analise(imovel, pedidos, cliente, porteiro)
     numero = numero_do_processo(imovel, documentos, pedido)
     if args.sem_rede:
         motivo = "sem acesso à internet desta vez" if numero else "sem número de processo para consultar"
@@ -787,6 +987,9 @@ def _dd(args: argparse.Namespace) -> int:
         consulta = consultar_processo(numero, cliente_datajud, agora=agora)
     resultado = analisar(imovel, documentos, catalogo=catalogo, agora=agora, consulta=consulta, pedido=pedido)
     resultado["id"] = args.id  # o documento é do pedido: guarda o id pedido, ainda que o registro seja outro
+    if da_pagina:
+        resultado["consultas"].append(da_pagina)
+    resultado["limites"] += [frase for frase in limites_da_pagina if frase not in resultado["limites"]]
 
     saida.parent.mkdir(parents=True, exist_ok=True)
     temporario = saida.with_name(saida.name + ".tmp")
@@ -858,6 +1061,11 @@ def criar_parser() -> argparse.ArgumentParser:
     sub.add_argument("--capas-publicadas", metavar="ARQUIVO",
                      help="capas já publicadas (lista de nomes em JSON ou data/manifesto.json): "
                           "não são baixadas de novo")
+    sub.add_argument("--paginas-oficiais", action="store_true",
+                     help="confere cada anúncio aberto na página do lote, no site do leiloeiro "
+                          "(datas, lance, situação, documentos); sem acesso aos sites, nada muda")
+    sub.add_argument("--oficial-segundos", type=float, default=180.0, metavar="N",
+                     help="teto de duração da conferência nas páginas oficiais (padrão: 180)")
     momento(sub)
 
     comando("fontes", _fontes, "lista as fontes registradas")

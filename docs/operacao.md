@@ -30,8 +30,10 @@ o resto são chamadas de ferramenta que só a sessão pode fazer.
    `catalogo`, `config`, `dd_pedidos`, `dd` e `relatorios`. Coleção vazia não devolve arquivo.
 3. `python tools/rotina.py preparar --trabalho PASTA --dados ARQ [--buscas ARQ] [--catalogo ARQ]
    [--config ARQ] [--pedidos ARQ] [--dd ARQ] [--relatorios ARQ]`
-   Recria a base a partir do banco, coleta, confere contra o contrato de dados e monta as folhas de capas
-   novas. Recusa a rodada se a coleta falhar ou se os anúncios abertos caírem para menos da metade.
+   Recria a base a partir do banco, coleta, confere data, valor e situação na página de cada leiloeiro
+   (seção 4), confere o resultado contra o contrato de dados e monta as folhas de capas novas. Recusa a
+   rodada se a coleta falhar ou se os anúncios abertos caírem para menos da metade. A conferência nos
+   sites leva até 4 minutos (`--oficial-segundos`) e pode ser dispensada com `--sem-paginas-oficiais`.
 4. Olhar cada folha de capas (são miniaturas de fotos de terceiros) e enviá-la com `upload_asset`.
    Baixar os anexos dos pedidos de due diligence, se houver (`read_asset`).
 5. `python tools/rotina.py fechar --trabalho PASTA --gatilho trig_... [--folha ID=ASSET ...]
@@ -86,6 +88,7 @@ o resto são chamadas de ferramenta que só a sessão pode fazer.
 cd collector
 python -m garimpo fontes                      # fontes cadastradas e a prioridade de cada uma
 python -m garimpo coletar --dados ../data     # coleta para a pasta local (fora do git)
+python -m garimpo coletar --dados ../data --paginas-oficiais   # e confere cada anúncio no site do leiloeiro
 python -m garimpo validar --dados ../data
 python -m garimpo relatorio --dados ../data --dias 4
 python -m garimpo dd ID --dados ../data --doc edital=edital.pdf --doc matricula=matricula.pdf
@@ -97,20 +100,55 @@ O resultado da due diligence (`data/dd/ID.json`) é privado. A consulta ao DataJ
 Para levar uma coleta local ao banco sem a rotina: `tools/plano_banco.py` (`restaurar`, `folhas`, `plano`).
 Para o resumo do widget a partir de um relatório: `tools/dados_widget.py --documento`.
 
-## 4. Fontes
+## 4. Fontes e conferência nos sites dos leiloeiros
 
-Hoje a coleta usa três bases públicas hospedadas no GitHub: uma cópia da lista de imóveis da Caixa e duas
-bases que reúnem anúncios de vários leiloeiros e da PGFN. São cópias mantidas por terceiros, que podem
-atrasar ou divergir dos sites oficiais, e não foram conferidas contra eles. Não há adaptador que consulte
-diretamente os sites de leiloeiros, da Caixa ou da PGFN: o ambiente das rodadas só alcança o GitHub. Para
-criar esses adaptadores é preciso antes liberar os sites na rede do ambiente e conferir a primeira consulta
-de cada um.
+A lista de anúncios vem de três bases públicas hospedadas no GitHub: uma cópia da lista de imóveis da
+Caixa e duas bases que reúnem anúncios de vários leiloeiros e da PGFN. São cópias mantidas por terceiros,
+que podem atrasar ou divergir dos sites oficiais.
 
-Pelo mesmo motivo, a due diligence das rodadas automáticas não consegue baixar editais, matrículas e
-laudos dos sites dos leiloeiros. O resultado diz quais documentos faltaram; anexando os arquivos ao pedido
-no aplicativo, eles são lidos na rodada seguinte.
+Por isso a coleta tem uma segunda etapa (`collector/garimpo/oficial/`): para cada anúncio aberto, abre a
+página do lote no site do leiloeiro e confere data, valor e situação. O que a página diz substitui o dado
+da base, e o app mostra o que foi trocado no bloco "No site do leiloeiro". As regras estão na seção 1.2 de
+`docs/contrato-de-dados.md`.
 
-Sempre confira data, valor e condições no edital e no site da fonte antes de qualquer decisão.
+A etapa só funciona quando o ambiente da sessão alcança os sites. O ambiente "Comandatuba-" libera os
+sites abaixo; em um ambiente sem essa liberação nada é conferido, os registros ficam como vieram das
+bases e o relatório diz que as páginas não puderam ser lidas.
+
+| Site | Leitura da página do lote | Documentos (edital, matrícula, laudo) |
+|---|---|---|
+| Mega Leilões | Leitor próprio | O endereço dos arquivos (`cdn1.megaleiloes.com.br`) veda robôs no `robots.txt`: não são baixados. |
+| Superbid | Leitor próprio | Anexos em `s.superbid.net`, sem `robots.txt`: são baixados e lidos. |
+| Leilões Judiciais | Leitor próprio | Ficam nos sites dos leiloeiros de cada leilão: só são baixados os de sites liberados no ambiente. |
+| Portal Zuk | Leitor próprio | Os endereços dos arquivos vedam robôs ou recusam o acesso: não são baixados. |
+| Leilão VIP | Leitor próprio | Ficam em endereço ainda não liberado no ambiente. |
+| Grupo Lance | Leitor próprio | O `robots.txt` do site veda arquivos PDF a robôs: não são baixados. |
+| D1 Lance | Leitor próprio | Conforme o lote. |
+| Frazão, Kwara, Giordano, Maria Fixer, Alessandro Teixeira | Conferência simples: procura na página a data e o valor da base, sem corrigir nada | Conforme o site. |
+| Caixa (`venda-imoveis.caixa.gov.br`) | O site recusa acesso automatizado (HTTP 403): nada é lido | Não são baixados. |
+| PGFN (`comprei.pgfn.gov.br`) | Sem conexão a partir do ambiente | Não são baixados. |
+
+Conduta com os sites (levantada em 30/12/2026; os sites podem mudar as regras a qualquer momento, e o
+programa relê o `robots.txt` de cada um a cada rodada):
+
+- O programa se identifica como `GarimpoRural/1.0 (monitor pessoal de leiloes; consulta individual de
+  baixo volume)`, lê no máximo uma página por anúncio aberto por rodada, espera 2 segundos entre pedidos
+  ao mesmo site e abandona o site depois de 3 recusas seguidas.
+- O `robots.txt` é respeitado nas páginas e também nos arquivos. O que o site veda não é lido nem
+  baixado: a análise mostra o link e pede o arquivo como anexo.
+- Bloqueio (como o da Caixa) não é contornado, nem por outro caminho de rede.
+- Leilão VIP, D1 Lance, Giordano e Alessandro Teixeira usam `robots.txt` gerido pela Cloudflare, que
+  libera robôs em geral e veda os rastreadores de inteligência artificial que nomeia (coleta para
+  treino). O programa não é um desses rastreadores, não treina modelo nenhum e segue a regra geral
+  (`User-agent: *`). Se o usuário preferir não consultar esses sites, basta tirá-los da lista de sites
+  liberados do ambiente.
+
+A due diligence (`python -m garimpo dd`) relê a página do lote na hora da análise, para usar a descrição
+inteira (a base guarda só o começo), a situação do dia e os documentos que a página oferece. O que não
+pôde ser lido ou baixado aparece no resultado com o motivo; anexando os arquivos ao pedido no aplicativo,
+eles são lidos na rodada seguinte.
+
+Sempre confira data, valor e condições no edital e no site do leiloeiro antes de qualquer decisão.
 
 ## 5. Quando algo falha
 
@@ -121,4 +159,6 @@ Sempre confira data, valor e condições no edital e no site da fonte antes de q
 | App mostra erro com "tentar de novo" | O banco não respondeu | Tentar de novo; o app nunca troca dados reais por fictícios. |
 | Rodada recusada por "coleta suspeita" | Uma fonte mudou de formato ou saiu do ar | Conferir `python -m garimpo coletar` à mão; `--forcar` só depois de entender a queda. |
 | Gravação recusada (versão) | O usuário mexeu no app durante a rodada | Nada: a próxima rodada refaz. |
-| Análise diz "não foi possível baixar o documento" | O site do leiloeiro não é alcançado pelo ambiente da rodada | Abrir o link, baixar o arquivo e anexar ao pedido no app; ou liberar o site na rede do ambiente. |
+| Análise diz "não foi possível baixar o documento" | O site que guarda o arquivo veda robôs, bloqueia o acesso ou não está liberado no ambiente da rodada | Abrir o link, baixar o arquivo e anexar ao pedido no app. |
+| Relatório diz que as páginas dos leiloeiros não puderam ser lidas | A rodada correu em ambiente sem acesso aos sites | Conferir em qual ambiente a tarefa agendada roda. Os dados continuam sendo os das bases. |
+| Relatório acusa "leitura automática pareceu incorreta" em um site | O site mudou o desenho da página | Os dados da base continuam valendo para esse site. Ajustar o leitor em `collector/garimpo/oficial/` e os testes dele. |

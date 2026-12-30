@@ -184,7 +184,8 @@ def test_pedido_com_numero_de_processo_informado(pasta_de_exemplo, tmp_path):
     assert dd(dados, alvo["id"], "--sem-rede", "--pedido", pedido, "--saida", saida) == 0
     r = ler(saida)
     assert r["fatos"]["processo"] == numero and "informado por quem pediu" in r["fatos"]["processo_origem"]
-    (consulta,) = r["consultas"]
+    consulta, da_pagina = r["consultas"]
+    assert da_pagina["base"] == cli.BASE_DA_PAGINA_OFICIAL and not da_pagina["feita"]
     assert consulta["feita"] is False and "sem acesso à internet" in consulta["motivo"]  # e não "sem número"
 
 

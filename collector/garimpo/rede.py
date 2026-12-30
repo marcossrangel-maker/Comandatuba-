@@ -55,11 +55,12 @@ class ErroDeRede(Exception):
     """
 
     def __init__(self, url: str = "", status: Optional[int] = None, motivo: str = "http",
-                 detalhe: str = ""):
+                 detalhe: str = "", amostra: bytes = b""):
         self.url = url
         self.status = status
         self.motivo = motivo
         self.detalhe = detalhe
+        self.amostra = amostra  # começo do corpo da resposta de erro: diz que tipo de recusa foi
         partes = [f"Falha de rede ({motivo})"]
         if status is not None:
             partes.append(f"HTTP {status}")
@@ -341,7 +342,7 @@ class Cliente:
                     if chave:
                         self._gravar_cache(chave, obtida)
                     return obtida
-                falha = ErroDeRede(completa, status, "http")
+                falha = ErroDeRede(completa, status, "http", amostra=conteudo[:400])
                 if status not in STATUS_REPETIVEIS:
                     raise falha
                 retry_after = _ler_retry_after(cabecalhos.get("retry-after"))

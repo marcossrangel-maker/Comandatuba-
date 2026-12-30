@@ -377,3 +377,48 @@ def test_rotulos_dos_sinais_novos():
     rel = montar([imovel("a", dias=5, sinais=["indisponibilidade", "maior_area"])],
                  catalogo=[{"id": "a", "etapa": "interesse"}])
     assert "Atenção: indisponibilidade de bens, parte de área maior." in para_markdown(rel)
+
+
+# ----- conferência nas páginas dos leiloeiros --------------------------------------------------------
+
+def test_conferencia_oficial_entra_no_resumo_e_no_texto():
+    meta = {"oficial": {"tentados": 169, "lidos": 152, "corrigidos": 3, "fechados": 1, "segundos": 80.3,
+                        "nao_lidos": {"bloqueio": 15, "rede": 2}}}
+    rel = montar([imovel("a")], meta=meta)
+    assert rel["resumo"]["oficial"] == {"tentados": 169, "lidos": 152, "corrigidos": 3, "fechados": 1, "sem_acesso": False}
+    md = para_markdown(rel)
+    assert "- Páginas dos leiloeiros: 152 de 169 conferidas na última atualização (3 anúncios com dado corrigido, 1 fechado no site)" in md
+    assert rel["alertas"] == []
+    json.dumps(rel)
+
+
+def test_sem_conferencia_oficial_o_relatorio_nao_muda():
+    rel = montar([imovel("a")], meta={"oficial": {"tentados": 0, "lidos": 0}})
+    assert "oficial" not in rel["resumo"] and "leiloeiros" not in para_markdown(rel)
+    assert "oficial" not in montar([imovel("a")])["resumo"]
+
+
+def test_sem_acesso_as_paginas_oficiais_e_dito_no_resumo():
+    rel = montar([imovel("a")], meta={"oficial": {"tentados": 12, "lidos": 0, "sem_acesso": True}})
+    assert "As páginas dos leiloeiros não puderam ser lidas nesta atualização" in para_markdown(rel)
+    assert rel["resumo"]["oficial"]["sem_acesso"] is True
+
+
+def test_leitura_suspeita_de_um_site_vira_alerta():
+    meta = {"oficial": {"tentados": 40, "lidos": 30, "corrigidos": 0, "fechados": 0, "suspeitos": {"megaleiloes.com.br": 9}}}
+    (alerta,) = montar([imovel("a")], meta=meta)["alertas"]
+    assert "megaleiloes.com.br" in alerta and "9 anúncios" in alerta and "não foi usada" in alerta
+
+
+def test_avisos_da_pagina_oficial_so_para_os_acompanhados():
+    oficial = {"em": "2027-01-10T06:20:00-03:00", "site": "Leiloeiro", "lido": True,
+               "avisos": ["O valor lido no site difere muito do anunciado. Confira no site."]}
+    sumiu = {"em": "2027-01-10T06:20:00-03:00", "site": "Leiloeiro", "lido": False, "motivo": "nao_encontrada"}
+    bloqueado = {"em": "2027-01-10T06:20:00-03:00", "site": "Leiloeiro", "lido": False, "motivo": "bloqueio"}
+    imoveis = [imovel("a", oficial=oficial), imovel("b", oficial=sumiu), imovel("c", oficial=bloqueado),
+               imovel("d", oficial=oficial)]
+    rel = montar(imoveis, catalogo=[{"id": "a"}, {"id": "b"}, {"id": "c"}])
+    texto = "\n".join(rel["alertas"])
+    assert "Sítio a (Atibaia): O valor lido no site difere muito do anunciado." in texto
+    assert "A página do lote não foi encontrada no site do leiloeiro: Sítio b (Atibaia)." in texto
+    assert "Sítio c" not in texto and "Sítio d" not in texto

@@ -9,7 +9,7 @@ compartilhadas entre Python e JavaScript. A fonte de verdade dos campos do imóv
 | Arquivo | Conteúdo |
 |---|---|
 | `imoveis.json` | Array JSON, um imóvel por linha (campos de `Imovel.para_dict()`), só imóveis rurais em SP. Campos vazios são omitidos. |
-| `meta.json` | `{"versao_esquema":1,"gerado_em":ISO,"base_em":ISO,"total":n,"abertos":n,"contagem":{"lidos","unicos","fora","anteriores"},"fontes":[SaudeFonte...],"exemplo":bool}`. `exemplo: true` indica dados fictícios de demonstração. `base_em` é o momento da primeira coleta: o que ela trouxe é a base inicial, não novidade. `contagem` explica os totais (abaixo). |
+| `meta.json` | `{"versao_esquema":1,"gerado_em":ISO,"base_em":ISO,"total":n,"abertos":n,"contagem":{"lidos","unicos","fora","anteriores"},"fontes":[SaudeFonte...],"exemplo":bool}`. `exemplo: true` indica dados fictícios de demonstração. `base_em` é o momento da primeira coleta: o que ela trouxe é a base inicial, não novidade. `contagem` explica os totais (abaixo). Quando a coleta conferiu as páginas dos leiloeiros, traz também `oficial` (seção 1.2). |
 | `mudancas.json` | Array de `Mudanca` dos últimos 120 dias, mais recente primeiro. |
 | `feed.json` | Resumo compacto para o widget (ver seção 4). |
 | `manifesto.json` | Só na publicação: `{"gerado_em":ISO,"arquivos":{"data/...":sha256}}` dos arquivos de `data/`, para publicar apenas o que mudou. |
@@ -129,6 +129,51 @@ sítio, chácara, fazenda ou estrada municipal. "Chácara urbana" não conta com
 Nota: quando há o fator `classificacao` ("não é certo que seja imóvel rural"), não entra o bônus
 genérico do fator `tipo` ("imóvel rural"). O fator vale -5 com confiança abaixo de 0,75 e -10 abaixo de
 0,6.
+
+## 1.2. Conferência na página do leiloeiro (`oficial`)
+
+As fontes da coleta são bases de terceiros, que podem estar atrasadas. Com `--paginas-oficiais`, a
+coleta abre a página de cada anúncio aberto no site do leiloeiro e confere data, valor e situação
+(`collector/garimpo/oficial/`). O que a página diz vale sobre a base; o que foi trocado fica
+registrado. O campo `oficial` do imóvel é opcional: ausente quer dizer que a página nunca foi
+conferida (coleta sem a etapa, anúncio fechado ou ambiente sem acesso aos sites).
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `em` | ISO com `-03:00` | Quando a página foi lida (ou quando se tentou). |
+| `site` | texto | Nome do site do leiloeiro, ou o host. |
+| `lido` | booleano | `true`: a página foi lida. `false`: não foi, e `motivo` diz por quê. |
+| `motivo` | texto, só com `lido: false` | `bloqueio` (o site recusa acesso automatizado), `robots` (o `robots.txt` do site veda a página), `nao_encontrada` (404 ou 410), `rede`, `layout` (a página não foi entendida ou a leitura pareceu incorreta) ou `tempo` (a etapa acabou antes). |
+| `metodo` | `"presenca"`, opcional | Site sem leitor próprio: só se procurou, no texto da página, a data e o valor que a fonte informa. Com `confere: true`, os dois estavam lá. Nada é corrigido por esse método. |
+| `situacao` | texto, opcional | Situação mostrada pelo site: `aberto`, `em_breve`, `encerrado`, `arrematado`, `sem_lance`, `suspenso` ou `cancelado`. `situacao_texto` guarda o rótulo do site. As quatro situações de encerramento, `suspenso` e `cancelado` mudam o `status` do imóvel. |
+| `modalidade` | texto, opcional | Como o site chama a venda ("Leilão judicial", "Venda direta"). |
+| `rotulos` | lista de textos, opcional | O nome que o site dá a cada praça, na ordem de `pracas` ("1º Leilão", "Encerramento"). Tem sempre o mesmo tamanho de `pracas`. |
+| `compre_ja` | número, opcional | Preço de compra imediata mostrado pelo site, quando difere do lance mínimo. |
+| `corrigido` | lista, opcional | O que a página trocou em relação à fonte: `{"campo": "data" \| "lance_min" \| "avaliacao" \| "status", "de", "para"}`. |
+| `avisos` | lista de textos, opcional | Frases para a pessoa: valor lido muito diferente do anunciado (não aplicado), página só com datas passadas (não aplicada), leitura de situação desconsiderada. |
+| `fonte_ate` | ISO, opcional | A data mais distante que a fonte informava quando a página foi lida. Serve para saber, em uma coleta posterior sem acesso ao site, se a fonte trouxe uma data nova. |
+
+Regras:
+- Só anúncio com `status: "aberto"` e endereço `https://` é conferido. O `robots.txt` de cada site é
+  respeitado, o programa se identifica (`GarimpoRural/1.0`), espera 2 segundos entre pedidos ao mesmo
+  site e desiste do site depois de 3 recusas seguidas. Bloqueio não é contornado.
+- Valor lido fora de 10% a 1.000% do anunciado, data fora de uma janela plausível ou página que só
+  mostra datas passadas (sem dizer que o lote fechou) não são aplicados: ficam os dados da fonte e um
+  aviso.
+- Se, em uma mesma coleta, um site "fecha" antes da data 40% ou mais dos seus lotes, ou "corrige" data
+  ou valor de metade deles, a leitura é tratada como defeito do leitor (o site mudou a página): não é
+  usada, e `meta.oficial.suspeitos` acusa.
+- A leitura vale por 72 horas: se a página não puder ser lida na coleta seguinte, o bloco anterior é
+  mantido. Lote que o site mostrou como encerrado, arrematado, sem lance ou cancelado continua fechado
+  além desse prazo, até que a fonte traga uma data posterior a `fonte_ate`.
+- Trocar a origem do dado (da fonte para a página, ou o contrário) não gera mudança de preço nem de
+  data em `mudancas.json`: só gera a de situação. Data que já passou e passa a aparecer também não.
+- O campo nunca é copiado de um anúncio para outro quando registros são reunidos.
+
+`meta.oficial` resume a etapa: `{"tentados", "lidos", "corrigidos", "fechados", "segundos"}`, mais
+`nao_lidos` (`{motivo: quantidade}`), `reaproveitados`, `suspeitos` (`{site: quantidade}`) e
+`sem_acesso: true` quando nenhuma página pôde ser lida (nesse caso os registros ficam exatamente como
+vieram das fontes). O relatório repete os quatro primeiros números em `resumo.oficial`.
 
 ## 2. Busca salva (filtro)
 

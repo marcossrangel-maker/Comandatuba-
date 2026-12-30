@@ -115,7 +115,10 @@ no anúncio ou no edital também é ignorado, e `limites` mostra os dois.
      "url": "https://...", "url_confirmada": true, "regra": "ccir_itr", "base": "Lei 4.947/1966, art. 22, § 1º"}
   ],
   "documentos": [{"tipo": "edital", "titulo": "Edital", "url": "https://...", "lido": true, "paginas": 12, "obs": ""}],
-  "consultas": [{"base": "DataJud (CNJ)", "feita": false, "quando": null, "resultado": "", "motivo": "sem acesso de rede"}],
+  "consultas": [{"base": "DataJud (CNJ)", "feita": false, "quando": null, "resultado": "", "motivo": "sem acesso de rede"},
+                {"base": "Página do lote no site do leiloeiro", "feita": true, "quando": "2026-12-29T10:05:00-03:00",
+                 "resultado": "Situação no site: aberto para lances. Próxima data no site: sex, 15/01 14h, lance mínimo R$ 750.000.",
+                 "motivo": "", "url": "https://..."}],
   "custos": {"base": 0, "itens": [{"id": "itbi", "titulo": "ITBI", "valor": 0, "nota": "Texto simples.", "confirmar": "O que conferir."}], "total": 0},
   "memorando_md": "Texto corrido em Markdown (só na análise aprofundada).",
   "limites": ["O que esta análise não cobriu."],
@@ -140,7 +143,18 @@ Regras:
 - Itens de `base_legal` e `jurisprudencia` copiados do catálogo mantêm os marcadores `verificado`, `confirmado`,
   `conferencia`, `fonte_oficial`, `controvertido` e `controversia` (seção 5).
 - Documento que não pôde ser baixado sai em `documentos[].obs` com o motivo e a orientação de anexar o arquivo
-  ao pedido; em `limites`, os documentos não baixados pelo mesmo motivo saem numa linha só.
+  ao pedido; em `limites`, os documentos não baixados pelo mesmo motivo saem numa linha só. O `robots.txt` do
+  site que guarda o arquivo é respeitado: se ele veda robôs (caso dos endereços de arquivos da Mega Leilões e
+  do Portal Zuk em 30/12/2026), o arquivo não é baixado e o motivo é "o site não permite que robôs baixem
+  este arquivo".
+- `consultas` tem sempre a do DataJud em primeiro lugar. Quando o anúncio tem endereço `https://`, vem depois a
+  consulta "Página do lote no site do leiloeiro", com `url`: na hora da análise o comando relê a página (se o
+  `robots.txt` do site permitir e houver leitor para ele), usa a descrição inteira do anúncio (a base guarda só
+  o começo), os documentos que a página oferece e as datas e os valores do site. `resultado` traz a situação do
+  lote no site, a próxima data com o lance mínimo e os tipos de documento oferecidos. Lote que o site mostra
+  como suspenso, cancelado, encerrado ou arrematado gera uma frase em `limites`. Página que não pôde ser lida
+  sai com `feita: false` e o motivo, e a análise segue com o texto guardado na base. A base não é alterada
+  pela análise.
 - **Modalidade e ramo da Justiça.** O achado leva só o texto e as referências da regra que valem para a
   modalidade da venda e, no leilão judicial, só as referências do ramo da Justiça (`estadual`, `trabalho` ou
   `federal`). `em_resumo`, `por_que_importa` e `o_que_fazer` saem com as partes gerais e as da modalidade (seção 5,

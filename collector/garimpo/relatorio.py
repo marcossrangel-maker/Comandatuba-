@@ -353,7 +353,39 @@ def _alertas_do_catalogo(
         if teto and lance is not None and lance > teto:
             outros.append(f"O lance mínimo de {titulo}{local} ({_reais(lance)}) está acima do "
                           f"seu teto ({_reais(teto)}).")
+        outros += _alertas_da_pagina_oficial(d, f"{titulo}{local}")
     return [frase for _, frase in sorted(urgentes)] + outros
+
+
+def _alertas_da_pagina_oficial(d: Mapping[str, Any], nome: str) -> list[str]:
+    """O que a conferência no site do leiloeiro pede que a pessoa veja, em um imóvel que ela acompanha."""
+    bloco = d.get("oficial")
+    if not isinstance(bloco, Mapping):
+        return []
+    if bloco.get("lido") is False and bloco.get("motivo") == "nao_encontrada":
+        return [f"A página do lote não foi encontrada no site do leiloeiro: {nome}. O anúncio pode ter sido "
+                "retirado. Confira antes de se programar."]
+    avisos = bloco.get("avisos") if isinstance(bloco.get("avisos"), list) else []
+    return [f"{nome}: {_limpo(a)[:200]}" for a in avisos if isinstance(a, str) and a.strip()]
+
+
+def _conferencia_oficial(meta: Mapping[str, Any]) -> tuple[Optional[dict], list[str]]:
+    """``(resumo para o relatório, alertas)`` da leitura das páginas dos leiloeiros na última coleta."""
+    oficial = meta.get("oficial")
+    if not isinstance(oficial, Mapping) or not _numero(oficial.get("tentados")):
+        return None, []
+    resumo = {"tentados": int(oficial["tentados"]), "lidos": int(_numero(oficial.get("lidos")) or 0),
+              "corrigidos": int(_numero(oficial.get("corrigidos")) or 0),
+              "fechados": int(_numero(oficial.get("fechados")) or 0),
+              "sem_acesso": bool(oficial.get("sem_acesso"))}
+    alertas = []
+    suspeitos = oficial.get("suspeitos") if isinstance(oficial.get("suspeitos"), Mapping) else {}
+    for site, quantos in sorted(suspeitos.items()):
+        alertas.append(
+            f"A leitura automática das páginas de {_limpo(site)} pareceu incorreta em "
+            f"{_plural(int(_numero(quantos) or 0), 'anúncio', 'anúncios')} e não foi usada: o site pode ter mudado. "
+            "Nesses, valem os dados da fonte. Confira datas e valores no site.")
+    return resumo, alertas
 
 
 def _mudancas(
@@ -488,6 +520,8 @@ def montar_relatorio(
         if f.get("ok", True) and f.get("aviso"):
             alertas.append(f"Aviso da fonte {_limpo(f.get('nome') or f.get('id'))}: "
                            f"{_limpo(f['aviso'])[:160].rstrip('.')}.")
+    oficial, alertas_oficiais = _conferencia_oficial(meta)
+    alertas += alertas_oficiais
     gerado = _instante(meta.get("gerado_em"))
     if gerado and agora - gerado > DADOS_VELHOS:
         alertas.append(f"Os dados são de {_data_curta(gerado)}. Confira datas e valores na fonte.")
@@ -513,6 +547,7 @@ def montar_relatorio(
             "acompanhados_com_leilao_7d": sum(_ate(i["data_alerta"], agora, 7) for i in com_leilao),
             "acompanhados_com_leilao_14d": len(com_leilao),
             "fontes_com_erro": com_erro,
+            **({"oficial": oficial} if oficial else {}),
         },
         "novos": blocos_novos,
         "proximos": proximos,
@@ -524,6 +559,22 @@ def montar_relatorio(
 
 # ---------------------------------------------------------------------------
 # saídas em texto
+
+
+def _linha_da_conferencia_oficial(oficial: Any) -> list[str]:
+    if not isinstance(oficial, Mapping) or not oficial.get("tentados"):
+        return []
+    if oficial.get("sem_acesso"):
+        return ["- As páginas dos leiloeiros não puderam ser lidas nesta atualização: datas e valores são os "
+                "das fontes"]
+    linha = (f"- Páginas dos leiloeiros: {oficial.get('lidos', 0)} de {oficial['tentados']} conferidas na "
+             "última atualização")
+    extras = []
+    if oficial.get("corrigidos"):
+        extras.append(_plural(oficial["corrigidos"], "anúncio com dado corrigido", "anúncios com dado corrigido"))
+    if oficial.get("fechados"):
+        extras.append(_plural(oficial["fechados"], "fechado no site", "fechados no site"))
+    return [linha + (f" ({', '.join(extras)})" if extras else "")]
 
 
 def _linha_item(item: Mapping[str, Any], agora: datetime, prefixo: str = "") -> str:
@@ -622,6 +673,7 @@ def para_markdown(rel: dict) -> str:
     if r["fontes_com_erro"]:
         linhas.append("- Fontes com erro: "
                       + ", ".join(_limpo(f["nome"]) for f in r["fontes_com_erro"]))
+    linhas += _linha_da_conferencia_oficial(r.get("oficial"))
 
     linhas += ["", "## Alertas", ""]
     linhas += [f"- {a}" for a in rel["alertas"]] or ["Nenhum alerta no período."]

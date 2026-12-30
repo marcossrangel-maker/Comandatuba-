@@ -41,6 +41,8 @@ class ResultadoColeta:
     saude: list[SaudeFonte]
     # Ids vistos na fonte mas não aproveitados (erro ou descarte): o registro anterior fica.
     preservar: set[str] = field(default_factory=set)
+    # Resumo da leitura das páginas oficiais (garimpo.oficial.etapa), quando a etapa rodou.
+    oficial: Optional[dict] = None
 
 
 def executar_coleta(fontes: list[Fonte], cliente: Cliente, agora: datetime, *,
@@ -297,12 +299,23 @@ def _evento(agora: datetime, imovel: Imovel, tipo: str, de=None, para=None) -> M
                    municipio=imovel.municipio, de=de, para=para)
 
 
+def _lido_no_site(imovel: Imovel) -> bool:
+    """As praças e os valores do registro vêm da página do leiloeiro (e não da base de terceiros)?"""
+    bloco = imovel.oficial
+    return isinstance(bloco, dict) and bloco.get("lido") is True and bloco.get("metodo") != "presenca"
+
+
 def _comparar(antes: Imovel, depois: Imovel, agora: datetime) -> list[Mudanca]:
     eventos: list[Mudanca] = []
     if antes.status == "removido" and depois.status != "removido":
         eventos.append(_evento(agora, depois, "voltou", antes.status, depois.status))
     elif antes.status != depois.status:
         eventos.append(_evento(agora, depois, "status", antes.status, depois.status))
+
+    # Quando a origem dos dados troca (base de terceiros x página do leiloeiro), a diferença de valor
+    # ou de data é correção do que já se sabia, não novidade do leilão.
+    if _lido_no_site(antes) != _lido_no_site(depois):
+        return eventos
 
     de, para = antes.lance_min, depois.lance_min
     if para is not None and (de is None or round(de, 2) != round(para, 2)):
@@ -312,11 +325,12 @@ def _comparar(antes: Imovel, depois: Imovel, agora: datetime) -> list[Mudanca]:
     datas_depois = {p.quando() for p in depois.pracas if p.data}
     sairam = sorted(datas_antes - datas_depois)
     entraram = sorted(datas_depois - datas_antes)
-    # A fonte deixar de listar uma praça que já passou não é mudança de data.
-    if entraram or any(d >= agora for d in sairam):
+    # A fonte deixar de listar (ou passar a listar) uma praça que já passou não é mudança de data.
+    futuras = [d for d in entraram if d >= agora]
+    if futuras or any(d >= agora for d in sairam):
         eventos.append(_evento(agora, depois, "data",
                                iso(sairam[0]) if sairam else None,
-                               iso(entraram[0]) if entraram else None))
+                               iso(futuras[0]) if futuras else None))
     return eventos
 
 
@@ -524,6 +538,8 @@ def consolidar(dir_dados: Path, resultado: ResultadoColeta, agora: datetime,
         "fontes": [{k: v for k, v in asdict(s).items() if v is not None} for s in resultado.saude],
         "exemplo": bool(exemplo),
     }
+    if resultado.oficial:
+        meta["oficial"] = resultado.oficial
     textos = {
         "imoveis.json": _lista_por_linha([i.para_dict() for i in mantidos]),
         "mudancas.json": _lista_por_linha(todos_eventos),

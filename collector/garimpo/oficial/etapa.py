@@ -4,13 +4,17 @@ Entra depois da deduplicação (só o anúncio principal de cada imóvel é lido
 É à prova de falha: sem acesso aos sites, com um site fora do ar ou com um leitor quebrado, os
 registros ficam como vieram das fontes e a coleta segue. Um fio por site, um pedido por vez em cada
 site, com intervalo; a etapa inteira tem teto de duração.
+
+Conduta com o site: quando ele recusa, não responde ou deixa de devolver páginas de lote (três vezes
+seguidas), a leitura daquele site para nesta rodada. A página de "não encontrado" só vira "lote
+retirado" depois de uma releitura de controle mostrar que o site continua respondendo.
 """
 from __future__ import annotations
 
 import threading
 import time
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable, Mapping, Optional
 from urllib.parse import urlsplit
 
@@ -18,15 +22,19 @@ from dataclasses import replace
 
 from ..modelo import BRT, Imovel, de_iso
 from ..rede import Cliente, ErroDeRede
-from . import leitor_para
-from .aplicar import (STATUS_POR_SITUACAO, ajustar_rotulos, aplicar, nao_lida, presenca, reaproveitar,
+from . import carregar_leitores, leitor_para
+from .aplicar import (STATUS_POR_SITUACAO, ajustar_rotulos, aplicar, lida_em, nao_lida, presenca, reaproveitar,
                       reaproveitavel)
-from .base import PaginaIlegivel, PaginaOficial, texto_visivel
+from .base import PaginaIlegivel, PaginaNaoEncontrada, PaginaOficial, texto_visivel
 from .robos import AGENTE, Porteiro
 
 SEGUNDOS_PADRAO = 240.0
-INTERVALO_PADRAO = 2.0
+INTERVALO_PADRAO = 3.0
 FALHAS_SEGUIDAS = 3
+# Páginas seguidas que vieram mas não são de lote, quando ainda não há um lote lido para servir de controle.
+ESTRANHAS_SEM_CONTROLE = 5
+# Leilão a até este prazo é conferido primeiro, em toda rodada; os mais distantes se revezam.
+PERTO = timedelta(days=10)
 # Leitor que, de repente, discorda da fonte em quase tudo provavelmente quebrou (o site mudou a página).
 MINIMO_PARA_DESCONFIAR = 5
 AVISO_SITUACAO_SUSPEITA = ("A situação lida na página do leiloeiro parece incorreta e não foi usada. "
@@ -59,6 +67,7 @@ class _Resultados:
     def __init__(self) -> None:
         self._trava = threading.Lock()
         self._dados: dict[int, tuple[str, Any]] = {}
+        self._interrompidos: dict[str, str] = {}
 
     def gravar(self, indice: int, estado: str, dado: Any = None) -> None:
         with self._trava:
@@ -68,10 +77,55 @@ class _Resultados:
         with self._trava:
             return dict(self._dados)
 
+    def interromper(self, site: str, motivo: str) -> None:
+        """Anota que a leitura de um site parou no meio (falhas seguidas)."""
+        with self._trava:
+            self._interrompidos[site] = motivo
+
+    def interrompidos(self) -> dict[str, str]:
+        with self._trava:
+            return dict(self._interrompidos)
+
+
+def _reler(cliente: Any, url: str) -> tuple[str, Optional[PaginaOficial]]:
+    """Segunda consulta a um lote: ``("lida", página)``, ``("nao_encontrada", None)`` ou ``("layout", None)``."""
+    try:
+        leitor = leitor_para(url)
+        if leitor is None:
+            return "layout", None
+        return "lida", leitor.ler(cliente.get_texto(url), url)
+    except PaginaNaoEncontrada:
+        return "nao_encontrada", None
+    except Exception:  # noqa: BLE001  (qualquer outra falha quer dizer "não dá para afirmar")
+        return "layout", None
+
+
+def _ainda_responde(cliente: Any, url: str) -> bool:
+    """Relê um lote que acabou de ser lido: o site continua devolvendo páginas de lote?"""
+    return _reler(cliente, url)[0] == "lida"
+
+
+def _ordem(imovel: Imovel, anterior: Optional[Imovel], agora: datetime) -> tuple:
+    """A vez de cada lote no seu site.
+
+    Primeiro os de leilão próximo (até :data:`PERTO`), do mais próximo para o mais distante: esses são
+    conferidos em toda rodada. Depois os distantes, começando pelo que está há mais tempo sem leitura:
+    se o site só atender às primeiras consultas, a cada rodada a vez é de outros lotes.
+    """
+    data = imovel.proxima_data
+    if data:
+        try:
+            if de_iso(data) - agora <= PERTO:
+                return (0, "", data, imovel.id)
+        except (TypeError, ValueError):
+            pass
+    return (1 if data else 2, lida_em(anterior), data or "", imovel.id)
+
 
 def _ler_site(itens: list[tuple[int, Imovel]], fabrica: Callable[[], Any], limite: float,
               relogio: Callable[[], float], saida: _Resultados) -> None:
-    """Lê os lotes de um site, do leilão mais próximo para o mais distante."""
+    """Lê os lotes de um site, na ordem recebida (ver :func:`_ordem`)."""
+    site = _site(itens[0][1].url) if itens else ""
     try:
         cliente = fabrica()
         porteiro = Porteiro(cliente)
@@ -79,7 +133,17 @@ def _ler_site(itens: list[tuple[int, Imovel]], fabrica: Callable[[], Any], limit
         for indice, _ in itens:
             saida.gravar(indice, "rede")
         return
-    seguidas, desistiu = 0, ""
+    seguidas, estranhas, desistiu = 0, 0, ""
+    boa = ""  # endereço do último lote lido com sucesso neste site: serve de controle
+    recebeu = False  # o site devolveu alguma página nesta rodada
+    # "Não encontrado" visto antes de haver um lote lido que servisse de controle: (índice, endereço).
+    sem_controle: list[tuple[int, str]] = []
+
+    def parar(motivo: str) -> str:
+        if recebeu:  # site que nem chegou a responder não foi "interrompido": os motivos já dizem isso
+            saida.interromper(site, motivo)
+        return motivo
+
     for indice, imovel in itens:
         if desistiu:
             saida.gravar(indice, desistiu)
@@ -100,22 +164,50 @@ def _ler_site(itens: list[tuple[int, Imovel]], fabrica: Callable[[], Any], limit
             saida.gravar(indice, motivo)
             seguidas = seguidas + 1 if motivo in ("bloqueio", "rede") else 0
             if seguidas >= FALHAS_SEGUIDAS:
-                desistiu = motivo
+                desistiu = parar(motivo)
             continue
         except Exception:  # noqa: BLE001  (nada aqui pode derrubar a coleta)
             saida.gravar(indice, "rede")
             continue
-        seguidas = 0
+        seguidas, recebeu = 0, True
         try:
             leitor = leitor_para(imovel.url)
             if leitor is None:
                 saida.gravar(indice, "presenca", texto_visivel(pagina)[:400_000])
             else:
                 saida.gravar(indice, "lida", leitor.ler(pagina, imovel.url))
+                boa, estranhas = imovel.url, 0
+                # Agora o site devolve lotes: os "não encontrados" de antes são consultados de novo, uma vez.
+                # Quem continuar assim saiu mesmo do ar; quem vier (o site estava só recusando) é lido.
+                for pendente, endereco in sem_controle:
+                    if relogio() > limite:
+                        break
+                    saida.gravar(pendente, *_reler(cliente, endereco))
+                sem_controle.clear()
+            continue
+        except PaginaNaoEncontrada:
+            # Lote retirado, ou o site passou a responder "não encontrado" a tudo? Um lote já lido desempata.
+            if boa and relogio() <= limite:
+                if _ainda_responde(cliente, boa):
+                    saida.gravar(indice, "nao_encontrada")
+                    estranhas = 0
+                else:
+                    saida.gravar(indice, "layout")
+                    desistiu = parar("layout")
+                continue
+            saida.gravar(indice, "layout")
+            if not boa:
+                sem_controle.append((indice, imovel.url))
         except PaginaIlegivel:
             saida.gravar(indice, "layout")
         except Exception:  # noqa: BLE001  (leitor com defeito: o registro fica como estava)
             saida.gravar(indice, "layout")
+        # A página veio, mas não é de lote. Seguidas, são sinal de que o site mudou ou limitou as consultas.
+        estranhas += 1
+        if estranhas >= FALHAS_SEGUIDAS and boa and relogio() <= limite and _ainda_responde(cliente, boa):
+            estranhas = 0  # o site continua respondendo: são lotes fora do padrão, um a um
+        elif estranhas >= (FALHAS_SEGUIDAS if boa else ESTRANHAS_SEM_CONTROLE):
+            desistiu = parar("layout")
 
 
 def _sem_categoria(imovel: Imovel) -> Imovel:
@@ -209,6 +301,7 @@ def complementar(imoveis: list[Imovel], agora: datetime, *,
         enriquecedor = enriquecedor or enriquecer
         recalculador = recalculador or recalcular_derivados
     anteriores = anteriores or {}
+    carregar_leitores()  # antes dos fios: todos já encontram a lista de leitores completa
     inicio = relogio()
     limite = inicio + max(float(segundos), 0.0)
 
@@ -218,7 +311,7 @@ def complementar(imoveis: list[Imovel], agora: datetime, *,
         if imovel.status == "aberto" and url.startswith("https://") and urlsplit(url).netloc:
             por_site.setdefault(urlsplit(url).netloc.lower(), []).append((indice, imovel))
     for itens in por_site.values():
-        itens.sort(key=lambda par: (par[1].proxima_data is None, par[1].proxima_data or "", par[1].id))
+        itens.sort(key=lambda par: _ordem(par[1], anteriores.get(par[1].id), agora))
 
     resultados = _Resultados()
     if paralelo and len(por_site) > 1:
@@ -232,6 +325,7 @@ def complementar(imoveis: list[Imovel], agora: datetime, *,
         for itens in por_site.values():
             _ler_site(itens, fabrica, limite, relogio, resultados)
     saida = resultados.copia()  # o que um fio ainda vivo gravar depois daqui não entra nesta rodada
+    interrompidos = resultados.interrompidos()
 
     tentados = sum(len(itens) for itens in por_site.values())
     lidos = sum(1 for estado, _ in saida.values() if estado in ("lida", "presenca"))
@@ -309,6 +403,8 @@ def complementar(imoveis: list[Imovel], agora: datetime, *,
         resumo["suspeitos"] = dict(sorted(suspeitos.items()))
     if motivos and not sem_acesso:
         resumo["nao_lidos"] = dict(sorted(motivos.items()))
+    if interrompidos and not sem_acesso:
+        resumo["interrompidos"] = dict(sorted(interrompidos.items()))
     resumo["segundos"] = round(relogio() - inicio, 1)
     return novos, resumo
 
@@ -335,4 +431,8 @@ def frase_do_resumo(resumo: Optional[dict]) -> str:
         frase += (" ATENÇÃO: leitura suspeita (não usada) em "
                   + ", ".join(f"{site} ({n})" for site, n in resumo["suspeitos"].items())
                   + ": o site pode ter mudado a página.")
+    if resumo.get("interrompidos"):
+        frase += (" Leitura interrompida no meio em "
+                  + ", ".join(f"{site} ({_NOMES_DOS_MOTIVOS.get(m, m)})" for site, m in resumo["interrompidos"].items())
+                  + ": o resto desse site fica para a próxima rodada.")
     return frase

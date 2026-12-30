@@ -279,6 +279,14 @@ def _lida_de_verdade(imovel: Optional[Imovel]) -> Optional[dict]:
     return None
 
 
+def lida_em(antigo: Optional[Imovel]) -> str:
+    """Quando a página deste anúncio foi lida pela última vez (ISO), ou ``""`` se nunca foi."""
+    bloco = antigo.oficial if antigo is not None else None
+    if isinstance(bloco, dict) and bloco.get("lido") is True and isinstance(bloco.get("em"), str):
+        return bloco["em"]
+    return ""
+
+
 def reaproveitavel(antigo: Optional[Imovel], novo: Imovel, agora: datetime, *, sumiu: bool = False) -> bool:
     """A leitura oficial anterior ainda serve quando a de hoje falhou?
 

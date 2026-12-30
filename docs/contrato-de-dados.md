@@ -150,7 +150,7 @@ conferida (coleta sem a etapa, anúncio fechado ou ambiente sem acesso aos sites
 | `em` | ISO com `-03:00` | Quando a página foi lida (ou quando se tentou). |
 | `site` | texto | Nome do site do leiloeiro, ou o host. |
 | `lido` | booleano | `true`: a página foi lida. `false`: não foi, e `motivo` diz por quê. |
-| `motivo` | texto, só com `lido: false` | `bloqueio` (o site recusa acesso automatizado), `robots` (o `robots.txt` do site veda a página), `nao_encontrada` (404 ou 410), `rede`, `layout` (a página não foi entendida ou a leitura pareceu incorreta) ou `tempo` (a etapa acabou antes). |
+| `motivo` | texto, só com `lido: false` | `bloqueio` (o site recusa acesso automatizado), `robots` (o `robots.txt` do site veda a página), `nao_encontrada` (404 ou 410, ou a página de "não encontrado" do próprio site, confirmada pela releitura de um lote que acabara de ser lido), `rede`, `layout` (a página não foi entendida, a leitura pareceu incorreta ou o site deixou de devolver páginas de lote) ou `tempo` (a etapa acabou antes). |
 | `metodo` | `"presenca"`, opcional | Site sem leitor próprio: só se procurou, no texto da página, a data e o valor que a fonte informa. Com `confere: true`, os dois estavam lá. Nada é corrigido por esse método. |
 | `situacao` | texto, opcional | Situação mostrada pelo site: `aberto`, `em_breve`, `encerrado`, `arrematado`, `sem_lance`, `suspenso` ou `cancelado`. `situacao_texto` guarda o rótulo do site. As quatro situações de encerramento, `suspenso` e `cancelado` mudam o `status` do imóvel. |
 | `modalidade` | texto, opcional | Como o site chama a venda ("Leilão judicial", "Venda direta"). |
@@ -163,8 +163,14 @@ conferida (coleta sem a etapa, anúncio fechado ou ambiente sem acesso aos sites
 
 Regras:
 - Só anúncio com `status: "aberto"` e endereço `https://` é conferido. O `robots.txt` de cada site é
-  respeitado, o programa se identifica (`GarimpoRural/1.0`), espera 2 segundos entre pedidos ao mesmo
-  site e desiste do site depois de 3 recusas seguidas. Bloqueio não é contornado.
+  respeitado, o programa se identifica (`GarimpoRural/1.0`) e espera 3 segundos entre pedidos ao mesmo
+  site. Bloqueio não é contornado.
+- A leitura de um site para, na rodada, depois de 3 recusas ou falhas de conexão seguidas, ou de 3
+  páginas seguidas que não são de lote (5 quando nenhum lote do site foi lido na rodada), salvo se a
+  releitura de um lote recém-lido mostrar que o site continua respondendo. O site e o motivo ficam em
+  `meta.oficial.interrompidos`, e os lotes não lidos recebem `motivo` `bloqueio`, `rede` ou `layout`.
+- Em cada site, primeiro são lidos os lotes com leilão em até 10 dias, pela data; depois os demais,
+  começando pelo que está há mais tempo sem leitura (`oficial.em` da coleta anterior, com `lido: true`).
 - Valor lido fora de 10% a 1.000% do anunciado, data fora de uma janela plausível ou página que só
   mostra datas passadas (sem dizer que o lote fechou) não são aplicados: ficam os dados da fonte e um
   aviso.
@@ -179,9 +185,11 @@ Regras:
 - O campo nunca é copiado de um anúncio para outro quando registros são reunidos.
 
 `meta.oficial` resume a etapa: `{"tentados", "lidos", "corrigidos", "fechados", "segundos"}`, mais
-`nao_lidos` (`{motivo: quantidade}`), `reaproveitados`, `suspeitos` (`{site: quantidade}`) e
+`nao_lidos` (`{motivo: quantidade}`), `reaproveitados`, `suspeitos` (`{site: quantidade}`),
+`interrompidos` (`{site: "bloqueio" | "rede" | "layout"}`, os sites em que a leitura parou no meio) e
 `sem_acesso: true` quando nenhuma página pôde ser lida (nesse caso os registros ficam exatamente como
-vieram das fontes). O relatório repete os quatro primeiros números em `resumo.oficial`.
+vieram das fontes). O relatório repete os quatro primeiros números em `resumo.oficial`, com
+`interrompidos` (lista de sites) quando houver.
 
 ## 2. Busca salva (filtro)
 

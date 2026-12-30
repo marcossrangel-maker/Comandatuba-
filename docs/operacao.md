@@ -132,8 +132,23 @@ Conduta com os sites (levantada em 30/12/2026; os sites podem mudar as regras a 
 programa relê o `robots.txt` de cada um a cada rodada):
 
 - O programa se identifica como `GarimpoRural/1.0 (monitor pessoal de leiloes; consulta individual de
-  baixo volume)`, lê no máximo uma página por anúncio aberto por rodada, espera 2 segundos entre pedidos
-  ao mesmo site e abandona o site depois de 3 recusas seguidas.
+  baixo volume)`, lê no máximo uma página por anúncio aberto por rodada e espera 3 segundos entre
+  pedidos ao mesmo site.
+- A leitura de um site para, naquela rodada, depois de 3 recusas ou falhas de conexão seguidas, ou
+  quando o site deixa de devolver páginas de lote (3 páginas seguidas fora do padrão, ou 5 quando
+  nenhum lote do site foi lido na rodada). Antes de parar, o programa relê um lote que tinha acabado
+  de ler: se ele continua vindo, os lotes fora do padrão são tratados um a um e a leitura segue. O que
+  ficou sem ler é retomado na rodada seguinte, e o resumo da coleta (`meta.oficial.interrompidos`), o
+  relatório e a tela Ajustes dizem em que site a leitura parou.
+- Em 30/12/2026 a Superbid passou a responder com a sua página de "não encontrado" (sem código de
+  erro) a qualquer lote depois de umas 18 consultas seguidas, inclusive a lotes lidos minutos antes.
+  Por isso a página de "não encontrado" só é registrada como lote retirado quando a releitura de
+  controle mostra que o site continua respondendo normalmente; caso contrário, vale como leitura
+  interrompida, sem alarme para o usuário.
+- Ordem de leitura em cada site: primeiro os lotes com leilão em até 10 dias (do mais próximo para o
+  mais distante), lidos em toda rodada; depois os demais, começando pelo que está há mais tempo sem
+  conferência. Assim, se um site só atender às primeiras consultas, a cada rodada a vez é de outros
+  lotes, e a leitura anterior continua valendo por 72 horas.
 - O `robots.txt` é respeitado nas páginas e também nos arquivos. O que o site veda não é lido nem
   baixado: a análise mostra o link e pede o arquivo como anexo.
 - Bloqueio (como o da Caixa) não é contornado, nem por outro caminho de rede.

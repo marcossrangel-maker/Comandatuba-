@@ -17,7 +17,7 @@ import pytest
 
 from garimpo.modelo import BRT
 from garimpo.oficial import leitor_para, superbid
-from garimpo.oficial.base import PaginaIlegivel
+from garimpo.oficial.base import PaginaIlegivel, PaginaNaoEncontrada
 
 AMOSTRAS = Path(__file__).parent / "amostras" / "oficial"
 LER = superbid.LEITOR.ler
@@ -230,6 +230,24 @@ def test_pagina_sem_dados_de_lote_e_ilegivel():
                  '<script id="__NEXT_DATA__" type="application/json">{quebrado</script>'):
         with pytest.raises(PaginaIlegivel):
             LER(html, URL)
+
+
+def test_pagina_de_nao_encontrado_do_site_e_reconhecida():
+    # O site responde 200 com a sua página "/404" (montada à mão, sem nenhum dado real).
+    dados = {"props": {"pageProps": {"_nextI18Next": {"initialLocale": "pt-BR"}, "styleConfig": {"portalId": 1}}},
+             "page": "/404", "query": {}, "buildId": "exemplo"}
+    html = ('<html><head><title></title></head><body><div id="__next"></div>'
+            f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(dados)}</script></body></html>')
+    with pytest.raises(PaginaNaoEncontrada):
+        LER(html, URL)
+    # A exceção é um caso de página ilegível: quem não a conhece trata como tal.
+    assert issubclass(PaginaNaoEncontrada, PaginaIlegivel)
+    # Página de lote de verdade não cai nesse caso, e outra rota sem lote continua só "ilegível".
+    assert LER(pagina("duas_pracas"), "https://www.superbid.net/oferta/lote-exemplo").situacao == "aberto"
+    outra = html.replace('"/404"', '"/busca"')
+    with pytest.raises(PaginaIlegivel) as erro:
+        LER(outra, URL)
+    assert not isinstance(erro.value, PaginaNaoEncontrada)
 
 
 def test_dados_de_outro_lote_no_endereco_pedido_sao_recusados():

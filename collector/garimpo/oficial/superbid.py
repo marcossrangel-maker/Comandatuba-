@@ -34,8 +34,8 @@ from typing import Any, Optional
 from urllib.parse import urlsplit
 
 from ..texto import limpar, sem_acento
-from .base import (DocumentoOficial, PaginaIlegivel, PaginaOficial, PracaOficial, data_iso, descricao_limpa,
-                   documento, json_embutido, processo_cnj, reais, sem_repetir)
+from .base import (DocumentoOficial, PaginaIlegivel, PaginaNaoEncontrada, PaginaOficial, PracaOficial, data_iso,
+                   descricao_limpa, documento, json_embutido, processo_cnj, reais, sem_repetir)
 
 _ABERTA = 1
 _FECHADAS = (3, 6, 80)
@@ -77,10 +77,14 @@ def _lista(valor: Any) -> list:
 def _oferta(pagina: str, url: str) -> tuple[dict, dict]:
     """``(oferta, pageProps)`` da página; :class:`PaginaIlegivel` se ela não for a página do lote."""
     props: dict = {}
+    rota = ""
     for dados in json_embutido(pagina, ident="__NEXT_DATA__"):
+        rota = str(_dic(dados).get("page") or "")
         props = _dic(_dic(_dic(dados).get("props")).get("pageProps"))
         if props:
             break
+    if rota == "/404":  # o site responde 200 com a sua página de "não encontrado"
+        raise PaginaNaoEncontrada('o site devolveu a página de "não encontrado"')
     if not props:
         raise PaginaIlegivel("sem os dados da página (__NEXT_DATA__)")
     ofertas = [o for o in _lista(_dic(props.get("offerDetails")).get("offers"))

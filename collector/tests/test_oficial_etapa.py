@@ -1,6 +1,7 @@
 """Etapa que lê as páginas oficiais durante a coleta, com rede falsa e um leitor de teste."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
@@ -8,8 +9,9 @@ import pytest
 import garimpo.oficial as oficial
 from garimpo.enriquecer import enriquecer
 from garimpo.modelo import BRT, Imovel, Praca, iso
-from garimpo.oficial.base import DocumentoOficial, PaginaIlegivel, PaginaOficial, PracaOficial
-from garimpo.oficial.etapa import cliente_padrao, complementar, frase_do_resumo
+from garimpo.oficial.base import (DocumentoOficial, PaginaIlegivel, PaginaNaoEncontrada, PaginaOficial,
+                                  PracaOficial)
+from garimpo.oficial.etapa import INTERVALO_PADRAO, cliente_padrao, complementar, frase_do_resumo
 from garimpo.oficial.robos import AGENTE
 from garimpo.rede import ClienteFalso, ErroDeRede
 
@@ -34,7 +36,11 @@ def imovel(n, host=SITE, **kw):
 
 
 class LeitorDeTeste:
-    """Lê páginas de teste no formato ``lote|situação|dias da 1ª praça|lance``."""
+    """Lê páginas de teste no formato ``lote|situação|dias da 1ª praça|lance``.
+
+    ``sumiu`` é a página de "não encontrado" do site (resposta 200), ``defeito`` derruba o leitor e o
+    resto não é página de lote.
+    """
 
     nome = "Leiloeiro de Teste"
     hosts = (SITE,)
@@ -42,6 +48,8 @@ class LeitorDeTeste:
     def ler(self, pagina: str, url: str) -> PaginaOficial:
         if pagina.startswith("defeito"):
             raise ValueError("leitor com defeito")
+        if pagina.startswith("sumiu"):
+            raise PaginaNaoEncontrada("página de não encontrado")
         if not pagina.startswith("lote|"):
             raise PaginaIlegivel("não é página de lote")
         _, situacao, dias, lance, *resto = pagina.split("|")
@@ -232,7 +240,182 @@ def test_nada_a_conferir_e_frases_do_resumo():
 def test_cliente_padrao_se_identifica_e_espera_entre_pedidos():
     cliente = cliente_padrao()
     assert cliente.sessao.headers["User-Agent"] == AGENTE
-    assert cliente.intervalo_por_host >= 2.0 and cliente.tentativas == 2
+    assert cliente.intervalo_por_host == INTERVALO_PADRAO >= 3.0 and cliente.tentativas == 2
+
+
+# ----- site que deixa de devolver páginas de lote no meio da rodada --------------------------------
+
+LOTE = "lote|aberto|6|1000000"
+OUTRA_COISA = "<html>lista de lotes</html>"
+
+
+def ate_a(vez, depois, antes=LOTE):
+    """Resposta que muda: ``antes`` até o pedido de número ``vez`` (contando todos os endereços), ``depois`` a partir daí."""
+    conta = {"n": 0}
+
+    def responder(url):
+        conta["n"] += 1
+        return antes if conta["n"] <= vez else depois
+
+    return responder
+
+
+def lotes(numeros):
+    return [f"https://{SITE}/lote/{n}" for n in numeros]
+
+
+def test_site_que_para_de_devolver_lotes_e_deixado_para_a_proxima_rodada():
+    imoveis = [imovel(n) for n in range(1, 9)]
+    resposta = ate_a(2, OUTRA_COISA)
+    novos, resumo, cliente = rodar([*imoveis, imovel(9, host=OUTRO)], {
+        **{url: resposta for url in lotes(range(1, 9))}, f"https://{OUTRO}/lote/9": "<html>" + "x" * 500 + "</html>"})
+    # três páginas fora do padrão em seguida; o lote 2, relido como controle, também não vem mais: para aí
+    assert [u for u in paginas_pedidas(cliente) if SITE in u] == lotes([1, 2, 3, 4, 5, 2])
+    assert [n.oficial.get("motivo") for n in novos[:8]] == [None, None, *["layout"] * 6]
+    assert resumo["interrompidos"] == {"leiloeiro.test": "layout"} and resumo["nao_lidos"] == {"layout": 6}
+    frase = frase_do_resumo(resumo)
+    assert "Leitura interrompida no meio em leiloeiro.test (página fora do padrão esperado)" in frase
+
+
+def test_lotes_fora_do_padrao_com_o_site_respondendo_nao_interrompem_a_leitura():
+    imoveis = [imovel(n) for n in range(1, 7)]
+    respostas = {url: LOTE for url in lotes([1, 5, 6])}
+    respostas.update({url: OUTRA_COISA for url in lotes([2, 3, 4])})
+    novos, resumo, cliente = rodar(imoveis, respostas)
+    assert paginas_pedidas(cliente) == lotes([1, 2, 3, 4, 1, 5, 6])  # o lote 1 é relido e continua vindo
+    assert [n.oficial.get("motivo") for n in novos] == [None, "layout", "layout", "layout", None, None]
+    assert "interrompidos" not in resumo and resumo["lidos"] == 3
+
+
+@pytest.mark.parametrize("estranha", [OUTRA_COISA, "sumiu"])
+def test_sem_lote_lido_para_servir_de_controle_a_leitura_para_na_quinta_pagina_estranha(estranha):
+    imoveis = [imovel(n) for n in range(1, 9)]
+    novos, resumo, cliente = rodar([*imoveis, imovel(9, host=OUTRO)], {
+        **{url: estranha for url in lotes(range(1, 9))}, f"https://{OUTRO}/lote/9": "<html>" + "x" * 500 + "</html>"})
+    assert [u for u in paginas_pedidas(cliente) if SITE in u] == lotes([1, 2, 3, 4, 5])
+    assert [n.oficial.get("motivo") for n in novos[:8]] == ["layout"] * 8
+    assert resumo["interrompidos"] == {"leiloeiro.test": "layout"}
+
+
+def test_falhas_de_rede_seguidas_depois_de_o_site_responder_ficam_anotadas_como_interrupcao():
+    imoveis = [imovel(n) for n in range(1, 7)]
+    respostas = {url: ErroDeRede("u", 503, "http") for url in lotes(range(2, 7))}
+    respostas[lotes([1])[0]] = LOTE
+    novos, resumo, cliente = rodar(imoveis, respostas)
+    assert paginas_pedidas(cliente) == lotes([1, 2, 3, 4])
+    assert [n.oficial.get("motivo") for n in novos] == [None, *["rede"] * 5]
+    assert resumo["interrompidos"] == {"leiloeiro.test": "rede"}
+    assert "Leitura interrompida no meio em leiloeiro.test (sem resposta)" in frase_do_resumo(resumo)
+
+
+def test_site_que_nunca_respondeu_nao_e_dado_como_leitura_interrompida():
+    imoveis = [imovel(n) for n in range(1, 6)]
+    respostas = {url: ErroDeRede("u", 503, "http") for url in lotes(range(1, 6))}
+    respostas[f"https://{OUTRO}/lote/9"] = "<html>" + "x" * 500 + "</html>"
+    _, resumo, cliente = rodar([*imoveis, imovel(9, host=OUTRO)], respostas)
+    assert [u for u in paginas_pedidas(cliente) if SITE in u] == lotes([1, 2, 3])
+    assert "interrompidos" not in resumo and resumo["nao_lidos"] == {"rede": 5}
+
+
+def test_pagina_de_nao_encontrado_com_o_site_respondendo_e_lote_retirado():
+    imoveis = [imovel(1), imovel(2), imovel(3)]
+    novos, resumo, cliente = rodar(imoveis, {**{url: LOTE for url in lotes([1, 3])}, lotes([2])[0]: "sumiu"})
+    assert paginas_pedidas(cliente) == lotes([1, 2, 1, 3])  # o lote 1 é relido para confirmar
+    assert [n.oficial.get("motivo") for n in novos] == [None, "nao_encontrada", None]
+    assert "interrompidos" not in resumo and resumo["nao_lidos"] == {"nao_encontrada": 1}
+
+
+def test_pagina_de_nao_encontrado_para_qualquer_lote_nao_e_lote_retirado():
+    imoveis = [imovel(n) for n in range(1, 8)]
+    resposta = ate_a(2, "sumiu")
+    novos, resumo, cliente = rodar(imoveis, {url: resposta for url in lotes(range(1, 8))})
+    # o terceiro lote "sumiu"; o segundo, relido, "sumiu" também: é o site, e a leitura para sem acusar ninguém
+    assert paginas_pedidas(cliente) == lotes([1, 2, 3, 2])
+    assert [n.oficial.get("motivo") for n in novos] == [None, None, *["layout"] * 5]
+    assert resumo["interrompidos"] == {"leiloeiro.test": "layout"} and "nao_encontrada" not in resumo["nao_lidos"]
+
+
+def test_nao_encontrado_antes_de_haver_controle_e_consultado_de_novo_quando_o_site_devolve_um_lote():
+    # O primeiro lote da fila "sumiu" e ainda não há lote lido para desempatar. Quando o seguinte é lido,
+    # o primeiro é consultado outra vez: continua "não encontrado" com o site respondendo, então saiu do ar.
+    novos, resumo, cliente = rodar([imovel(1), imovel(2), imovel(3)],
+                                   {lotes([1])[0]: "sumiu", lotes([2])[0]: LOTE, lotes([3])[0]: LOTE})
+    assert paginas_pedidas(cliente) == lotes([1, 2, 1, 3])
+    assert [n.oficial.get("motivo") for n in novos] == ["nao_encontrada", None, None]
+    assert "interrompidos" not in resumo
+
+
+def test_site_que_recusava_no_comeco_da_rodada_nao_gera_alarme_de_lote_retirado():
+    # O site respondia "não encontrado" a tudo (resto de uma recusa anterior) e voltou ao normal no terceiro pedido.
+    resposta = ate_a(2, LOTE, antes="sumiu")
+    novos, resumo, cliente = rodar([imovel(n) for n in (1, 2, 3, 4)], {url: resposta for url in lotes([1, 2, 3, 4])})
+    assert paginas_pedidas(cliente) == lotes([1, 2, 3, 1, 2, 4])  # os dois primeiros são consultados de novo e lidos
+    assert [n.oficial["lido"] for n in novos] == [True] * 4
+    assert "nao_lidos" not in resumo and "interrompidos" not in resumo and resumo["lidos"] == 4
+
+
+def test_nao_encontrado_sem_controle_e_sem_lote_lido_depois_fica_sem_veredito():
+    novos, resumo, cliente = rodar([imovel(1), imovel(2), imovel(9, host=OUTRO)], {
+        lotes([1])[0]: "sumiu", lotes([2])[0]: OUTRA_COISA, f"https://{OUTRO}/lote/9": "<html>" + "x" * 500 + "</html>"})
+    assert [u for u in paginas_pedidas(cliente) if SITE in u] == lotes([1, 2])
+    assert [n.oficial.get("motivo") for n in novos[:2]] == ["layout", "layout"]  # nada de "lote retirado" sem prova
+
+
+def test_releitura_de_controle_que_falha_na_rede_tambem_interrompe():
+    imoveis = [imovel(n) for n in range(1, 5)]
+    vezes = {"n": 0}
+
+    def lote_um(url):
+        vezes["n"] += 1
+        return LOTE if vezes["n"] == 1 else ErroDeRede("u", 503, "http")
+
+    novos, resumo, cliente = rodar(imoveis, {lotes([1])[0]: lote_um, **{url: "sumiu" for url in lotes([2, 3, 4])}})
+    assert paginas_pedidas(cliente) == lotes([1, 2, 1])
+    assert [n.oficial.get("motivo") for n in novos] == [None, "layout", "layout", "layout"]
+    assert resumo["interrompidos"] == {"leiloeiro.test": "layout"}
+
+
+# ----- a vez de cada lote ---------------------------------------------------------------------------
+
+def test_leilao_proximo_primeiro_e_os_distantes_pela_leitura_mais_antiga():
+    def distante(n, dias):
+        return imovel(n, pracas=[Praca(1, iso(em(dias)), 1_000_000.0)])
+
+    def lido_ha(registro, dias):
+        return replace(registro, oficial={"em": iso(AGORA - timedelta(days=dias)), "site": "Leiloeiro de Teste", "lido": True})
+
+    lido_ontem, lido_ha_tres_dias, nunca_lido, sem_sucesso = distante(1, 30), distante(2, 40), distante(3, 50), distante(4, 35)
+    proximo = imovel(5, pracas=[Praca(1, iso(em(5)), 1_000_000.0)])
+    no_limite = imovel(6, pracas=[Praca(1, iso(AGORA + timedelta(days=10)), 1_000_000.0)])
+    logo_depois = imovel(7, pracas=[Praca(1, iso(AGORA + timedelta(days=10, minutes=1)), 1_000_000.0)])
+    anteriores = {
+        lido_ontem.id: lido_ha(lido_ontem, 1), lido_ha_tres_dias.id: lido_ha(lido_ha_tres_dias, 3),
+        proximo.id: lido_ha(proximo, 0.2),
+        sem_sucesso.id: replace(sem_sucesso, oficial={"em": iso(AGORA - timedelta(days=1)), "site": "x", "lido": False, "motivo": "rede"}),
+    }
+    imoveis = [lido_ontem, lido_ha_tres_dias, nunca_lido, sem_sucesso, proximo, no_limite, logo_depois]
+    _, _, cliente = rodar(imoveis, {i.url: "lote|aberto|30|1000000" for i in imoveis}, anteriores=anteriores)
+    # os de leilão em até 10 dias, pela data (mesmo lidos há pouco); depois os sem leitura (pela data) e,
+    # por fim, da leitura mais antiga para a mais nova
+    assert paginas_pedidas(cliente) == [i.url for i in (
+        proximo, no_limite, logo_depois, sem_sucesso, nunca_lido, lido_ha_tres_dias, lido_ontem)]
+
+
+def test_teto_de_tempo_com_revezamento_alcanca_na_rodada_seguinte_quem_ficou_de_fora():
+    def distante(n):
+        return imovel(n, pracas=[Praca(1, iso(em(30 + n)), 1_000_000.0)])
+
+    imoveis = [distante(n) for n in (1, 2, 3, 4)]
+    respostas = {i.url: f"lote|aberto|{30 + n}|1000000" for n, i in zip((1, 2, 3, 4), imoveis)}
+    relogio = iter(range(0, 10_000, 10))
+    primeira, _, cliente = rodar(imoveis, respostas, segundos=25, relogio=lambda: next(relogio))
+    assert paginas_pedidas(cliente) == [imoveis[0].url, imoveis[1].url]
+    relogio = iter(range(0, 10_000, 10))
+    amanha = AGORA + timedelta(days=1)
+    outro = ClienteFalso(respostas)
+    complementar(imoveis, amanha, fabrica=lambda: outro, paralelo=False, segundos=25, relogio=lambda: next(relogio),
+                 anteriores={i.id: i for i in primeira})
+    assert paginas_pedidas(outro) == [imoveis[2].url, imoveis[3].url]  # a vez dos que não foram lidos ontem
 
 
 # ----- leitor que quebrou (o site mudou a página) --------------------------------------------------

@@ -392,6 +392,23 @@ def test_conferencia_oficial_entra_no_resumo_e_no_texto():
     json.dumps(rel)
 
 
+def test_leitura_interrompida_em_um_site_e_dita_na_linha_da_conferencia():
+    meta = {"oficial": {"tentados": 166, "lidos": 136, "corrigidos": 28, "fechados": 0,
+                        "nao_lidos": {"bloqueio": 15, "layout": 13, "rede": 2},
+                        "interrompidos": {"superbid.net": "layout", "outro*site.test": "rede"}}}
+    rel = montar([imovel("a")], meta=meta)
+    assert rel["resumo"]["oficial"]["interrompidos"] == ["outrosite.test", "superbid.net"]
+    md = para_markdown(rel)
+    assert ("- Páginas dos leiloeiros: 136 de 166 conferidas na última atualização (28 anúncios com dado corrigido); "
+            "a leitura de outrosite.test e superbid.net parou no meio e continua na próxima atualização") in md
+    assert rel["alertas"] == []  # não é alerta: os dados continuam os da fonte ou os da conferência anterior
+    json.dumps(rel)
+    # Chave malformada não quebra nem aparece.
+    for ruim in ("superbid.net", ["superbid.net"], {}, {"": "layout"}, None):
+        rel = montar([imovel("a")], meta={"oficial": {"tentados": 5, "lidos": 4, "interrompidos": ruim}})
+        assert "interrompidos" not in rel["resumo"]["oficial"] and "parou no meio" not in para_markdown(rel)
+
+
 def test_sem_conferencia_oficial_o_relatorio_nao_muda():
     rel = montar([imovel("a")], meta={"oficial": {"tentados": 0, "lidos": 0}})
     assert "oficial" not in rel["resumo"] and "leiloeiros" not in para_markdown(rel)

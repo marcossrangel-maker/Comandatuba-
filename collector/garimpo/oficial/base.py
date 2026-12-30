@@ -30,6 +30,14 @@ class PaginaIlegivel(Exception):
     """A página não foi reconhecida como página de lote (o motivo é para o registro da coleta)."""
 
 
+class PaginaNaoEncontrada(PaginaIlegivel):
+    """O site respondeu com a sua página de "não encontrado" no lugar do lote, sem o código HTTP 404.
+
+    Sozinha, não prova que o lote saiu do ar: há site que devolve essa mesma página para qualquer
+    endereço quando limita as consultas. A etapa confirma relendo um lote que acabou de ler.
+    """
+
+
 @dataclass
 class PracaOficial:
     n: int                              # 1, 2, 3...; 0 = encerramento único ou prazo de propostas

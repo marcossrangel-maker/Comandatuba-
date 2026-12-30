@@ -11,6 +11,7 @@ entre pedidos ao mesmo site é de segundos e cada lote é lido no máximo uma ve
 from __future__ import annotations
 
 import importlib
+import threading
 from typing import Optional
 from urllib.parse import urlsplit
 
@@ -21,6 +22,8 @@ MODULOS = ("megaleiloes", "superbid", "leiloesjudiciais", "portalzuk", "leilaovi
 _LEITORES: dict[str, Leitor] = {}
 _ERROS: dict[str, str] = {}
 _carregados = False
+_carregando = False
+_TRAVA = threading.RLock()
 
 
 def registrar(leitor: Leitor) -> Leitor:
@@ -30,17 +33,29 @@ def registrar(leitor: Leitor) -> Leitor:
 
 
 def carregar_leitores() -> None:
-    """Importa os leitores. Um leitor com defeito não derruba os demais (ver :func:`erros_de_carga`)."""
-    global _carregados
+    """Importa os leitores. Um leitor com defeito não derruba os demais (ver :func:`erros_de_carga`).
+
+    A conferência roda um fio por site, e todos pedem o seu leitor ao mesmo tempo: quem chega durante a
+    carga espera que ela termine. Sem isso, o fio veria a lista pela metade, concluiria que o site não
+    tem leitor e conferiria o lote só por presença, sem corrigir nada.
+    """
+    global _carregados, _carregando
     if _carregados:
         return
-    _carregados = True
-    for nome in MODULOS:
+    with _TRAVA:
+        if _carregados or _carregando:  # ``_carregando``: o mesmo fio, de dentro de um leitor que está sendo importado
+            return
+        _carregando = True
         try:
-            modulo = importlib.import_module(f"{__name__}.{nome}")
-            registrar(modulo.LEITOR)
-        except Exception as erro:  # noqa: BLE001
-            _ERROS[nome] = f"{type(erro).__name__}: {erro}"[:200]
+            for nome in MODULOS:
+                try:
+                    modulo = importlib.import_module(f"{__name__}.{nome}")
+                    registrar(modulo.LEITOR)
+                except Exception as erro:  # noqa: BLE001
+                    _ERROS[nome] = f"{type(erro).__name__}: {erro}"[:200]
+        finally:
+            _carregando = False
+            _carregados = True
 
 
 def leitor_para(url: str) -> Optional[Leitor]:

@@ -168,6 +168,11 @@ def _plural(n: int, um: str, varios: str) -> str:
     return f"{n} {um if n == 1 else varios}"
 
 
+def _enumerar(itens: list[str]) -> str:
+    """``a``, ``a e b`` ou ``a, b e c``."""
+    return itens[0] if len(itens) == 1 else ", ".join(itens[:-1]) + " e " + itens[-1]
+
+
 # ---------------------------------------------------------------------------
 # formatação
 
@@ -378,6 +383,10 @@ def _conferencia_oficial(meta: Mapping[str, Any]) -> tuple[Optional[dict], list[
               "corrigidos": int(_numero(oficial.get("corrigidos")) or 0),
               "fechados": int(_numero(oficial.get("fechados")) or 0),
               "sem_acesso": bool(oficial.get("sem_acesso"))}
+    interrompidos = oficial.get("interrompidos") if isinstance(oficial.get("interrompidos"), Mapping) else {}
+    sites = sorted({_limpo(site)[:60] for site in interrompidos if isinstance(site, str) and _limpo(site)})
+    if sites:
+        resumo["interrompidos"] = sites[:6]
     alertas = []
     suspeitos = oficial.get("suspeitos") if isinstance(oficial.get("suspeitos"), Mapping) else {}
     for site, quantos in sorted(suspeitos.items()):
@@ -574,7 +583,12 @@ def _linha_da_conferencia_oficial(oficial: Any) -> list[str]:
         extras.append(_plural(oficial["corrigidos"], "anúncio com dado corrigido", "anúncios com dado corrigido"))
     if oficial.get("fechados"):
         extras.append(_plural(oficial["fechados"], "fechado no site", "fechados no site"))
-    return [linha + (f" ({', '.join(extras)})" if extras else "")]
+    linha += f" ({', '.join(extras)})" if extras else ""
+    sites = [s for s in oficial.get("interrompidos") or [] if isinstance(s, str)] \
+        if isinstance(oficial.get("interrompidos"), list) else []
+    if sites:
+        linha += f"; a leitura de {_enumerar(sites)} parou no meio e continua na próxima atualização"
+    return [linha]
 
 
 def _linha_item(item: Mapping[str, Any], agora: datetime, prefixo: str = "") -> str:

@@ -228,3 +228,44 @@ def test_armazenamento_sem_o_arquivo_robots_nao_e_bloqueio():
 
 def test_agente_se_identifica_sem_dado_pessoal():
     assert AGENTE.startswith("GarimpoRural/") and "@" not in AGENTE and "http" not in AGENTE
+
+
+# ----- carga dos leitores com vários fios -------------------------------------------------------------
+
+def test_quem_pede_um_leitor_durante_a_carga_espera_a_carga_terminar(monkeypatch):
+    """A conferência roda um fio por site. Nenhum pode ver a lista de leitores pela metade."""
+    import importlib
+    import threading
+
+    import garimpo.oficial as oficial
+
+    monkeypatch.setattr(oficial, "_LEITORES", {})
+    monkeypatch.setattr(oficial, "_ERROS", {})
+    monkeypatch.setattr(oficial, "_carregados", False)
+    importar = importlib.import_module
+    dentro, liberar = threading.Event(), threading.Event()
+
+    def importar_devagar(nome, *resto):
+        dentro.set()                      # a carga começou...
+        assert liberar.wait(timeout=10)   # ...e fica parada até o teste deixar
+        return importar(nome, *resto)
+
+    monkeypatch.setattr(oficial.importlib, "import_module", importar_devagar)
+    achados = {}
+
+    def pedir(chave, url):
+        achados[chave] = oficial.leitor_para(url)
+
+    primeiro = threading.Thread(target=pedir, args=("superbid", "https://www.superbid.net/oferta/x-1"))
+    primeiro.start()
+    assert dentro.wait(timeout=10)
+    segundo = threading.Thread(target=pedir, args=("d1lance", "https://d1lance.com.br/lote/x"))
+    segundo.start()
+    segundo.join(timeout=0.3)
+    assert segundo.is_alive() and "d1lance" not in achados  # espera, em vez de concluir "site sem leitor"
+    liberar.set()
+    primeiro.join(timeout=10)
+    segundo.join(timeout=10)
+    assert achados["superbid"] is not None and achados["superbid"].nome == "Superbid"
+    assert achados["d1lance"] is not None and "d1lance.com.br" in achados["d1lance"].hosts
+    assert oficial.erros_de_carga() == {}

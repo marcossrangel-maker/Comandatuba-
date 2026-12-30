@@ -20,6 +20,7 @@ import {
   situacao,
   temConstrucao,
   dataDivergente,
+  lanceDivergente,
   proximaDataEfetiva,
   ramoDe,
   tribunalDe,
@@ -391,4 +392,33 @@ test("trechoDoSinal devolve a origem registrada na coleta, ou vazio", () => {
   assert.equal(trechoDoSinal(imovel, "toString"), "");
   assert.equal(trechoDoSinal({}, "ocupado"), "");
   assert.equal(trechoDoSinal(null, "ocupado"), "");
+});
+
+const comLanceDivergente = (outro, lance = 500000) => ({
+  modalidade: "judicial",
+  status: "aberto",
+  pracas: [{ n: 1, data: "2027-01-20T14:00:00-03:00", lance_min: lance }],
+  lance_divergente: outro,
+});
+
+test("lanceDivergente só vale quando é menor que o lance vigente e a data dele não passou", () => {
+  const outro = { lance_min: 450000, fonte: "Site Fictício", url: "https://exemplo.test/lote-2", data: "2027-01-20T14:00:00-03:00" };
+  const imovel = comLanceDivergente(outro);
+  assert.equal(lanceDivergente(imovel, AGORA), outro, "devolve o próprio objeto");
+  assert.notEqual(lanceDivergente(comLanceDivergente({ ...outro, data: null }), AGORA), null, "sem data também vale");
+  assert.notEqual(lanceDivergente(comLanceDivergente({ lance_min: 450000, fonte: "Site Fictício", url: "https://exemplo.test/lote-2" }), AGORA), null, "data ausente também vale");
+  assert.equal(lanceDivergente(imovel, "2027-01-20T14:00:01-03:00"), null, "a data do outro anúncio já passou");
+  assert.equal(lanceDivergente(comLanceDivergente({ ...outro, lance_min: 500000 }), AGORA), null, "igual não é menor");
+  assert.equal(lanceDivergente(comLanceDivergente({ ...outro, lance_min: 600000 }), AGORA), null, "maior não interessa");
+  assert.notEqual(lanceDivergente(comLanceDivergente({ ...outro, data: "2027-01-20" }), "2027-01-20T23:00:00-03:00"), null, "sem horário, vale até o fim do dia");
+  assert.equal(lanceDivergente(comLanceDivergente({ ...outro, data: "2027-01-20" }), "2027-01-21T00:30:00-03:00"), null, "sem horário, no dia seguinte já passou");
+});
+
+test("lanceDivergente ignora campo ausente ou malformado", () => {
+  const ruins = [null, undefined, {}, comLanceDivergente(null), comLanceDivergente("450000"), comLanceDivergente([450000]),
+    comLanceDivergente({ lance_min: "450000" }), comLanceDivergente({ lance_min: 0 }), comLanceDivergente({ lance_min: -1 }),
+    comLanceDivergente({ lance_min: Number.NaN }), comLanceDivergente({ lance_min: 450000, data: "lixo" })];
+  for (const ruim of ruins) assert.equal(lanceDivergente(ruim, AGORA), null, JSON.stringify(ruim));
+  const semLance = { modalidade: "venda_direta", status: "aberto", pracas: [], lance_divergente: { lance_min: 450000, fonte: "Site Fictício", url: "https://exemplo.test/lote-2", data: null } };
+  assert.equal(lanceDivergente(semLance, AGORA), null, "sem lance vigente no anúncio principal não há comparação");
 });

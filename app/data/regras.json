@@ -80,7 +80,8 @@
      "ref": "Código Civil, arts. 1.314 e 1.320",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
      "nota": "Resumo: cada condômino pode usar a coisa conforme a destinação, defender a posse e alienar ou gravar a sua parte ideal (art. 1.314); a qualquer tempo o condômino pode exigir a divisão da coisa comum (art. 1.320).",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "lei5868-8-caput-fmp",
@@ -132,15 +133,17 @@
      "id": "cc-1243",
      "ref": "Código Civil, art. 1.243",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
-     "nota": "Resumo: para contar o tempo da usucapião, o possuidor pode acrescentar à sua posse a dos antecessores, desde que todas sejam contínuas e pacíficas.",
-     "verificado": false
+     "nota": "Resumo: para contar o tempo da usucapião, o possuidor pode acrescentar à sua posse a dos antecessores, desde que todas sejam contínuas e pacíficas e, nos casos do art. 1.242, com justo título e boa-fé.",
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "lrp-195",
      "ref": "Lei 6.015/1973, art. 195",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
      "nota": "Resumo: se o imóvel não estiver matriculado ou registrado em nome do outorgante, o oficial exige a prévia matrícula e o registro do título anterior, para manter a continuidade do registro.",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     }
    ],
    "jurisprudencia": [
@@ -182,7 +185,8 @@
      "ref": "Código Civil, arts. 1.390, 1.394 e 1.410",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
      "nota": "Resumo: o usufruto pode recair sobre imóveis (art. 1.390); o usufrutuário tem direito à posse, ao uso, à administração e à percepção dos frutos (art. 1.394); as causas de extinção estão no art. 1.410 (entre elas, a renúncia e a morte do usufrutuário).",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "cpc-804",
@@ -249,7 +253,8 @@
      "ref": "Lei 6.015/1973, art. 195",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
      "nota": "Resumo: se o imóvel não estiver matriculado ou registrado em nome do outorgante, o oficial exige a prévia matrícula e o registro do título anterior, para manter a continuidade do registro.",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     }
    ],
    "jurisprudencia": []
@@ -287,17 +292,19 @@
     },
     {
      "id": "lei5868-8-par3-nulidade",
-     "ref": "Lei 5.868/1972, art. 8º, § 3º",
+     "ref": "Lei 5.868/1972, art. 8º, § 3º (redação da Lei 10.267/2001)",
      "url": "https://planalto.gov.br/ccivil_03/leis/L5868.htm",
      "nota": "Resumo: são nulos e sem efeito os atos que infrinjam o art. 8º; tabelionatos não podem lavrar escrituras dessas áreas e os registros de imóveis não podem registrá-las, sob pena de responsabilidade.",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "lei5868-8-par4-excecoes",
      "ref": "Lei 5.868/1972, art. 8º, § 4º, incisos I a IV (redação da Lei 13.001/2014, art. 27)",
      "url": "https://www2.camara.leg.br/legin/fed/lei/1970-1979/lei-5868-12-dezembro-1972-358040-normaatualizada-pl.html",
-     "nota": "Resumo: a vedação não se aplica: (I) à alienação destinada comprovadamente à anexação a prédio rústico confrontante, desde que o imóvel de origem permaneça com área igual ou superior à FMP; (II) a títulos de regularização fundiária de interesse social em área rural (inciso a conferir no texto oficial); (III) a imóveis cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural incorporado à zona urbana do município.",
-     "verificado": false
+     "nota": "Resumo: a vedação não se aplica: (I) à alienação destinada comprovadamente à anexação a prédio rústico confrontante, desde que o imóvel de origem permaneça com área igual ou superior à FMP; (II) à emissão de concessão de direito real de uso ou de título de domínio em programas de regularização fundiária de interesse social em áreas rurais; (III) a imóveis cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural incorporado à zona urbana do município.",
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "lrp-176-par3-memorial-georreferenciado",
@@ -396,9 +403,10 @@
     {
      "id": "lei6766-3-53",
      "ref": "Lei 6.766/1979, arts. 3º e 53",
-     "url": "https://www.planalto.gov.br/ccivil_03/leis/l6766.htm",
-     "nota": "Resumo: o parcelamento do solo para fins urbanos só é admitido em zonas urbanas, de expansão urbana ou de urbanização específica definidas pelo município (art. 3º); a alteração de uso do solo rural para fins urbanos depende de prévia audiência do INCRA e de aprovação do município (art. 53).",
-     "verificado": false
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/l6766compilado.htm",
+     "nota": "Resumo: o parcelamento do solo para fins urbanos só é admitido em zonas urbanas, de expansão urbana ou de urbanização específica, definidas pelo plano diretor ou aprovadas por lei municipal (art. 3º, redação da Lei 9.785/1999); a alteração de uso do solo rural para fins urbanos depende de prévia audiência do INCRA e do órgão metropolitano, se houver, e de aprovação da prefeitura ou do Distrito Federal, quando for o caso (art. 53).",
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "lei5868-8-caput-fmp",
@@ -409,10 +417,11 @@
     },
     {
      "id": "lei5868-8-par3-nulidade",
-     "ref": "Lei 5.868/1972, art. 8º, § 3º",
+     "ref": "Lei 5.868/1972, art. 8º, § 3º (redação da Lei 10.267/2001)",
      "url": "https://planalto.gov.br/ccivil_03/leis/L5868.htm",
      "nota": "Resumo: são nulos e sem efeito os atos que infrinjam o art. 8º; tabelionatos não podem lavrar escrituras dessas áreas e os registros de imóveis não podem registrá-las, sob pena de responsabilidade.",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "et-65-indivisibilidade",
@@ -469,17 +478,19 @@
     },
     {
      "id": "lei5868-8-par3-nulidade",
-     "ref": "Lei 5.868/1972, art. 8º, § 3º",
+     "ref": "Lei 5.868/1972, art. 8º, § 3º (redação da Lei 10.267/2001)",
      "url": "https://planalto.gov.br/ccivil_03/leis/L5868.htm",
      "nota": "Resumo: são nulos e sem efeito os atos que infrinjam o art. 8º; tabelionatos não podem lavrar escrituras dessas áreas e os registros de imóveis não podem registrá-las, sob pena de responsabilidade.",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "lei5868-8-par4-excecoes",
      "ref": "Lei 5.868/1972, art. 8º, § 4º, incisos I a IV (redação da Lei 13.001/2014, art. 27)",
      "url": "https://www2.camara.leg.br/legin/fed/lei/1970-1979/lei-5868-12-dezembro-1972-358040-normaatualizada-pl.html",
-     "nota": "Resumo: a vedação não se aplica: (I) à alienação destinada comprovadamente à anexação a prédio rústico confrontante, desde que o imóvel de origem permaneça com área igual ou superior à FMP; (II) a títulos de regularização fundiária de interesse social em área rural (inciso a conferir no texto oficial); (III) a imóveis cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural incorporado à zona urbana do município.",
-     "verificado": false
+     "nota": "Resumo: a vedação não se aplica: (I) à alienação destinada comprovadamente à anexação a prédio rústico confrontante, desde que o imóvel de origem permaneça com área igual ou superior à FMP; (II) à emissão de concessão de direito real de uso ou de título de domínio em programas de regularização fundiária de interesse social em áreas rurais; (III) a imóveis cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural incorporado à zona urbana do município.",
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "incra-ie-5-2022",
@@ -502,11 +513,11 @@
    "por_que_importa": "A Lei de Registros Públicos exige a descrição georreferenciada do imóvel rural em qualquer transferência, nos prazos fixados por decreto. O Decreto 12.689/2025 adiou a exigência para 21/10/2029, mas a leitura é controvertida: há liminar da Justiça Federal que suspendeu parte do decreto, e o Conselho Superior da Magistratura de São Paulo manteve a exigência para títulos prenotados antes dele. Na prática, o registrador pode exigir o memorial georreferenciado, e o custo e o prazo do levantamento ficam com o comprador.",
    "o_que_fazer": "Ver na matrícula se há averbação de georreferenciamento e certificação. Consultar a parcela no SIGEF. Perguntar ao Registro de Imóveis competente qual é a exigência atual para o título (carta de arrematação ou escritura). Orçar o levantamento topográfico e incluir no custo total.",
    "confirmar": [
-    "Não foi localizado precedente específico do CNJ, da CGJ-SP ou do STJ sobre a exigência de georreferenciamento para registrar carta de arrematação: confirme a exigência com o Registro de Imóveis da comarca.",
+    "Georreferenciamento para registrar carta de arrematação: a busca na internet indicou decisão do Conselho Superior da Magistratura de São Paulo (Apelação Cível 1001285-94.2019.8.26.0438, comarca de Penápolis, julgada em 25/08/2022) que admitiu o registro da arrematação de fração ideal sem o georreferenciamento, exigível quando houver alienação voluntária ou desmembramento da área arrematada. Teor visto só em reproduções; os resultados de busca também listam decisões do mesmo Conselho que mantiveram a exigência para outros títulos judiciais (carta de adjudicação e formal de partilha). Confirme no site do TJSP e com o Registro de Imóveis da comarca antes de usar.",
     "Situação atual da liminar na Ação Popular 1086967-47.2025.4.01.3700 (SJMA) e de eventual recurso no TRF-1."
    ],
    "controvertido": true,
-   "controversia": "Discute-se se o Decreto 12.689/2025 adiou para 2029 toda a exigência de georreferenciamento ou só a certificação no INCRA; há liminar que suspende parte do decreto e não foi localizado precedente específico sobre carta de arrematação.",
+   "controversia": "Discute-se se o Decreto 12.689/2025 adiou para 2029 toda a exigência de georreferenciamento ou só a certificação no INCRA; há liminar que suspende parte do decreto, e as decisões noticiadas sobre a exigência de georreferenciamento para registrar títulos judiciais (carta de arrematação, carta de adjudicação, formal de partilha) não são uniformes.",
    "modalidades": [
     "judicial",
     "extrajudicial",
@@ -576,7 +587,7 @@
      "id": "cnj-prov-195-2025",
      "ref": "Provimento CN-CNJ 195, de 03/06/2025 (inclui, entre outros, os arts. 343-F e 440-AX no Código Nacional de Normas, Provimento CN-CNJ 149/2023)",
      "url": "https://www.cnj.jus.br/cnj-define-diretrizes-para-modernizacao-e-mais-seguranca-juridica-no-registro-de-imoveis/",
-     "nota": "Resumo: o Provimento CN-CNJ 195, de 03/06/2025, alterou o Código Nacional de Normas (Provimento 149/2023), criou o IERI-e e o SIG-RI, integra dados de CAR, SIGEF, CCIR e CIB ao registro e passou a regular a dispensa de anuência de confrontantes (art. 440-AX).",
+     "nota": "Resumo: o Provimento CN-CNJ 195, de 03/06/2025, alterou o Código Nacional de Normas (Provimento 149/2023), criou o IERI-e e o SIG-RI (este com previsão de interoperar com sistemas externos, como Sigef, CAR e CIB) e passou a regular a dispensa de anuência de confrontantes na retificação de área (art. 440-AX).",
      "verificado": false
     }
    ],
@@ -727,15 +738,17 @@
      "id": "cflorestal-12",
      "ref": "Lei 12.651/2012, art. 12, caput e incisos I e II",
      "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
-     "nota": "Resumo: todo imóvel rural deve manter área com vegetação nativa a título de reserva legal; fora da Amazônia Legal o percentual mínimo é de 20% da área do imóvel (inciso II).",
-     "verificado": false
+     "nota": "Resumo: todo imóvel rural deve manter área com vegetação nativa a título de reserva legal; fora da Amazônia Legal o percentual mínimo é de 20% da área do imóvel (inciso II). O caput ressalva casos previstos em outro artigo da própria lei.",
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "cflorestal-4",
      "ref": "Lei 12.651/2012, art. 4º",
      "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
-     "nota": "Resumo: define as áreas de preservação permanente (faixas marginais de cursos d'água, entorno de nascentes, encostas com declividade superior a 45 graus, topos de morro, entre outras), em zonas rurais ou urbanas.",
-     "verificado": false
+     "nota": "Resumo: define as áreas de preservação permanente, em zonas rurais ou urbanas: entre outras, as faixas marginais de cursos d'água (de 30 a 500 metros, conforme a largura do curso; 30 metros para cursos com menos de 10 metros de largura), o entorno de nascentes e olhos d'água perenes (raio mínimo de 50 metros), as encostas com declividade superior a 45 graus e os topos de morro com altura mínima de 100 metros e inclinação média maior que 25 graus.",
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "cflorestal-29",
@@ -746,10 +759,11 @@
     },
     {
      "id": "caixa-responsabilidade-ambiental",
-     "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185); cláusula não identificada",
-     "url": "https://venda-imoveis.caixa.gov.br/editais/EA00340326CPVERE.PDF",
+     "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 exibidas em busca (a numeração muda entre versões)",
+     "url": "https://venda-imoveis.caixa.gov.br/editais/EA00420326CPVERE.PDF",
      "nota": "Resumo: editais de Licitação Aberta da Caixa trazem cláusula pela qual a Caixa não responde por dano ambiental, desmatamento não autorizado ou contaminação de solo e subsolo, qualquer que seja a época do fato.",
-     "verificado": false,
+     "verificado": true,
+     "conferencia": "busca",
      "modalidades": [
       "extrajudicial",
       "venda_direta",
@@ -845,7 +859,7 @@
      "id": "caixa-debitos-venda-online-licitacao",
      "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185) e \"Regras da Venda Online\" (seção de débitos e pendências do imóvel)",
      "url": "https://www.caixa.gov.br/Downloads/habitacao-documentos-gerais/regras-da-venda-online-imoveis-caixa.pdf",
-     "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme a \"estratégia de negócio\" da Caixa indicada no anúncio e no edital. Em editais de Licitação Aberta localizados, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente. Se o comprador for o ocupante, ex-mutuário ou parente, responde por tudo.",
+     "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026 exibidos em busca, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador.",
      "verificado": false,
      "modalidades": [
       "venda_direta",
@@ -914,7 +928,7 @@
      "id": "cnj-cnn-320g-indisponibilidade",
      "ref": "Código Nacional de Normas do Foro Extrajudicial do CNJ (Provimento 149/2023), arts. 320-A a 320-N, em especial o art. 320-G, incluídos pelo Provimento CNJ 188, de 04/12/2024",
      "url": "https://atos.cnj.jus.br/atos/detalhar/5897",
-     "nota": "Resumo: segundo trecho exibido em busca, na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). Há notícia de alteração parcial dessas regras pelo Provimento CNJ 217/2026: confira a redação compilada no site do CNJ.",
+     "nota": "Resumo: segundo trecho exibido em busca, na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). Segundo resultados de busca, o Provimento CNJ 217/2026 alterou o § 2º do art. 320-I e o Provimento CNJ 224/2026 incluiu os arts. 320-X a 320-AJ: confira a redação compilada no site do CNJ.",
      "verificado": false
     },
     {
@@ -1059,7 +1073,8 @@
      "ref": "CPC, art. 903, §§ 2º e 3º",
      "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
      "nota": "Resumo: o juiz decide sobre as situações do § 1º se provocado em até 10 dias após o aperfeiçoamento da arrematação; passado o prazo sem alegação, expede-se a carta de arrematação e, conforme o caso, a ordem de entrega ou o mandado de imissão na posse (resumo).",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "cpc-903-par4",
@@ -1277,10 +1292,11 @@
     },
     {
      "id": "lei8212-98",
-     "ref": "Lei 8.212/1991, art. 98, incisos I e II e §§ 1º e 11",
+     "ref": "Lei 8.212/1991, art. 98, incisos I e II e §§ 1º, 2º e 11",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm",
-     "nota": "Resumo: nas execuções fiscais da dívida ativa (regra estendida à Dívida Ativa da União pelo § 11), o primeiro leilão sai pelo maior lance, não inferior à avaliação, e o segundo por qualquer valor, exceto o vil (incisos I e II); o juiz pode autorizar, a requerimento do credor, o parcelamento do valor da arrematação (§ 1º).",
-     "verificado": false,
+     "nota": "Resumo: nas execuções fiscais da dívida ativa (regra estendida à Dívida Ativa da União pelo § 11), o primeiro leilão sai pelo maior lance, não inferior à avaliação, e o segundo por qualquer valor, exceto o vil (incisos I e II); o juiz pode autorizar, a requerimento do credor, o parcelamento do valor da arrematação, na forma prevista para os parcelamentos administrativos de débitos previdenciários (§ 1º), e as condições do parcelamento devem constar do edital do leilão (§ 2º).",
+     "verificado": true,
+     "conferencia": "busca",
      "modalidades": [
       "judicial"
      ],
@@ -1442,8 +1458,8 @@
    "por_que_importa": "O Estatuto da Terra dispõe que a alienação do imóvel não interrompe o arrendamento ou a parceria e que o adquirente fica sub-rogado nos direitos e obrigações do alienante. Há precedente recente da 3ª Turma do STJ no sentido de que a perda da propriedade por decisão judicial extingue o arrendamento, e doutrina em sentido contrário para a arrematação: o ponto é controvertido. O arrendatário também tem direito de preferência na alienação, condicionado, segundo o STJ, aos requisitos do Estatuto (exploração direta e familiar).",
    "o_que_fazer": "Pedir cópia do contrato (prazo, preço, registro, benfeitorias indenizáveis). Verificar se o arrendatário foi cientificado da venda. Considerar que a posse direta pode ficar com ele até o fim do prazo e que a retomada pode exigir notificação e ação de despejo.",
    "confirmar": [
-    "Precedente da 3ª Turma do STJ (Rel. Min. Nancy Andrighi, noticiado em 2026) segundo o qual a perda da propriedade por decisão judicial extingue o arrendamento rural: não tenho o número do julgado, confirme no site do tribunal antes de usar (notícia: https://www.conjur.com.br/?p=889244).",
-    "Aplicação do direito de preferência do arrendatário (Estatuto da Terra, art. 92, §§ 3º e 4º) à alienação judicial."
+    "Precedente da 3ª Turma do STJ, noticiado em 2026, segundo o qual a perda da propriedade por decisão judicial extingue o arrendamento rural: a busca na internet indicou o REsp 2.187.412/MT, julgado em 10/02/2026, com divergência entre as notícias quanto ao relator. Número, relator e alcance vistos só em resultado de busca: confirme no site do tribunal antes de usar (notícia: https://www.conjur.com.br/?p=889244).",
+    "Aplicação do direito de preferência do arrendatário (Estatuto da Terra, art. 92, §§ 3º e 4º) à alienação judicial: uma das buscas na internet exibiu trecho atribuído ao REsp 1.280.218/MG (3ª Turma do STJ), segundo o qual seria inviável excluir do alcance da preferência a alienação coativa ou judicial; outra busca não localizou o julgado. Número e teor não conferidos: confirme no site do tribunal antes de usar (publicação indicada pela busca: https://www.stj.jus.br/docs_internet/revista/eletronica/stj-revista-eletronica-2016_243_1_capTerceiraTurma.pdf)."
    ],
    "controvertido": true,
    "controversia": "Discute-se se o arrendamento continua valendo contra quem arremata em juízo e se o arrendatário tem preferência na alienação judicial.",
@@ -1467,15 +1483,17 @@
      "id": "et-92-par3-4",
      "ref": "Lei 4.504/1964, art. 92, §§ 3º e 4º",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/l4504.htm",
-     "nota": "Resumo: na alienação do imóvel arrendado, o arrendatário tem preferência para adquiri-lo em igualdade de condições, devendo ser notificado; se não for, pode depositar o preço e haver o imóvel para si no prazo legal.",
-     "verificado": false
+     "nota": "Resumo: na alienação do imóvel arrendado, o arrendatário tem preferência para adquiri-lo em igualdade de condições, devendo o proprietário dar-lhe conhecimento da venda para que exerça a preferência em 30 dias da notificação (§ 3º); o arrendatário não notificado pode, depositando o preço, haver o imóvel para si se o requerer em seis meses, contados do registro do ato de alienação no Registro de Imóveis (§ 4º; o texto fala em transcrição).",
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "dec59566-26-VIII",
      "ref": "Decreto 59.566/1966, art. 26, VIII",
      "url": "https://www.planalto.gov.br/ccivil_03/decreto/antigos/d59566.htm",
      "nota": "Resumo: o arrendamento se extingue pela perda do imóvel rural.",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     }
    ],
    "jurisprudencia": [
@@ -1520,7 +1538,7 @@
      "id": "lei9514-26-par3-4",
      "ref": "Lei 9.514/1997, art. 26, §§ 3º, 3º-A, 3º-B e 4º (§§ 3º-A e 3º-B incluídos pela Lei 13.465/2017; §§ 3º e 4º alterados pela Lei 14.711/2023)",
      "url": "https://www2.camara.leg.br/legin/fed/lei/1997/lei-9514-20-novembro-1997-365383-normaatualizada-pl.html",
-     "nota": "Resumo: a intimação é feita pessoalmente ao devedor e, se houver, ao terceiro fiduciante, podendo ser promovida pelo oficial do Registro de Imóveis, por oficial de Registro de Títulos e Documentos ou pelo correio com aviso de recebimento; havendo suspeita de ocultação depois de duas tentativas, cabe intimação por hora certa (§ 3º-A); estando o destinatário em local ignorado, incerto ou inacessível, cabe intimação por edital (§ 4º).",
+     "nota": "Resumo: a intimação é feita pessoalmente ao devedor e, se houver, ao terceiro fiduciante, podendo ser promovida pelo oficial do Registro de Imóveis, por oficial de Registro de Títulos e Documentos ou pelo correio com aviso de recebimento; havendo suspeita motivada de ocultação depois de duas tentativas, cabe intimação por hora certa (§ 3º-A); estando o destinatário em local ignorado, incerto ou inacessível, cabe intimação por edital, publicado por no mínimo três dias em jornal de maior circulação local, contando-se o prazo para purgar a mora da última publicação (§ 4º).",
      "verificado": false
     },
     {
@@ -1684,15 +1702,16 @@
      "id": "caixa-debitos-venda-online-licitacao",
      "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185) e \"Regras da Venda Online\" (seção de débitos e pendências do imóvel)",
      "url": "https://www.caixa.gov.br/Downloads/habitacao-documentos-gerais/regras-da-venda-online-imoveis-caixa.pdf",
-     "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme a \"estratégia de negócio\" da Caixa indicada no anúncio e no edital. Em editais de Licitação Aberta localizados, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente. Se o comprador for o ocupante, ex-mutuário ou parente, responde por tudo.",
+     "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026 exibidos em busca, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador.",
      "verificado": false
     },
     {
      "id": "caixa-responsabilidade-ambiental",
-     "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185); cláusula não identificada",
-     "url": "https://venda-imoveis.caixa.gov.br/editais/EA00340326CPVERE.PDF",
+     "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 exibidas em busca (a numeração muda entre versões)",
+     "url": "https://venda-imoveis.caixa.gov.br/editais/EA00420326CPVERE.PDF",
      "nota": "Resumo: editais de Licitação Aberta da Caixa trazem cláusula pela qual a Caixa não responde por dano ambiental, desmatamento não autorizado ou contaminação de solo e subsolo, qualquer que seja a época do fato.",
-     "verificado": false
+     "verificado": true,
+     "conferencia": "busca"
     },
     {
      "id": "caixa-formas-pagamento",
@@ -2127,10 +2146,11 @@
     },
     {
      "id": "lei8212-98",
-     "ref": "Lei 8.212/1991, art. 98, incisos I e II e §§ 1º e 11",
+     "ref": "Lei 8.212/1991, art. 98, incisos I e II e §§ 1º, 2º e 11",
      "url": "https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm",
-     "nota": "Resumo: nas execuções fiscais da dívida ativa (regra estendida à Dívida Ativa da União pelo § 11), o primeiro leilão sai pelo maior lance, não inferior à avaliação, e o segundo por qualquer valor, exceto o vil (incisos I e II); o juiz pode autorizar, a requerimento do credor, o parcelamento do valor da arrematação (§ 1º).",
-     "verificado": false,
+     "nota": "Resumo: nas execuções fiscais da dívida ativa (regra estendida à Dívida Ativa da União pelo § 11), o primeiro leilão sai pelo maior lance, não inferior à avaliação, e o segundo por qualquer valor, exceto o vil (incisos I e II); o juiz pode autorizar, a requerimento do credor, o parcelamento do valor da arrematação, na forma prevista para os parcelamentos administrativos de débitos previdenciários (§ 1º), e as condições do parcelamento devem constar do edital do leilão (§ 2º).",
+     "verificado": true,
+     "conferencia": "busca",
      "ramos": [
       "federal"
      ]

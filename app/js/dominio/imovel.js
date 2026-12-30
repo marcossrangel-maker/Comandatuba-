@@ -393,6 +393,31 @@ export function proximaDataEfetiva(imovel, agora) {
   return { iso: praca.data, quando, origem: "praca", praca, divergente: null };
 }
 
+/**
+ * Lance mínimo menor em outro anúncio do mesmo imóvel (campo opcional `lance_divergente`, vindo do coletor).
+ * Só vale enquanto for menor que o lance vigente do anúncio principal e enquanto a data dele, se houver,
+ * não tiver passado.
+ * @returns {{lance_min: number, fonte: string, url: string, data: string | null} | null}
+ *   o próprio objeto do registro. O endereço ainda precisa passar por atributosLinkExterno.
+ */
+export function lanceDivergente(imovel, agora) {
+  const outro = imovel ? imovel.lance_divergente : null;
+  if (!outro || typeof outro !== "object" || Array.isArray(outro)) return null;
+  const valor = outro.lance_min;
+  if (typeof valor !== "number" || !Number.isFinite(valor) || valor <= 0) return null;
+  const t = instante(agora);
+  if (outro.data !== null && outro.data !== undefined) {
+    const partes = partesIso(outro.data);
+    if (partes === null) return null;
+    // Sem horário, a data vale até o fim do dia.
+    const passou = partes.temHora ? partes.instante < t : diaDeBrasilia(partes.instante) < diaDeBrasilia(t);
+    if (passou) return null;
+  }
+  const vigente = lanceVigente(imovel, t);
+  if (typeof vigente !== "number" || !(valor < vigente)) return null;
+  return outro;
+}
+
 /* ------------------------------------------------------------------ ramo da Justiça e tribunal */
 
 export const RAMOS = ["estadual", "trabalho", "federal"];

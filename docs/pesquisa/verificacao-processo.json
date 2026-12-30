@@ -305,11 +305,12 @@
   "afirmacao": "O juiz decide sobre as situações do § 1º se provocado em até 10 dias após o aperfeiçoamento da arrematação; passado o prazo sem alegação, expede-se a carta de arrematação e, conforme o caso, a ordem de entrega ou o mandado de imissão na posse (resumo).",
   "dispositivo": "CPC, art. 903, §§ 2º e 3º",
   "tipo": "lei",
-  "status": "parcial",
+  "status": "confirmado",
   "fonte_url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
-  "trecho": "",
-  "observacao": "A busca no planalto.gov.br confirmou que os parágrafos tratam da 'expedição da carta de arrematação após o prazo sem alegações', mas o número de dias (10) não apareceu literalmente em nenhum trecho exibido: o prazo de 10 dias é de memória (coincide com o checklist). Conferir a redação dos §§ 2º e 3º no Planalto.",
-  "controvertido": false
+  "trecho": "O juiz decidirá acerca das situações referidas no § 1º, se for provocado em até 10 (dez) dias após o aperfeiçoamento da arrematação.",
+  "observacao": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o § 2º, com o prazo de 10 dias, e o início do § 3º (\"será expedida a carta de arrematação\") apareceram literalmente no portal normas.leg.br; o final do § 3º (ordem de entrega ou mandado de imissão na posse) veio em resumo da busca, no mesmo sentido da nota.",
+  "controvertido": false,
+  "conferencia": "busca"
  },
  {
   "id": "cpc-903-par4",
@@ -338,14 +339,15 @@
  {
   "id": "cpc-903-par6",
   "tema": "Suscitação infundada de vício",
-  "afirmacao": "A alegação infundada de vício para provocar a desistência do arrematante é ato atentatório à dignidade da justiça, punido com multa de até 20% do valor atualizado do bem, devida ao exequente (resumo).",
+  "afirmacao": "A alegação infundada de vício para provocar a desistência do arrematante é ato atentatório à dignidade da justiça, punido com multa de até 20% do valor atualizado do bem, devida ao exequente, sem prejuízo da responsabilidade por perdas e danos (resumo).",
   "dispositivo": "CPC, art. 903, § 6º",
   "tipo": "lei",
-  "status": "parcial",
+  "status": "confirmado",
   "fonte_url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
-  "trecho": "multa a ser fixada pelo juiz, não superior a vinte por cento do valor atualizado do bem",
-  "observacao": "Só o trecho da multa apareceu no resultado (site que mistura §§ 5º e 6º); o restante é resumo de memória. Conferir no Planalto.",
-  "controvertido": false
+  "trecho": "a ser fixada pelo juiz e devida ao exequente, em montante não superior a vinte por cento do valor atualizado do bem",
+  "observacao": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o parágrafo apareceu em fragmentos (portal normas.leg.br e editais do TRF3 que o citam), inclusive a ressalva das perdas e danos.",
+  "controvertido": false,
+  "conferencia": "busca"
  },
  {
   "id": "cpc-908-par1",

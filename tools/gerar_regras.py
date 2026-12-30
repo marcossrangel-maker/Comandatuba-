@@ -113,11 +113,12 @@ ENDERECOS = {x["id"]: (x["fonte_url"], x["status"] == "confirmado")
              for x in json.loads((NOTAS / "verificacao-enderecos.json").read_text(encoding="utf-8"))}
 
 # Ajustes de redação: tira dos textos exibidos as anotações de bastidor da pesquisa.
-REFS["lei5868-8-par3-nulidade"]["ref"] = "Lei 5.868/1972, art. 8º, § 3º"
+REFS["lei5868-8-par3-nulidade"]["ref"] = "Lei 5.868/1972, art. 8º, § 3º (redação da Lei 10.267/2001)"
 REFS["lei5868-8-par4-excecoes"]["nota"] = (
     "Resumo: a vedação não se aplica: (I) à alienação destinada comprovadamente à anexação a prédio rústico "
-    "confrontante, desde que o imóvel de origem permaneça com área igual ou superior à FMP; (II) a títulos de "
-    "regularização fundiária de interesse social em área rural (inciso a conferir no texto oficial); (III) a imóveis "
+    "confrontante, desde que o imóvel de origem permaneça com área igual ou superior à FMP; (II) à emissão de "
+    "concessão de direito real de uso ou de título de domínio em programas de regularização fundiária de interesse "
+    "social em áreas rurais; (III) a imóveis "
     "cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural "
     "incorporado à zona urbana do município.")
 REFS["lrp-176-par5-certificacao-incra"]["ref"] = "Lei 6.015/1973, art. 176, § 5º; Decreto 4.449/2002, art. 9º"
@@ -127,9 +128,15 @@ REFS["lei14711-9-hipoteca"]["ref"] = "Lei 14.711/2023, art. 9º"
 PL = "https://www.planalto.gov.br/ccivil_03/"
 
 
-def lei(id_, ref, url, nota, verificado, obs="", controvertido=False):
+# Prefixo das observações de referências cujo teor foi visto em resultado de busca, sem abrir a página oficial.
+BUSCA = "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: "
+
+
+def lei(id_, ref, url, nota, verificado, obs="", controvertido=False, conferencia=None):
     REFS[id_] = {"id": id_, "tipo": "lei", "tema": "", "ref": ref, "url": url, "nota": "Resumo: " + nota,
                  "verificado": verificado, "controvertido": controvertido, "fonte_oficial": oficial(url), "obs": obs}
+    if conferencia:
+        REFS[id_]["conferencia"] = conferencia  # "busca": teor visto em resultado de busca
 
 
 def juris(id_, tribunal, orgao, numero, data, tese, url, confirmado, obs="", controvertido=False):
@@ -148,12 +155,24 @@ lei("cflorestal-2-par2", "Lei 12.651/2012 (Código Florestal), art. 2º, § 2º"
     "de transferência de domínio ou posse do imóvel rural.", True)
 lei("cflorestal-12", "Lei 12.651/2012, art. 12, caput e incisos I e II", PL + "_ato2011-2014/2012/lei/l12651.htm",
     "todo imóvel rural deve manter área com vegetação nativa a título de reserva legal; fora da Amazônia Legal o "
-    "percentual mínimo é de 20% da área do imóvel (inciso II).", False,
-    "Percentual do inciso II citado de memória: conferir no texto oficial.")
+    "percentual mínimo é de 20% da área do imóvel (inciso II). O caput ressalva casos previstos em outro artigo da "
+    "própria lei.", True,
+    BUSCA + "o inciso II (\"localizado nas demais regiões do País: 20% (vinte por cento)\") apareceu no texto "
+    "atualizado da Câmara dos Deputados; do caput só apareceu o trecho da ressalva (\"excetuados os casos previstos "
+    "no art.\"), cortado antes do número do artigo.", conferencia="busca")
 lei("cflorestal-4", "Lei 12.651/2012, art. 4º", PL + "_ato2011-2014/2012/lei/l12651.htm",
-    "define as áreas de preservação permanente (faixas marginais de cursos d'água, entorno de nascentes, encostas "
-    "com declividade superior a 45 graus, topos de morro, entre outras), em zonas rurais ou urbanas.", False,
-    "Conteúdo citado de memória: conferir larguras e hipóteses no texto oficial.")
+    "define as áreas de preservação permanente, em zonas rurais ou urbanas: entre outras, as faixas marginais de "
+    "cursos d'água (de 30 a 500 metros, conforme a largura do curso; 30 metros para cursos com menos de 10 metros de "
+    "largura), o entorno de nascentes e olhos d'água perenes (raio mínimo de 50 metros), as encostas com declividade "
+    "superior a 45 graus e os topos de morro com altura mínima de 100 metros e inclinação média maior que 25 graus.",
+    True,
+    BUSCA + "trechos do art. 4º exibidos no texto atualizado da Câmara dos Deputados (30 metros para cursos d'água de "
+    "menos de 10 metros de largura e 500 metros na última faixa; raio mínimo de 50 metros no entorno de nascentes e "
+    "olhos d'água perenes; declividade superior a 45 graus; topo de morros com altura mínima de 100 metros e "
+    "inclinação média maior que 25 graus). As demais faixas e hipóteses devem ser lidas no texto oficial; segundo "
+    "resumo da busca, os cursos d'água efêmeros ficam fora, e há decisões do STF sobre o artigo (ADC 42 e ADI 4.903) "
+    "cujo teor não foi exibido.",
+    conferencia="busca")
 lei("cflorestal-29", "Lei 12.651/2012, art. 29, caput e § 2º", PL + "_ato2011-2014/2012/lei/l12651.htm",
     "a inscrição no Cadastro Ambiental Rural (CAR) é obrigatória para todos os imóveis rurais; o cadastro não é "
     "título de reconhecimento de propriedade ou posse (§ 2º).", True)
@@ -164,11 +183,17 @@ lei("cc-504", "Código Civil (Lei 10.406/2002), art. 504, caput e parágrafo ún
 lei("cc-1322", "Código Civil, art. 1.322", PL + "leis/2002/l10406compilada.htm",
     "quando a coisa é indivisível e os consortes não querem adjudicá-la a um só, ela é vendida e o apurado é "
     "repartido, com preferência do condômino sobre o estranho em igualdade de oferta.", False,
-    "Só o início do artigo foi exibido na conferência: conferir a redação completa no texto oficial.")
+    "Em 30/12/2026 a busca na internet exibiu literalmente só o início do artigo (\"Quando a coisa for indivisível, "
+    "e os consortes não quiserem adjudicá-la a um só\"), em publicação da Câmara dos Deputados; a venda, a repartição "
+    "do apurado e a preferência do condômino vieram em resumo da ferramenta de busca, no mesmo sentido da nota. "
+    "Conferir a redação completa no texto oficial.")
 lei("cc-1314-1320", "Código Civil, arts. 1.314 e 1.320", PL + "leis/2002/l10406compilada.htm",
     "cada condômino pode usar a coisa conforme a destinação, defender a posse e alienar ou gravar a sua parte ideal "
-    "(art. 1.314); a qualquer tempo o condômino pode exigir a divisão da coisa comum (art. 1.320).", False,
-    "Citado de memória: conferir no texto oficial.")
+    "(art. 1.314); a qualquer tempo o condômino pode exigir a divisão da coisa comum (art. 1.320).", True,
+    BUSCA + "o art. 1.320 (\"A todo tempo será lícito ao condômino exigir a divisão da coisa comum\") apareceu em "
+    "publicação da Câmara dos Deputados; a redação do art. 1.314 (\"defender a sua posse e alhear a respectiva parte "
+    "ideal, ou gravá-la\") apareceu em reproduções do Código em sites jurídicos (fontes secundárias).",
+    conferencia="busca")
 lei("cc-1499-1501", "Código Civil, arts. 1.499, VI, e 1.501", PL + "leis/2002/l10406compilada.htm",
     "a hipoteca extingue-se pela arrematação ou adjudicação (art. 1.499, VI), mas a arrematação não extingue a "
     "hipoteca registrada se os credores hipotecários que não forem partes na execução não tiverem sido notificados "
@@ -182,27 +207,42 @@ lei("cc-1207", "Código Civil, art. 1.207", PL + "leis/2002/l10406compilada.htm"
     "posse à do antecessor, para os efeitos legais.", True)
 lei("cc-1243", "Código Civil, art. 1.243", PL + "leis/2002/l10406compilada.htm",
     "para contar o tempo da usucapião, o possuidor pode acrescentar à sua posse a dos antecessores, desde que todas "
-    "sejam contínuas e pacíficas.", False, "Citado de memória: conferir no texto oficial.")
+    "sejam contínuas e pacíficas e, nos casos do art. 1.242, com justo título e boa-fé.", True,
+    BUSCA + "redação do artigo exibida em publicação da lei no site da Câmara dos Deputados.", conferencia="busca")
 lei("cc-usufruto", "Código Civil, arts. 1.390, 1.394 e 1.410", PL + "leis/2002/l10406compilada.htm",
     "o usufruto pode recair sobre imóveis (art. 1.390); o usufrutuário tem direito à posse, ao uso, à administração "
     "e à percepção dos frutos (art. 1.394); as causas de extinção estão no art. 1.410 (entre elas, a renúncia e a "
-    "morte do usufrutuário).", False, "Citado de memória: conferir no texto oficial.")
+    "morte do usufrutuário).", True,
+    BUSCA + "os arts. 1.390 e 1.394 e o inciso I do art. 1.410 (renúncia ou morte do usufrutuário) apareceram em "
+    "publicações do Código no site da Câmara dos Deputados; os demais incisos do art. 1.410 só apareceram em resumo.",
+    conferencia="busca")
 lei("et-92-par5", "Lei 4.504/1964 (Estatuto da Terra), art. 92, § 5º", PL + "leis/l4504.htm",
     "a alienação ou a imposição de ônus real ao imóvel não interrompe a vigência dos contratos de arrendamento ou de "
     "parceria, ficando o adquirente sub-rogado nos direitos e obrigações do alienante.", True,
     "A aplicação à arrematação judicial é controvertida.", controvertido=True)
 lei("et-92-par3-4", "Lei 4.504/1964, art. 92, §§ 3º e 4º", PL + "leis/l4504.htm",
     "na alienação do imóvel arrendado, o arrendatário tem preferência para adquiri-lo em igualdade de condições, "
-    "devendo ser notificado; se não for, pode depositar o preço e haver o imóvel para si no prazo legal.", False,
-    "Prazos (30 dias para exercer a preferência; 6 meses para a ação) citados de memória: conferir no texto oficial.")
+    "devendo o proprietário dar-lhe conhecimento da venda para que exerça a preferência em 30 dias da notificação "
+    "(§ 3º); o arrendatário não notificado pode, depositando o preço, haver o imóvel para si se o requerer em seis "
+    "meses, contados do registro do ato de alienação no Registro de Imóveis (§ 4º; o texto fala em transcrição).",
+    True,
+    BUSCA + "o § 3º apareceu literalmente no texto atualizado da Câmara dos Deputados; o prazo de seis meses do § 4º "
+    "apareceu em resumo da busca, não em transcrição.", conferencia="busca")
 lei("dec59566-26-VIII", "Decreto 59.566/1966, art. 26, VIII", PL + "decreto/antigos/d59566.htm",
-    "o arrendamento se extingue pela perda do imóvel rural.", False,
-    "Inciso citado em notícias sobre precedente do STJ: conferir no texto oficial.")
-lei("lei6766-3-53", "Lei 6.766/1979, arts. 3º e 53", PL + "leis/l6766.htm",
+    "o arrendamento se extingue pela perda do imóvel rural.", True,
+    BUSCA + "o texto do inciso VIII (\"Pela perda do imóvel rural\") apareceu em resultados do Planalto e da Câmara "
+    "dos Deputados. Atenção ao alcance: segundo as notícias exibidas, o precedente do STJ que aplicou o inciso tratou "
+    "de perda da propriedade por decisão judicial e o distinguiu da alienação voluntária, em que o adquirente se "
+    "sub-roga no contrato (Estatuto da Terra, art. 92, § 5º). O inciso não basta, sozinho, para afirmar que a "
+    "arrematação extingue o arrendamento.", conferencia="busca")
+lei("lei6766-3-53", "Lei 6.766/1979, arts. 3º e 53", PL + "leis/l6766compilado.htm",
     "o parcelamento do solo para fins urbanos só é admitido em zonas urbanas, de expansão urbana ou de urbanização "
-    "específica definidas pelo município (art. 3º); a alteração de uso do solo rural para fins urbanos depende de "
-    "prévia audiência do INCRA e de aprovação do município (art. 53).", False,
-    "Citado de memória: conferir no texto oficial.")
+    "específica, definidas pelo plano diretor ou aprovadas por lei municipal (art. 3º, redação da Lei 9.785/1999); a "
+    "alteração de uso do solo rural para fins urbanos depende de prévia audiência do INCRA e do órgão metropolitano, "
+    "se houver, e de aprovação da prefeitura ou do Distrito Federal, quando for o caso (art. 53).", True,
+    BUSCA + "o art. 3º apareceu na versão compilada do Planalto; do art. 53, a audiência prévia do INCRA apareceu "
+    "literalmente (texto atualizado da Câmara dos Deputados) e a aprovação municipal veio em resumo da busca.",
+    conferencia="busca")
 lei("incra-ie-5-2022", "Instrução Especial INCRA 5, de 29/07/2022",
     "https://www.gov.br/pt-br/servicos/consultar-indices-basicos",
     "fixa, por município, o módulo fiscal e a fração mínima de parcelamento (FMP); os valores são consultados na "
@@ -210,8 +250,9 @@ lei("incra-ie-5-2022", "Instrução Especial INCRA 5, de 29/07/2022",
     "Texto da instrução reproduzido em https://www.lex.com.br/instrucao-especial-incra-no-5-de-29-de-julho-de-2022/")
 lei("lrp-195", "Lei 6.015/1973, art. 195", PL + "leis/l6015compilada.htm",
     "se o imóvel não estiver matriculado ou registrado em nome do outorgante, o oficial exige a prévia matrícula e o "
-    "registro do título anterior, para manter a continuidade do registro.", False,
-    "Citado de memória: conferir no texto oficial.")
+    "registro do título anterior, para manter a continuidade do registro.", True,
+    BUSCA + "redação do artigo exibida na republicação atualizada da lei no site da Câmara dos Deputados.",
+    conferencia="busca")
 
 juris("stj-tema-1134", "STJ", "1ª Seção",
       "Tema Repetitivo 1.134 (REsp 1.914.902/SP, REsp 1.944.757/SP e REsp 1.961.835/SP, Rel. Min. Teodoro Silva Santos)",
@@ -475,14 +516,20 @@ REGRAS = [
            "dec12689-2025-prazo-unico-2029", "dec4449-10-calendario-anterior", "lrp-225-par3-autos-judiciais",
            "lrp-176-par13-confrontantes", "cnj-prov-195-2025", "jfma-acao-popular-liminar-2026",
            "csm-sp-geo-tempus-regit-actum", "stj-resp-1646179-possessoria-geo"], sinal="sem_georreferenciamento",
-          confirmar=["Não foi localizado precedente específico do CNJ, da CGJ-SP ou do STJ sobre a exigência de "
-                     "georreferenciamento para registrar carta de arrematação: confirme a exigência com o Registro de "
-                     "Imóveis da comarca.",
+          confirmar=["Georreferenciamento para registrar carta de arrematação: a busca na internet indicou decisão "
+                     "do Conselho Superior da Magistratura de São Paulo (Apelação Cível 1001285-94.2019.8.26.0438, "
+                     "comarca de Penápolis, julgada em 25/08/2022) que admitiu o registro da arrematação de fração "
+                     "ideal sem o georreferenciamento, exigível quando houver alienação voluntária ou desmembramento "
+                     "da área arrematada. Teor visto só em reproduções; os resultados de busca também listam decisões "
+                     "do mesmo Conselho que mantiveram a exigência para outros títulos judiciais (carta de adjudicação "
+                     "e formal de partilha). Confirme no site do TJSP e com o Registro de Imóveis da comarca antes de "
+                     "usar.",
                      "Situação atual da liminar na Ação Popular 1086967-47.2025.4.01.3700 (SJMA) e de eventual recurso "
                      "no TRF-1."],
           controversia="Discute-se se o Decreto 12.689/2025 adiou para 2029 toda a exigência de georreferenciamento ou "
-                       "só a certificação no INCRA; há liminar que suspende parte do decreto e não foi localizado "
-                       "precedente específico sobre carta de arrematação."),
+                       "só a certificação no INCRA; há liminar que suspende parte do decreto, e as decisões "
+                       "noticiadas sobre a exigência de georreferenciamento para registrar títulos judiciais (carta de "
+                       "arrematação, carta de adjudicação, formal de partilha) não são uniformes."),
     regra("ccir_itr", "rural", "atencao",
           "CCIR e ITR em dia",
           "Sem CCIR e sem prova de quitação do ITR dos últimos cinco exercícios, o imóvel rural não pode ser vendido, "
@@ -695,11 +742,17 @@ REGRAS = [
           "cientificado da venda. Considerar que a posse direta pode ficar com ele até o fim do prazo e que a retomada "
           "pode exigir notificação e ação de despejo.",
           ["et-92-par5", "et-92-par3-4", "dec59566-26-VIII", "stj-arrendamento-preferencia"], sinal="arrendamento",
-          confirmar=["Precedente da 3ª Turma do STJ (Rel. Min. Nancy Andrighi, noticiado em 2026) segundo o qual a "
-                     f"perda da propriedade por decisão judicial extingue o arrendamento rural: {SEM_NUMERO} (notícia: "
+          confirmar=["Precedente da 3ª Turma do STJ, noticiado em 2026, segundo o qual a perda da propriedade por "
+                     "decisão judicial extingue o arrendamento rural: a busca na internet indicou o REsp 2.187.412/MT, "
+                     "julgado em 10/02/2026, com divergência entre as notícias quanto ao relator. Número, relator e "
+                     "alcance vistos só em resultado de busca: confirme no site do tribunal antes de usar (notícia: "
                      "https://www.conjur.com.br/?p=889244).",
                      "Aplicação do direito de preferência do arrendatário (Estatuto da Terra, art. 92, §§ 3º e 4º) à "
-                     "alienação judicial."],
+                     "alienação judicial: uma das buscas na internet exibiu trecho atribuído ao REsp 1.280.218/MG "
+                     "(3ª Turma do STJ), segundo o qual seria inviável excluir do alcance da preferência a alienação "
+                     "coativa ou judicial; outra busca não localizou o julgado. Número e teor não conferidos: confirme "
+                     "no site do tribunal antes de usar (publicação indicada pela busca: "
+                     "https://www.stj.jus.br/docs_internet/revista/eletronica/stj-revista-eletronica-2016_243_1_capTerceiraTurma.pdf)."],
           controversia="Discute-se se o arrendamento continua valendo contra quem arremata em juízo e se o "
                        "arrendatário tem preferência na alienação judicial."),
     regra("extrajudicial_consolidacao", "extrajudicial", "atencao",

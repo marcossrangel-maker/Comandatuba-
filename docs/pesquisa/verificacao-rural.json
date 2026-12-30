@@ -27,25 +27,27 @@
   "id": "lei5868-8-par3-nulidade",
   "tema": "Nulidade e vedação de escritura e registro abaixo da FMP",
   "afirmacao": "São nulos e sem efeito os atos que infrinjam o art. 8; tabelionatos não podem lavrar escrituras dessas áreas e os registros de imóveis não podem registrá-las, sob pena de responsabilidade.",
-  "dispositivo": "Lei 5.868/1972, art. 8, parágrafo 3 (redação atual atribuída pela busca à Lei 10.267/2001)",
+  "dispositivo": "Lei 5.868/1972, art. 8, parágrafo 3 (redação da Lei 10.267/2001)",
   "tipo": "lei",
-  "status": "parcial",
+  "status": "confirmado",
   "fonte_url": "https://planalto.gov.br/ccivil_03/leis/L5868.htm",
   "trecho": "São considerados nulos e de nenhum efeito quaisquer atos que infrinjam o disposto neste artigo não podendo os serviços notariais lavrar escrituras dessas áreas",
-  "observacao": "Trecho literal exibido apenas pela LegJur (fonte secundária única; os espelhos AdmDireito e JuruaDocs reproduzem a mesma base). O snippet corta antes da parte final (vedação de registro e responsabilidade administrativa, civil e criminal dos titulares ou prepostos): essa parte final é resumo, a conferir no Planalto. Consequência prática para o checklist: venda de parte certa abaixo da FMP não ingressa no registro; a arrematação de fração ideal não gera matrícula própria.",
-  "controvertido": false
+  "observacao": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: a parte final (vedação de registro e responsabilidade administrativa, civil e criminal dos titulares ou prepostos) apareceu em resultados da Câmara dos Deputados e do Planalto; a nulidade dos atos e a vedação de lavrar escrituras tinham sido exibidas pela LegJur (fonte secundária). Consequência prática para o checklist: venda de parte certa abaixo da FMP não ingressa no registro; a arrematação de fração ideal não gera matrícula própria.",
+  "controvertido": false,
+  "conferencia": "busca"
  },
  {
   "id": "lei5868-8-par4-excecoes",
   "tema": "Exceções a FMP",
-  "afirmacao": "A vedação não se aplica: (I) a alienação destinada comprovadamente a anexação a prédio rústico confrontante, desde que o imóvel de origem permaneça com área igual ou superior a FMP; (II) a títulos de regularização fundiária de interesse social em área rural (resumo, inciso não exibido na busca); (III) a imóveis cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural incorporado à zona urbana do Município.",
+  "afirmacao": "A vedação não se aplica: (I) a alienação destinada comprovadamente a anexação a prédio rústico confrontante, desde que o imóvel de origem permaneça com área igual ou superior a FMP; (II) a emissão de concessão de direito real de uso ou de título de domínio em programas de regularização fundiária de interesse social em áreas rurais; (III) a imóveis cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural incorporado à zona urbana do Município.",
   "dispositivo": "Lei 5.868/1972, art. 8, parágrafo 4, incisos I a IV (redação da Lei 13.001/2014, art. 27)",
   "tipo": "lei",
-  "status": "parcial",
+  "status": "confirmado",
   "fonte_url": "https://www2.camara.leg.br/legin/fed/lei/1970-1979/lei-5868-12-dezembro-1972-358040-normaatualizada-pl.html",
-  "trecho": "§ 4º - O disposto neste artigo não se aplica: ... Lei 13.001, de 20/06/2014, art. 27 (Nova redação ao § 4º).",
-  "observacao": "A busca confirmou a existência do parágrafo 4, a redação dada pela Lei 13.001/2014 (art. 27) e o conteúdo dos incisos I, III e IV (Câmara, Senado e LegJur). O inciso II não apareceu em nenhum snippet: o resumo acima vem da memória do pesquisador e deve ser conferido no texto oficial. Atenção: o parágrafo 5 (desmembramentos previstos no Decreto 62.504/1968) também deve ser lido no texto oficial; ver entrada dec62504-desmembramento.",
-  "controvertido": false
+  "trecho": "emissão de concessão de direito real de uso ou título de domínio em programas de regularização fundiária de interesse social em áreas rurais",
+  "observacao": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o inciso II, que faltava, apareceu no texto consolidado da Câmara dos Deputados (acréscimo da Lei 13.001/2014); os incisos I, III e IV já tinham sido vistos (Câmara, Senado e LegJur). Atenção: o parágrafo 5 (desmembramentos previstos no Decreto 62.504/1968) também deve ser lido no texto oficial; ver entrada dec62504-desmembramento.",
+  "controvertido": false,
+  "conferencia": "busca"
  },
  {
   "id": "lei4947-22-par1-ccir",
@@ -62,14 +64,15 @@
  {
   "id": "lei4947-22-par2-partilha",
   "tema": "CCIR em sucessão causa mortis",
-  "afirmacao": "Em caso de sucessão causa mortis nenhuma partilha, amigável ou judicial, pode ser homologada sem a apresentação do CCIR (resumo).",
+  "afirmacao": "Em caso de sucessão causa mortis nenhuma partilha, amigável ou judicial, pode ser homologada sem a apresentação do Certificado de Cadastro, hoje CCIR (resumo).",
   "dispositivo": "Lei 4.947/1966, art. 22, parágrafo 2",
   "tipo": "lei",
-  "status": "parcial",
+  "status": "confirmado",
   "fonte_url": "https://www.planalto.gov.br/ccivil_03/leis/L4947.htm",
-  "trecho": "",
-  "observacao": "A busca confirmou que o parágrafo 3 remete ao caput e aos parágrafos 1 e 2 e que o Decreto 4.449/2002 repete a exigência do art. 22 e parágrafos 1 e 2, mas o texto do parágrafo 2 não foi exibido. O conteúdo acima é resumo de memória; conferir no Planalto. Pouco relevante para arrematação, mas explica exigências feitas a formais de partilha na cadeia dominial.",
-  "controvertido": false
+  "trecho": "Em caso de sucessão causa mortis nenhuma partilha, amigável ou judicial, poderá ser homologada pela autoridade competente, sem a apresentação do Certificado de Cadastro a partir da data referida neste artigo.",
+  "observacao": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: texto do parágrafo 2 exibido na publicação original da lei no site da Câmara dos Deputados. O parágrafo fala em Certificado de Cadastro; a denominação CCIR aparece no parágrafo 3, incluído pela Lei 10.267/2001. Pouco relevante para arrematação, mas explica exigências feitas a formais de partilha na cadeia dominial.",
+  "controvertido": false,
+  "conferencia": "busca"
  },
  {
   "id": "lei4947-22-par3-itr",
@@ -248,7 +251,7 @@
   "status": "parcial",
   "fonte_url": "https://www.irib.org.br/stj-georreferenciamento-de-imovel-rural-so-e-obrigatorio-em-caso-de-alteracao-de-registro-imobiliario/",
   "trecho": "",
-  "observacao": "NÃO foi localizado precedente específico do CNJ, da CGJ-SP ou do STJ sobre georreferenciamento em carta de arrematação. O que as fontes mostram: (1) STJ, REsp 1.646.179/MT: a exigência alcança desmembramento, parcelamento, remembramento e transferência de titularidade, sendo dispensável em ação possessória que não altera o registro; (2) CSM-SP: título judicial submete-se à qualificação (acórdão de 2013 cita o item 106 do Capítulo XX das NSCGJ, numeração a conferir) e cartas de adjudicação em desapropriação foram recusadas por falta de descrição georreferenciada certificada; (3) CSM-SP: carta de arrematação que repete os dados da matrícula não quebra a especialidade objetiva (https://portaldori.com.br/2017/10/16/csmsp-registro-de-imoveis-carta-de-arrematacao-ausencia-de-quebra-dos-principios-da-continuidade-e-especialidade-objetiva-recolhimento-de-itbi-que-nao-se-mostra-flagran/), mas carta de arrematação de parte ideal de imóvel rural mal descrito exigiu retificação prévia (https://www.26notas.com.br/blog/?p=10247); (4) documento de tramitação do PL 3027/2011 registra que juízes costumam expedir cartas de arrematação sem exigir georreferenciamento e propunha dispensa legal (aprovação não confirmada). Regra de bolso para o checklist: verificar na matrícula se já há averbação de georreferenciamento/certificação SIGEF; se não houver, orçar o custo e o prazo do levantamento e consultar previamente o cartório.",
+  "observacao": "NÃO foi localizado precedente específico do CNJ, da CGJ-SP ou do STJ sobre georreferenciamento em carta de arrematação. O que as fontes mostram: (1) STJ, REsp 1.646.179/MT: a exigência alcança desmembramento, parcelamento, remembramento e transferência de titularidade, sendo dispensável em ação possessória que não altera o registro; (2) CSM-SP: título judicial submete-se à qualificação (acórdão de 2013 cita o item 106 do Capítulo XX das NSCGJ, numeração a conferir) e cartas de adjudicação em desapropriação foram recusadas por falta de descrição georreferenciada certificada; (3) CSM-SP: carta de arrematação que repete os dados da matrícula não quebra a especialidade objetiva (https://portaldori.com.br/2017/10/16/csmsp-registro-de-imoveis-carta-de-arrematacao-ausencia-de-quebra-dos-principios-da-continuidade-e-especialidade-objetiva-recolhimento-de-itbi-que-nao-se-mostra-flagran/), mas carta de arrematação de parte ideal de imóvel rural mal descrito exigiu retificação prévia (https://www.26notas.com.br/blog/?p=10247); (4) documento de tramitação do PL 3027/2011 registra que juízes costumam expedir cartas de arrematação sem exigir georreferenciamento e propunha dispensa legal (aprovação não confirmada). Regra de bolso para o checklist: verificar na matrícula se já há averbação de georreferenciamento/certificação SIGEF; se não houver, orçar o custo e o prazo do levantamento e consultar previamente o cartório. Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): reproduções em portais registrais indicam decisão do Conselho Superior da Magistratura de São Paulo (Apelação Cível 1001285-94.2019.8.26.0438, comarca de Penápolis, julgada em 25/08/2022) que admitiu o registro da arrematação de fração ideal sem o georreferenciamento, exigível quando houver alienação voluntária ou desmembramento da área arrematada; os resultados de busca também listam decisões do mesmo Conselho que mantiveram a exigência para outros títulos judiciais (carta de adjudicação e formal de partilha). Confirmar no site do TJSP antes de usar.",
   "controvertido": true
  },
  {
@@ -278,13 +281,13 @@
  {
   "id": "cnj-prov-195-2025",
   "tema": "CNJ: Provimento 195/2025 (IERI-e, SIG-RI, dados rurais na matrícula)",
-  "afirmacao": "O Provimento CN-CNJ 195, de 03/06/2025, alterou o Código Nacional de Normas (Provimento 149/2023), criou o IERI-e e o SIG-RI, integra dados de CAR, SIGEF, CCIR e CIB ao registro e passou a regular a dispensa de anuência de confrontantes (art. 440-AX).",
+  "afirmacao": "O Provimento CN-CNJ 195, de 03/06/2025, alterou o Código Nacional de Normas (Provimento 149/2023), criou o IERI-e e o SIG-RI (este com previsão de interoperar com sistemas externos, como Sigef, CAR e CIB) e passou a regular a dispensa de anuência de confrontantes na retificação de área (art. 440-AX).",
   "dispositivo": "Provimento CN-CNJ 195, de 03/06/2025 (inclui, entre outros, os arts. 343-F e 440-AX no Código Nacional de Normas, Provimento CN-CNJ 149/2023)",
   "tipo": "norma_administrativa",
   "status": "parcial",
   "fonte_url": "https://www.cnj.jus.br/cnj-define-diretrizes-para-modernizacao-e-mais-seguranca-juridica-no-registro-de-imoveis/",
-  "trecho": "",
-  "observacao": "Existência, data e objeto confirmados por CNJ (notícia), IRIB e Migalhas; os números de artigo (343-F, 440-AX, parágrafo 3, I) vêm de parecer hospedado no e-SAJ do TJSP (https://esaj.tjsp.jus.br/gcn-services/api/publico/parecer/visualizar/pdf/W417jWYwEA). Vigência: 90 dias após a publicação, segundo o IRIB. Um artigo isolado afirma que a averbação do georreferenciamento seria obrigatória para todos os imóveis rurais após 21/11/2025: não confirmado e incompatível com o Decreto 12.689/2025. Texto integral não consultado.",
+  "trecho": "entra em vigor no prazo de 90 dias de sua publicação",
+  "observacao": "Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): notícia do CNJ confirma o número, a publicação em 3/6/2025, a criação do IERI-e e do SIG-RI, a adesão obrigatória das serventias e a vigência em 90 dias. A redação dos arts. 343-F e 440-AX não foi exibida; os números de artigo vêm de parecer hospedado no e-SAJ do TJSP (https://esaj.tjsp.jus.br/gcn-services/api/publico/parecer/visualizar/pdf/W417jWYwEA). Comentário doutrinário de 2026 diz que, em imóvel rural, a anuência é dispensada quando o confrontante e a nova descrição estão certificados pelo Incra, e menciona a Recomendação CNJ 56/2026: não conferidos. Um artigo isolado afirma que a averbação do georreferenciamento seria obrigatória para todos os imóveis rurais após 21/11/2025: não confirmado e incompatível com o Decreto 12.689/2025. Texto integral não consultado.",
   "controvertido": false
  }
 ]

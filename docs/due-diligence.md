@@ -204,8 +204,15 @@ Significado dos marcadores, que a tela sempre mostra:
 - `verificado: false`: referência "a conferir" (citada de memória ou vista só em parte).
 - `conferencia: "busca"` (opcional, ao lado de `verificado: true` ou `confirmado: true`): o teor foi visto em
   resultado de busca na internet, em reprodução do texto, sem abrir a página oficial indicada no link. É o caso
-  das referências incluídas em 30/12/2026 (fichas de `docs/pesquisa/verificacao-ramos.json`), quando o ambiente
-  de pesquisa não conseguia abrir os sites oficiais. A tela mostra o selo "Visto em busca: releia na fonte".
+  das referências incluídas ou reconferidas em 30/12/2026 (30 ao todo: fichas de `docs/pesquisa/` e referências
+  escritas em `tools/gerar_regras.py` com `conferencia="busca"`), quando o ambiente de pesquisa não conseguia
+  abrir os sites oficiais. A observação de cada uma diz o que foi exibido literalmente e o que veio só em resumo
+  da busca. A tela mostra o selo "Visto em busca: releia na fonte".
+- Estado em 30/12/2026: das 130 referências, 6 continuam `verificado: false` (5 delas usadas em regras):
+  `caixa-debitos-venda-online-licitacao`, `cc-1322`, `cnj-cnn-320g-indisponibilidade`, `cnj-prov-195-2025`,
+  `lei9514-26-par3-4` e `geo-carta-arrematacao`. A observação de cada uma registra o que a busca mostrou e o
+  que falta. Número de julgado visto só em busca não vira jurisprudência do catálogo: aparece em `confirmar`
+  como pista, com o aviso de confirmar no site do tribunal antes de usar.
 - Jurisprudência com `confirmado: true` teve tribunal, órgão e número confirmados em pelo menos uma
   fonte; `fonte_oficial: false` avisa que o link é de fonte secundária e que o inteiro teor deve ser
   conferido no site do tribunal. Precedente sem número confirmado não entra como jurisprudência: vira

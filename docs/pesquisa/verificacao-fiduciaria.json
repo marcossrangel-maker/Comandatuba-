@@ -110,13 +110,13 @@
   {
     "id": "lei9514-26-par3-4",
     "tema": "Alienação fiduciária: forma da intimação para purgar a mora",
-    "afirmacao": "Resumo: a intimação é feita pessoalmente ao devedor e, se houver, ao terceiro fiduciante, podendo ser promovida pelo oficial do Registro de Imóveis, por oficial de Registro de Títulos e Documentos ou pelo correio com aviso de recebimento; havendo suspeita de ocultação depois de duas tentativas, cabe intimação por hora certa (§ 3º-A); estando o destinatário em local ignorado, incerto ou inacessível, cabe intimação por edital (§ 4º).",
+    "afirmacao": "Resumo: a intimação é feita pessoalmente ao devedor e, se houver, ao terceiro fiduciante, podendo ser promovida pelo oficial do Registro de Imóveis, por oficial de Registro de Títulos e Documentos ou pelo correio com aviso de recebimento; havendo suspeita motivada de ocultação depois de duas tentativas, cabe intimação por hora certa (§ 3º-A); estando o destinatário em local ignorado, incerto ou inacessível, cabe intimação por edital, publicado por no mínimo três dias em jornal de maior circulação local, contando-se o prazo para purgar a mora da última publicação (§ 4º).",
     "dispositivo": "Lei 9.514/1997, art. 26, §§ 3º, 3º-A, 3º-B e 4º (§§ 3º-A e 3º-B incluídos pela Lei 13.465/2017; §§ 3º e 4º alterados pela Lei 14.711/2023)",
     "tipo": "lei",
     "status": "parcial",
     "fonte_url": "https://www2.camara.leg.br/legin/fed/lei/1997/lei-9514-20-novembro-1997-365383-normaatualizada-pl.html",
-    "trecho": "A intimação será feita pessoalmente ao devedor e, se for o caso, ao terceiro fiduciante",
-    "observacao": "Só o início do § 3º apareceu literalmente (texto consolidado da Câmara). Hora certa (§ 3º-A) veio em resumo da ferramenta sobre a fonte oficial. A redação VIGENTE do § 4º (edital) NÃO foi confirmada: o que apareceu foi a redação anterior à Lei 14.711/2023 (edital publicado por três dias em jornal de maior circulação local); a redação de 2023 teria passado a admitir edital eletrônico e novos §§ 4º-A a 4º-C: conferir no Planalto. Um resultado (Migalhas, 2025) cita o REsp 1.906.475 como precedente do STJ de que a falta de intimação pessoal para purgar a mora anula a averbação da consolidação: conferir o acórdão. Para o checklist: pedir ao banco ou ao Registro de Imóveis a certidão de intimação e a prova de como foi feita.",
+    "trecho": "intimação por edital publicado pelo período mínimo de 3 (três) dias em jornal de maior circulação local",
+    "observacao": "Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): o § 3º-A (duas procuras e suspeita motivada de ocultação) e o § 4º (edital por no mínimo três dias em jornal de maior circulação local) apareceram literalmente no texto atualizado da Câmara dos Deputados; segundo a busca, essa é a redação do § 4º dada pela Lei 14.711/2023, sem menção a edital eletrônico (uma das buscas não confirmou que o texto exibido era o vigente). Do § 3º só o início foi exibido. Os §§ 4º-A a 4º-C (entre eles, a presunção de lugar ignorado e o aviso por meio eletrônico previsto em contrato) apareceram em resumo: conferir no Planalto. Há notícia (IRIB) de precedente do STJ que considera nula a intimação por edital sem o esgotamento das outras formas legais, e um resultado (Migalhas, 2025) cita o REsp 1.906.475 sobre falta de intimação pessoal para purgar a mora: conferir os acórdãos. Para o checklist: pedir ao banco ou ao Registro de Imóveis a certidão de intimação e a prova de como foi feita.",
     "controvertido": false
   },
   {
@@ -350,26 +350,27 @@
   {
     "id": "caixa-debitos-venda-online-licitacao",
     "tema": "Caixa: débitos de tributos e condomínio na licitação aberta, venda online e venda direta online",
-    "afirmacao": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme a \"estratégia de negócio\" da Caixa indicada no anúncio e no edital. Em editais de Licitação Aberta localizados, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente. Se o comprador for o ocupante, ex-mutuário ou parente, responde por tudo.",
+    "afirmacao": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026 exibidos em busca, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador.",
     "dispositivo": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185) e \"Regras da Venda Online\" (seção de débitos e pendências do imóvel)",
     "tipo": "norma_administrativa",
     "status": "parcial",
     "fonte_url": "https://www.caixa.gov.br/Downloads/habitacao-documentos-gerais/regras-da-venda-online-imoveis-caixa.pdf",
-    "trecho": "Nas outras modalidades de venda, é importante consultar os editais, as regras da venda on-line e as informações contidas no anúncio do imóvel para confirmar de quem é a responsabilidade pelo pagamento.",
-    "observacao": "O trecho é da FAQ oficial (https://www.caixa.gov.br/voce/habitacao/imoveis-venda/perguntas-frequentes/Paginas/default.aspx). O limite de 10% da avaliação e as demais variações vieram de resumo da ferramenta sobre editais oficiais (https://venda-imoveis.caixa.gov.br/editais/EA00750325CPVERE.PDF, https://venda-imoveis.caixa.gov.br/editais/EA00280325CPVERE.PDF, https://venda-imoveis.caixa.gov.br/editais/EA00340326CPVERE.PDF), sem trecho literal em português e sem número de cláusula. Outra versão das regras: https://venda-imoveis.caixa.gov.br/editais/regras-VOL/comocomprar.pdf?v=01. Os editais também excluem encargos pessoais (água, luz, gás), custas e honorários, e limitam a responsabilidade da Caixa a débitos \"propter rem\" não prescritos e comprovados até a data do contrato ou do pagamento. TUDO DEPENDE DO EDITAL E DO ANÚNCIO de cada imóvel e as regras mudam de versão com frequência. ITR não aparece nos trechos, salvo em material de campanha que fala em \"tributos (IPTU/ITR)\".",
+    "trecho": "Condomínio: O comprador paga até 10% do Valor de Avaliação do imóvel (valor disponível para consulta na página do anúncio do imóvel) e a CAIXA paga o que exceder esse limite",
+    "observacao": "Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): o limite de 10% da avaliação para o condomínio apareceu literalmente em edital de Licitação Aberta de 2026 (item 17.2.3 nas versões exibidas; endereço provável: https://venda-imoveis.caixa.gov.br/editais/EA00170326CPVERE.PDF). O pagamento integral pela Caixa só apareceu para o condomínio; para tributos, uma versão exibida põe a dívida tributária inteira com o comprador. A regra do comprador que é ocupante, ex-mutuário ou parente apareceu em parte (\"parente direto, até o terceiro grau civil\"). A variação por imóvel, conforme a estratégia de negócio indicada no anúncio, veio em resumo das Regras da Venda Online (https://www.caixa.gov.br/Downloads/habitacao-documentos-gerais/regras-da-venda-online-imoveis-caixa.pdf). A FAQ oficial (https://www.caixa.gov.br/voce/habitacao/imoveis-venda/perguntas-frequentes/Paginas/default.aspx) manda consultar os editais, as regras da venda online e o anúncio. Os editais também excluem encargos pessoais (água, luz, gás), custas e honorários. TUDO DEPENDE DO EDITAL E DO ANÚNCIO de cada imóvel, e a numeração e a redação mudam de versão com frequência.",
     "controvertido": false
   },
   {
     "id": "caixa-responsabilidade-ambiental",
     "tema": "Caixa: passivo ambiental do imóvel",
     "afirmacao": "Resumo: editais de Licitação Aberta da Caixa trazem cláusula pela qual a Caixa não responde por dano ambiental, desmatamento não autorizado ou contaminação de solo e subsolo, qualquer que seja a época do fato.",
-    "dispositivo": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185); cláusula não identificada",
+    "dispositivo": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 exibidas em busca (a numeração muda entre versões)",
     "tipo": "norma_administrativa",
-    "status": "parcial",
-    "fonte_url": "https://venda-imoveis.caixa.gov.br/editais/EA00340326CPVERE.PDF",
-    "trecho": "",
-    "observacao": "Conteúdo descrito pela ferramenta de busca sobre editais oficiais, sem trecho literal nem número da cláusula. Ponto central para imóvel rural (reserva legal, APP, embargo, CAR): a obrigação de reparar dano ambiental acompanha o imóvel (\"propter rem\"), tema de outro bloco do checklist. Conferir a cláusula no edital de cada imóvel.",
-    "controvertido": false
+    "status": "confirmado",
+    "fonte_url": "https://venda-imoveis.caixa.gov.br/editais/EA00420326CPVERE.PDF",
+    "trecho": "A CAIXA não responde por eventuais danos ambientais, desmatamentos não autorizados pelos órgãos reguladores ou, ainda, por contaminação do solo ou subsolo, ocorridos em qualquer tempo.",
+    "observacao": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: cláusula exibida literalmente em edital de 2026 (item 23.6); em editais anteriores a regra aparece em outros itens, com redação semelhante. Os editais também listam, entre as obrigações do comprador, averbar a reserva legal e providenciar ou regularizar o Cadastro Ambiental Rural. Ponto central para imóvel rural (reserva legal, APP, embargo, CAR): a obrigação de reparar dano ambiental acompanha o imóvel (\"propter rem\"), tema de outro bloco do checklist. Conferir a cláusula e a numeração no edital de cada imóvel.",
+    "controvertido": false,
+    "conferencia": "busca"
   },
   {
     "id": "caixa-formas-pagamento",

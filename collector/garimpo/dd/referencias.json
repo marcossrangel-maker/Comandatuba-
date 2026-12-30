@@ -23,9 +23,9 @@
    "verificado": false,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "O trecho é da FAQ oficial (https://www.caixa.gov.br/voce/habitacao/imoveis-venda/perguntas-frequentes/Paginas/default.aspx). O limite de 10% da avaliação e as demais variações vieram de resumo da ferramenta sobre editais oficiais (https://venda-imoveis.caixa.gov.br/editais/EA00750325CPVERE.PDF, https://venda-imoveis.caixa.gov.br/editais/EA00280325CPVERE.PDF, https://venda-imoveis.caixa.gov.br/editais/EA00340326CPVERE.PDF), sem trecho literal em português e sem número de cláusula. Outra versão das regras: https://venda-imoveis.caixa.gov.br/editais/regras-VOL/comocomprar.pdf?v=01. Os editais também excluem encargos pessoais (água, luz, gás), custas e honorários, e limitam a responsabilidade da Caixa a débitos \"propter rem\" não prescritos e comprovados até a data do contrato ou do pagamento. TUDO DEPENDE DO EDITAL E DO ANÚNCIO de cada imóvel e as regras mudam de versão com frequência. ITR não aparece nos trechos, salvo em material de campanha que fala em \"tributos (IPTU/ITR)\".",
+   "obs": "Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): o limite de 10% da avaliação para o condomínio apareceu literalmente em edital de Licitação Aberta de 2026 (item 17.2.3 nas versões exibidas; endereço provável: https://venda-imoveis.caixa.gov.br/editais/EA00170326CPVERE.PDF). O pagamento integral pela Caixa só apareceu para o condomínio; para tributos, uma versão exibida põe a dívida tributária inteira com o comprador. A regra do comprador que é ocupante, ex-mutuário ou parente apareceu em parte (\"parente direto, até o terceiro grau civil\"). A variação por imóvel, conforme a estratégia de negócio indicada no anúncio, veio em resumo das Regras da Venda Online (https://www.caixa.gov.br/Downloads/habitacao-documentos-gerais/regras-da-venda-online-imoveis-caixa.pdf). A FAQ oficial (https://www.caixa.gov.br/voce/habitacao/imoveis-venda/perguntas-frequentes/Paginas/default.aspx) manda consultar os editais, as regras da venda online e o anúncio. Os editais também excluem encargos pessoais (água, luz, gás), custas e honorários. TUDO DEPENDE DO EDITAL E DO ANÚNCIO de cada imóvel, e a numeração e a redação mudam de versão com frequência.",
    "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185) e \"Regras da Venda Online\" (seção de débitos e pendências do imóvel)",
-   "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme a \"estratégia de negócio\" da Caixa indicada no anúncio e no edital. Em editais de Licitação Aberta localizados, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente. Se o comprador for o ocupante, ex-mutuário ou parente, responde por tudo."
+   "nota": "Resumo: fora do leilão, a responsabilidade por tributos e condomínio anteriores à venda varia por imóvel, conforme o anúncio e o edital. Em editais de Licitação Aberta de 2025 e 2026 exibidos em busca, uma das configurações é: tributos por conta do comprador e condomínio por conta do comprador até 10% do valor de avaliação, com a Caixa pagando o excedente; em outra, a Caixa paga integralmente o condomínio. Se o comprador for o ocupante, o ex-mutuário ou parente direto até o terceiro grau, assume as despesas vencidas e a vencer. Há edital que inclui o ITR entre os débitos a cargo exclusivo do comprador."
   },
   {
    "id": "caixa-desocupacao",
@@ -55,12 +55,13 @@
    "id": "caixa-responsabilidade-ambiental",
    "tipo": "norma_administrativa",
    "tema": "Caixa: passivo ambiental do imóvel",
-   "url": "https://venda-imoveis.caixa.gov.br/editais/EA00340326CPVERE.PDF",
-   "verificado": false,
+   "url": "https://venda-imoveis.caixa.gov.br/editais/EA00420326CPVERE.PDF",
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Conteúdo descrito pela ferramenta de busca sobre editais oficiais, sem trecho literal nem número da cláusula. Ponto central para imóvel rural (reserva legal, APP, embargo, CAR): a obrigação de reparar dano ambiental acompanha o imóvel (\"propter rem\"), tema de outro bloco do checklist. Conferir a cláusula no edital de cada imóvel.",
-   "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185); cláusula não identificada",
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: cláusula exibida literalmente em edital de 2026 (item 23.6); em editais anteriores a regra aparece em outros itens, com redação semelhante. Os editais também listam, entre as obrigações do comprador, averbar a reserva legal e providenciar ou regularizar o Cadastro Ambiental Rural. Ponto central para imóvel rural (reserva legal, APP, embargo, CAR): a obrigação de reparar dano ambiental acompanha o imóvel (\"propter rem\"), tema de outro bloco do checklist. Conferir a cláusula e a numeração no edital de cada imóvel.",
+   "conferencia": "busca",
+   "ref": "Caixa Econômica Federal: editais de Licitação Aberta para Venda de Imóveis (modelo 19.185), item 23.6 nas versões de 2026 exibidas em busca (a numeração muda entre versões)",
    "nota": "Resumo: editais de Licitação Aberta da Caixa trazem cláusula pela qual a Caixa não responde por dano ambiental, desmatamento não autorizado ou contaminação de solo e subsolo, qualquer que seja a época do fato."
   },
   {
@@ -81,11 +82,12 @@
    "tema": "",
    "ref": "Código Civil, art. 1.243",
    "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
-   "nota": "Resumo: para contar o tempo da usucapião, o possuidor pode acrescentar à sua posse a dos antecessores, desde que todas sejam contínuas e pacíficas.",
-   "verificado": false,
+   "nota": "Resumo: para contar o tempo da usucapião, o possuidor pode acrescentar à sua posse a dos antecessores, desde que todas sejam contínuas e pacíficas e, nos casos do art. 1.242, com justo título e boa-fé.",
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Citado de memória: conferir no texto oficial."
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: redação do artigo exibida em publicação da lei no site da Câmara dos Deputados.",
+   "conferencia": "busca"
   },
   {
    "id": "cc-1314-1320",
@@ -94,10 +96,11 @@
    "ref": "Código Civil, arts. 1.314 e 1.320",
    "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
    "nota": "Resumo: cada condômino pode usar a coisa conforme a destinação, defender a posse e alienar ou gravar a sua parte ideal (art. 1.314); a qualquer tempo o condômino pode exigir a divisão da coisa comum (art. 1.320).",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Citado de memória: conferir no texto oficial."
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o art. 1.320 (\"A todo tempo será lícito ao condômino exigir a divisão da coisa comum\") apareceu em publicação da Câmara dos Deputados; a redação do art. 1.314 (\"defender a sua posse e alhear a respectiva parte ideal, ou gravá-la\") apareceu em reproduções do Código em sites jurídicos (fontes secundárias).",
+   "conferencia": "busca"
   },
   {
    "id": "cc-1322",
@@ -109,7 +112,7 @@
    "verificado": false,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Só o início do artigo foi exibido na conferência: conferir a redação completa no texto oficial."
+   "obs": "Em 30/12/2026 a busca na internet exibiu literalmente só o início do artigo (\"Quando a coisa for indivisível, e os consortes não quiserem adjudicá-la a um só\"), em publicação da Câmara dos Deputados; a venda, a repartição do apurado e a preferência do condômino vieram em resumo da ferramenta de busca, no mesmo sentido da nota. Conferir a redação completa no texto oficial."
   },
   {
    "id": "cc-1499-1501",
@@ -155,10 +158,11 @@
    "ref": "Código Civil, arts. 1.390, 1.394 e 1.410",
    "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
    "nota": "Resumo: o usufruto pode recair sobre imóveis (art. 1.390); o usufrutuário tem direito à posse, ao uso, à administração e à percepção dos frutos (art. 1.394); as causas de extinção estão no art. 1.410 (entre elas, a renúncia e a morte do usufrutuário).",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Citado de memória: conferir no texto oficial."
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: os arts. 1.390 e 1.394 e o inciso I do art. 1.410 (renúncia ou morte do usufrutuário) apareceram em publicações do Código no site da Câmara dos Deputados; os demais incisos do art. 1.410 só apareceram em resumo.",
+   "conferencia": "busca"
   },
   {
    "id": "cflorestal-12",
@@ -166,11 +170,12 @@
    "tema": "",
    "ref": "Lei 12.651/2012, art. 12, caput e incisos I e II",
    "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
-   "nota": "Resumo: todo imóvel rural deve manter área com vegetação nativa a título de reserva legal; fora da Amazônia Legal o percentual mínimo é de 20% da área do imóvel (inciso II).",
-   "verificado": false,
+   "nota": "Resumo: todo imóvel rural deve manter área com vegetação nativa a título de reserva legal; fora da Amazônia Legal o percentual mínimo é de 20% da área do imóvel (inciso II). O caput ressalva casos previstos em outro artigo da própria lei.",
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Percentual do inciso II citado de memória: conferir no texto oficial."
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o inciso II (\"localizado nas demais regiões do País: 20% (vinte por cento)\") apareceu no texto atualizado da Câmara dos Deputados; do caput só apareceu o trecho da ressalva (\"excetuados os casos previstos no art.\"), cortado antes do número do artigo.",
+   "conferencia": "busca"
   },
   {
    "id": "cflorestal-2-par2",
@@ -202,11 +207,12 @@
    "tema": "",
    "ref": "Lei 12.651/2012, art. 4º",
    "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
-   "nota": "Resumo: define as áreas de preservação permanente (faixas marginais de cursos d'água, entorno de nascentes, encostas com declividade superior a 45 graus, topos de morro, entre outras), em zonas rurais ou urbanas.",
-   "verificado": false,
+   "nota": "Resumo: define as áreas de preservação permanente, em zonas rurais ou urbanas: entre outras, as faixas marginais de cursos d'água (de 30 a 500 metros, conforme a largura do curso; 30 metros para cursos com menos de 10 metros de largura), o entorno de nascentes e olhos d'água perenes (raio mínimo de 50 metros), as encostas com declividade superior a 45 graus e os topos de morro com altura mínima de 100 metros e inclinação média maior que 25 graus.",
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Conteúdo citado de memória: conferir larguras e hipóteses no texto oficial."
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: trechos do art. 4º exibidos no texto atualizado da Câmara dos Deputados (30 metros para cursos d'água de menos de 10 metros de largura e 500 metros na última faixa; raio mínimo de 50 metros no entorno de nascentes e olhos d'água perenes; declividade superior a 45 graus; topo de morros com altura mínima de 100 metros e inclinação média maior que 25 graus). As demais faixas e hipóteses devem ser lidas no texto oficial; segundo resumo da busca, os cursos d'água efêmeros ficam fora, e há decisões do STF sobre o artigo (ADC 42 e ADI 4.903) cujo teor não foi exibido.",
+   "conferencia": "busca"
   },
   {
    "id": "clt-769",
@@ -268,9 +274,9 @@
    "verificado": false,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "NÃO conferido no texto oficial: a página do CNJ não pôde ser aberta neste ambiente e a busca (30/12/2026) só exibiu comentários (escritórios de advocacia, CNB/SP e Migalhas) sobre o art. 320-G, sem a redação literal. Segundo o Migalhas, o Provimento 188/2024 revogou o Provimento CNJ 39/2014. O art. 16 do provimento revogado, reproduzido no item 413 das Normas de Serviço da Corregedoria de São Paulo em parecer do TJSP exibido na busca, dizia que as indisponibilidades averbadas não impedem o registro da alienação judicial quando ela vem do juízo que decretou a indisponibilidade ou quando o título judicial consigna a prevalência da alienação sobre a restrição de outro juízo. Há ainda crítica doutrinária a dispositivo do Provimento 188/2024 sobre títulos já prenotados (art. 320-I, § 3º), depois ajustado pelo CNJ segundo as mesmas fontes: não conferido. Pista não conferida de jurisprudência: fonte secundária (https://portaldori.com.br/2017/05/29/stj-recurso-especial-civil-e-processual-civil-acao-civil-publica-indisponibilidade-de-bens-integralidade-do-patrimonio-execucao-expropriaca/) indexa acórdão da 3ª Turma do STJ de 2017 segundo o qual a indisponibilidade não impede a adjudicação do bem em outra execução; o acórdão não foi aberto no site do STJ e por isso não entra como jurisprudência. Verificação independente de 30/12/2026: a busca exibiu trecho do art. 320-G a partir de registrodeimoveis.org.br e atos.cnj.jus.br (páginas não abertas), com o verbo \"deverá\" e os emolumentos por conta do interessado; segundo a mesma busca, o Provimento CNJ 217, de 09/03/2026, alterou o art. 320-I, § 2º. Pista de jurisprudência vista em Migalhas e no Portal do RI: STJ, 3ª Turma, REsp 1.493.067/RJ, Rel. Min. Nancy Andrighi, j. 21/03/2017, DJe 24/03/2017 (adjudicação em outra execução); inteiro teor não aberto.",
+   "obs": "Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): trecho do art. 320-G exibido em coluna do Migalhas (fonte secundária); a parte final (constrições de outros processos e emolumentos a cargo do interessado) veio em resumo da busca sobre a versão compilada do CNJ. Uma reprodução do Provimento 188 em portal registral traz a mesma regra sob o art. 320-E: conferir a numeração no texto compilado. Aplicações noticiadas e não conferidas: decisão do TJSP de 13/05/2026 que cancelou penhora e indisponibilidades e atribuiu os emolumentos aos arrematantes, e ementa não oficial da 1ª Vara de Registros Públicos de São Paulo que exige ordem judicial expressa de cancelamento. Anotação anterior: NÃO conferido no texto oficial: a página do CNJ não pôde ser aberta neste ambiente e a busca (30/12/2026) só exibiu comentários (escritórios de advocacia, CNB/SP e Migalhas) sobre o art. 320-G, sem a redação literal. Segundo o Migalhas, o Provimento 188/2024 revogou o Provimento CNJ 39/2014. O art. 16 do provimento revogado, reproduzido no item 413 das Normas de Serviço da Corregedoria de São Paulo em parecer do TJSP exibido na busca, dizia que as indisponibilidades averbadas não impedem o registro da alienação judicial quando ela vem do juízo que decretou a indisponibilidade ou quando o título judicial consigna a prevalência da alienação sobre a restrição de outro juízo. Há ainda crítica doutrinária a dispositivo do Provimento 188/2024 sobre títulos já prenotados (art. 320-I, § 3º), depois ajustado pelo CNJ segundo as mesmas fontes: não conferido. Pista não conferida de jurisprudência: fonte secundária (https://portaldori.com.br/2017/05/29/stj-recurso-especial-civil-e-processual-civil-acao-civil-publica-indisponibilidade-de-bens-integralidade-do-patrimonio-execucao-expropriaca/) indexa acórdão da 3ª Turma do STJ de 2017 segundo o qual a indisponibilidade não impede a adjudicação do bem em outra execução; o acórdão não foi aberto no site do STJ e por isso não entra como jurisprudência. Verificação independente de 30/12/2026: a busca exibiu trecho do art. 320-G a partir de registrodeimoveis.org.br e atos.cnj.jus.br (páginas não abertas), com o verbo \"deverá\" e os emolumentos por conta do interessado; segundo a mesma busca, o Provimento CNJ 217, de 09/03/2026, alterou o art. 320-I, § 2º. Pista de jurisprudência vista em Migalhas e no Portal do RI: STJ, 3ª Turma, REsp 1.493.067/RJ, Rel. Min. Nancy Andrighi, j. 21/03/2017, DJe 24/03/2017 (adjudicação em outra execução); inteiro teor não aberto.",
    "ref": "Código Nacional de Normas do Foro Extrajudicial do CNJ (Provimento 149/2023), arts. 320-A a 320-N, em especial o art. 320-G, incluídos pelo Provimento CNJ 188, de 04/12/2024",
-   "nota": "Resumo: segundo trecho exibido em busca, na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). Há notícia de alteração parcial dessas regras pelo Provimento CNJ 217/2026: confira a redação compilada no site do CNJ."
+   "nota": "Resumo: segundo trecho exibido em busca, na arrematação, alienação ou adjudicação, a autoridade judicial que a determinou deve prever expressamente o cancelamento das demais constrições vindas de outros processos, e o interessado paga os emolumentos (art. 320-G). Segundo resultados de busca, o Provimento CNJ 217/2026 alterou o § 2º do art. 320-I e o Provimento CNJ 224/2026 incluiu os arts. 320-X a 320-AJ: confira a redação compilada no site do CNJ."
   },
   {
    "id": "cnj-prov-195-2025",
@@ -280,9 +286,9 @@
    "verificado": false,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Existência, data e objeto confirmados por CNJ (notícia), IRIB e Migalhas; os números de artigo (343-F, 440-AX, § 3º, I) vêm de parecer hospedado no e-SAJ do TJSP (https://esaj.tjsp.jus.br/gcn-services/api/publico/parecer/visualizar/pdf/W417jWYwEA). Vigência: 90 dias após a publicação, segundo o IRIB. Um artigo isolado afirma que a averbação do georreferenciamento seria obrigatória para todos os imóveis rurais após 21/11/2025: não confirmado e incompatível com o Decreto 12.689/2025. Texto integral não consultado.",
+   "obs": "Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): notícia do CNJ confirma o número, a publicação em 3/6/2025, a criação do IERI-e e do SIG-RI, a adesão obrigatória das serventias e a vigência em 90 dias. A redação dos arts. 343-F e 440-AX não foi exibida; os números de artigo vêm de parecer hospedado no e-SAJ do TJSP (https://esaj.tjsp.jus.br/gcn-services/api/publico/parecer/visualizar/pdf/W417jWYwEA). Comentário doutrinário de 2026 diz que, em imóvel rural, a anuência é dispensada quando o confrontante e a nova descrição estão certificados pelo Incra, e menciona a Recomendação CNJ 56/2026: não conferidos. Um artigo isolado afirma que a averbação do georreferenciamento seria obrigatória para todos os imóveis rurais após 21/11/2025: não confirmado e incompatível com o Decreto 12.689/2025. Texto integral não consultado.",
    "ref": "Provimento CN-CNJ 195, de 03/06/2025 (inclui, entre outros, os arts. 343-F e 440-AX no Código Nacional de Normas, Provimento CN-CNJ 149/2023)",
-   "nota": "Resumo: o Provimento CN-CNJ 195, de 03/06/2025, alterou o Código Nacional de Normas (Provimento 149/2023), criou o IERI-e e o SIG-RI, integra dados de CAR, SIGEF, CCIR e CIB ao registro e passou a regular a dispensa de anuência de confrontantes (art. 440-AX)."
+   "nota": "Resumo: o Provimento CN-CNJ 195, de 03/06/2025, alterou o Código Nacional de Normas (Provimento 149/2023), criou o IERI-e e o SIG-RI (este com previsão de interoperar com sistemas externos, como Sigef, CAR e CIB) e passou a regular a dispensa de anuência de confrontantes na retificação de área (art. 440-AX)."
   },
   {
    "id": "cnj-res236-7",
@@ -629,10 +635,11 @@
    "tipo": "lei",
    "tema": "Prazo de 10 dias para impugnar e expedição da carta",
    "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "A busca no planalto.gov.br confirmou que os parágrafos tratam da 'expedição da carta de arrematação após o prazo sem alegações', mas o número de dias (10) não apareceu literalmente em nenhum trecho exibido: o prazo de 10 dias é de memória (coincide com o checklist). Conferir a redação dos §§ 2º e 3º no Planalto.",
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o § 2º, com o prazo de 10 dias, e o início do § 3º (\"será expedida a carta de arrematação\") apareceram literalmente no portal normas.leg.br; o final do § 3º (ordem de entrega ou mandado de imissão na posse) veio em resumo da busca, no mesmo sentido da nota.",
+   "conferencia": "busca",
    "ref": "CPC, art. 903, §§ 2º e 3º",
    "nota": "Resumo: o juiz decide sobre as situações do § 1º se provocado em até 10 dias após o aperfeiçoamento da arrematação; passado o prazo sem alegação, expede-se a carta de arrematação e, conforme o caso, a ordem de entrega ou o mandado de imissão na posse (resumo)."
   },
@@ -665,12 +672,13 @@
    "tipo": "lei",
    "tema": "Suscitação infundada de vício",
    "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Só o trecho da multa apareceu no resultado (site que mistura §§ 5º e 6º); o restante é resumo de memória. Conferir no Planalto.",
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o parágrafo apareceu em fragmentos (portal normas.leg.br e editais do TRF3 que o citam), inclusive a ressalva das perdas e danos.",
+   "conferencia": "busca",
    "ref": "CPC, art. 903, § 6º",
-   "nota": "Resumo: a alegação infundada de vício para provocar a desistência do arrematante é ato atentatório à dignidade da justiça, punido com multa de até 20% do valor atualizado do bem, devida ao exequente (resumo)."
+   "nota": "Resumo: a alegação infundada de vício para provocar a desistência do arrematante é ato atentatório à dignidade da justiça, punido com multa de até 20% do valor atualizado do bem, devida ao exequente, sem prejuízo da responsabilidade por perdas e danos (resumo)."
   },
   {
    "id": "cpc-908-par1",
@@ -770,10 +778,11 @@
    "ref": "Decreto 59.566/1966, art. 26, VIII",
    "url": "https://www.planalto.gov.br/ccivil_03/decreto/antigos/d59566.htm",
    "nota": "Resumo: o arrendamento se extingue pela perda do imóvel rural.",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Inciso citado em notícias sobre precedente do STJ: conferir no texto oficial."
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o texto do inciso VIII (\"Pela perda do imóvel rural\") apareceu em resultados do Planalto e da Câmara dos Deputados. Atenção ao alcance: segundo as notícias exibidas, o precedente do STJ que aplicou o inciso tratou de perda da propriedade por decisão judicial e o distinguiu da alienação voluntária, em que o adquirente se sub-roga no contrato (Estatuto da Terra, art. 92, § 5º). O inciso não basta, sozinho, para afirmar que a arrematação extingue o arrendamento.",
+   "conferencia": "busca"
   },
   {
    "id": "dl70-1966-revogacao-parcial",
@@ -805,11 +814,12 @@
    "tema": "",
    "ref": "Lei 4.504/1964, art. 92, §§ 3º e 4º",
    "url": "https://www.planalto.gov.br/ccivil_03/leis/l4504.htm",
-   "nota": "Resumo: na alienação do imóvel arrendado, o arrendatário tem preferência para adquiri-lo em igualdade de condições, devendo ser notificado; se não for, pode depositar o preço e haver o imóvel para si no prazo legal.",
-   "verificado": false,
+   "nota": "Resumo: na alienação do imóvel arrendado, o arrendatário tem preferência para adquiri-lo em igualdade de condições, devendo o proprietário dar-lhe conhecimento da venda para que exerça a preferência em 30 dias da notificação (§ 3º); o arrendatário não notificado pode, depositando o preço, haver o imóvel para si se o requerer em seis meses, contados do registro do ato de alienação no Registro de Imóveis (§ 4º; o texto fala em transcrição).",
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Prazos (30 dias para exercer a preferência; 6 meses para a ação) citados de memória: conferir no texto oficial."
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o § 3º apareceu literalmente no texto atualizado da Câmara dos Deputados; o prazo de seis meses do § 4º apareceu em resumo da busca, não em transcrição.",
+   "conferencia": "busca"
   },
   {
    "id": "et-92-par5",
@@ -844,7 +854,7 @@
    "verificado": false,
    "controvertido": true,
    "fonte_oficial": false,
-   "obs": "NÃO foi localizado precedente específico do CNJ, da CGJ-SP ou do STJ sobre georreferenciamento em carta de arrematação. O que as fontes mostram: (1) STJ, REsp 1.646.179/MT: a exigência alcança desmembramento, parcelamento, remembramento e transferência de titularidade, sendo dispensável em ação possessória que não altera o registro; (2) CSM-SP: título judicial submete-se à qualificação (acórdão de 2013 cita o item 106 do Capítulo XX das NSCGJ, numeração a conferir) e cartas de adjudicação em desapropriação foram recusadas por falta de descrição georreferenciada certificada; (3) CSM-SP: carta de arrematação que repete os dados da matrícula não quebra a especialidade objetiva (https://portaldori.com.br/2017/10/16/csmsp-registro-de-imoveis-carta-de-arrematacao-ausencia-de-quebra-dos-principios-da-continuidade-e-especialidade-objetiva-recolhimento-de-itbi-que-nao-se-mostra-flagran/), mas carta de arrematação de parte ideal de imóvel rural mal descrito exigiu retificação prévia (https://www.26notas.com.br/blog/?p=10247); (4) documento de tramitação do PL 3027/2011 registra que juízes costumam expedir cartas de arrematação sem exigir georreferenciamento e propunha dispensa legal (aprovação não confirmada). Regra de bolso para o checklist: verificar na matrícula se já há averbação de georreferenciamento/certificação SIGEF; se não houver, orçar o custo e o prazo do levantamento e consultar previamente o cartório.",
+   "obs": "NÃO foi localizado precedente específico do CNJ, da CGJ-SP ou do STJ sobre georreferenciamento em carta de arrematação. O que as fontes mostram: (1) STJ, REsp 1.646.179/MT: a exigência alcança desmembramento, parcelamento, remembramento e transferência de titularidade, sendo dispensável em ação possessória que não altera o registro; (2) CSM-SP: título judicial submete-se à qualificação (acórdão de 2013 cita o item 106 do Capítulo XX das NSCGJ, numeração a conferir) e cartas de adjudicação em desapropriação foram recusadas por falta de descrição georreferenciada certificada; (3) CSM-SP: carta de arrematação que repete os dados da matrícula não quebra a especialidade objetiva (https://portaldori.com.br/2017/10/16/csmsp-registro-de-imoveis-carta-de-arrematacao-ausencia-de-quebra-dos-principios-da-continuidade-e-especialidade-objetiva-recolhimento-de-itbi-que-nao-se-mostra-flagran/), mas carta de arrematação de parte ideal de imóvel rural mal descrito exigiu retificação prévia (https://www.26notas.com.br/blog/?p=10247); (4) documento de tramitação do PL 3027/2011 registra que juízes costumam expedir cartas de arrematação sem exigir georreferenciamento e propunha dispensa legal (aprovação não confirmada). Regra de bolso para o checklist: verificar na matrícula se já há averbação de georreferenciamento/certificação SIGEF; se não houver, orçar o custo e o prazo do levantamento e consultar previamente o cartório. Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): reproduções em portais registrais indicam decisão do Conselho Superior da Magistratura de São Paulo (Apelação Cível 1001285-94.2019.8.26.0438, comarca de Penápolis, julgada em 25/08/2022) que admitiu o registro da arrematação de fração ideal sem o georreferenciamento, exigível quando houver alienação voluntária ou desmembramento da área arrematada; os resultados de busca também listam decisões do mesmo Conselho que mantiveram a exigência para outros títulos judiciais (carta de adjudicação e formal de partilha). Confirmar no site do TJSP antes de usar.",
    "ref": "Lei 6.015/1973, art. 176, §§ 3º e 4º; Decreto 4.449/2002, art. 10 (redação do Decreto 12.689/2025); STJ, 3ª Turma, REsp 1.646.179/MT; CSM-SP (precedentes sobre títulos judiciais)",
    "nota": "Resumo: a arrematação é 'situação de transferência' para os fins do art. 176, § 4º, da LRP; o título judicial sujeita-se à qualificação registral e o registrador pode exigir descrição georreferenciada (e, conforme a área e a data, certificação do INCRA). Pelo quadro atual: para imóvel com menos de cerca de 100 ha a certificação só é exigível a partir de 21/10/2029 (Decreto 12.689/2025, mantido provisoriamente pela liminar); para 100 ha ou mais a exigência voltou a valer; em qualquer caso, descrição precária na matrícula pode barrar o registro."
   },
@@ -957,12 +967,13 @@
    "tipo": "lei",
    "tema": "CCIR em sucessão causa mortis",
    "url": "https://www.planalto.gov.br/ccivil_03/leis/L4947.htm",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "A busca confirmou que o § 3º remete ao caput e aos §§ 1º e 2º e que o Decreto 4.449/2002 repete a exigência do art. 22 e §§ 1º e 2º, mas o texto do § 2º não foi exibido. O conteúdo acima é resumo de memória; conferir no Planalto. Pouco relevante para arrematação, mas explica exigências feitas a formais de partilha na cadeia dominial.",
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: texto do § 2º exibido na publicação original da lei no site da Câmara dos Deputados. O parágrafo fala em Certificado de Cadastro; a denominação CCIR aparece no § 3º, incluído pela Lei 10.267/2001. Pouco relevante para arrematação, mas explica exigências feitas a formais de partilha na cadeia dominial.",
+   "conferencia": "busca",
    "ref": "Lei 4.947/1966, art. 22, § 2º",
-   "nota": "Resumo: em caso de sucessão causa mortis nenhuma partilha, amigável ou judicial, pode ser homologada sem a apresentação do CCIR (resumo)."
+   "nota": "Resumo: em caso de sucessão causa mortis nenhuma partilha, amigável ou judicial, pode ser homologada sem a apresentação do Certificado de Cadastro, hoje CCIR (resumo)."
   },
   {
    "id": "lei4947-22-par3-itr",
@@ -993,11 +1004,12 @@
    "tipo": "lei",
    "tema": "Nulidade e vedação de escritura e registro abaixo da FMP",
    "url": "https://planalto.gov.br/ccivil_03/leis/L5868.htm",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Trecho literal exibido apenas pela LegJur (fonte secundária única; os espelhos AdmDireito e JuruaDocs reproduzem a mesma base). O snippet corta antes da parte final (vedação de registro e responsabilidade administrativa, civil e criminal dos titulares ou prepostos): essa parte final é resumo, a conferir no Planalto. Consequência prática para o checklist: venda de parte certa abaixo da FMP não ingressa no registro; a arrematação de fração ideal não gera matrícula própria.",
-   "ref": "Lei 5.868/1972, art. 8º, § 3º",
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: a parte final (vedação de registro e responsabilidade administrativa, civil e criminal dos titulares ou prepostos) apareceu em resultados da Câmara dos Deputados e do Planalto; a nulidade dos atos e a vedação de lavrar escrituras tinham sido exibidas pela LegJur (fonte secundária). Consequência prática para o checklist: venda de parte certa abaixo da FMP não ingressa no registro; a arrematação de fração ideal não gera matrícula própria.",
+   "conferencia": "busca",
+   "ref": "Lei 5.868/1972, art. 8º, § 3º (redação da Lei 10.267/2001)",
    "nota": "Resumo: são nulos e sem efeito os atos que infrinjam o art. 8º; tabelionatos não podem lavrar escrituras dessas áreas e os registros de imóveis não podem registrá-las, sob pena de responsabilidade."
   },
   {
@@ -1005,36 +1017,39 @@
    "tipo": "lei",
    "tema": "Exceções a FMP",
    "url": "https://www2.camara.leg.br/legin/fed/lei/1970-1979/lei-5868-12-dezembro-1972-358040-normaatualizada-pl.html",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "A busca confirmou a existência do § 4º, a redação dada pela Lei 13.001/2014 (art. 27) e o conteúdo dos incisos I, III e IV (Câmara, Senado e LegJur). O inciso II não apareceu em nenhum snippet: o resumo acima vem da memória do pesquisador e deve ser conferido no texto oficial. Atenção: o § 5º (desmembramentos previstos no Decreto 62.504/1968) também deve ser lido no texto oficial; ver entrada dec62504-desmembramento.",
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o inciso II, que faltava, apareceu no texto consolidado da Câmara dos Deputados (acréscimo da Lei 13.001/2014); os incisos I, III e IV já tinham sido vistos (Câmara, Senado e LegJur). Atenção: o § 5º (desmembramentos previstos no Decreto 62.504/1968) também deve ser lido no texto oficial; ver entrada dec62504-desmembramento.",
+   "conferencia": "busca",
    "ref": "Lei 5.868/1972, art. 8º, § 4º, incisos I a IV (redação da Lei 13.001/2014, art. 27)",
-   "nota": "Resumo: a vedação não se aplica: (I) à alienação destinada comprovadamente à anexação a prédio rústico confrontante, desde que o imóvel de origem permaneça com área igual ou superior à FMP; (II) a títulos de regularização fundiária de interesse social em área rural (inciso a conferir no texto oficial); (III) a imóveis cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural incorporado à zona urbana do município."
+   "nota": "Resumo: a vedação não se aplica: (I) à alienação destinada comprovadamente à anexação a prédio rústico confrontante, desde que o imóvel de origem permaneça com área igual ou superior à FMP; (II) à emissão de concessão de direito real de uso ou de título de domínio em programas de regularização fundiária de interesse social em áreas rurais; (III) a imóveis cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural incorporado à zona urbana do município."
   },
   {
    "id": "lei6766-3-53",
    "tipo": "lei",
    "tema": "",
    "ref": "Lei 6.766/1979, arts. 3º e 53",
-   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6766.htm",
-   "nota": "Resumo: o parcelamento do solo para fins urbanos só é admitido em zonas urbanas, de expansão urbana ou de urbanização específica definidas pelo município (art. 3º); a alteração de uso do solo rural para fins urbanos depende de prévia audiência do INCRA e de aprovação do município (art. 53).",
-   "verificado": false,
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6766compilado.htm",
+   "nota": "Resumo: o parcelamento do solo para fins urbanos só é admitido em zonas urbanas, de expansão urbana ou de urbanização específica, definidas pelo plano diretor ou aprovadas por lei municipal (art. 3º, redação da Lei 9.785/1999); a alteração de uso do solo rural para fins urbanos depende de prévia audiência do INCRA e do órgão metropolitano, se houver, e de aprovação da prefeitura ou do Distrito Federal, quando for o caso (art. 53).",
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Citado de memória: conferir no texto oficial."
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: o art. 3º apareceu na versão compilada do Planalto; do art. 53, a audiência prévia do INCRA apareceu literalmente (texto atualizado da Câmara dos Deputados) e a aprovação municipal veio em resumo da busca.",
+   "conferencia": "busca"
   },
   {
    "id": "lei8212-98",
    "tipo": "lei",
    "tema": "Execução fiscal da União: segundo leilão e parcelamento da arrematação",
    "url": "https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "NÃO conferido no texto oficial: dispositivo apontado pelo verificador independente em 30/12/2026 a partir de edital da Justiça Federal de São Paulo e de reprodução do § 11, exibidos em busca na internet; a página do Planalto não pôde ser aberta neste ambiente. A regulamentação do parcelamento pela Procuradoria da Fazenda Nacional (Portaria PGFN/MF 1.026/2024; segundo o edital, entrada de 25% e até 60 prestações) também não foi aberta.",
-   "ref": "Lei 8.212/1991, art. 98, incisos I e II e §§ 1º e 11",
-   "nota": "Resumo: nas execuções fiscais da dívida ativa (regra estendida à Dívida Ativa da União pelo § 11), o primeiro leilão sai pelo maior lance, não inferior à avaliação, e o segundo por qualquer valor, exceto o vil (incisos I e II); o juiz pode autorizar, a requerimento do credor, o parcelamento do valor da arrematação (§ 1º)."
+   "obs": "Conferido em 30/12/2026 por busca na internet; a página do Planalto não pôde ser aberta neste ambiente. Exibidos literalmente, em reproduções (LegJur e artigo doutrinário): o § 11 e o trecho do § 1º (\"autorizar seja parcelado o pagamento do valor da arrematação, na forma prevista para os parcelamentos administrativos de débitos previdenciários\"). Os incisos I e II vieram em resumo da busca sobre o texto consolidado do Planalto, no mesmo sentido da nota; o § 2º (condições no edital) veio em resumo do Informativo 542 do STJ. Regulamentação: a página de serviços do governo federal lista a Portaria PGFN 1.026, de 20/06/2024, sobre o parcelamento do valor da alienação judicial em execuções fiscais da Procuradoria-Geral da Fazenda Nacional; entrada e número de prestações não foram exibidos: conferir no edital.",
+   "conferencia": "busca",
+   "ref": "Lei 8.212/1991, art. 98, incisos I e II e §§ 1º, 2º e 11",
+   "nota": "Resumo: nas execuções fiscais da dívida ativa (regra estendida à Dívida Ativa da União pelo § 11), o primeiro leilão sai pelo maior lance, não inferior à avaliação, e o segundo por qualquer valor, exceto o vil (incisos I e II); o juiz pode autorizar, a requerimento do credor, o parcelamento do valor da arrematação, na forma prevista para os parcelamentos administrativos de débitos previdenciários (§ 1º), e as condições do parcelamento devem constar do edital do leilão (§ 2º)."
   },
   {
    "id": "lei9393-21-itr-cinco-exercicios",
@@ -1092,9 +1107,9 @@
    "verificado": false,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Só o início do § 3º apareceu literalmente (texto consolidado da Câmara). Hora certa (§ 3º-A) veio em resumo da ferramenta sobre a fonte oficial. A redação VIGENTE do § 4º (edital) NÃO foi confirmada: o que apareceu foi a redação anterior à Lei 14.711/2023 (edital publicado por três dias em jornal de maior circulação local); a redação de 2023 teria passado a admitir edital eletrônico e novos §§ 4º-A a 4º-C: conferir no Planalto. Um resultado (Migalhas, 2025) cita o REsp 1.906.475 como precedente do STJ de que a falta de intimação pessoal para purgar a mora anula a averbação da consolidação: conferir o acórdão. Para o checklist: pedir ao banco ou ao Registro de Imóveis a certidão de intimação e a prova de como foi feita.",
+   "obs": "Atualização de 30/12/2026 (segunda busca na internet, sem abrir a página oficial): o § 3º-A (duas procuras e suspeita motivada de ocultação) e o § 4º (edital por no mínimo três dias em jornal de maior circulação local) apareceram literalmente no texto atualizado da Câmara dos Deputados; segundo a busca, essa é a redação do § 4º dada pela Lei 14.711/2023, sem menção a edital eletrônico (uma das buscas não confirmou que o texto exibido era o vigente). Do § 3º só o início foi exibido. Os §§ 4º-A a 4º-C (entre eles, a presunção de lugar ignorado e o aviso por meio eletrônico previsto em contrato) apareceram em resumo: conferir no Planalto. Há notícia (IRIB) de precedente do STJ que considera nula a intimação por edital sem o esgotamento das outras formas legais, e um resultado (Migalhas, 2025) cita o REsp 1.906.475 sobre falta de intimação pessoal para purgar a mora: conferir os acórdãos. Para o checklist: pedir ao banco ou ao Registro de Imóveis a certidão de intimação e a prova de como foi feita.",
    "ref": "Lei 9.514/1997, art. 26, §§ 3º, 3º-A, 3º-B e 4º (§§ 3º-A e 3º-B incluídos pela Lei 13.465/2017; §§ 3º e 4º alterados pela Lei 14.711/2023)",
-   "nota": "Resumo: a intimação é feita pessoalmente ao devedor e, se houver, ao terceiro fiduciante, podendo ser promovida pelo oficial do Registro de Imóveis, por oficial de Registro de Títulos e Documentos ou pelo correio com aviso de recebimento; havendo suspeita de ocultação depois de duas tentativas, cabe intimação por hora certa (§ 3º-A); estando o destinatário em local ignorado, incerto ou inacessível, cabe intimação por edital (§ 4º)."
+   "nota": "Resumo: a intimação é feita pessoalmente ao devedor e, se houver, ao terceiro fiduciante, podendo ser promovida pelo oficial do Registro de Imóveis, por oficial de Registro de Títulos e Documentos ou pelo correio com aviso de recebimento; havendo suspeita motivada de ocultação depois de duas tentativas, cabe intimação por hora certa (§ 3º-A); estando o destinatário em local ignorado, incerto ou inacessível, cabe intimação por edital, publicado por no mínimo três dias em jornal de maior circulação local, contando-se o prazo para purgar a mora da última publicação (§ 4º)."
   },
   {
    "id": "lei9514-26-par7",
@@ -1346,10 +1361,11 @@
    "ref": "Lei 6.015/1973, art. 195",
    "url": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
    "nota": "Resumo: se o imóvel não estiver matriculado ou registrado em nome do outorgante, o oficial exige a prévia matrícula e o registro do título anterior, para manter a continuidade do registro.",
-   "verificado": false,
+   "verificado": true,
    "controvertido": false,
    "fonte_oficial": true,
-   "obs": "Citado de memória: conferir no texto oficial."
+   "obs": "Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: redação do artigo exibida na republicação atualizada da lei no site da Câmara dos Deputados.",
+   "conferencia": "busca"
   },
   {
    "id": "lrp-225-par3-autos-judiciais",

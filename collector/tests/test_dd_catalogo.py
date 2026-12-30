@@ -219,11 +219,39 @@ def test_referencias_novas_estao_nas_fichas_com_o_estado_da_conferencia():
         assert ficha.get("conferencia") == ("busca" if ficha["status"] == "confirmado" else None), ident
         assert referencias[ident].get("conferencia") == ficha.get("conferencia"), ident
     assert referencias["cnj-cnn-320g-indisponibilidade"]["verificado"] is False
-    assert referencias["lei8212-98"]["verificado"] is False
+    assert referencias["lei8212-98"]["verificado"] is True and referencias["lei8212-98"]["conferencia"] == "busca"
     cat = carregar_catalogo()
     assert "busca" in json.loads(ARQUIVO_REGRAS.read_text(encoding="utf-8"))["legenda"]["conferencia"]
     marcadas = {b["id"] for r in cat.regras for b in r["base_legal"] + r["jurisprudencia"] if b.get("conferencia") == "busca"}
-    assert marcadas == {i for i, f in fichas.items() if f.get("conferencia") == "busca"}
+    usadas = {b["id"] for r in cat.regras for b in r["base_legal"] + r["jurisprudencia"]}
+    assert marcadas == {i for i in usadas if referencias[i].get("conferencia") == "busca"}
+    assert {i for i, f in fichas.items() if f.get("conferencia") == "busca"} <= marcadas
+
+
+def test_conferencia_por_busca_vale_para_todas_as_fichas_e_para_as_referencias_do_gerador():
+    referencias = {r["id"]: r for r in json.loads(ARQUIVO_REGRAS.with_name("referencias.json").read_text(encoding="utf-8"))["referencias"]}
+    nas_fichas = set()
+    for nome in ("verificacao-processo.json", "verificacao-fiduciaria.json", "verificacao-rural.json", "verificacao-ramos.json"):
+        for ficha in json.loads((FICHAS / nome).read_text(encoding="utf-8")):
+            nas_fichas.add(ficha["id"])
+            assert ficha.get("conferencia") in (None, "busca"), ficha["id"]
+            if ficha.get("conferencia") == "busca":
+                # só o que foi confirmado leva o selo, e a observação diz como foi visto
+                assert ficha["status"] == "confirmado" and "busca na internet" in ficha["observacao"], ficha["id"]
+            assert referencias[ficha["id"]]["verificado"] == (ficha["status"] == "confirmado"), ficha["id"]
+            assert referencias[ficha["id"]].get("conferencia") == ficha.get("conferencia"), ficha["id"]
+    # referências escritas no gerador: o selo de busca vem com a observação padronizada
+    for ident, ref in referencias.items():
+        if ident in nas_fichas or ref.get("conferencia") != "busca":
+            continue
+        assert ref["verificado"] is True, ident
+        assert ref["obs"].startswith("Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: "), ident
+    # o que continua a conferir não leva selo e diz por quê
+    pendentes = {i for i, r in referencias.items() if not r["verificado"]}
+    assert pendentes == {"caixa-debitos-venda-online-licitacao", "cc-1322", "cnj-cnn-320g-indisponibilidade",
+                         "cnj-prov-195-2025", "geo-carta-arrematacao", "lei9514-26-par3-4"}
+    for ident in pendentes:
+        assert referencias[ident].get("conferencia") is None and referencias[ident]["obs"], ident
     enderecos = {x["id"]: x for x in json.loads((FICHAS / "verificacao-enderecos.json").read_text(encoding="utf-8"))}
     lista = {i["id"]: i for i in carregar_catalogo().checklist}
     for item, ficha in (("autos_trt2", "end-trt2-consulta"), ("autos_trt15", "end-trt15-consulta"),

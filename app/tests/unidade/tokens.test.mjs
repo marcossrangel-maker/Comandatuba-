@@ -101,12 +101,15 @@ const PARES_DE_TEXTO = [
   ["--atencao-texto", "--atencao-suave"], ["--atencao-texto", "--superficie"],
   ["--ok-texto", "--ok-suave"], ["--ok-texto", "--superficie"], ["--ok", "--superficie"],
   ["--aviso-texto", "--aviso-fundo"], ["--aviso-acao", "--aviso-fundo"],
+  // quadros com texto comum e link sobre fundo de apoio ou de atenção (ex.: "No site do leiloeiro", na tela do imóvel)
+  ["--tinta", "--atencao-suave"], ["--tinta-2", "--atencao-suave"], ["--mata-forte", "--superficie-2"], ["--mata-forte", "--atencao-suave"],
 ];
 
 /** Elementos gráficos (ícones, contorno de campos, município em destaque e ponto da sede) pedem 3:1. */
 const PARES_GRAFICOS = [
   ["--tinta-3", "--papel"], ["--tinta-3", "--superficie"], ["--mapa-destaque", "--mapa-terra"],
   ["--mapa-sede", "--mapa-destaque"], ["--mapa-capital", "--mapa-terra"],
+  ["--ok", "--superficie-2"], ["--atencao", "--atencao-suave"],
 ];
 
 for (const [nomeTema, tema] of [["claro", claro], ["escuro", escuroFixado]]) {

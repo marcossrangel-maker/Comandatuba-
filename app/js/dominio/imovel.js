@@ -520,6 +520,98 @@ export function comProcessoInformado(imovel, pedido) {
   return { ...imovel, processo_informado, ramo, tribunal, ramo_informado: ramo !== doAnuncio.ramo || tribunal !== doAnuncio.tribunal };
 }
 
+/* ------------------------------------------------------------------ conferência na página oficial */
+
+/** Situação do lote como o site do leiloeiro a mostra (mesma lista de garimpo.oficial.base.SITUACOES). */
+export const SITUACOES_OFICIAIS = ["aberto", "em_breve", "encerrado", "arrematado", "sem_lance", "suspenso", "cancelado"];
+
+/** Por que a página não foi lida (mesma lista de garimpo.oficial.aplicar.MOTIVOS). */
+export const MOTIVOS_OFICIAIS = ["bloqueio", "robots", "nao_encontrada", "rede", "layout", "tempo"];
+
+const STATUS_CORRIGIVEIS = ["aberto", "suspenso", "encerrado", "arrematado", "sem_lance", "cancelado"];
+
+const textoLimpo = (v) => (typeof v === "string" ? v.trim() : "");
+const valorPositivo = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+const ausente = (v) => v === null || v === undefined;
+
+/** Um item de `oficial.corrigido`, ou null quando não dá para dizer com segurança o que mudou. */
+function correcaoOficial(item) {
+  if (item === null || typeof item !== "object" || Array.isArray(item)) return null;
+  const { campo, de, para } = item;
+  if (campo === "data") {
+    const lida = (v) => (ausente(v) ? null : deIso(v) === null ? undefined : v.trim());
+    const antes = lida(de);
+    const depois = lida(para);
+    if (antes === undefined || depois === undefined || (antes === null && depois === null)) return null;
+    return { campo, de: antes, para: depois };
+  }
+  if (campo === "lance_min" || campo === "avaliacao") {
+    const depois = valorPositivo(para);
+    if (depois === null || (!ausente(de) && valorPositivo(de) === null)) return null;
+    return { campo, de: ausente(de) ? null : de, para: depois };
+  }
+  if (campo === "status") {
+    if (!STATUS_CORRIGIVEIS.includes(para)) return null;
+    return { campo, de: textoLimpo(de) || null, para };
+  }
+  return null;
+}
+
+/**
+ * Bloco `oficial` do registro: o que o coletor leu na página do lote, no site do leiloeiro. O bloco é opcional.
+ *
+ * Bloco malformado vira null, e o registro continua valendo sem ele. Vale o mesmo para o que muda o sentido
+ * da conferência (`metodo`, `corrigido` e `avisos`): com um deles ilegível o bloco inteiro é descartado, porque
+ * sem ele a tela afirmaria que tudo confere. O que só acrescenta (situação, modalidade, compra imediata,
+ * rótulos e notas) some sozinho quando vem errado.
+ *
+ * `avisos` põem a leitura em dúvida (a tela deixa de afirmar que tudo confere); `notas` só informam
+ * (documento que pede cadastro no site, lance dado em outro sistema).
+ *
+ * @param {unknown} bruto imovel.oficial
+ * @returns {{em: string, site: string, lido: boolean, motivo?: string, metodo?: "presenca", confere?: true,
+ *   situacao?: string, situacao_texto?: string, modalidade?: string, compre_ja?: number,
+ *   corrigido?: {campo: "data" | "lance_min" | "avaliacao" | "status", de: string | number | null, para: string | number | null}[],
+ *   rotulos?: string[], avisos?: string[], notas?: string[]} | null}
+ */
+export function normalizarOficial(bruto) {
+  if (bruto === null || typeof bruto !== "object" || Array.isArray(bruto)) return null;
+  if (typeof bruto.lido !== "boolean" || deIso(bruto.em) === null) return null;
+  const base = { em: bruto.em.trim(), site: textoLimpo(bruto.site), lido: bruto.lido };
+
+  if (!bruto.lido) return { ...base, motivo: MOTIVOS_OFICIAIS.includes(bruto.motivo) ? bruto.motivo : "" };
+
+  if (!ausente(bruto.metodo)) {
+    if (bruto.metodo !== "presenca") return null;
+    return bruto.confere === true ? { ...base, metodo: "presenca", confere: true } : { ...base, metodo: "presenca" };
+  }
+
+  const lista = (v) => (ausente(v) ? [] : Array.isArray(v) ? v : null);
+  const corrigidos = lista(bruto.corrigido);
+  const avisos = lista(bruto.avisos);
+  if (corrigidos === null || avisos === null || avisos.some((a) => typeof a !== "string")) return null;
+  const corrigido = corrigidos.map(correcaoOficial);
+  if (corrigido.includes(null)) return null;
+
+  const bloco = { ...base };
+  if (SITUACOES_OFICIAIS.includes(bruto.situacao)) bloco.situacao = bruto.situacao;
+  if (textoLimpo(bruto.situacao_texto)) bloco.situacao_texto = textoLimpo(bruto.situacao_texto);
+  if (textoLimpo(bruto.modalidade)) bloco.modalidade = textoLimpo(bruto.modalidade);
+  if (valorPositivo(bruto.compre_ja) !== null) bloco.compre_ja = bruto.compre_ja;
+  if (corrigido.length) bloco.corrigido = corrigido;
+  if (Array.isArray(bruto.rotulos) && bruto.rotulos.length && bruto.rotulos.every((r) => typeof r === "string")) {
+    bloco.rotulos = bruto.rotulos.map((r) => r.trim());
+  }
+  const comTexto = avisos.map((a) => a.trim()).filter(Boolean);
+  if (comTexto.length) bloco.avisos = comTexto;
+  const notas = (Array.isArray(bruto.notas) ? bruto.notas : [])
+    .filter((n) => typeof n === "string")
+    .map((n) => n.trim())
+    .filter((n) => n && !comTexto.includes(n));
+  if (notas.length) bloco.notas = notas.slice(0, 3);
+  return bloco;
+}
+
 /* ------------------------------------------------------------------ origem de um sinal */
 
 /**

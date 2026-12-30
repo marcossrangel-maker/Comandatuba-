@@ -15,7 +15,7 @@
 import { ambiente, fotoValida, urlDoApp, urlSegura, usar } from "./plataforma.js";
 import { capaDoImovel, lerColecaoDeDados, montarColeta } from "./dados-banco.js";
 import { comAbsorvidos } from "./reunidos.js";
-import { paraIso } from "../dominio/imovel.js";
+import { normalizarOficial, paraIso } from "../dominio/imovel.js";
 
 const LIMITE_REMOTO_MS = 6000;
 const LIMITE_EMBUTIDO_MS = 20000;
@@ -28,7 +28,8 @@ const RE_ID = /^[a-z0-9-]+$/;
 /**
  * @typedef {object} DadosCarregados
  * @property {"ok" | "erro"} fase
- * @property {object[]} imoveis imóveis válidos (campos de Imovel.para_dict, com pracas, sinais, fotos e docs sempre como listas)
+ * @property {object[]} imoveis imóveis válidos (campos de Imovel.para_dict, com pracas, sinais, fotos e docs sempre como listas
+ *   e `oficial` já conferido por normalizarOficial, ou null)
  * @property {Map<string, object>} porId também acha, pelo id antigo, o anúncio que foi reunido a outro (ver reunidos.js)
  * @property {object | null} meta conteúdo de meta.json, ou null se não pôde ser lido
  * @property {object[]} mudancas histórico (vazio quando o arquivo falta)
@@ -103,6 +104,7 @@ export function normalizarImovel(bruto) {
     relacionados: listaDeTextos(bruto.relacionados).filter((id) => RE_ID.test(id)),
     nota_fatores: listaDeObjetos(bruto.nota_fatores),
     sinais_trechos: objetoOuVazio(bruto.sinais_trechos),
+    oficial: normalizarOficial(bruto.oficial),
     capa: null,
   };
 }

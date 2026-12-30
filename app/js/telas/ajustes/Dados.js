@@ -1,4 +1,4 @@
-/** Ajustes, seção Dados: última atualização, situação das fontes e pedido de nova coleta. */
+/** Ajustes, seção Dados: última atualização, situação das fontes, conferência nas páginas dos leiloeiros e pedido de nova coleta. */
 import { html, useEffect, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { colecao } from "../../nucleo/armazenamento.js";
@@ -8,7 +8,7 @@ import { paraIso } from "../../dominio/imovel.js";
 import { Botao } from "../../ui/Botao.js";
 import { Esqueleto } from "../../ui/Esqueleto.js";
 import { Icone } from "../../ui/icones.js";
-import { fraseDosTotais, haQuanto, situacaoDasFontes } from "./fontes.js";
+import { fraseDasPaginasOficiais, fraseDosTotais, haQuanto, situacaoDasFontes } from "./fontes.js";
 
 const FONTES_VISIVEIS = 4;
 
@@ -24,10 +24,19 @@ function Fonte({ fonte }) {
   </li>`;
 }
 
+/** Uma linha com a conferência nas páginas dos leiloeiros; nada quando a coleta não trouxe o resumo. */
+function PaginasOficiais({ meta }) {
+  const frase = fraseDasPaginasOficiais(meta?.oficial);
+  return frase ? html`<p class="ajustes-apoio" data-teste="paginas-oficiais">${frase}</p>` : null;
+}
+
 function Fontes({ meta }) {
   const [todas, definirTodas] = useState(false);
   const { fontes, comProblema } = situacaoDasFontes(meta?.fontes);
-  if (fontes.length === 0) return html`<p class="ajustes-apoio" data-teste="sem-fontes">A última coleta não informou a situação das fontes.</p>`;
+  if (fontes.length === 0) {
+    return html`<p class="ajustes-apoio" data-teste="sem-fontes">A última coleta não informou a situação das fontes.</p>
+      <${PaginasOficiais} meta=${meta} />`;
+  }
   // As com problema vêm primeiro e nunca ficam escondidas.
   const limite = Math.max(FONTES_VISIVEIS, comProblema);
   const visiveis = todas ? fontes : fontes.slice(0, limite);
@@ -44,6 +53,7 @@ function Fontes({ meta }) {
           ${todas ? "Mostrar menos" : `Ver as ${fontes.length} fontes`}
         <//>`
       : null}
+    <${PaginasOficiais} meta=${meta} />
   </div>`;
 }
 

@@ -27,6 +27,11 @@ FONTES_EXEMPLO = {
     "exemplo-judicial": "Judicial Exemplo",
 }
 
+# Conferência na página do leiloeiro (bloco ``oficial``): nome de um site com leitor próprio e domínio de
+# um site sem leitor, ambos fictícios.
+SITE_EXEMPLO = "Leilões Exemplo"
+DOMINIO_EXEMPLO = "exemplo.invalid"
+
 DUPLICATAS = 6
 LIMITE_PERTO_KM = 250
 FRACAO_PERTO = 0.70
@@ -558,3 +563,87 @@ def acrescentar_divergencias(imoveis: list[Imovel], agora: datetime) -> Optional
         imoveis[posicao] = novo
         return novo
     return None
+
+
+def _proxima_praca(imovel: Imovel, agora: datetime) -> Optional[Praca]:
+    futuras = [p for p in imovel.pracas if p.data and de_iso(p.data) >= agora]
+    return min(futuras, key=lambda p: (de_iso(p.data), p.n)) if futuras else None
+
+
+def _um_tanto_acima(valor: float) -> float:
+    """Cerca de 10% acima, em centenas inteiras e nunca igual ao próprio valor."""
+    return valor + max(100.0, _arredondar(valor * 0.1))
+
+
+def acrescentar_conferencias(imoveis: list[Imovel], agora: datetime) -> Optional[dict]:
+    """Dá a alguns imóveis o bloco ``oficial``, um para cada estado da conferência na página do leiloeiro.
+
+    Os estados: conferido sem correção, lance mínimo corrigido, conferência simples (site sem leitor
+    próprio), site que não permite leitura automática e página não encontrada, nesta ordem, para os
+    primeiros anúncios abertos com praça futura e preço que ainda não tenham outro anúncio reunido
+    (esses ficam para :func:`acrescentar_divergencias`); compra imediata com nomes próprios para as
+    datas, para um leilão extrajudicial de duas datas; e lote que o site dá como arrematado. Com
+    poucos registros, os estados que não acham um imóvel ficam de fora.
+
+    Não usa números aleatórios e só mexe no campo ``oficial``: os valores do registro já são os da
+    página, e o que a base de terceiros dizia antes é inventado a partir deles. Devolve o resumo da
+    rodada, no formato de ``meta.oficial`` (ou ``None`` se nenhum registro serve).
+    """
+    em = iso(agora)
+    aberto = {"situacao": "aberto", "situacao_texto": "Aberto para lances"}
+
+    def lido(**campos: Any) -> dict:
+        return {"em": em, "site": SITE_EXEMPLO, "lido": True, **campos}
+
+    def nao_lido(motivo: str) -> dict:
+        return {"em": em, "site": DOMINIO_EXEMPLO, "lido": False, "motivo": motivo}
+
+    def lance(posicao: int) -> float:
+        return _proxima_praca(imoveis[posicao], agora).lance_min
+
+    livres = [posicao for posicao, im in enumerate(imoveis)
+              if im.status == "aberto" and not im.outras_fontes
+              and (praca := _proxima_praca(im, agora)) is not None and praca.lance_min]
+    em_ciclos = next((posicao for posicao in livres
+                      if imoveis[posicao].modalidade == "extrajudicial" and len(imoveis[posicao].pracas) == 2), None)
+    if em_ciclos is not None:
+        livres.remove(em_ciclos)
+
+    montagens = (
+        lambda posicao: lido(**aberto),
+        lambda posicao: lido(**aberto, corrigido=[
+            {"campo": "lance_min", "de": _um_tanto_acima(lance(posicao)), "para": lance(posicao)}]),
+        lambda posicao: {"em": em, "site": DOMINIO_EXEMPLO, "lido": True, "metodo": "presenca", "confere": True},
+        lambda posicao: nao_lido("bloqueio"),
+        lambda posicao: nao_lido("nao_encontrada"),
+    )
+    blocos = {posicao: montar(posicao) for posicao, montar in zip(livres, montagens)}
+    if em_ciclos is not None:
+        blocos[em_ciclos] = lido(**aberto, modalidade="Venda Direta", rotulos=["1º Ciclo", "2º Ciclo"],
+                                 compre_ja=_um_tanto_acima(lance(em_ciclos)))
+    arrematado = next((posicao for posicao, im in enumerate(imoveis) if im.status == "arrematado"), None)
+    if arrematado is not None:
+        blocos[arrematado] = lido(situacao="arrematado", situacao_texto="Arrematado",
+                                  corrigido=[{"campo": "status", "de": "aberto", "para": "arrematado"}])
+    if not blocos:
+        return None
+
+    for posicao, bloco in blocos.items():
+        novo = copy.deepcopy(imoveis[posicao])
+        novo.oficial = bloco
+        imoveis[posicao] = novo
+
+    nao_lidos: dict[str, int] = {}
+    for bloco in blocos.values():
+        if not bloco["lido"]:
+            nao_lidos[bloco["motivo"]] = nao_lidos.get(bloco["motivo"], 0) + 1
+    resumo: dict[str, Any] = {
+        "tentados": len(blocos),
+        "lidos": sum(bloco["lido"] for bloco in blocos.values()),
+        "corrigidos": sum(bool(bloco.get("corrigido")) for bloco in blocos.values()),
+        "fechados": sum(bloco.get("situacao") == "arrematado" for bloco in blocos.values()),
+    }
+    if nao_lidos:
+        resumo["nao_lidos"] = dict(sorted(nao_lidos.items()))
+    resumo["segundos"] = round(2.3 * len(blocos), 1)
+    return resumo

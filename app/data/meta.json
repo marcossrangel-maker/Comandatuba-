@@ -20,5 +20,16 @@
    "duracao_s": 0.1
   }
  ],
- "exemplo": true
+ "exemplo": true,
+ "oficial": {
+  "tentados": 7,
+  "lidos": 5,
+  "corrigidos": 2,
+  "fechados": 1,
+  "nao_lidos": {
+   "bloqueio": 1,
+   "nao_encontrada": 1
+  },
+  "segundos": 16.1
+ }
 }

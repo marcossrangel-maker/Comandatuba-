@@ -1,4 +1,4 @@
-/** Leilão: situação, linha do tempo das praças, avaliação, condições, Justiça e lembrete no calendário. */
+/** Leilão: situação, linha do tempo das praças, conferência no site do leiloeiro, avaliação, condições, Justiça e lembrete no calendário. */
 import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
@@ -22,6 +22,7 @@ import {
   termoDaModalidade,
   termoDoEvento,
 } from "./calculos.js";
+import { Oficial } from "./Oficial.js";
 import { OutroLance } from "./OutraData.js";
 import { TalvezTermo } from "./Termos.js";
 import { repartirRegras } from "./regras-do-ramo.js";
@@ -144,7 +145,8 @@ function RegrasDoRamo({ imovel }) {
 
 /** @param {{imovel: object, situacao: object, prazo: object, agora: number}} props prazo: prazoDe() */
 export function Leilao({ imovel, situacao: s, prazo, agora }) {
-  const itens = linhaDoTempo(imovel, agora).map((i) => ({ ...i, termo: termoDoEvento(imovel, i.praca) }));
+  // Nome dado pelo site ("1º Ciclo") não leva a explicação de praça do glossário.
+  const itens = linhaDoTempo(imovel, agora).map((i) => ({ ...i, termo: i.doSite ? "" : termoDoEvento(imovel, i.praca) }));
   const temAvaliacao = typeof imovel.avaliacao === "number" && imovel.avaliacao > 0;
   const condicao = (valor) => (valor ? "Aceita, segundo o anúncio" : "Não aceita, segundo o anúncio");
   const lembrar = s.status === "aberto" && prazo.quando !== null;
@@ -175,6 +177,7 @@ export function Leilao({ imovel, situacao: s, prazo, agora }) {
           <p class="texto-apoio">O anúncio não informa ${venda ? "prazo" : "data"}.</p>
         </div>`}
     <${PracaUnica} imovel=${imovel} situacao=${s} />
+    <${Oficial} imovel=${imovel} agora=${agora} />
     ${lembrar ? html`<${Lembrete} imovel=${imovel} ...${eventoDoPrazo(s, prazo)} agora=${agora} />` : null}
     <dl class="detalhe-linhas">
       <${Linha}

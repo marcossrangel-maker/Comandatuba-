@@ -59,6 +59,8 @@ class PaginaOficial:
     descricao: str = ""                         # só a descrição DESTE lote (nunca menus, rodapé ou outros lotes)
     documentos: list[DocumentoOficial] = field(default_factory=list)
     avisos: list[str] = field(default_factory=list)   # o que o leitor esperava achar e não achou
+    # o que vale saber e não põe a leitura em dúvida: documentos que pedem cadastro, lance em outro sistema
+    notas: list[str] = field(default_factory=list)
 
 
 class Leitor(Protocol):

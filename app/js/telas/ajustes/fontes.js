@@ -1,4 +1,7 @@
-/** Situação das fontes da coleta (meta.fontes), totais da última atualização e idade dos dados. Funções puras. */
+/**
+ * Situação das fontes da coleta (meta.fontes), conferência nas páginas dos leiloeiros (meta.oficial), totais da
+ * última atualização e idade dos dados. Funções puras.
+ */
 import { contar, filtroPadrao } from "../../dominio/filtros.js";
 import { deIso, diaDeBrasilia, instante, statusEfetivo } from "../../dominio/imovel.js";
 import { nomeDaFonte } from "../../dominio/fontes.js";
@@ -55,6 +58,56 @@ export function fraseDosTotais({ meta, imoveis, agora }) {
     `${n(contar(imoveis, filtroPadrao(), agora))} no filtro padrão`,
   ];
   return `${partes.filter(Boolean).join(", ")}.`;
+}
+
+/** Por que uma página não foi lida, em palavras. `bloqueio` e `robots` contam juntos: o site não permite. */
+const PAGINAS_NAO_LIDAS = [
+  [["bloqueio", "robots"], (n) => `${n === 1 ? "não permite" : "não permitem"} leitura automática`],
+  [["nao_encontrada"], (n) => (n === 1 ? "não encontrada" : "não encontradas")],
+  [["rede"], () => "sem resposta"],
+  [["tempo"], (n) => `${n === 1 ? "ficou" : "ficaram"} para a próxima atualização`],
+  [["layout"], () => "com formato não reconhecido"],
+];
+
+/**
+ * A conferência nas páginas dos leiloeiros (meta.oficial), em uma linha: quantas foram lidas, por que as outras
+ * não foram e o que a leitura mudou. Coleta que não passou por essa etapa não traz o resumo.
+ * @param {unknown} oficial meta.oficial: {tentados, lidos, corrigidos, fechados, reaproveitados?, nao_lidos?, sem_acesso?}
+ * @returns {string} "" sem resumo válido ou sem anúncio aberto para conferir
+ */
+export function fraseDasPaginasOficiais(oficial) {
+  if (oficial === null || typeof oficial !== "object" || Array.isArray(oficial)) return "";
+  const tentados = inteiro(oficial.tentados);
+  const lidos = inteiro(oficial.lidos);
+  if (!tentados || lidos === null || lidos > tentados) return "";
+  if (oficial.sem_acesso === true || lidos === 0) return "As páginas dos leiloeiros não puderam ser lidas nesta atualização.";
+
+  const n = (v) => numero(v, 0);
+  const naoLidos = oficial.nao_lidos !== null && typeof oficial.nao_lidos === "object" && !Array.isArray(oficial.nao_lidos) ? oficial.nao_lidos : {};
+  const conhecidos = PAGINAS_NAO_LIDAS.flatMap(([motivos]) => motivos);
+  const soma = (motivos) => motivos.reduce((total, motivo) => total + (inteiro(naoLidos[motivo]) ?? 0), 0);
+  const outros = soma(Object.keys(naoLidos).filter((motivo) => !conhecidos.includes(motivo)));
+  const motivos = [
+    ...PAGINAS_NAO_LIDAS.map(([chaves, dizer]) => [soma(chaves), dizer]),
+    [outros, () => "por outro motivo"],
+  ]
+    .filter(([quantas]) => quantas > 0)
+    .map(([quantas, dizer]) => `${n(quantas)} ${dizer(quantas)}`);
+  const frases = [
+    `Páginas dos leiloeiros: ${n(lidos)} de ${n(tentados)} ${lidos === 1 ? "conferida" : "conferidas"} nesta atualização${motivos.length ? ` (${motivos.join(", ")})` : ""}.`,
+  ];
+
+  const reaproveitados = inteiro(oficial.reaproveitados) ?? 0;
+  if (reaproveitados > 0) frases.push(`Em ${n(reaproveitados)} das páginas não lidas vale a conferência anterior.`);
+
+  const corrigidos = inteiro(oficial.corrigidos);
+  const fechados = inteiro(oficial.fechados);
+  const comCorrecao = corrigidos ? `${n(corrigidos)} ${corrigidos === 1 ? "anúncio teve" : "anúncios tiveram"} dado corrigido` : "";
+  if (comCorrecao && fechados) frases.push(`${comCorrecao} e ${n(fechados)} ${fechados === 1 ? "foi fechado" : "foram fechados"} no site.`);
+  else if (comCorrecao) frases.push(`${comCorrecao}.`);
+  else if (fechados) frases.push(`${n(fechados)} ${fechados === 1 ? "anúncio foi fechado" : "anúncios foram fechados"} no site.`);
+  else if (corrigidos === 0 && fechados === 0) frases.push("Nenhum anúncio precisou de correção.");
+  return frases.join(" ");
 }
 
 /** "hoje", "ontem" ou "há 5 dias", em dias de calendário de Brasília. */

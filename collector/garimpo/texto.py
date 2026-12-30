@@ -37,6 +37,8 @@ __all__ = [
     "extrair_ccir",
     "extrair_cib",
     "detectar_ocupacao",
+    "mascarar_documentos",
+    "tem_documento_pessoal",
     "HA_POR_ALQUEIRE_PAULISTA",
     "HA_POR_ALQUEIRE_MINEIRO",
 ]
@@ -1386,3 +1388,52 @@ def detectar_ocupacao(texto: Any) -> Optional[str]:
     if forca["ocupado"] == forca["desocupado"]:
         return None
     return "ocupado" if forca["ocupado"] > forca["desocupado"] else "desocupado"
+
+
+# --------------------------------------------------------------------------- #
+# Dados pessoais
+# --------------------------------------------------------------------------- #
+
+_RE_CPF = re.compile(r"(?<![\d./-])\d{3}[. ]\d{3}[. ]\d{3}[-. /]\d{2}(?![\d])(?![.,/-]\d)")
+_RE_CNPJ = re.compile(r"(?<![\d./-])\d{2}[. ]?\d{3}[. ]?\d{3} ?/ ?\d{4} ?-? ?\d{2}(?!\d)")
+_RE_DOC_ROTULADO = re.compile(
+    r"(?i)\b(?:cpf|cnpj|c\.p\.f\.?|c\.n\.p\.j\.?|cic)(?:\s*/\s*m[fe])?(?:\s*\(\s*m[fe]\s*\))?"
+    r"\s*(?:sob\s+)?(?:o\s+)?(?:n[º°o.]*\s*)?[:\-]?\s*(\d[\d./\- ]{7,20}\d)"
+)
+_RE_RG = re.compile(
+    r"(?i)\b(?:rg|r\.g\.|c[ée]dula\s+de\s+identidade|identidade)(?:\s*/?\s*ssp\s*/?\s*[a-z]{2})?"
+    r"\s*(?:n[º°o.]*\s*)?[:\-]?\s*(\d[\d.\-/ ]{4,14}[\dxX])"
+)
+
+
+def _apagar_digitos(trecho: str) -> str:
+    return re.sub(r"[0-9xX]", "*", trecho)
+
+
+def _mascarar_uma_vez(texto: str) -> str:
+    for padrao in (_RE_CNPJ, _RE_CPF):
+        texto = padrao.sub(lambda m: _apagar_digitos(m.group(0)), texto)
+    for padrao in (_RE_DOC_ROTULADO, _RE_RG):
+        texto = padrao.sub(
+            lambda m: m.group(0)[: m.start(1) - m.start(0)] + _apagar_digitos(m.group(1)), texto
+        )
+    return texto
+
+
+def mascarar_documentos(texto: str) -> str:
+    """Troca os dígitos de CPF, CNPJ e RG por ``*``, sem mudar o comprimento do texto.
+
+    Aplicar de novo ao resultado não muda nada: quem confere um texto guardado pode comparar
+    ``mascarar_documentos(t) == t`` (é o que o validador faz).
+    """
+    for _ in range(4):  # um número colado em outro só aparece depois que o primeiro é apagado
+        novo = _mascarar_uma_vez(texto)
+        if novo == texto:
+            break
+        texto = novo
+    return texto
+
+
+def tem_documento_pessoal(texto: object) -> bool:
+    """O texto ainda traz CPF, CNPJ ou RG com os dígitos à mostra?"""
+    return isinstance(texto, str) and mascarar_documentos(texto) != texto

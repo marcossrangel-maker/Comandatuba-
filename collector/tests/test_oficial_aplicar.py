@@ -276,3 +276,26 @@ def test_reaproveitar_mantem_o_que_o_site_tinha_fixado():
     assert [d.url for d in novo.docs] == ["https://arquivos.test/m.pdf"]
     assert novo.oficial == antigo.oficial and novo.oficial["em"] == iso(AGORA - timedelta(hours=30))
     assert hoje.oficial is None and hoje.pracas[0].lance_min == 1_000_000.0
+
+
+# ----- notas: informam, não põem a leitura em dúvida ------------------------------------------
+
+def test_notas_da_pagina_vao_para_o_bloco_sem_virar_aviso():
+    pagina = PaginaOficial(
+        site="Site Exemplo", situacao="aberto",
+        pracas=[PracaOficial(n=1, data=AGORA + timedelta(days=10), lance_min=500000.0)],
+        avisos=["A página não deixa clara a situação do lote."],
+        notas=["Só abrem com cadastro no site: Matrícula do Imóvel.", "", "Só abrem com cadastro no site: Matrícula do Imóvel.",
+               "A página manda dar o lance em outro sistema.", "x" * 400, "quinta nota"],
+    )
+    bloco = aplicar(imovel(), pagina, AGORA).oficial
+    assert bloco["avisos"] == ["A página não deixa clara a situação do lote."]
+    assert bloco["notas"][:2] == ["Só abrem com cadastro no site: Matrícula do Imóvel.",
+                                  "A página manda dar o lance em outro sistema."]
+    assert len(bloco["notas"]) == 3 and all(len(n) <= 160 for n in bloco["notas"])
+
+
+def test_sem_notas_o_bloco_nao_ganha_o_campo():
+    pagina = PaginaOficial(site="Site Exemplo", situacao="aberto",
+                           pracas=[PracaOficial(n=1, data=AGORA + timedelta(days=10), lance_min=500000.0)])
+    assert "notas" not in aplicar(imovel(), pagina, AGORA).oficial

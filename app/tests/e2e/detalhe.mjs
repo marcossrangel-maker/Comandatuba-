@@ -1,6 +1,6 @@
 /**
  * Detalhe do imóvel: fluxo principal nos modos web e artefato, claro e escuro, em 360 e 1280 px, mais alertas com
- * procedência, data de outro anúncio, painel de acompanhamento, calculadora de custos, pedido de análise, processo informado, estados de carregando, vazio, erro, fotos com falha, catálogo de regras fora do ar e imóvel inexistente.
+ * procedência, data de outro anúncio, conferência na página do leiloeiro, painel de acompanhamento, calculadora de custos, pedido de análise, processo informado, estados de carregando, vazio, erro, fotos com falha, catálogo de regras fora do ar e imóvel inexistente.
  * Rodar: node app/tests/e2e/detalhe.mjs        (imagens em app/tests/saida/, prefixo "detalhe-")
  */
 import assert from "node:assert/strict";
@@ -1128,6 +1128,222 @@ async function acompanhamento({ abrir }, tema, tela) {
   await fechar();
 }
 
+// Conferência na página do leiloeiro: o que os dados de demonstração trazem no bloco `oficial`, lido às 7h do
+// dia do relógio dos testes. `frases` é o quadro inteiro, entre o título e o link.
+const LIDA_HOJE = "hoje, às 7h";
+const CONFERIDO = `Conferido na página do leiloeiro (Leilões Exemplo) ${LIDA_HOJE}: data, valor e situação conferem.`;
+const CORRIGIDO = `Conferido na página do leiloeiro (Leilões Exemplo) ${LIDA_HOJE}. A base de terceiros trazia dado diferente: vale o do leiloeiro, que é o que esta tela mostra.`;
+const ABERTO_NO_SITE = "Situação no site: Aberto para lances.";
+const OFICIAIS = [
+  { id: "demo-016", estado: "conferido", tom: "ok", frases: [CONFERIDO, ABERTO_NO_SITE], datas: ["1ª praça", "2ª praça"] },
+  {
+    id: "demo-018",
+    estado: "corrigido",
+    tom: "atencao",
+    frases: [CORRIGIDO, "Lance mínimo: a base de terceiros informava R$ 363.000,00; a página do leiloeiro mostra R$ 330.000,00.", ABERTO_NO_SITE],
+  },
+  {
+    id: "demo-008",
+    estado: "conferido",
+    tom: "ok",
+    frases: [CONFERIDO, ABERTO_NO_SITE, "No site, a venda aparece como: Venda Direta.", "Compra imediata no site: R$ 979.000,00."],
+    datas: ["1º Ciclo", "2º Ciclo"],
+  },
+  {
+    id: "demo-014",
+    estado: "presenca",
+    tom: "ok",
+    frases: ["A data e o valor deste anúncio aparecem na página do leiloeiro (conferência simples, sem leitura campo a campo).", `Página de example.com aberta ${LIDA_HOJE}.`],
+  },
+  {
+    id: "demo-002",
+    estado: "vedado",
+    tom: "neutro",
+    frases: ["O site do leiloeiro não permite leitura automática. Confira a data e o valor direto na página.", `Tentativa de leitura em example.com ${LIDA_HOJE}.`],
+  },
+  {
+    id: "demo-010",
+    estado: "nao_encontrada",
+    tom: "atencao",
+    origem: true, // licitação sem leiloeiro: a página é a "de origem"
+    frases: ["A página do anúncio não foi encontrada no site de origem: ele pode ter sido retirado. Confira antes de se programar.", `Tentativa de leitura em example.com ${LIDA_HOJE}.`],
+  },
+  { id: "demo-012", estado: "corrigido", tom: "atencao", frases: [CORRIGIDO, "O site do leiloeiro dá o lote como arrematado."] },
+];
+
+/** Texto à vista de cada parte do quadro "No site do leiloeiro" (título, frases e link), na ordem em que aparecem. */
+const partesDoOficial = (pagina) =>
+  pagina.locator(t("oficial")).evaluate((quadro) =>
+    [...quadro.querySelectorAll("h3, p, li, a")].map((el) => {
+      const copia = el.cloneNode(true);
+      copia.querySelectorAll(".so-leitor").forEach((x) => x.remove());
+      return copia.textContent.replace(/\s+/g, " ").trim();
+    }),
+  );
+
+/** Nome de cada data na lista das praças, sem o que só o leitor de tela ouve. */
+const nomesDasDatas = (pagina) =>
+  pagina.locator(".detalhe-pracas .detalhe-praca-topo > strong").evaluateAll((nomes) =>
+    nomes.map((el) => {
+      const copia = el.cloneNode(true);
+      copia.querySelectorAll(".so-leitor").forEach((x) => x.remove());
+      return copia.textContent.replace(/\s+/g, " ").trim();
+    }),
+  );
+
+/** O quadro dos dados de demonstração, estado por estado: texto, lugar na tela, link, nomes das datas e medidas. */
+async function oficial({ abrir }, tema, tela) {
+  const sufixo = `${tela.width}-${tema === "dark" ? "escuro" : "claro"}`;
+  for (const caso of OFICIAIS) {
+    const onde = `oficial ${caso.id} ${sufixo}`;
+    const { pagina, problemas, foto, fechar } = await abrir({ tema, tela, hash: `#imovel-${caso.id}` });
+    const quadro = pagina.locator(t("oficial"));
+    await quadro.waitFor();
+    const de = caso.origem ? "de origem" : "do leiloeiro";
+    assert.deepEqual(await partesDoOficial(pagina), [`No site ${de}`, ...caso.frases, `Abrir a página ${de}`], onde);
+    assert.equal(await quadro.getAttribute("data-estado"), caso.estado, onde);
+    assert.match(await quadro.getAttribute("class"), new RegExp(`detalhe-oficial-${caso.tom}$`), onde);
+    // Um quadro só, na seção do leilão: depois das datas e antes das linhas de avaliação.
+    assert.equal(await quadro.count(), 1, onde);
+    assert.equal(await pagina.locator(`${t("secao-leilao")} > .detalhe-pracas ~ ${t("oficial")} ~ .detalhe-linhas`).count(), 1, onde);
+    // O link leva ao anúncio, em outra janela.
+    const link = pagina.locator(t("oficial-link"));
+    assert.equal(await link.getAttribute("href"), BASE.find((i) => i.id === caso.id).url, onde);
+    assert.equal(await link.getAttribute("target"), "_blank", onde);
+    assert.equal(await link.getAttribute("rel"), "noopener noreferrer", onde);
+    if (caso.datas) assert.deepEqual(await nomesDasDatas(pagina), caso.datas, onde);
+    await conferirTela(pagina, onde);
+    await quadro.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await foto(`detalhe-oficial-${caso.id.replace("demo-", "")}-${caso.estado}-${sufixo}`);
+    assert.deepEqual(problemas, [], onde);
+    await fechar();
+  }
+}
+
+/** O que os dados de demonstração não trazem: registro sem o bloco, bloco malformado, leitura antiga, avisos e nomes fora de medida. */
+async function oficialVariado({ abrir }) {
+  const { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENO, hash: "#imovel-demo-007" });
+  await pagina.waitForSelector(t("praca-proxima"));
+  await pagina.waitForFunction(() => !document.querySelector(".detalhe-conteudo .esqueleto"));
+  assert.equal(await pagina.locator(t("oficial")).count(), 0, "registro sem o bloco não mostra o quadro");
+  assert.deepEqual(await nomesDasDatas(pagina), ["1ª praça", "2ª praça"]);
+
+  /** Serve demo-016 com outro bloco `oficial` e espera a tela: `estado` null quer dizer "sem quadro". */
+  const com = async (bloco, estado, mudar = () => {}) => {
+    await pagina.goto(pagina.url().replace(/#.*/, "#imovel-demo-016"));
+    await comImoveis(pagina, (lista) => {
+      const x = lista.find((i) => i.id === "demo-016");
+      if (bloco === undefined) delete x.oficial;
+      else x.oficial = bloco;
+      mudar(x);
+      return lista;
+    });
+    await pagina.waitForSelector(t("praca-proxima"));
+    await pagina.waitForFunction(() => !document.querySelector(".detalhe-conteudo .esqueleto"));
+    if (estado === null) await pagina.waitForFunction((s) => !document.querySelector(s), t("oficial"));
+    else await pagina.waitForSelector(`${t("oficial")}[data-estado="${estado}"]`);
+  };
+  const LIDO = { em: "2026-12-29T07:00:00-03:00", site: "Leilões Exemplo", lido: true };
+
+  // Malformado: o quadro some, o resto da página fica e as datas seguem com o nome comum.
+  for (const ruim of [
+    "conferido",
+    { ...LIDO, em: "ontem cedo" },
+    { ...LIDO, lido: "sim" },
+    { ...LIDO, metodo: "adivinhacao" },
+    { ...LIDO, corrigido: [{ campo: "lance_min", de: 1, para: "barato" }], rotulos: ["1º Ciclo", "2º Ciclo"] },
+  ]) {
+    await com(ruim, null);
+    assert.equal(await pagina.locator(t("oficial")).count(), 0, JSON.stringify(ruim));
+    assert.deepEqual(await nomesDasDatas(pagina), ["1ª praça", "2ª praça"], JSON.stringify(ruim));
+    assert.match(await pagina.locator(t("praca-proxima")).innerText(), /R\$\s2\.500\.000,00/);
+    assert.equal(await pagina.locator(t("secao-documentos")).count(), 1);
+  }
+
+  // Nomes do site: só valem com um para cada data; nome vazio deixa aquela data com o nome comum.
+  // Sem a situação no bloco, a frase só afirma a data e o valor.
+  const explicadas = pagina.locator(".detalhe-pracas .detalhe-praca-topo > strong .termo");
+  await com({ ...LIDO, rotulos: ["1º Ciclo"] }, "conferido");
+  assert.deepEqual(await nomesDasDatas(pagina), ["1ª praça", "2ª praça"]);
+  assert.equal(await explicadas.count(), 2);
+  assert.deepEqual(await partesDoOficial(pagina), [
+    "No site do leiloeiro",
+    `Conferido na página do leiloeiro (Leilões Exemplo) ${LIDA_HOJE}: data e valor conferem.`,
+    "Abrir a página do leiloeiro",
+  ]);
+  await com({ ...LIDO, rotulos: ["1º Encerramento", ""] }, "conferido");
+  assert.deepEqual(await nomesDasDatas(pagina), ["1º Encerramento", "2ª praça"]);
+  assert.equal(await explicadas.count(), 1, "o nome dado pelo site não leva a explicação de praça");
+
+  // Leitura de ontem e leitura antiga (mais de 48 horas).
+  await com({ ...LIDO, em: "2026-12-28T06:21:00-03:00", situacao: "aberto" }, "conferido");
+  assert.match(await pagina.locator(t("oficial-frase")).innerText(), /^Conferido na página do leiloeiro \(Leilões Exemplo\) ontem, às 6h21: data, valor e situação conferem\.$/);
+  assert.equal(await pagina.locator(t("oficial-antiga")).count(), 0);
+  await com({ ...LIDO, em: "2026-12-26T06:21:00-03:00", situacao: "aberto" }, "conferido");
+  assert.match(await pagina.locator(t("oficial-frase")).innerText(), /^Conferido na página do leiloeiro \(Leilões Exemplo\) em 26\/12: data, valor e situação conferem\.$/);
+  assert.equal(await pagina.locator(t("oficial-antiga")).innerText(), "Esta conferência tem mais de dois dias: a página pode ter mudado desde então.");
+  assert.match(await pagina.locator(t("oficial")).getAttribute("class"), /detalhe-oficial-neutro$/, "conferência antiga não leva o tom de acerto");
+  await conferirTela(pagina, "oficial: leitura antiga");
+  await pagina.locator(t("oficial")).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await foto("detalhe-oficial-antiga");
+
+  // Aviso do leitor: a tela mostra cada um e não afirma que tudo confere. Várias correções: uma linha para cada.
+  const avisos = [
+    "A página do leiloeiro só mostra datas que já passaram e não diz se o lote foi encerrado. Confira no site se ele ainda está à venda.",
+    "O lance mínimo lido na página do leiloeiro difere demais do informado pela fonte e não foi usado.",
+  ];
+  await com({ ...LIDO, situacao: "aberto", situacao_texto: "Aberto para lances", avisos }, "lido");
+  assert.deepEqual(await partesDoOficial(pagina), [
+    "No site do leiloeiro",
+    `Página do leiloeiro (Leilões Exemplo) lida ${LIDA_HOJE}.`,
+    ABERTO_NO_SITE,
+    ...avisos,
+    "Abrir a página do leiloeiro",
+  ]);
+  assert.match(await pagina.locator(t("oficial")).getAttribute("class"), /detalhe-oficial-atencao$/);
+  await conferirTela(pagina, "oficial: avisos");
+  await pagina.locator(t("oficial")).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await foto("detalhe-oficial-avisos");
+
+  const corrigido = [
+    { campo: "data", de: "2027-02-11T14:00:00-03:00", para: "2027-02-13T14:30:00-03:00" },
+    { campo: "lance_min", de: null, para: 2500000 },
+    { campo: "avaliacao", de: 2400000, para: 2500000 },
+  ];
+  await com({ ...LIDO, site: "leiloes-de-exemplo-com-nome-comprido.example.com", situacao: "aberto", corrigido, avisos: [avisos[1]] }, "corrigido");
+  assert.deepEqual(await pagina.locator(`${t("oficial-correcoes")} li`).allInnerTexts().then((l) => l.map(semEspaco)), [
+    "Data: a base de terceiros informava 11/02/2027, às 14h; a página do leiloeiro mostra 13/02/2027, às 14h30.",
+    "Lance mínimo: a base de terceiros não informava; a página do leiloeiro mostra R$ 2.500.000,00.",
+    "Avaliação: a base de terceiros informava R$ 2.400.000,00; a página do leiloeiro mostra R$ 2.500.000,00.",
+  ]);
+  assert.equal(await pagina.locator(t("oficial-aviso")).count(), 1);
+  await conferirTela(pagina, "oficial: várias correções");
+  await pagina.locator(t("oficial")).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await foto("detalhe-oficial-correcoes");
+
+  // Página não lida por falha passageira, e site sem leitor em que nada foi conferido.
+  await com({ em: LIDO.em, site: "example.com", lido: false, motivo: "rede" }, "sem_leitura");
+  assert.deepEqual(await partesDoOficial(pagina), [
+    "No site do leiloeiro",
+    "Não foi possível conferir na página do leiloeiro nesta atualização.",
+    `Tentativa de leitura em example.com ${LIDA_HOJE}.`,
+    "Abrir a página do leiloeiro",
+  ]);
+  await com({ em: LIDO.em, site: "example.com", lido: true, metodo: "presenca" }, "aberta");
+  assert.deepEqual(await partesDoOficial(pagina), [
+    "No site do leiloeiro",
+    "A página do leiloeiro foi aberta, mas este site ainda não tem leitura campo a campo: confira a data e o valor lá.",
+    `Página de example.com aberta ${LIDA_HOJE}.`,
+    "Abrir a página do leiloeiro",
+  ]);
+
+  // Endereço que não é https: o quadro fica, sem link.
+  await com({ ...LIDO, situacao: "aberto" }, "conferido", (x) => void (x.url = "http://www.example.com/lotes/demo-016"));
+  assert.equal(await pagina.locator(t("oficial-link")).count(), 0);
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
 const ETAPAS = {
   fluxo: async (f) => {
     for (const modo of ["web", "artefato"]) for (const tema of ["light", "dark"]) await fluxo(f, modo, tema);
@@ -1159,6 +1375,12 @@ const ETAPAS = {
   "dd-sem-recursos": ddSemRecursos,
   processo: processoInformado,
   "uma-data": umaData,
+  oficial: async (f) => {
+    await oficial(f, "light", PEQUENO);
+    await oficial(f, "dark", PEQUENO);
+    await oficial(f, "dark", LARGO);
+    await oficialVariado(f);
+  },
   "regra-por-tipo": regraPorTipo,
   ausentes: async (f) => {
     await ausentes(f, "light");

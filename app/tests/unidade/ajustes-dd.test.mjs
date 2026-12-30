@@ -13,7 +13,7 @@ import {
 } from "../../js/telas/dd/analise.js";
 import { compararCopia, gravarEmBlocos, lerCopia, montarCopia } from "../../js/telas/ajustes/copia.js";
 import { erroDoPerfil, normalizarPerfil, perfisIguais } from "../../js/telas/ajustes/perfil.js";
-import { fraseDosTotais, haQuanto, situacaoDasFontes } from "../../js/telas/ajustes/fontes.js";
+import { fraseDasPaginasOficiais, fraseDosTotais, haQuanto, situacaoDasFontes } from "../../js/telas/ajustes/fontes.js";
 
 const exemplo = JSON.parse(readFileSync(new URL("../dados/dd-exemplo-aprofundada.json", import.meta.url), "utf8"));
 const AGORA = Date.parse("2026-12-29T09:00:00-03:00");
@@ -181,6 +181,55 @@ test("totais: cada número sai de meta ou do estado", () => {
     "9 lidos nas fontes, 4 guardados no app, 3 abertos agora, 2 no filtro padrão.",
   );
   assert.equal(fraseDosTotais({ meta: null, imoveis: [], agora: AGORA }), "0 guardados no app, 0 abertos agora, 0 no filtro padrão.");
+});
+
+test("páginas dos leiloeiros: quantas foram conferidas, por que as outras não e o que mudou", () => {
+  assert.equal(
+    fraseDasPaginasOficiais({ tentados: 169, lidos: 152, corrigidos: 3, fechados: 1, nao_lidos: { bloqueio: 15, rede: 2 }, segundos: 80.3 }),
+    "Páginas dos leiloeiros: 152 de 169 conferidas nesta atualização (15 não permitem leitura automática, 2 sem resposta). 3 anúncios tiveram dado corrigido e 1 foi fechado no site.",
+  );
+  // Cada motivo com a sua palavra; bloqueio e robots contam juntos; motivo desconhecido não some da conta.
+  assert.equal(
+    fraseDasPaginasOficiais({ tentados: 2400, lidos: 1210, corrigidos: 1, fechados: 2, nao_lidos: { bloqueio: 1, layout: 3, nao_encontrada: 2, novo: 4, rede: 1, robots: 1, tempo: 1178 } }),
+    "Páginas dos leiloeiros: 1.210 de 2.400 conferidas nesta atualização (2 não permitem leitura automática, 2 não encontradas, 1 sem resposta, " +
+      "1.178 ficaram para a próxima atualização, 3 com formato não reconhecido, 4 por outro motivo). 1 anúncio teve dado corrigido e 2 foram fechados no site.",
+  );
+  assert.equal(
+    fraseDasPaginasOficiais({ tentados: 3, lidos: 1, corrigidos: 0, fechados: 1, nao_lidos: { robots: 1, nao_encontrada: 1, tempo: 1 }, reaproveitados: 1 }),
+    "Páginas dos leiloeiros: 1 de 3 conferida nesta atualização (1 não permite leitura automática, 1 não encontrada, 1 ficou para a próxima atualização). " +
+      "Em 1 das páginas não lidas vale a conferência anterior. 1 anúncio foi fechado no site.",
+  );
+  assert.equal(
+    fraseDasPaginasOficiais({ tentados: 7, lidos: 7, corrigidos: 2, fechados: 0 }),
+    "Páginas dos leiloeiros: 7 de 7 conferidas nesta atualização. 2 anúncios tiveram dado corrigido.",
+  );
+  assert.equal(
+    fraseDasPaginasOficiais({ tentados: 7, lidos: 7, corrigidos: 0, fechados: 0 }),
+    "Páginas dos leiloeiros: 7 de 7 conferidas nesta atualização. Nenhum anúncio precisou de correção.",
+  );
+  // Resumo sem as contagens de correção não afirma que nada mudou.
+  assert.equal(fraseDasPaginasOficiais({ tentados: 7, lidos: 6, nao_lidos: ["rede"] }), "Páginas dos leiloeiros: 6 de 7 conferidas nesta atualização.");
+});
+
+test("páginas dos leiloeiros: sem acesso diz isso; sem resumo não diz nada", () => {
+  const semAcesso = "As páginas dos leiloeiros não puderam ser lidas nesta atualização.";
+  assert.equal(fraseDasPaginasOficiais({ tentados: 169, lidos: 0, sem_acesso: true, segundos: 12.4 }), semAcesso);
+  assert.equal(fraseDasPaginasOficiais({ tentados: 169, lidos: 0, corrigidos: 0, fechados: 0 }), semAcesso, "nenhuma lida é o mesmo que sem acesso");
+  // Nenhum anúncio aberto para conferir, coleta que não passou pela etapa ou resumo malformado: nada a dizer.
+  for (const vazio of [
+    undefined,
+    null,
+    "152 de 169",
+    [],
+    {},
+    { tentados: 0, lidos: 0, sem_acesso: false, segundos: 0 },
+    { tentados: "169", lidos: 152 },
+    { tentados: 169 },
+    { tentados: 169, lidos: 170 },
+    { tentados: -1, lidos: 0 },
+    { tentados: 1.5, lidos: 1 },
+  ]) assert.equal(fraseDasPaginasOficiais(vazio), "", JSON.stringify(vazio));
+  assert.doesNotMatch(fraseDasPaginasOficiais({ tentados: 9, lidos: 4, corrigidos: 1, fechados: 1, nao_lidos: { rede: 5 }, reaproveitados: 2 }), /[\u2013\u2014]|undefined|null|NaN/);
 });
 
 test("fontes: nome comum na frente e origem em linha separada", () => {

@@ -8,6 +8,7 @@ import {
   desagioPct,
   instante,
   lanceDivergente,
+  normalizarOficial,
   partesIso,
   pracasDe,
   ramoDe,
@@ -143,19 +144,33 @@ export function lanceDaPracaUnica(imovel, s) {
 }
 
 /**
+ * Nomes que o site do leiloeiro dá às datas ("1º Ciclo", "Prazo para propostas"), na ordem de `imovel.pracas`
+ * (campo opcional `oficial.rotulos`). Só valem quando há um nome para cada praça; nome vazio quer dizer que
+ * aquela data segue com o nome comum.
+ * @returns {string[] | null} null quando o registro não traz os nomes ou eles não batem com as praças
+ */
+export function rotulosDoSite(imovel) {
+  const rotulos = normalizarOficial(imovel?.oficial)?.rotulos;
+  const pracas = Array.isArray(imovel?.pracas) ? imovel.pracas : [];
+  return rotulos && rotulos.length === pracas.length ? rotulos : null;
+}
+
+/**
  * Praças em ordem de data (as sem data vão para o fim, por número), com a situação de cada uma.
- * Só há uma "proxima" quando o imóvel está aberto.
- * @returns {{chave: string, praca: object, rotulo: string, iso: string | null, lance: number | null, pct: string,
- *   estado: "passada" | "proxima" | "futura" | "sem_data"}[]}
+ * Só há uma "proxima" quando o imóvel está aberto. O nome de cada data é o do site do leiloeiro, quando a
+ * conferência o trouxe (rotulosDoSite); senão, o comum ("2ª praça").
+ * @returns {{chave: string, praca: object, rotulo: string, doSite: boolean, iso: string | null, lance: number | null,
+ *   pct: string, estado: "passada" | "proxima" | "futura" | "sem_data"}[]} doSite: o rótulo é o nome dado pelo site
  */
 export function linhaDoTempo(imovel, agora) {
   const s = situacao(imovel, agora);
   const t = instante(agora);
   const n = (p) => (finito(p.n) ? p.n : Number.MAX_SAFE_INTEGER);
+  const nomes = rotulosDoSite(imovel);
   return pracasDe(imovel)
-    .map((praca) => ({ praca, quando: deIso(praca.data) }))
+    .map((praca) => ({ praca, quando: deIso(praca.data), nome: nomes ? nomes[imovel.pracas.indexOf(praca)] ?? "" : "" }))
     .sort((a, b) => (a.quando ?? Infinity) - (b.quando ?? Infinity) || n(a.praca) - n(b.praca))
-    .map(({ praca, quando }, i) => {
+    .map(({ praca, quando, nome }, i) => {
       let estado = "futura";
       if (s.status === "aberto" && praca === s.praca) estado = "proxima";
       else if (quando === null) estado = "sem_data";
@@ -164,7 +179,8 @@ export function linhaDoTempo(imovel, agora) {
       return {
         chave: `${i}-${praca.n ?? ""}`,
         praca,
-        rotulo: rotuloDaPraca(imovel, praca),
+        rotulo: nome || rotuloDaPraca(imovel, praca),
+        doSite: Boolean(nome),
         iso: quando === null ? null : praca.data,
         lance,
         pct: pctDaAvaliacao(lance, imovel.avaliacao),

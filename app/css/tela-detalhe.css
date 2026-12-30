@@ -491,6 +491,57 @@
   font-weight: 500;
 }
 
+/* Conferência na página oficial do lote (Oficial.js): quadro curto, logo abaixo das datas */
+.tela-detalhe .detalhe-oficial {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--raio-controle);
+  background: var(--superficie-2);
+}
+
+/* Dado corrigido, aviso do leitor ou página que sumiu: pede atenção, como a condição própria do ramo */
+.tela-detalhe .detalhe-oficial-atencao {
+  background: var(--atencao-suave);
+}
+
+.tela-detalhe .detalhe-oficial > svg {
+  margin-top: 1px;
+  color: var(--tinta-2);
+}
+
+.tela-detalhe .detalhe-oficial-ok > svg {
+  color: var(--ok);
+}
+
+.tela-detalhe .detalhe-oficial-atencao > svg {
+  color: var(--atencao);
+}
+
+.tela-detalhe .detalhe-oficial-corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tela-detalhe .detalhe-oficial-lista {
+  display: grid;
+  gap: 6px;
+}
+
+.tela-detalhe .detalhe-oficial-antiga {
+  font-weight: 600;
+}
+
+/* O alvo de toque do link tem 44 px; a folga de baixo não soma ao quadro */
+.tela-detalhe .detalhe-oficial .ref-link {
+  margin: -4px 0 -10px;
+}
+
 .tela-detalhe .detalhe-linhas {
   margin: 0;
 }

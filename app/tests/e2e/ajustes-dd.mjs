@@ -14,6 +14,13 @@ const AUTOMATICA = ler("../dados/dd-exemplo.json");
 const TEM_PEDIR_DD = /["']pedir-dd["']\s*:/.test(readFileSync(new URL("../../js/telas/detalhe.js", import.meta.url), "utf8"));
 const PEQUENA = { width: 360, height: 780 };
 const GRANDE = { width: 1280, height: 860 };
+const META = ler("../../data/meta.json");
+// O resumo da conferência nas páginas dos leiloeiros que a coleta de demonstração traz em meta.oficial.
+const PAGINAS_DA_DEMONSTRACAO =
+  "Páginas dos leiloeiros: 5 de 7 conferidas nesta atualização (1 não permite leitura automática, 1 não encontrada). 2 anúncios tiveram dado corrigido e 1 foi fechado no site.";
+const semEspaco = (texto) => texto.replace(/\s+/g, " ").trim();
+/** A linha das páginas dos leiloeiros, dentro da seção Dados. */
+const paginasOficiais = (pagina) => pagina.locator(`${t("secao-dados")} ${t("paginas-oficiais")}`);
 
 /** Rolagem lateral, alvos pequenos, um h1 e nada de travessão. */
 async function conferirTela(pagina, onde) {
@@ -273,6 +280,8 @@ async function ajustesArtefato(abrir, { tema, tela, nome }) {
   assert.equal(await pagina.locator(t("faixa-exemplo")).count(), 1);
   assert.match(await pagina.locator(t("secao-dados")).innerText(), /29\/12 às 7h/);
   assert.match(await pagina.locator(t("totais")).innerText(), /lidos nas fontes, .*\d+ abertos agora, \d+ no filtro padrão\./);
+  assert.equal(await paginasOficiais(pagina).count(), 1);
+  assert.equal(semEspaco(await paginasOficiais(pagina).innerText()), PAGINAS_DA_DEMONSTRACAO);
   assert.doesNotMatch(await pagina.locator(t("secao-dados")).innerText(), /github|espelho/i);
   assert.equal(await pagina.locator(t("atualizar-agora")).count(), 0, "sem gatilho não há botão");
   assert.equal(await pagina.evaluate(() => window.__falso.contadores.escritas), 0, "nada é gravado ao abrir");
@@ -405,6 +414,7 @@ async function ajustesFalhas(abrir) {
   assert.equal(await pagina.locator(t("faixa-exemplo")).count(), 0);
   assert.equal(await pagina.locator(t("fonte")).first().getAttribute("data-estado"), "falha");
   assert.match(await pagina.locator(t("resumo-das-fontes")).innerText(), /2 de 7 fontes com problema/);
+  assert.equal(await pagina.locator(t("paginas-oficiais")).count(), 0, "coleta sem o resumo das páginas dos leiloeiros: nenhuma linha");
   assert.match(await pagina.locator(t("secao-dados")).innerText(), /há 5 dias/);
   assert.equal(await pagina.locator(t("fonte")).count(), 4);
   await pagina.locator(t("todas-as-fontes")).click();
@@ -443,11 +453,65 @@ async function ajustesFalhas(abrir) {
   await semProblemas(leitura, "somente leitura");
 }
 
+/** A linha das páginas dos leiloeiros com outros resumos: rodada sem acesso, todos os motivos, resumo ilegível ou ausente. */
+async function ajustesPaginasOficiais(abrir, { tema }) {
+  const aberto = await abrir({ modo: "web", tema, tela: PEQUENA, hash: "#ajustes" });
+  const { pagina, foto } = aberto;
+  await pagina.waitForSelector(t("totais"));
+  assert.equal(semEspaco(await paginasOficiais(pagina).innerText()), PAGINAS_DA_DEMONSTRACAO);
+
+  /** Serve o meta de demonstração com outro `oficial` (undefined tira a chave) e espera a seção Dados. */
+  const com = async (oficial, mudar = () => {}) => {
+    const meta = structuredClone(META);
+    if (oficial === undefined) delete meta.oficial;
+    else meta.oficial = oficial;
+    mudar(meta);
+    await pagina.route("**/data/meta.json*", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(meta) }));
+    await pagina.reload();
+    await pagina.waitForSelector(t("totais"));
+  };
+
+  await com({ tentados: 169, lidos: 0, sem_acesso: true, segundos: 3.1 });
+  assert.equal(semEspaco(await paginasOficiais(pagina).innerText()), "As páginas dos leiloeiros não puderam ser lidas nesta atualização.");
+  await conferirTela(pagina, "páginas dos leiloeiros sem acesso");
+
+  await com({
+    tentados: 169, lidos: 142, corrigidos: 1, fechados: 2, reaproveitados: 4, segundos: 80.3,
+    nao_lidos: { bloqueio: 14, layout: 3, nao_encontrada: 2, rede: 2, robots: 1, tempo: 5 },
+    suspeitos: { "example.com": 3 },
+  });
+  assert.equal(
+    semEspaco(await paginasOficiais(pagina).innerText()),
+    "Páginas dos leiloeiros: 142 de 169 conferidas nesta atualização (15 não permitem leitura automática, 2 não encontradas, 2 sem resposta, " +
+      "5 ficaram para a próxima atualização, 3 com formato não reconhecido). Em 4 das páginas não lidas vale a conferência anterior. " +
+      "1 anúncio teve dado corrigido e 2 foram fechados no site.",
+  );
+  await conferirTela(pagina, "páginas dos leiloeiros, todos os motivos");
+  await paginasOficiais(pagina).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await foto(`ajustes-paginas-oficiais-${tema === "dark" ? "escuro" : "claro"}`);
+
+  await com({ tentados: 12, lidos: 12, corrigidos: 0, fechados: 0, segundos: 9 });
+  assert.equal(semEspaco(await paginasOficiais(pagina).innerText()), "Páginas dos leiloeiros: 12 de 12 conferidas nesta atualização. Nenhum anúncio precisou de correção.");
+
+  // Sem a situação das fontes a linha continua lá; resumo ausente ou ilegível não mostra nada.
+  await com({ tentados: 12, lidos: 12, corrigidos: 0, fechados: 0, segundos: 9 }, (meta) => void (meta.fontes = []));
+  assert.equal(await pagina.locator(t("sem-fontes")).count(), 1);
+  assert.equal(await paginasOficiais(pagina).count(), 1);
+  for (const ruim of [undefined, null, "152 de 169", [], {}, { tentados: 0, lidos: 0 }, { tentados: "169", lidos: 152 }, { tentados: 5, lidos: 9 }]) {
+    await com(ruim);
+    assert.equal(await pagina.locator(t("paginas-oficiais")).count(), 0, JSON.stringify(ruim) ?? "sem a chave");
+    assert.equal(await pagina.locator(t("resumo-das-fontes")).count(), 1, "o resto da seção continua lá");
+  }
+  await conferirTela(pagina, "ajustes sem o resumo das páginas");
+  await semProblemas(aberto, "páginas dos leiloeiros");
+}
+
 async function ajustesWeb(abrir, { tema, tela, nome }) {
   const aberto = await abrir({ modo: "web", tema, tela, hash: "#ajustes" });
   const { pagina } = aberto;
   await pagina.waitForSelector(t("rotina-indisponivel"));
   assert.match(await pagina.locator(t("privacidade")).innerText(), /só neste aparelho/);
+  assert.equal(semEspaco(await paginasOficiais(pagina).innerText()), PAGINAS_DA_DEMONSTRACAO);
   await conferirTela(pagina, `${nome} web`);
   await fotoInteira(aberto, `ajustes-${nome}-web`, tela);
   await pagina.locator(`${t("tema")} [data-valor="escuro"]`).click();
@@ -471,6 +535,8 @@ await comNavegador(async ({ abrir }) => {
     ["ajustes, artefato, claro, 360", () => ajustesArtefato(abrir, { tema: "light", tela: PEQUENA, nome: "360-claro" })],
     ["ajustes, artefato, escuro, 1280", () => ajustesArtefato(abrir, { tema: "dark", tela: GRANDE, nome: "1280-escuro" })],
     ["ajustes, falhas", () => ajustesFalhas(abrir)],
+    ["ajustes, páginas dos leiloeiros, claro", () => ajustesPaginasOficiais(abrir, { tema: "light" })],
+    ["ajustes, páginas dos leiloeiros, escuro", () => ajustesPaginasOficiais(abrir, { tema: "dark" })],
     ["ajustes, web, escuro, 360", () => ajustesWeb(abrir, { tema: "dark", tela: PEQUENA, nome: "360-escuro" })],
     ["ajustes, web, claro, 1280", () => ajustesWeb(abrir, { tema: "light", tela: GRANDE, nome: "1280-claro" })],
   ];

@@ -15,6 +15,7 @@ from garimpo.enriquecer import (
     recalcular_derivados,
 )
 from garimpo.modelo import BRT, SINAIS, Documento, Imovel, Praca
+from garimpo.texto import mascarar_documentos, tem_documento_pessoal
 
 AGORA = datetime(2026, 12, 29, 7, 0, tzinfo=BRT)
 ATIBAIA = municipios.achar("Atibaia")
@@ -769,3 +770,101 @@ def test_indisponibilidade_e_acao_negadas_ou_genericas_nao_acendem(sinal, frase)
 ])
 def test_se_reflexivo_nao_vira_hipotese(frase, esperado):
     assert sorted(mod.detectar_sinais(frase)) == esperado
+
+
+# ----- documentos pessoais nunca ficam guardados ---------------------------------------------
+
+_CPF = "123.456.789-09"
+_CNPJ = "12.345.678/0001-95"
+
+
+def _com_documentos():
+    return imovel(
+        titulo="Sítio Santa Rita, executado portador do CPF 123.456.789-09",
+        descricao=("Sítio com 12 hectares em Atibaia/SP, matrícula 4.321 do CRI de Atibaia. "
+                   "Imóvel ocupado pelo executado Fulano de Tal, CPF nº 123.456.789-09 e RG 12.345.678-9. "
+                   "Consta penhora em favor de Empresa Exemplo Ltda, CNPJ 12.345.678/0001-95. "
+                   "CCIR 638.012.004.561-8."),
+        endereco="Estrada Municipal, km 3 (CPF 123.456.789-09)",
+    )
+
+
+def _textos_guardados(imovel):
+    return [imovel.titulo, imovel.descricao, imovel.endereco or "", imovel.construcao_trecho or "",
+            *imovel.sinais_trechos.values()]
+
+
+def test_cpf_cnpj_e_rg_do_anuncio_nao_ficam_guardados():
+    lido = enriquecer(_com_documentos(), AGORA, fmp={})
+    assert lido is not None
+    for texto in _textos_guardados(lido):
+        assert _CPF not in texto and _CNPJ not in texto and "12.345.678-9" not in texto
+        assert not tem_documento_pessoal(texto)
+    assert "***.***.***-**" in lido.descricao
+    # o que não é documento pessoal continua legível, e o imóvel é lido do mesmo jeito
+    assert "638.012.004.561-8" in lido.descricao
+    assert lido.matricula == "4321" or lido.matricula == "4.321"
+    assert lido.area_ha == 12
+    assert "ocupado" in lido.sinais
+    assert _CPF not in lido.sinais_trechos["ocupado"]
+
+
+def test_registro_antigo_tem_os_documentos_apagados_no_recalculo():
+    antigo = enriquecer(_com_documentos(), AGORA, fmp={})
+    # como se tivesse sido guardado antes de a máscara existir
+    antigo.descricao = antigo.descricao.replace("***.***.***-**", _CPF)
+    antigo.sinais_trechos = {s: t.replace("***.***.***-**", _CPF) for s, t in antigo.sinais_trechos.items()}
+    antigo.construcao_trecho = "Casa do caseiro, CPF 123.456.789-09"
+    assert any(tem_documento_pessoal(t) for t in _textos_guardados(antigo))
+    refeito = recalcular_derivados(antigo, AGORA, fmp={})
+    assert not any(tem_documento_pessoal(t) for t in _textos_guardados(refeito))
+    assert len(refeito.descricao) == len(antigo.descricao)
+
+
+def test_mascara_e_idempotente_e_poupa_numeros_do_imovel():
+    texto = ("CPF 123.456.789-09, CNPJ 12.345.678/0001-95, processo 0005352-33.1999.8.26.0564, "
+             "CCIR 638.012.004.561-8, área de 123.456,78 m², avaliação de R$ 1.234.567,89, "
+             "matrícula 12.345, CIB 1.234.567-8, telefone (11) 3333-4444")
+    uma = mascarar_documentos(texto)
+    assert mascarar_documentos(uma) == uma and len(uma) == len(texto)
+    assert _CPF not in uma and _CNPJ not in uma
+    for mantido in ("0005352-33.1999.8.26.0564", "638.012.004.561-8", "123.456,78", "1.234.567,89",
+                    "12.345", "1.234.567-8", "3333-4444"):
+        assert mantido in uma
+    assert not tem_documento_pessoal(uma) and tem_documento_pessoal(texto)
+    assert not tem_documento_pessoal(None) and not tem_documento_pessoal(12)
+
+
+# ----- frases de edital e de matrícula que apareceram com a leitura completa das páginas -----
+
+@pytest.mark.parametrize("sinal, esperado, frase", [
+    # parte ideal alugada (ato da matrícula) e fração que acompanha o lote inteiro não são venda de fração
+    ("fracao_ideal", False, "Consta no R.11 desta matrícula que a ASSOCIAÇÃO EXEMPLO locou parte ideal "
+                            "correspondente a 6.149m2 do imóvel desta matrícula a EMPRESA EXEMPLO LTDA."),
+    ("fracao_ideal", False, "Lote 4 da quadra Q com área total de 7.500m² de forma conjunta indivisível com a "
+                            "respectiva fração ideal sobre 6 áreas verdes em condomínio do Loteamento Exemplo."),
+    ("fracao_ideal", True, "Uma parte ideal correspondente a metade de uma propriedade agrícola desmembrada "
+                           "da Fazenda Brejo, designada por gleba 3-A."),
+    ("fracao_ideal", True, "Parte ideal de 25% do imóvel rural arrendado a terceiros."),
+    # "IPTU" como cadastro e responsabilidade de apenas verificar não atribuem dívida
+    ("debitos_arrematante", False, "Eventuais divergências de área apuradas no local, independentemente de já "
+                                   "terem sido lançadas no IPTU e/ou averbadas no RI ou não, correrão por conta "
+                                   "exclusiva do comprador."),
+    ("debitos_arrematante", False, "DÉBITOS FISCAIS: Não foi possível apurar a existência de débitos fiscais, sendo "
+                                   "de responsabilidade do arrematante a verificação perante os órgãos competentes."),
+    ("debitos_arrematante", False, "É de responsabilidade do arrematante a pesquisa de débitos de IPTU junto à Prefeitura."),
+    ("debitos_arrematante", False, "A verificação de eventuais débitos de IPTU é de responsabilidade do arrematante."),
+    ("debitos_arrematante", True, "Eventuais débitos de IPTU e taxas de condomínio serão de responsabilidade do arrematante."),
+    ("debitos_arrematante", True, "O arrematante arcará com os débitos de IPTU, cabendo a ele verificar os valores na Prefeitura."),
+    ("debitos_arrematante", True, "Débitos de IPTU: R$ 5.000,00 (apurado em consulta à Prefeitura), de responsabilidade do arrematante."),
+    # "imóvel sub judice" de laudo de avaliação é o bem de que o processo trata
+    ("recurso_pendente", False, "O imóvel sub-judice encontra-se localizado na zona rural, distante 03 km do centro urbano."),
+    ("recurso_pendente", False, "A área sub judice possui topografia plana e solo de boa qualidade."),
+    ("recurso_pendente", True, "A arrematação está sub judice, em razão de agravo interposto pelo executado."),
+    ("recurso_pendente", True, "O imóvel encontra-se sub judice."),
+    # cadastro anterior em área maior: o atual já é do lote
+    ("maior_area", False, "Inscrição da Prefeitura: 23251.21.20.0201.00.000 (anterior em área maior: 23251.21.20.0001.00.000)."),
+    ("maior_area", True, "Imóvel cadastrado (em maior área) no INCRA sob o nº 641.065.013.609-3."),
+])
+def test_frases_de_edital_lidas_na_pagina_inteira(sinal, esperado, frase):
+    assert (sinal in detectar_sinais("Sítio em Atibaia", frase, "sitio")) is esperado

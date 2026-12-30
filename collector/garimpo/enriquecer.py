@@ -47,6 +47,7 @@ from .texto import (
     extrair_matricula,
     extrair_processo,
     limpar,
+    mascarar_documentos,
     parse_area,
     parse_area_construida,
     parse_data_hora,
@@ -221,6 +222,14 @@ _RE_CONDOMINIO_EDILICIO = _re(
     r"\b(?:areas?|partes?)\s+(?:de\s+uso\s+)?comu(?:m|ns)\b|\bedificio\b|\bunidade\s+autonoma\b|\bapartamento\b|\bvaga\s+de\s+garagem\b|"
     r"\bno\s+respectivo\s+terreno\b|\b(?:no|do)\s+terreno\s+de\s+\d+[.,]\d+\s*%"
 )
+# parte ideal que foi alugada ou arrendada (ato da matrícula), não vendida
+_RE_FRACAO_LOCADA = _re(r"\b(?:loc(?:ou|aram|ad[oa]s?|acao)|alug(?:ou|aram|ad[oa]s?|uel)|arrend(?:ou|aram|ad[oa]s?|amento))\b[^.;]{0,40}$")
+# fração que acompanha o lote inteiro (áreas verdes, de lazer ou vias do loteamento)
+_RE_FRACAO_ACESSORIA = _re(
+    r"\s+(?:sobre|n[oa]s?|d[oa]s?|em)\s+(?:(?:[oa]s?|\d+|um[a]?|du[a]s|dois|tres|quatro|cinco|seis)\s+)?"
+    r"(?:areas?\s+(?:verdes?|de\s+lazer|institucion\w+|de\s+preservacao|de\s+uso\s+comum)|sistemas?\s+de\s+lazer|"
+    r"vias?\s+(?:de\s+)?(?:acesso|circulacao)|ruas?\s+intern\w+)\b"
+)
 # quota do cônjuge ou coproprietário paga com o produto da venda (vende-se o imóvel inteiro)
 _RE_QUOTA_NO_PRECO = _re(r"\bproduto\s+d[ae]\s+(?:alienacao|arrematacao|venda)\b|\bsobre\s+o\s+produto\b|\bart(?:igo)?\.?\s*843\b")
 # "quota-parte" de despesas ou dívidas, não do imóvel
@@ -335,6 +344,12 @@ _RE_DEBITO_FUTURO = _re(
 )
 # dívidas antigas (prevalecem sobre a ressalva de tributos futuros)
 _RE_DEBITO_ANTIGO = _re(r"\banterior\w*|\bvencid\w+|\batrasad\w+|\bem\s+atraso\b|\bexistentes?\b|\bpendentes?\b|\bem\s+aberto\b")
+# "IPTU" e "ITR" citados como cadastro ("lançadas no IPTU"), não como dívida
+_RE_DEBITO_COMO_CADASTRO = _re(r"\b(?:lancad|cadastrad|inscrit|averbad|constante|registrad)\w*\s+(?:n[oa]s?|d[oa]s?|pel[oa]s?|junto\s+a[o]?)\s+$")
+# o que cabe ao comprador é só verificar, pesquisar ou apurar
+_VERIFICAR = r"(?:verific\w+|pesquis\w+|consult\w+|apur\w+|averigu\w+|levantamento|conferencia|conferir|certificar\w*)"
+_RE_SO_VERIFICAR_DEPOIS = _re(rf"\s*,?\s*(?:(?:a|o|de|em|por)\s+)?(?:previa\s+)?{_VERIFICAR}\b")
+_RE_SO_VERIFICAR_ANTES = _re(rf"\b{_VERIFICAR}\s+(?:(?:previa|junto|perante)\s+)?(?:(?:d[aeo]s?|sobre|quanto\s+a(?:os)?)\s+)?(?:(?:a\s+)?existencia\s+de\s+)?(?:eventuais\s+|possiveis\s+)?$")
 # tributos da própria transferência, que não são dívida
 _RE_TRIBUTO_DE_TRANSFERENCIA = _re(r"\btransferencia\b|\btransmissao\b|\bregistro\b|\bitbi\b")
 
@@ -374,6 +389,8 @@ _RE_RECURSO = _re(
     r"\bsub[\s-]?judice\b|\bagravo\s+de\s+instrumento\b[^.;]{0,80}?\bpendente|\bpendente[^.;]{0,60}?\bagravo\s+de\s+instrumento\b|"
     r"\bembargos\b[^.;]{0,60}?\bpendentes?\b|\bpendem?\s+(?:de\s+julgamento\s+)?(?:os?\s+)?(?:recursos?|agravo|embargos|apelacao)\b"
 )
+# "o imóvel sub judice" (linguagem de laudo: o bem de que trata o processo), sem falar de recurso
+_RE_BEM_SUB_JUDICE = _re(r"\b(?:imove(?:l|is)|bem|bens|area|gleba|propriedade|terreno|lote|sitio|fazenda|chacara|objeto)\s+$")
 # "recursos" no sentido de dinheiro
 _RE_RECURSO_DINHEIRO = _re(r"\brecursos?\s+(?:propri|d[oe]\s+fgts|financeir)")
 
@@ -700,6 +717,8 @@ def _fracao_ideal(frases: list[str]) -> bool:
                 continue
             if _RE_CONDOMINIO_EDILICIO.search(frase):
                 continue
+            if _RE_FRACAO_LOCADA.search(antes) or _RE_FRACAO_ACESSORIA.match(frase, m.end()):
+                continue
             if m.group("quota") and (_RE_QUOTA_NO_PRECO.search(frase) or _RE_QUOTA_DE_DESPESA.match(frase, m.end())):
                 continue
             return True
@@ -755,7 +774,14 @@ def _oracao_atribui_debito(oracao: str, anterior: str) -> bool:
         alvo = oracao[arca.end():]  # o débito precisa ser o objeto do verbo
     else:
         return False
-    debitos = [m.group(0) for m in _RE_DEBITO.finditer(alvo)]
+    if atribuicao and _RE_SO_VERIFICAR_DEPOIS.match(oracao, atribuicao.end()):
+        return False  # "é de responsabilidade do arrematante a verificação dos débitos"
+    achados = [m for m in _RE_DEBITO.finditer(alvo)
+               if not _RE_DEBITO_COMO_CADASTRO.search(alvo[max(0, m.start() - 40):m.start()])]
+    # "a verificação de eventuais débitos de IPTU é de responsabilidade do arrematante"
+    if not arca and any(_RE_SO_VERIFICAR_ANTES.search(alvo[max(0, m.start() - 60):m.start()]) for m in achados):
+        return False
+    debitos = [m.group(0) for m in achados]
     if not debitos or _RE_DEBITO_NEGADO.search(oracao):
         return False
     if all(d.startswith("tributo") for d in debitos) and _RE_TRIBUTO_DE_TRANSFERENCIA.search(oracao):
@@ -854,8 +880,8 @@ def _maior_area(frases: list[str]) -> bool:
         antes = frase[:m.start()]
         if _hipotetico(frase, m.start()) or _RE_HIPOTESE_DEPOIS.match(frase, m.end()):
             continue
-        if _RE_MAIOR_AREA_NEGADA.search(antes):
-            continue
+        if _RE_MAIOR_AREA_NEGADA.search(antes) or re.search(r"\banterior(?:es|mente)?\s*$", antes):
+            continue  # "inscrição anterior em área maior": o cadastro atual já é do lote
         if "desmembra" in m.group(0) and _RE_DESMEMBRAR_POSSIVEL.search(antes):
             continue
         return True
@@ -893,6 +919,8 @@ def _recurso_pendente(frases: list[str]) -> bool:
     for frase in frases:
         for m in _RE_RECURSO.finditer(frase):
             if _RE_RECURSO_DINHEIRO.match(m.group(0)):
+                continue
+            if m.group(0).startswith("sub") and _RE_BEM_SUB_JUDICE.search(frase[max(0, m.start() - 20):m.start()]):
                 continue
             # a negação pode estar longe ("não consta recurso ou causa pendente de julgamento")
             if _negado(frase, m.start(), 100, lista=True) or _negado(frase, m.end(), len(m.group(0)), lista=True):
@@ -1104,6 +1132,17 @@ def trechos_dos_sinais(sinais: list[str], titulo: str, descricao: str = "",
 
 def _reais(valor: float) -> str:
     return f"R$ {_numero_br(valor, 0 if abs(valor - round(valor)) < 0.005 else 2)}"
+
+
+def _mascarar_trechos(imovel: Imovel) -> None:
+    """Apaga os dígitos de CPF, CNPJ e RG dos trechos já guardados (registros antigos)."""
+    if imovel.sinais_trechos:
+        imovel.sinais_trechos = {
+            sinal: mascarar_documentos(trecho) if isinstance(trecho, str) else trecho
+            for sinal, trecho in imovel.sinais_trechos.items()
+        }
+    if isinstance(imovel.construcao_trecho, str):
+        imovel.construcao_trecho = mascarar_documentos(imovel.construcao_trecho)
 
 
 def _preencher_trechos(imovel: Imovel, titulo: str, descricao: str, fmp: Optional[Mapping[int, float]],
@@ -1736,7 +1775,9 @@ def recalcular_derivados(
     novo = _copiar(imovel)
     for campo in ("titulo", "descricao", "endereco"):  # registros antigos podem ter escapes
         if getattr(novo, campo):
-            setattr(novo, campo, limpar(getattr(novo, campo)))
+            # e podem ter sido guardados antes de os documentos pessoais serem apagados
+            setattr(novo, campo, mascarar_documentos(limpar(getattr(novo, campo))))
+    _mascarar_trechos(novo)
     novo.cartorio = _cartorio_util(novo.cartorio)
     _calcular_leilao(novo, agora)
 
@@ -1783,13 +1824,18 @@ def enriquecer(
     agora = agora if agora.tzinfo else agora.replace(tzinfo=BRT)
     novo = _copiar(imovel)
 
-    # 1. textos (os dados são lidos da descrição inteira; o corte é só do que se guarda)
-    descricao = limpar(novo.descricao)
-    titulo = limpar(novo.titulo, TITULO_MAX)
+    # 1. textos (os dados são lidos da descrição inteira; o corte é só do que se guarda).
+    #    CPF, CNPJ e RG que venham no anúncio têm os dígitos apagados antes de qualquer uso:
+    #    nenhum documento pessoal é guardado na base, nem nos trechos que explicam os alertas.
+    descricao = mascarar_documentos(limpar(novo.descricao))
+    titulo = mascarar_documentos(limpar(novo.titulo, TITULO_MAX))
     ocupacao_da_fonte = sem_acento(novo.ocupacao) == "ocupado"
     novo.url = str(novo.url or "").strip()
     for campo in ("bairro", "endereco", "leiloeiro", "origem", "area_texto"):
         setattr(novo, campo, _opcional(getattr(novo, campo), 300))
+    if novo.endereco:
+        novo.endereco = mascarar_documentos(novo.endereco)
+    _mascarar_trechos(novo)
     completo = ". ".join(t.rstrip(" .") for t in (titulo, descricao) if t)
     # "13,91,10 hectares" (hectare, are e centiare) sai decimal; a descrição fica como no anúncio
     titulo = area_decimal(titulo)

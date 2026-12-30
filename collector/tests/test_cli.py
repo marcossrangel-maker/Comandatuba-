@@ -94,6 +94,25 @@ def test_validar_aponta_cada_problema(tmp_path):
         assert trecho in r.stdout, trecho
 
 
+def test_validar_acusa_documento_pessoal_guardado(tmp_path):
+    imovel = base_valida(tmp_path)
+    imovel["descricao"] = "Sítio penhorado do executado, CPF 123.456.789-09."
+    imovel["sinais"] = ["ocupado"]
+    imovel["sinais_trechos"] = {"ocupado": "Ocupado pela empresa de CNPJ 12.345.678/0001-95"}
+    gravar(tmp_path / "imoveis.json", [imovel])
+    r = rodar("validar", "--dados", tmp_path)
+    assert r.returncode == 1
+    assert "descricao traz documento pessoal" in r.stdout
+    assert "sinais_trechos.ocupado traz documento pessoal" in r.stdout
+    assert "123.456.789-09" not in r.stdout and "12.345.678/0001-95" not in r.stdout  # não repete o dado
+
+    imovel["descricao"] = "Sítio penhorado do executado, CPF ***.***.***-**. CCIR 638.012.004.561-8."
+    imovel["sinais_trechos"] = {"ocupado": "Ocupado pela empresa de CNPJ **.***.***/****-**"}
+    gravar(tmp_path / "imoveis.json", [imovel])
+    r = rodar("validar", "--dados", tmp_path)
+    assert "documento pessoal" not in r.stdout
+
+
 def test_validar_meta_e_feed(tmp_path):
     base_valida(tmp_path)
     meta = json.loads((tmp_path / "meta.json").read_text(encoding="utf-8"))

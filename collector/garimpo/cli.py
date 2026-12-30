@@ -18,6 +18,7 @@ from typing import Any, Optional, Sequence
 from . import modelo
 from .enriquecer import TRECHO_MAX
 from .modelo import BRT, MODALIDADES, OCUPACAO, RAMOS, SINAIS, STATUS, TIPOS, de_iso
+from .texto import tem_documento_pessoal
 
 SUCESSO, FALHA, USO = 0, 1, 2
 
@@ -404,6 +405,14 @@ def _validar_imovel(d: dict, municipios_sp: dict[int, str]) -> list[str]:
     if d.get("uf") != "SP":
         problemas.append(f"uf diferente de SP: {d.get('uf')!r}")
 
+    # nenhum documento pessoal (CPF, CNPJ, RG) fica guardado com os dígitos à mostra
+    textos = [(campo, d.get(campo)) for campo in ("titulo", "descricao", "endereco", "construcao_trecho")]
+    if isinstance(d.get("sinais_trechos"), dict):
+        textos += [(f"sinais_trechos.{sinal}", trecho) for sinal, trecho in d["sinais_trechos"].items()]
+    for campo, valor in textos:
+        if tem_documento_pessoal(valor):
+            problemas.append(f"{campo} traz documento pessoal (CPF, CNPJ ou RG) sem os dígitos apagados")
+
     ibge = d.get("ibge")
     if ibge is not None:
         if not isinstance(ibge, int) or ibge not in municipios_sp:
@@ -499,6 +508,10 @@ def _validar_oficial(bloco: Any, pracas: Any) -> list[str]:
     avisos = bloco.get("avisos", [])
     if not isinstance(avisos, list) or any(not isinstance(a, str) or not a.strip() for a in avisos):
         problemas.append("oficial.avisos precisa ser lista de textos")
+    notas = bloco.get("notas", [])
+    if (not isinstance(notas, list) or len(notas) > 3
+            or any(not isinstance(n, str) or not n.strip() or len(n) > 160 for n in notas)):
+        problemas.append("oficial.notas precisa ser lista de até 3 textos de até 160 caracteres")
     return problemas
 
 
@@ -924,7 +937,9 @@ def _pagina_oficial_da_analise(imovel: dict, cliente: Any, porteiro: Any,
     if situacao in STATUS_POR_SITUACAO:
         limites.append(f"No site do leiloeiro, o lote aparece como {_SITUACAO_NO_SITE[situacao]} (consulta de "
                        f"{agora.astimezone(BRT):%d/%m/%Y}). Confirme a situação antes de se programar.")
-    limites += [a for a in bloco.get("avisos") or [] if isinstance(a, str) and a.strip()]
+    # avisos (leitura em dúvida) e notas (documento que pede cadastro, lance em outro sistema) da página
+    limites += [a for a in [*(bloco.get("avisos") or []), *(bloco.get("notas") or [])]
+                if isinstance(a, str) and a.strip()]
     consulta = {"base": BASE_DA_PAGINA_OFICIAL, "feita": True, "quando": modelo.iso(agora),
                 "resultado": ". ".join(partes) + ("." if partes else ""), "motivo": "", "url": url}
     return lido.para_dict(), consulta, limites

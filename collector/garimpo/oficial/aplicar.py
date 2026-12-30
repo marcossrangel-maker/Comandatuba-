@@ -32,6 +32,7 @@ STATUS_POR_SITUACAO = {"encerrado": "encerrado", "arrematado": "arrematado", "se
 # Situações em que o lote não volta sozinho: valem até uma nova leitura dizer outra coisa.
 SITUACOES_FINAIS = ("encerrado", "arrematado", "sem_lance", "cancelado")
 MAX_DOCS = 8
+MAX_NOTAS = 3
 VALIDADE_DO_REAPROVEITAMENTO = timedelta(hours=72)
 AVISO_VALORES_SUSPEITOS = "As datas ou os valores lidos na página do leiloeiro parecem errados e não foram usados."
 AVISO_LANCE_DIFERENTE = ("O lance mínimo lido na página do leiloeiro difere demais do informado pela fonte "
@@ -229,6 +230,10 @@ def aplicar(imovel: Imovel, pagina: PaginaOficial, agora: datetime) -> Imovel:
         bloco["corrigido"] = corrigido[:6]
     if avisos:
         bloco["avisos"] = list(dict.fromkeys(avisos))[:3]
+    # notas da página (documentos que pedem cadastro, lance em outro sistema): informam, não põem a leitura em dúvida
+    notas = [n for n in dict.fromkeys(limpar(n, 160) for n in pagina.notas if n) if n and n not in avisos][:MAX_NOTAS]
+    if notas:
+        bloco["notas"] = notas
     novo.oficial = bloco
     return novo
 

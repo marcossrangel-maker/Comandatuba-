@@ -9,8 +9,16 @@ import pytest
 from garimpo import municipios
 from garimpo.classificar import classificar
 from garimpo.deduplicar import deduplicar
-from garimpo.exemplos import AVISO, FONTES_EXEMPLO, acrescentar_divergencias, gerar_exemplos
-from garimpo.modelo import BRT, MODALIDADES, SINAIS, TIPOS, de_iso
+from garimpo.exemplos import (
+    AVISO,
+    DOMINIO_EXEMPLO,
+    FONTES_EXEMPLO,
+    SITE_EXEMPLO,
+    acrescentar_conferencias,
+    acrescentar_divergencias,
+    gerar_exemplos,
+)
+from garimpo.modelo import BRT, MODALIDADES, SINAIS, TIPOS, de_iso, iso
 from garimpo.texto import cnj_valido
 
 AGORA = datetime(2027, 1, 10, 12, 0, tzinfo=BRT)
@@ -191,3 +199,100 @@ def test_divergencias_mudam_um_registro_e_nada_mais():
     assert mudado.lance_divergente["lance_min"] < mudado.lance_min
     assert mudado.data_divergente["data"] < mudado.proxima_data
     assert acrescentar_divergencias([], AGORA) is None
+
+
+def _estado(bloco):
+    """Nome curto do estado de um bloco ``oficial`` de demonstração."""
+    if not bloco["lido"]:
+        return bloco["motivo"]
+    if bloco.get("metodo"):
+        return bloco["metodo"]
+    if bloco.get("corrigido"):
+        return "corrigido:" + bloco["corrigido"][0]["campo"]
+    return "ciclos" if bloco.get("rotulos") else "conferido"
+
+
+def _proximo_lance(imovel):
+    futuras = [p for p in imovel.pracas if p.data and de_iso(p.data) >= AGORA]
+    return min(futuras, key=lambda p: de_iso(p.data)).lance_min
+
+
+def test_conferencias_dao_um_estado_a_cada_imovel_e_nada_mais():
+    imoveis = deduplicar(gerar_exemplos(AGORA, 60), {})
+    antes = copy.deepcopy(imoveis)
+    resumo = acrescentar_conferencias(imoveis, AGORA)
+    assert [i.id for i in imoveis] == [i.id for i in antes]
+    mudados = [(a, b) for a, b in zip(antes, imoveis) if a != b]
+    for a, b in mudados:
+        assert {c for c, v in vars(b).items() if v != getattr(a, c)} == {"oficial"}
+        assert a.oficial is None
+    por_estado = {_estado(b.oficial): b for _, b in mudados}
+    assert sorted(por_estado) == sorted(["conferido", "corrigido:lance_min", "ciclos", "presenca", "bloqueio",
+                                         "nao_encontrada", "corrigido:status"])
+    assert len(mudados) == len(por_estado) == 7
+
+    for estado, imovel in por_estado.items():
+        bloco = imovel.oficial
+        assert bloco["em"] == iso(AGORA)
+        lido_por_leitor = bloco["lido"] and "metodo" not in bloco
+        assert bloco["site"] == (SITE_EXEMPLO if lido_por_leitor else DOMINIO_EXEMPLO)
+        assert ("motivo" in bloco) == (not bloco["lido"])
+        if estado != "corrigido:status":
+            # os estados de anúncio aberto não disputam o registro das divergências
+            assert imovel.status == "aberto" and not imovel.outras_fontes and _proximo_lance(imovel)
+    assert por_estado["conferido"].oficial == {
+        "em": iso(AGORA), "site": SITE_EXEMPLO, "lido": True, "situacao": "aberto", "situacao_texto": "Aberto para lances"}
+    (correcao,) = por_estado["corrigido:lance_min"].oficial["corrigido"]
+    assert correcao["para"] == _proximo_lance(por_estado["corrigido:lance_min"]) < correcao["de"]
+    ciclos = por_estado["ciclos"]
+    assert ciclos.modalidade == "extrajudicial" and ciclos.oficial["modalidade"] == "Venda Direta"
+    assert len(ciclos.oficial["rotulos"]) == len(ciclos.pracas) == 2
+    assert ciclos.oficial["compre_ja"] > _proximo_lance(ciclos)
+    assert por_estado["presenca"].oficial["confere"] is True
+    fechado = por_estado["corrigido:status"]
+    assert fechado.status == fechado.oficial["situacao"] == fechado.oficial["corrigido"][0]["para"] == "arrematado"
+
+    assert resumo == {"tentados": 7, "lidos": 5, "corrigidos": 2, "fechados": 1,
+                      "nao_lidos": {"bloqueio": 1, "nao_encontrada": 1}, "segundos": 16.1}
+    texto = json.dumps([b.oficial for _, b in mudados], ensure_ascii=False)
+    assert "\u2014" not in texto and "\u2013" not in texto
+
+    # mesma entrada, mesmo resultado; e as divergências continuam indo para outro registro
+    de_novo = copy.deepcopy(antes)
+    assert acrescentar_conferencias(de_novo, AGORA) == resumo
+    assert [i.para_dict() for i in de_novo] == [i.para_dict() for i in imoveis]
+    divergente = acrescentar_divergencias(imoveis, AGORA)
+    assert divergente is not None and divergente.oficial is None
+
+
+@pytest.mark.parametrize("quantidade", [0, 1, 5, 17])
+def test_conferencias_com_poucos_registros(quantidade):
+    imoveis = deduplicar(gerar_exemplos(AGORA, quantidade), {})
+    resumo = acrescentar_conferencias(imoveis, AGORA)
+    blocos = [i.oficial for i in imoveis if i.oficial]
+    if not blocos:
+        assert resumo is None
+        return
+    assert resumo["tentados"] == len(blocos) <= 7
+    assert resumo["lidos"] == sum(b["lido"] for b in blocos) >= 1
+    assert sum(resumo.get("nao_lidos", {}).values()) == resumo["tentados"] - resumo["lidos"]
+    assert len({_estado(b) for b in blocos}) == len(blocos)
+
+
+def test_demonstracao_gravada_traz_a_conferencia_e_passa_na_validacao(tmp_path):
+    from garimpo import cli
+
+    dados = tmp_path / "demonstracao"
+    assert cli.main(["exemplo", "--dados", str(dados), "--quantidade", "60", "--agora", iso(AGORA)]) == 0
+    meta = json.loads((dados / "meta.json").read_text(encoding="utf-8"))
+    imoveis = json.loads((dados / "imoveis.json").read_text(encoding="utf-8"))
+    blocos = [i["oficial"] for i in imoveis if "oficial" in i]
+    assert meta["oficial"] == {"tentados": 7, "lidos": 5, "corrigidos": 2, "fechados": 1,
+                               "nao_lidos": {"bloqueio": 1, "nao_encontrada": 1}, "segundos": 16.1}
+    assert len(blocos) == meta["oficial"]["tentados"]
+    assert sorted(_estado(b) for b in blocos) == sorted(["conferido", "corrigido:lance_min", "ciclos", "presenca",
+                                                         "bloqueio", "nao_encontrada", "corrigido:status"])
+    for imovel in imoveis:
+        if "rotulos" in imovel.get("oficial", {}):
+            assert len(imovel["oficial"]["rotulos"]) == len(imovel["pracas"])
+    assert cli.validar_pasta(dados) == []

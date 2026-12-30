@@ -61,7 +61,8 @@ o resto são chamadas de ferramenta que só a sessão pode fazer.
 ### Avisos
 
 - Segunda e quinta: resumo do relatório (achados novos nas buscas, leilões em 14 dias, acompanhados com
-  leilão em 7 dias, fontes com falha).
+  leilão em 7 dias, fontes com falha). Sem busca salva ativa vale o filtro padrão "Todos os rurais", e o
+  aviso e o relatório dizem "filtro padrão" em vez de "suas buscas".
 - Qualquer dia: lote acompanhado com leilão em até 3 dias.
 - Qualquer dia: mudança em lote acompanhado (preço, data, situação, saída ou volta ao site) registrada nas
   últimas 30 horas, para cada mudança ser avisada uma vez. Havendo leilão próximo e mudança, vai um aviso só.

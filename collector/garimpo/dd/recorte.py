@@ -13,7 +13,7 @@ Devolve versões do documento com as mesmas páginas e linhas em branco no lugar
 ``geral`` (tudo menos os outros imóveis), ``proprio`` (só os trechos do alvo) e, no modo "itens",
 ``duvidoso`` (o que não se sabe se é de um imóvel ou de todos).
 
-Dois modos:
+Dois modos (e o "certidao", de :func:`recortar_certidoes`, para o arquivo com mais de uma matrícula):
 
 * ``"itens"``: há títulos de item ("Lote 1 -", "ITEM 02)"); cada título abre um trecho;
 * ``"matriculas"``: não há títulos, mas duas ou mais matrículas são tratadas ao longo do texto
@@ -37,7 +37,8 @@ from typing import Any, Iterable, Optional
 from .. import texto as _txt
 from .pdf import DocumentoLido, chave_de_linha, linhas_repetidas
 
-__all__ = ["Alvo", "Recorte", "alvo_do_anuncio", "recortar", "sem_fichas_de_pesquisa"]
+__all__ = ["Alvo", "DadosDeOutro", "Recorte", "alvo_do_anuncio", "dados_de_outro_imovel", "recortar", "recortar_certidoes",
+           "sem_fichas_de_pesquisa"]
 
 LINHAS_DO_TRECHO = 12           # linhas depois da menção à matrícula que ainda contam como daquele imóvel
 LINHAS_ANTES_DA_MENCAO = 3      # a frase da menção pode ter começado nas linhas de cima
@@ -113,9 +114,11 @@ class Recorte:
     escolhido: str = ""     # "Lote 2", "Item 2", "matrícula 22.222"
     varios: bool = False    # o documento trata de mais de um imóvel
     conjunto: bool = False  # o anúncio reúne mais de um item do documento
+    partes: bool = False    # os "Lote N" do texto são as partes de um imóvel só
     geral: Optional[DocumentoLido] = None
     proprio: Optional[DocumentoLido] = None
     duvidoso: Optional[DocumentoLido] = None
+    certidoes: list[DocumentoLido] = field(default_factory=list)  # as de cada matrícula, quando não se sabe qual é a do anúncio
 
 
 # --------------------------------------------------------------------------- #
@@ -172,31 +175,50 @@ def _montar(doc: DocumentoLido, linhas: list[_Linha], textos: list[str]) -> Docu
 # O que o texto de um trecho cita
 # --------------------------------------------------------------------------- #
 
-_RE_MATRICULA_ANTERIOR = re.compile(r"\b(?:anterior\w*|origem|oriund\w+|desmembrad\w+|aberta\s+a\s+partir|encerrad\w+)\b")
+_RE_MATRICULA_ANTERIOR = re.compile(
+    r"\b(?:anterior\w*|origem|oriund\w+|(?<!a ser )(?:desmembrad|destacad)\w+|aberta\s+a\s+partir|encerrad\w+)\b")
+# o de que o imóvel saiu, dito sem "anterior" nem "desmembrado": "originário da", "fazia parte da", "gleba extraída da"
+_RE_ORIGEM_PROVAVEL = re.compile(
+    r"\b(?:originari[oa]s?|originad[oa]s?|provenientes?|provind[oa]s?|(?:fazia|faziam|fez|fizeram|era|eram)\s+parte(?:\s+integrante)?|"
+    r"(?:imovel|gleba|area|sitio|fazenda|chacara|terras?|terreno|porcao|parcela|propriedade)\s+(?:(?:rural|foi|ora\s+\w+)\s+)?"
+    r"(?:extraid|havid|advind|retirad|said|separad)[oa])\s+d[aeo]s?\s+(?:(?:antig[oa]|imovel|area\s+maior|registro|objeto)\s+(?:d[aeo]s?\s+)?)*$")
+_RE_NUMERO_DA_ANTERIOR = re.compile(r"(?:\s+sob)?\s*[:,]?\s*(?:de\s+)?(?:n[º°o.]*\s*)?\d[\d.]*")  # "matrícula anterior nº X", sem a palavra de novo
+_RE_LIGA_A_ANTERIOR = re.compile(r"^[\s,()]*(?:e\s+)?(?:d?[ao]s?\s+)?$")  # "desmembrado da matrícula X e da matrícula Y"
 _NUMERO = r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)"
 _RE_HECTARES = re.compile(_NUMERO + r"\s*(?:ha\b|hectares?\b)")
 _RE_METROS = re.compile(_NUMERO + r"\s*(?:m2\b|metros\s+quadrados)")
 _RE_ALQUEIRES = re.compile(_NUMERO + r"\s*(?:\([^)]{1,40}\)\s*)?alqueires?\b")
 _RE_CONFRONTO = re.compile(
-    r"\b(?:confront\w*|ladead\w+|margea\w+|divisas?|dividindo|limita(?:-se|ndo)?(?:-se)?|limites?|lindeir\w+|vizinh\w+|extrema(?:ndo)?)\b"
+    r"\b(?:confront\w*|confin(?:am?|ando|antes?)|ladead\w+|margea\w+|divisas?|dividindo|limita(?:-se|ndo)?(?:-se)?|limites?|lindeir\w+|vizinh\w+|extrema(?:ndo)?|"
+    r"contigu[oa]s?|adjacentes?|limitrofes?|ao\s+lado\s+d[aeo]s?|divid(?:e|em)(?:-se)?(?=\s+com\b)|confrs?\b\.?|"
+    r"separad[oa]s?\s+(?:por|pel[oa]s?)\s+(?:[a-z]+\s+){1,3}?d[aeo]s?|encravad[oa]\s+entre|rodead[oa]s?|(?:frente|fundos?)\s+com|"
+    r"(?:d?o|n?o)\s+outro\s+lado\s+d[aeo]s?)(?!\w)"
 )
+# "na divisa com Minas", "no município vizinho": diz onde o imóvel fica, e não quem é o vizinho de cerca
+_RE_SO_LOCALIZA = re.compile(
+    r"\b(?:n[ao]s?|dentro\s+d[ao]s?|(?:junto|proxim[oa]|perto)\s+(?:[ao]s?|d[ao]s?))\s+(?:divisas?|limites?)\b|"
+    r"\b(?:municipio|cidade|bairro|estado|comarca|distrito|regiao)s?\s+(?:vizinh|limitrof|lindeir|confront|confin|contigu|adjacent)\w+")
 _RE_TERRAS_DE_ALGUEM = re.compile(r"\b(?:propriedade|imovel|terras?|sitio|fazenda|gleba)\s+(?:d[aeo]s?|pertencente\s+a[os]?)\b")
 _RE_ROTEIRO = re.compile(r"\b(?:rumos?|azimutes?|marcos?|vertices?|deflet\w+|ate\s+o\s+ponto|metros\s+(?:com|ate)|pela\s+cerca|"
     r"dai|segue\s+(?:com|por|pel[ao]))\b")
-_RE_PONTO_FINAL = re.compile(r"(?<!\bn)(?<!\bmat)(?<!\bmatr)(?<!\bsr)(?<!\bdr)(?<!\bart)(?<!\bfls)\.\s")
+_RE_PONTO_FINAL = re.compile(r"(?<!\bn)(?<!\bconfr)(?<!\bmat)(?<!\bmatr)(?<!\bsr)(?<!\bdr)(?<!\bart)(?<!\bfls)\.\s|\n")
 _RE_LADO_DA_DIVISA = re.compile(  # "ao norte com", "Norte:", "do lado direito, o imóvel da"
     r"(?<!zona )(?<!regiao )\b(?:norte|sul|leste|oeste|nordeste|noroeste|sudeste|sudoeste|nascente|poente)\b\s*"
     r"(?:\([^)]{1,30}\)\s*)?(?::|-|,?\s*(?:com|por|faz|segue)\b)|"
-    r"\b(?:(?:lado|lateral)\s+(?:direit[oa]|esquerd[oa])|(?:n|a|pel)os\s+fundos|(?:n|pel)a\s+frente)\b[^.;:,]{0,40}(?::|-|,|\b(?:com|por)\b)|"
+    r"\b(?:(?:lado|lateral)\s+(?:direit[oa]|esquerd[oa])|(?:n|a|pel)os\s+fundos|(?:n|pel)a\s+frente)\b[^.;:,]{0,40}?(?::|-|,|\b(?:com|por)\b)|"
     r"(?<![^\s;,.(])(?:n|s|l|o|e|w|ne|nw|no|se|sw|so)\s*:\s*$"
 )
 # lista sob o título "CONFRONTAÇÕES": o que vem entre uma matrícula e outra não traz dado do imóvel
 _RE_TITULO_DE_DIVISAS = re.compile(r"\b(?:confronta(?:ntes?|coes)|divisas|lindeiros)\b\s*:?(?P<meio>.{0,60})$")
-_RE_MAIS_UM_DA_LISTA = re.compile(r"(?:(?<![\d.])\d{1,2}\s*[.)-]|\b[a-z]\s*[.)]|[-•;,(])\s*$")
+_RE_MAIS_UM_DA_LISTA = re.compile(r"(?:(?<![\d.])\d{1,2}\s*[.)-]|\b[a-z]\s*[.)]|[-•;,(])\s*(?P<imovel>imovel\s+(?:objeto\s+)?d[ae]\s+)?$")
+_RE_VIZINHO_DEPOIS = re.compile(  # "matrícula nº X (confrontante)", "matrícula nº X, do imóvel vizinho"
+    r"\s*(?:\(\s*(?:(?:d[oa]|imovel)\s+){0,2}|,?\s*(?:(?:de\s+propriedade\s+)?d[oa]\s+(?:imovel\s+)?|imovel\s+))"
+    r"(?:confrontante|confinante|lindeir[oa]|vizinh[oa]|contigu[oa]|adjacente|limitrofe)\b(?!\s+(?:com|a|ao|d[aeo])\b)|"
+    r"\s*,\s*(?:confrontante|confinante|lindeir[oa]|vizinh[oa]|contigu[oa]|adjacente|limitrofe)\s*,")
 _RE_SAI_DA_LISTA_DE_DIVISAS = re.compile(
     r"\b(?:imove(?:l|is)|avalia\w+|valor|onus|gravames|ocupa\w+|objeto|presente|lotes?|descri\w+|conform\w+|benfeitorias?|leil\w+)\b|r\s?\$")
 _RE_PROPRIA_DEPOIS_DA_DIVISA = re.compile(
-    r"[,;]\s*(?:(?:o\s+)?imovel\s+|tudo\s+)?(?:tudo\s+)?(?:(?:objeto\s+d[ae]|descrit[oa]\s+n[ae]|"
+    r"(?:[,;]|\be(?:\s+e)?\s)\s*(?:(?:o\s+)?imovel\s+|tudo\s+)?(?:tudo\s+)?(?:(?:objeto\s+d[ae]|descrit[oa]\s+n[ae]|"
     r"registrad[oa]\s+(?:n[ao]|sob)(?:\s+a)?)\s*m|matriculad)")
 
 
@@ -210,12 +232,43 @@ def _antes_na_frase(n: str, pos: int, alcance: int = 250) -> str:
 def _e_de_confrontante(n: str, pos: int) -> bool:
     """A matrícula citada em ``pos`` é a do vizinho de cerca, e não a de um imóvel de que o texto trata?"""
     antes = _antes_na_frase(n, pos)
-    divisas = [m.end() for padrao in (_RE_CONFRONTO, _RE_ROTEIRO, _RE_LADO_DA_DIVISA) for m in padrao.finditer(antes)]
+    so_localiza = [m.span() for m in _RE_SO_LOCALIZA.finditer(antes)]
+    divisas = [m.end() for padrao in (_RE_CONFRONTO, _RE_ROTEIRO, _RE_LADO_DA_DIVISA) for m in padrao.finditer(antes)
+               if not any(a <= m.start() < b for a, b in so_localiza)]
     if not divisas:
         return False
     # "confrontando com a estrada, objeto da matrícula X": a matrícula é a do imóvel descrito
     return not (_RE_PROPRIA_DEPOIS_DA_DIVISA.search(antes + n[pos:pos + 10], max(divisas))
                 and not _RE_TERRAS_DE_ALGUEM.search(antes, max(divisas)))
+
+
+def _e_matricula_de_origem(n: str, pos: int) -> bool:
+    """A matrícula citada em ``pos`` é a anterior, ou a de que o imóvel saiu?"""
+    antes = _antes_na_frase(n, pos, 60)
+    if _RE_ORIGEM_PROVAVEL.search(antes):
+        return True
+    anterior = [m for m in _RE_MATRICULA_ANTERIOR.finditer(antes) if m.end() >= len(antes) - 50]
+    if not anterior or _RE_MATRICULA_ABERTA.search(antes, anterior[-1].end()):
+        return False  # "desmembrado de área maior, tendo sido aberta a matrícula X"
+    numero = _RE_NUMERO_DA_ANTERIOR.match(antes, anterior[-1].end()) if anterior[-1].group(0).startswith("anterior") else None
+    if numero:  # "matrícula anterior nº X, atual matrícula nº Y": só "nº X e matrícula nº Y" junta as duas
+        return bool(re.match(r"[\s(]*(?:,\s*)?e\s+(?:d?[ao]s?\s+)?$", antes[numero.end():]))
+    outra = list(_txt._RE_MATRICULA.finditer(antes, anterior[-1].end()))
+    return not outra or bool(_RE_LIGA_A_ANTERIOR.match(antes[outra[-1].end():]))
+
+
+# "Gleba contígua ao sítio, matrícula X, avaliada em R$ 900.000,00": o que tem avaliação também está à venda
+_RE_ABRE_COM_O_CONTIGUO = re.compile(
+    r"^\W*(?:\d{1,2}\s*[.):-]\s*)?(?:e\s+)?(?:[oa]|um[a]?)?\s*(?:imovel|sitio|fazenda|chacara|gleba|terreno|area|propriedade)\s+(?:rural\s+|de\s+terras?\s+)?"
+    r"(?:vizinh|contigu|adjacent|limitrof|lindeir)")
+_RE_AVALIADO_EM = re.compile(r"\bavalia(?:d[oa]|cao)\b[^.;$]{0,40}r\s?\$")
+
+
+def _contiguo_a_venda(n: str, pos: int, fim: int) -> bool:
+    if not _RE_ABRE_COM_O_CONTIGUO.match(_antes_na_frase(n, pos)):
+        return False
+    avaliado = _RE_AVALIADO_EM.search(n, fim, fim + 200)
+    return bool(avaliado) and not _txt._RE_MATRICULA.search(n, fim, avaliado.start())
 
 
 def _mencoes_de_matricula(n: str, de_divisa: Optional[list] = None) -> list[tuple[int, list[str]]]:
@@ -228,13 +281,16 @@ def _mencoes_de_matricula(n: str, de_divisa: Optional[list] = None) -> list[tupl
         meio = n[na_lista:m.start()] if na_lista >= 0 and m.start() - na_lista <= 90 else None
         if meio is None and (titulo := _RE_TITULO_DE_DIVISAS.search(n, max(0, m.start() - 90), m.start())):
             meio = titulo.group("meio")
-        if meio and _RE_MAIS_UM_DA_LISTA.search(meio) and not _RE_SAI_DA_LISTA_DE_DIVISAS.search(meio):
+        item = _RE_MAIS_UM_DA_LISTA.search(meio) if meio else None
+        if item and item.group(0)[0] in ",(" and _RE_PONTO_FINAL.search(meio):
+            item = None  # a vírgula é de outra frase: "Confrontante: Fulano. Sítio de 4,84 ha, matrícula X"
+        numeros, fim = _txt._lista_de_numeros(n, m)
+        if item and not _RE_SAI_DA_LISTA_DE_DIVISAS.search(meio[:item.start("imovel")] if item.group("imovel") else meio):
             na_lista, vizinho = m.end(), True
         else:
-            vizinho = _e_de_confrontante(n, m.start())
-        if _RE_MATRICULA_ANTERIOR.search(n[max(0, m.start() - 50):m.start()]) or (vizinho and de_divisa is None):
+            vizinho = (_e_de_confrontante(n, m.start()) or bool(_RE_VIZINHO_DEPOIS.match(n, fim))) and not _contiguo_a_venda(n, m.start(), fim)
+        if _e_matricula_de_origem(n, m.start()) or (vizinho and de_divisa is None):
             continue
-        numeros, _ = _txt._lista_de_numeros(n, m)
         (de_divisa if vizinho else mencoes).append((m.start(), [d.lstrip("0") for d in numeros if d.lstrip("0")]))
     return mencoes
 
@@ -443,6 +499,7 @@ class _Serie:
     matriculas: dict[int, set] = field(default_factory=dict)
     fora: set = field(default_factory=set)                    # matrículas citadas antes do primeiro título
     antes: str = ""                                           # o texto que vem antes do primeiro título
+    tudo: str = ""                                            # o texto do documento inteiro
     unica: bool = True                                        # falso: o mesmo número abre imóveis diferentes
     com_subitens: bool = False                                # há títulos de outra série dentro dos trechos
 
@@ -500,6 +557,7 @@ def _analisar_serie(rotulo: str, titulos: list[tuple[int, int, str]], todos: dic
             abaixo = " ".join(l.n for l in linhas[ini + 1:min(limite, ini + 12)] if l.n and not l.borda)
             serie.aberturas[numero] = _RE_PONTO_FINAL.split(f"{resto} {abaixo}".strip() + " ")[0][:250]
     serie.antes = " ".join(l.n for l in linhas[:titulos[0][0]] if l.n and not l.borda)
+    serie.tudo = " ".join(l.n for l in linhas if l.n and not l.borda)
     serie.fora = {numero for _, numeros in _mencoes_de_matricula(serie.antes) for numero in numeros}
     vistas = set(serie.fora) if len(serie.fora) == 1 and rotulo != "lote" else set()
     for numero, texto in serie.textos.items():
@@ -513,6 +571,40 @@ _RE_COMPOSICAO = re.compile(
     r"parcelad|distribuid)[oa]\b|resultante\s+d[ao]\b|compreende\b|abrange\b|engloba\b|compoe-se\b|sendo\s*:\s*$)")
 
 
+# "dividido, para fins de leilão, nos lotes": aí cada lote é um bem à venda
+_PARA_VENDER = r"para\s+(?:(?:os\s+)?(?:fins|efeitos?)\s+d[eao]\s+)?(?:a\s+)?(?:leil|vend[ae]|alien|arremat)\w*"
+_DIVIDIDO = r"\b(?:sub)?(?:dividid|parcelad|separad|distribuid)[oa]s?\b"
+_VENDER = r"(?:vend|leilo|arremat|alien|licita|apregoa|ofert|adquir)\w*"
+_EM_SEPARADO = (r"(?:(?:separad|individual|isolad|independente)\w*|em\s+separado|um\s+(?:a|por)\s+um|cada\s+um|em\s+sequencia|"
+                r"sucessivamente|por\s+lotes?\b)")
+_UM_DOS_LOTES = r"(?:cada|qualquer|algum|um|uma?\s+ou\s+mais|um\s+ou\s+mais|apenas\s+um|somente\s+um)\s+(?:(?:dos|deles|d[oe])\s*)?(?:lotes?\b)?"
+_RE_LOTES_PARA_VENDER = re.compile(
+    rf"{_DIVIDIDO}[^.;]{{0,60}}\b{_PARA_VENDER}|\b{_PARA_VENDER}[^.;]{{0,60}}{_DIVIDIDO}|"
+    r"\b(?:lotes|arrematad[oa]s|vendid[oa]s|leiload[oa]s|alienad[oa]s)\s+(?:distint|separad|independent|individua)\w+|"
+    rf"\blotes?\b[^.;]{{0,80}}\b{_VENDER}[^.;]{{0,60}}\b{_EM_SEPARADO}|\b{_VENDER}[^.;]{{0,60}}\b{_EM_SEPARADO}[^.;]{{0,60}}\blotes?\b|"
+    rf"\bcada\s+(?:um\s+dos\s+)?lotes?\b[^.;]{{0,60}}\b{_VENDER}|\b{_VENDER}\s+(?:de\s+)?{_UM_DOS_LOTES}|"
+    r"\b(?:lances?|lanco|propostas?|disputas?|venda|pregao|arrematac(?:ao|oes))\b[^.;]{0,40}"
+    r"\b(?:por\s+|(?:por|para|em|de|a)\s+(?:cada|um|qualquer)\s+(?:(?:um\s+)?dos\s+)?)lotes?\b|"
+    r"\blotes?\s+(?:autonom|avuls)\w+")
+_RE_SEM_VENDA_SEPARADA = re.compile(
+    r"\b(?:nao|vedad[oa]|proibid[oa]|impossibilidade|impossivel|inviavel|indivis\w+|sem\s+(?:a\s+)?possibilidade|nem|"
+    r"(?:em|num|por)\s+(?:um\s+)?(?:so|unico)\s+(?:lote|lance)|"
+    r"conjuntamente|em\s+conjunto|globalmente|englobad\w+)\b")
+
+_RE_PROIBE = re.compile(r"\b(?:nao\s+(?:sera\w*|e|sao|pode\w*|esta\w*)\s+(?:admit|permit|possive|aceit|autoriz|vend|arremat)\w*|(?:e|esta|fica)\s+(?:vedad|proibid)[oa]|"
+                        r"conjuntamente|em\s+conjunto)\b")
+
+
+def _vendem_os_lotes(n: str) -> bool:
+    """O texto oferece os lotes em separado ("cada lote será vendido separadamente"), e não nega que o faça?"""
+    for m in _RE_LOTES_PARA_VENDER.finditer(n):
+        fim = _RE_PONTO_FINAL.search(n, m.end())
+        depois = n[m.end():min(fim.start() if fim else len(n), m.end() + 80)]
+        if not _RE_SEM_VENDA_SEPARADA.search(_antes_na_frase(n, m.start(), 120) + m.group(0)) and not _RE_PROIBE.search(depois):
+            return True
+    return False
+
+
 def _so_partes_de_um_imovel(serie: _Serie) -> bool:
     """"Gleba 1 - pastagem, 5 ha" e "Gleba 2 - mata, 3 ha" podem ser as partes do imóvel de uma matrícula só."""
     imoveis = serie.numeros("imovel")
@@ -522,8 +614,17 @@ def _so_partes_de_um_imovel(serie: _Serie) -> bool:
         soma = sum(area for achada in partes for area in achada) if all(partes) else 0
         somam = (not re.search(r"\b(?:glebas|lotes|imoveis|areas|bens)\b", apresentacao)
                  and any(abs(area - soma) <= 0.005 * area for area in _areas_em(apresentacao)))
-        if len(imoveis) < 2 or not (somam or _RE_COMPOSICAO.search(apresentacao)):
+        compoem = bool(_RE_COMPOSICAO.search(apresentacao))
+        # a regra da venda pode vir antes ou depois dos lotes
+        if not (somam or compoem) or _vendem_os_lotes(serie.tudo) or (somam and len(imoveis) < 2):
             return False
+        # o que vem depois do último lote (matrícula, avaliação) é do imóvel inteiro
+        _, ultimo, titulo = serie.titulos[-1]
+        com_matricula = [n for n in serie.numeros() if serie.matriculas[n]]
+        com_valor = [n for n in serie.numeros() if _valores_em(serie.textos[n])]
+        if com_matricula == [ultimo] and not serie.fora and not _matricula_propria(titulo):
+            return not com_valor or com_valor == [ultimo]
+        return not com_matricula and (com_valor in ([], [ultimo]) if not serie.fora else len(serie.fora) == 1 and len(com_valor) < 2)
     if any(serie.matriculas[n] for n in imoveis):
         return serie.rotulo in ("gleba", "area") and len(set().union(*(serie.matriculas[n] for n in imoveis))) < 2
     com_valor = sum(1 for n in imoveis if _valores_em(serie.textos[n]))
@@ -532,8 +633,8 @@ def _so_partes_de_um_imovel(serie: _Serie) -> bool:
     return len(serie.fora) == 1 and com_valor < 2
 
 
-def _serie_de_imoveis(linhas: list[_Linha]) -> Optional[_Serie]:
-    """A série de títulos que separa imóveis, ou ``None``.
+def _serie_de_imoveis(linhas: list[_Linha]) -> tuple[Optional[_Serie], Optional[_Serie]]:
+    """A série de títulos que separa imóveis, e a dos "Lote N" que são partes de um imóvel só (``None`` se não há).
 
     Não servem: números fora de ordem (referências no texto), cláusulas numeradas ("ITEM 2 - DA
     OCUPAÇÃO") e as partes de um imóvel só. Com séries uma dentro da outra (lote com subitens), a
@@ -546,6 +647,7 @@ def _serie_de_imoveis(linhas: list[_Linha]) -> Optional[_Serie]:
                                  linhas[visiveis[k + 1]] if k + 1 < len(visiveis) else None)
         if titulo:
             todos.setdefault(titulo[0], []).append((i, titulo[1], titulo[2]))
+    lotes_partes = None
     for rotulo, titulos in sorted(todos.items(), key=lambda par: par[1][0][0]):
         ordem = list(dict.fromkeys(n for _, n, _ in titulos))
         if len(ordem) < 2 or ordem != sorted(ordem):
@@ -553,10 +655,12 @@ def _serie_de_imoveis(linhas: list[_Linha]) -> Optional[_Serie]:
         serie = _analisar_serie(rotulo, titulos, todos, linhas)
         imoveis, partes = len(serie.numeros("imovel")), _so_partes_de_um_imovel(serie)
         if imoveis >= 2 and not partes:
-            return serie
-        if (rotulo == "lote" and not partes) or (imoveis == 1 and serie.numeros("bem")):
-            return serie
-    return None
+            return serie, None
+        if (rotulo == "lote" and not partes) or (imoveis == 1 and serie.numeros("bem") and not (rotulo == "lote" and partes)):
+            return serie, None
+        if rotulo == "lote":
+            lotes_partes = serie
+    return None, lotes_partes
 
 
 # --------------------------------------------------------------------------- #
@@ -1189,9 +1293,20 @@ def _com_as_linhas_dos_itens(linhas: list[_Linha]) -> list[_Linha]:
 
 def _por_itens(doc: DocumentoLido, linhas: list[_Linha], alvo: Optional[Alvo]) -> Optional[Recorte]:
     linhas = _com_as_linhas_dos_itens(linhas)
-    serie = _serie_de_imoveis(linhas)
+    serie, partes = _serie_de_imoveis(linhas)
     if serie is None:
-        return None
+        if partes is None:
+            return None
+        # a área do anúncio é a de um dos lotes, e não a do imóvel inteiro: o que se vende pode ser só ele
+        area = alvo.area_ha if alvo else None
+
+        def e_a_do_anuncio(areas: list[float]) -> bool:
+            return any(abs(a - area) <= 0.005 * area for a in areas)
+
+        if area and not e_a_do_anuncio(_areas_em(partes.antes)) and any(
+                e_a_do_anuncio(_areas_em(texto)[:1]) for texto in partes.textos.values()):
+            return Recorte(itens=len(partes.numeros()), varios=True)
+        return Recorte(partes=True)
     imoveis = serie.numeros("imovel")
     itens = len([n for n in serie.numeros() if serie.rotulo == "lote" or serie.classes[n] != "texto"])
     sem_recorte = Recorte(itens=itens, varios=True)
@@ -1632,6 +1747,490 @@ def _outros_imoveis(linhas: list[_Linha], plano: str, alvo: Alvo) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# Várias certidões de matrícula no mesmo arquivo
+# --------------------------------------------------------------------------- #
+
+_RE_TITULO_DE_CERTIDAO = re.compile(  # com ou sem o cabeçalho do cartório na mesma linha
+    r"^\W*(?P<topo>(?:(?:livro\s+(?:n[º°o.]*\s*)?0?2\b|registro\s+geral|certidao(?:\s+de\s+inteiro\s+teor)?(?:\s+d[ae])?|cnm\s*:?\s*[\d.\-]+|"
+    r"(?:ficha|folhas?|fls?\.?)\s*(?:n[º°o.]*\s*)?\d{1,4}\b|comarca\s+d[aeo]\s[a-z' ]{3,40}?(?=\s*[-|])|"
+    r"(?:\d{1,2}\s?[ºo]?\s+)?(?:(?:oficial|cartorio|oficio|servico)\s+d[eo]\s+)?registro\s+de\s+imoveis(?:\s+d[aeo]\s[a-z' ]{3,40}?)?(?=\s*[-|])"
+    r")\W*)*)"
+    rf"matricula\s*(?:n[º°o.]*\s*)?[:\-]?\s*(?P<n>{_txt._NUM_MATRICULA})(?![\d/])(?P<resto>.*)$")
+_RE_RESTO_DE_TITULO = re.compile(
+    r"^\W*(?:$|(?:ficha|folhas?|fls?|livro|registro\s+geral|data\b|verso|frente|cnm|cns|d[oe]\s+(?:livro|registro|oficial|cartorio|\d)|"
+    r"(?:\d[ºo]?\s+)?(?:oficial|oficio|cartorio)|em\s+\d|\d))")
+_RE_ROTULO_DA_MATRICULA = re.compile(r"^\W*matricula(?:\s*n[º°o.]*)?(?:\W+(?:ficha|folha|livro|data)\b.*)?\W*$")
+_RE_NUMERO_SOZINHO = re.compile(rf"^\W*(?P<n>{_txt._NUM_MATRICULA})(?:\s+(?:f|v|frente|verso|\d{{1,4}})?\W*|\W*)$")
+_RE_ATO_NO_COMECO = re.compile(r"^(?:r|av)\s*[.\-]\s*0*(?P<n>\d{1,3})(?:\s*[/\-]\s*(?:m[.\s\-]*)?(?P<mat>\d[\d.]*\d))?(?!\d)")
+_RE_ABERTURA_DE_MATRICULA = re.compile(
+    r"^\W*(?:(?:identificacao\s+d[oa]\s+|descricao\s+d[oa]\s+)?imovel\b|proprietari[oa]s?\b|registro\s+anterior\b|titulo\s+aquisitivo\b|"
+    r"(?:um[a]?\s+)?(?:gleba|sitio|fazenda|terreno|chacara|area\s+de\s+terras?)\b)")
+_RE_TOPO_DE_FICHA = re.compile(
+    r"\blivro\s+(?:n[º°o.]*\s*)?0?2\b|\bregistro\s+(?:geral|de\s+imoveis)\b|\boficial\s+de\s+registro\b|\bcartorio\b|^\W*comarca\b|"
+    r"^\W*cn[ms]\b|\brepublica\s+federativa\b|^\W*certidao\b|^\W*estado\s+de\b")
+
+
+# o dono e a origem só aparecem na abertura de uma matrícula, e não na lista das que um ato abriu
+_RE_ABERTURA_COMPLETA = re.compile(r"^\W*(?:proprietari[oa]s?|registro\s+anterior|titulo\s+aquisitivo)\b")
+# o ato que cita outras matrículas: as que abriu, a de origem, a da reserva compensada
+_RE_ATO_CITA_MATRICULA = re.compile(
+    r"\b(?:transport\w+|transpost\w+|anterior\w*|origem|desmembr\w+|desdobr\w+|divid\w+|divisao|destac\w+|destaque|unific\w+|remembr\w+|fusao|"
+    r"compens\w+|abert\w+|abertura|abrindo\w*|abriu|abriram|encerr\w+|servid\w+|reserva|registro\s+proprio|matriculas?\s+(?:a\s+seguir|seguintes?|abaixo))\b")
+
+
+def _trechos_das_certidoes(linhas: list[_Linha]) -> tuple[list[tuple[str, int, int]], set]:
+    """``(matrícula, primeira linha, fim)`` de cada certidão do arquivo, e as de divisão duvidosa.
+
+    O número fica vazio se não foi reconhecido. Abre outra certidão o título com outro número seguido
+    da descrição do imóvel ou de atos numerados de novo desde o começo. Se a numeração dos atos
+    continua a de antes, a matrícula foi só citada num ato (desmembramento, reserva compensada).
+    """
+    visiveis = [i for i, l in enumerate(linhas) if l.n]
+    acima = {i: linhas[visiveis[k - 1]].n if k else "" for k, i in enumerate(visiveis)}
+    titulos: list[tuple[int, str, bool, bool]] = []  # (linha, número, com o cabeçalho do cartório, com a ficha ou no alto da página)
+    atos: list[tuple[int, int, str]] = []            # (linha, número do ato, matrícula dita nele)
+    aberturas: list[int] = []                        # linhas que começam a descrever um imóvel ("IMÓVEL: ...")
+    completas: list[int] = []
+    for k, i in enumerate(visiveis):
+        n, antes = linhas[i].n, acima[i]
+        ato = _RE_ATO_NO_COMECO.match(n)
+        if ato and not _RE_PEDE_CONTINUACAO.search(antes) and not re.search(r"\b(?:ato|registro|averbacao)\s*$", antes):
+            dita = (ato.group("mat") or "").replace(".", "").lstrip("0")
+            atos.append((i, int(ato.group("n")), dita if len(dita) >= 3 else ""))
+        if not re.sub(r"^[\W\dºª_]+", "", linhas[i].texto)[:1].isupper():
+            continue
+        if _RE_ABERTURA_DE_MATRICULA.match(n):
+            aberturas.append(i)
+            if _RE_ABERTURA_COMPLETA.match(n):
+                completas.append(i)
+        if _RE_PEDE_CONTINUACAO.search(antes) or re.search(r"(?::|\banterior|\borigem)\s*$", antes):
+            continue
+        m = _RE_TITULO_DE_CERTIDAO.match(n)
+        numero, ficha = "", False
+        if m and _RE_RESTO_DE_TITULO.match(m.group("resto")):
+            numero, ficha = m.group("n"), bool(re.search(r"\b(?:ficha|livro)\b", n))
+        elif _RE_ROTULO_DA_MATRICULA.match(n) and k + 1 < len(visiveis) and (abaixo := _RE_NUMERO_SOZINHO.match(linhas[visiveis[k + 1]].n)):
+            numero, ficha = abaixo.group("n"), bool(re.search(r"\b(?:ficha|folha)\b", n))
+        if numero and _txt._numero_plausivel(numero):
+            topo = bool(m and m.group("topo")) or (len(antes) <= 120 and bool(_RE_TOPO_DE_FICHA.search(antes)) and not _RE_FIM_DE_FRASE.search(antes))
+            ficha = ficha or not k or linhas[visiveis[k - 1]].pagina != linhas[i].pagina
+            titulos.append((i, numero.replace(".", "").lstrip("0"), topo, ficha))
+    linhas_dos_atos = [i for i, _, _ in atos]
+
+    def primeira(onde: list[int], ini: int, fim: int) -> Optional[int]:
+        k = bisect_left(onde, ini)
+        return onde[k] if k < len(onde) and onde[k] < fim else None
+
+    def texto_antes(i: int, desde: int) -> str:
+        return " ".join(linhas[j].n for j in range(max(desde, i - 8), i))
+
+    fins = [len(linhas)] * len(titulos)  # onde está o título seguinte de outro número
+    for k in range(len(titulos) - 2, -1, -1):
+        fins[k] = titulos[k + 1][0] if titulos[k + 1][1] != titulos[k][1] else fins[k + 1]
+    do_numero: dict[str, list[int]] = {}
+    for i, numero, _, _ in titulos:
+        do_numero.setdefault(numero, []).append(i)
+
+    trechos: list[tuple[str, int, int]] = []
+    duvidosas: set = set()
+    conhecidas: dict[str, int] = {}  # o último ato lido de cada matrícula
+    for k, (i, numero, topo, ficha) in enumerate(titulos):
+        fim = fins[k]
+        if trechos and trechos[-1][0] == numero:
+            trechos[-1] = (numero, trechos[-1][1], fim)
+            continue
+        if trechos:
+            atual, desde, _ = trechos[-1]
+            a = bisect_left(linhas_dos_atos, i)
+            # o último ato da certidão em curso, o primeiro sob o título e o próximo do arquivo (até voltar o título dela)
+            ultimo = next((j for j in range(a - 1, -1, -1) if atos[j][0] < desde or atos[j][2] in ("", atual)), -1)
+            ultimo = ultimo if ultimo >= 0 and atos[ultimo][0] >= desde else -1
+            primeiro = atos[a] if a < len(atos) and atos[a][0] < fim else None
+            volta = primeira(do_numero[atual], i, len(linhas))
+            proximo = atos[a] if a < len(atos) and (volta is None or atos[a][0] < volta) else None
+            limite = primeiro[0] if primeiro else fim
+            descreve, completa = (primeira(onde, i + 1, limite) is not None for onde in (aberturas, completas))
+            cita = bool(_RE_ATO_CITA_MATRICULA.search(texto_antes(i, atos[ultimo][0] if ultimo >= 0 else desde)))
+            continua = bool(proximo) and (proximo[2] == atual or proximo[2] != numero and ultimo >= 0 and proximo[1] > atos[ultimo][1])
+            recomeca = bool(primeiro) and not continua
+            if primeiro and primeiro[2] == numero:
+                abre, duvida = True, False  # "R.1/33.333", sob o título da 33.333
+            elif continua:
+                # ficha seguinte de matrícula já aberta (os atos seguem os dela), ou certidão sem os primeiros atos
+                segue = numero in conhecidas and proximo[1] > conhecidas[numero]
+                abre, duvida = segue and (topo or ficha) or topo and descreve, not (segue and topo)
+            elif recomeca:
+                firme = topo or ficha or completa or numero in conhecidas
+                abre, duvida = firme or descreve or not cita, not firme
+            else:  # acabaram os atos, ou os que vêm são de outra certidão
+                abre, duvida = numero in conhecidas or completa or descreve and (topo or ficha or not cita), False
+            if ultimo < 0 and abre and not (topo or ficha) and primeira(completas, desde, i) is None:
+                # a certidão em curso ainda nem disse o dono: o título pode ser parte da descrição dela
+                abre, duvida = not cita, True
+            if not abre:
+                trechos[-1] = (atual, desde, fim)
+                continue
+            if duvida:
+                duvidosas |= {atual, numero}
+            # o cabeçalho do cartório, logo acima do título, já é da certidão seguinte
+            inicio = i
+            while inicio > desde + 1 and linhas[inicio - 1].pagina == linhas[i].pagina and (
+                    not linhas[inicio - 1].n or _RE_TOPO_DE_FICHA.search(linhas[inicio - 1].n) and len(linhas[inicio - 1].n) <= 120):
+                inicio -= 1
+            trechos[-1] = (atual, desde, inicio)
+            conhecidas[atual] = atos[ultimo][1] if ultimo >= 0 else 0
+            i = inicio
+        trechos.append((numero, i, fim))
+    if len({n for n, _, _ in trechos}) > 1:
+        return trechos, duvidosas
+
+    # sem outro título: os atos dizem de que matrícula são ("R.1/22.222"), ou a numeração recomeça depois de
+    # outra descrição de imóvel (a lista de atos no fim da certidão não tem descrição)
+    cortes: list[int] = []
+    da_vez, vistos = trechos[0][0] if trechos else "", set()
+    alheio = False  # ato de outra matrícula transcrito num ato desta ("TRANSPORTE de ônus da matrícula anterior")
+    numerado = 0
+    ultimo_da = {dita: k for k, (_, _, dita) in enumerate(atos) if dita}
+    for k, (i, numero, dita) in enumerate(atos):
+        texto = linhas[i].n[:80]
+        outra = bool(dita and da_vez) and dita != da_vez
+        if k and numero <= numerado and texto not in vistos and not (alheio and not dita and numero != 1):
+            desde = primeira(aberturas, atos[k - 1][0] + 1, i)
+            # a numeração desta volta adiante, ou o ato de cima diz que cita a outra
+            transcrito = outra and desde is None and (
+                ultimo_da.get(da_vez, -1) > k or bool(_RE_ATO_CITA_MATRICULA.search(texto_antes(i, atos[k - 1][0]))) or alheio)
+            if transcrito:
+                alheio = True
+                vistos.add(texto)
+                continue
+            if outra or (numero == 1 and desde is not None and dita != (da_vez or None)):
+                cortes.append(i if desde is None else desde)
+        vistos.add(texto)
+        alheio, numerado = False, numero
+        da_vez = dita or da_vez
+    if not cortes:
+        return [], set()
+    limites = [0, *cortes, len(linhas)]
+    return [("", a, b) for a, b in zip(limites, limites[1:])], set()
+
+
+def recortar_certidoes(doc: DocumentoLido, alvo: Optional[Alvo]) -> Recorte:
+    """Separa a certidão da matrícula do anúncio num arquivo que traz as de mais de uma.
+
+    Reconhecida a do anúncio, ``proprio`` traz só ela (modo "certidao"). Sem correspondência, ou com
+    mais de uma no anúncio, ``certidoes`` traz cada uma em separado, para que os atos não se misturem.
+    """
+    try:
+        linhas, _ = _linhas(doc)
+        trechos, duvidosas = _trechos_das_certidoes(linhas)
+        if not trechos:
+            return Recorte()
+
+        def so_com(intervalos: list[tuple[int, int]]) -> DocumentoLido:
+            return _montar(doc, linhas, [l.texto if any(a <= i < b for a, b in intervalos) else "" for i, l in enumerate(linhas)])
+
+        grupos: dict[Any, list[tuple[int, int]]] = {}
+        for k, (numero, a, b) in enumerate(trechos):
+            grupos.setdefault(numero or k, []).append((a, b))
+        escolhidas = [n for n in grupos if alvo is not None and n in alvo.matriculas]
+        if not escolhidas and alvo is not None and not alvo.matriculas and not alvo.vazio:
+            # o anúncio não diz a matrícula: a área e os códigos rurais podem dizer
+            notas = sorted(((_pontos(alvo, " ".join(linhas[i].n for a, b in partes for i in range(a, b)), set()), str(n), n)
+                            for n, partes in grupos.items()), reverse=True)
+            if isinstance(notas[0][2], str) and notas[0][0] >= PONTOS_MINIMOS and notas[0][0] - notas[1][0] >= FOLGA_ENTRE_ITENS:
+                escolhidas = [notas[0][2]]
+        if set(escolhidas) & duvidosas:  # não se sabe onde a do anúncio acaba: nada do arquivo pode ficar de fora
+            return Recorte(itens=len(grupos), varios=True, certidoes=[so_com(partes) for partes in grupos.values()])
+        if len(escolhidas) == 1:
+            capa = [(0, trechos[0][1])]  # o que vem antes do primeiro título, se não cita outra matrícula
+            citadas = {x for _, ns in _mencoes_de_matricula(" ".join(l.n for l in linhas[:trechos[0][1]] if l.n)) for x in ns}
+            return Recorte(
+                modo="certidao", itens=len(grupos), escolhido=f"registro da matrícula {_com_pontos(escolhidas[0])}", varios=True,
+                proprio=so_com(grupos[escolhidas[0]] + (capa if not citadas - set(escolhidas) else [])))
+        return Recorte(itens=len(grupos), varios=True, conjunto=bool(escolhidas),
+                       certidoes=[so_com(grupos[n]) for n in (escolhidas or grupos)])
+    except Exception:  # documento estranho: segue sem recorte
+        return Recorte()
+
+
+# --------------------------------------------------------------------------- #
+# O que é de outro imóvel num documento de um imóvel só (quem lê é o extrair.py)
+# --------------------------------------------------------------------------- #
+
+_RE_ALGUMA_AREA = re.compile(
+    r"(?<![\d.,])\d[\d.]*(?:,\d+)*\s*(?:\([^)]{1,60}\)\s*)?(?:has?\b|hectares?\b|m2\b|metros\s+quadrados|alqueires?\b)")
+# a matrícula da reserva compensada, da servidão, das que foram unificadas
+_RE_MATRICULA_DE_PASSAGEM = re.compile(r"\b(?:compensad\w+|servid\w+|acesso|unifica\w+|remembra\w+|fusao)\b[^.,;:]{0,45}$")
+# a que foi aberta: é a do imóvel descrito, salvo se nasceu do pedaço que saiu dele
+_RE_MATRICULA_ABERTA = re.compile(
+    r"\b(?:passou|passando|passaram)\s+a\s+(?:constituir|formar|integrar|ser)\b[^.;:]{0,40}$|"
+    r"\b(?:constituindo|originou|originando|dando\s+origem|deu\s+origem|descerrad\w+|abert(?:as?|ura\s+d[ae]))\b[^.;:]{0,30}$")
+_RE_SAIU_UM_PEDACO = re.compile(  # "foi destacada a área de 3 ha", "destaque de parte"; não "sítio desmembrado da matrícula X"
+    r"\b(?:(?:foi|foram|houve|sendo|ser)\s+(?:o\s+|a\s+)?(?:desmembra|destaca|destaque|desapropria|vendid|alienad)\w*(?!\s+d[aeo]s?\s+(?:matricula|imovel))|"
+    r"(?:desmembramento|destaque|venda|alienacao)\s+de\s+(?:parte|area|gleba|porcao|um[a]?|\d)|"
+    r"(?:parte|area|gleba|porcao|parcela)\s+(?:desmembrada|destacada|vendida|alienada|desapropriada)(?!\s+d[aeo]s?\s+(?:matricula|imovel)))")
+# dali em diante a frase volta a falar do imóvel descrito
+_RE_VOLTA_AO_DESCRITO = re.compile(
+    r"\b(?:encerra(?:ndo|m)?|perfaz\w*|totaliza\w*|somando|contendo|ficando|resta(?:ndo|m|ram|ou)?|remanesc\w+|"
+    r"passa(?:ndo|ou)?\s+a\s+(?:ter|contar|possuir)|area\s+(?:do\s+imovel|da\s+propriedade|atual|avalianda|penhorada|leiloada|superficial)|"
+    r"(?<!com )(?<!com o )(?:o|este|presente|referido)\s+imovel\b(?!\s+(?:confront|confin|vizinh|lindeir|d[aeo]s?\b|pertencente))|"
+    r"ate\s+o\s+(?:marco|ponto|vertice)|ponto\s+(?:inicial|de\s+partida)|imovel\s+(?:avaliando|penhorado|leiloado|ora)|atualmente|hoje)\b")
+# o que se confronta e não tem dono nem matrícula: a medida que vem depois não é dele
+_RE_DIVISA_SEM_DONO = re.compile(
+    r"\b(?:estradas?|rodovias?|ruas?|avenidas?|vias?|rios?|corregos?|ribeir(?:ao|oes)|riachos?|represas?|lagos?|nascentes?|ferrovias?|municipios?|"
+    r"estado|cercas?|muros?|aguas?|mata\s+ciliar|servidao)\b[^;]*$")
+_RE_MAIS_UMA_MATRICULA = re.compile(r"(?:,|\be)\s+(?:[ao]\s+)?(?:n[º°o.]*\s*)?(?:\d{1,3}\.\d{3}|\d{4,6})\b(?!\s*(?:ha|hectares?|m2)\b)")
+_RE_VIZINHO_DE = re.compile(r"(?:vizinh|contigu|adjacent|limitrof)\w+\Z")  # "sítio vizinho ao parque": o sítio é o imóvel; "o sítio vizinho, de 10 ha", não
+_RE_CONTRA_QUEM = re.compile(r"\s+(?:ao?s?|d[aeo]s?|com)\b")
+_RE_ABRE_COM_ROTULO_DO_BEM = re.compile(rf"^\W*(?:\d[\d.]*\s*[-.)]\s*)?(?:imovel|bem|objeto|descricao|{_BEM_A_VENDA})\b[^:]{{0,30}}:")
+_NOME_DA_LISTA = r"(?:confronta(?:ntes?|coes|cao)|confrs?\.?|confinantes?|divisas|lindeir[oa]s?|vizinh[oa]s?|contigu[oa]s?|adjacentes?|limitrofes?)"
+_RE_ABRE_DIVISAS = re.compile(
+    rf"^\W*(?:\d[\d.]*\s*[-.)]?\s*)?(?:d[aeo]s?\s+)?(?:(?:imove(?:l|is)|propriedades?|areas?|glebas?)\s+(?=\w*(?:\s+(?:n[º°o.]*\s*)?\d+)?\s*[:-]))?{_NOME_DA_LISTA}"
+    r"(?:\s+(?:d[oa]\s+)?(?:imovel|n[º°o.]*\s*\d+|\d+)|\s+(?:(?:ao?|pel[oa]|d[oa]|n[oa]s?)\s+)?(?:lado\s+|face\s+)?"
+    r"(?:norte|sul|leste|oeste|nordeste|noroeste|sudeste|sudoeste|nascente|poente|fundos?|frente|direit[oa]|esquerd[oa]))?\s*(?:[:-]|$)")
+_RE_ABRE_ORIGEM = re.compile(
+    r"^\W*(?:matricula|registro|transcricao|titulo|imovel|area|gleba)?s?\s*(?:anterior\w*|(?:de\s+)?origem)\s*(?:n[º°o.]*\s*[\d.]+\s*)?[:,-]")
+_RE_ITEM_DE_DIVISA = re.compile(
+    r"^\W*(?:\d{1,2}\s*[ºª]?\s*[.)-]|[a-z]\s*[.)]|[-•▪●*]|(?:e\s+)?(?:ao?s?|pel[oa]s?|n[oa]s?|d[oa])?\s*(?:lado\s+|face\s+)?"
+    r"(?:norte|sul|leste|oeste|nordeste|noroeste|sudeste|sudoeste|nascente|poente|fundos?|frente|direit[oa]|esquerd[oa])\b|(?:e\s+)?com\s)")
+_RE_SAI_DAS_DIVISAS = re.compile(
+    r"^\W*(?:\d{1,2}\s*[.)-]\s*|[a-z]\s*[.)]\s*)?(?:d[aeo]s?\s+)?(?:area\b|matricula\b|avalia|valor|preco|onus|gravame|ocupa|lotes?\b|descri|"
+    r"benfeitoria|leil|lance|localiza|cadastro|ccir|incra|imovel\s*(?::|rural|objeto\s*:|avali|penhor)|objeto\b|conclus)")
+# "matrícula anterior nº X", "imóvel de origem", "área maior": o que se mede a seguir é o todo de que o imóvel saiu
+_RE_MARCA_DE_ORIGEM = re.compile(
+    r"\b(?:matricula|registro|transcricao|titulo|imovel|area|gleba|sitio|fazenda|propriedade|porcao)\s+(?:anterior|de\s+origem|originari[oa]|"
+    r"primitiv[oa]|mae|maior|original)\b|\b(?:desmembrad|destacad)[oa]\s+d[aeo]\s+(?:um[a]?\s+)?(?:area|imovel|sitio|fazenda|gleba|propriedade|terras)\b|"
+    r"\b(?:havid|oriund|originad|originari|provenient|provind|desmembrad|destacad|extraid)\w+\s+d[ae]s?\s+transcric(?:ao|oes)\b\D{0,15}\d[\d.]*")
+_RE_PEDACO_QUE_SAIU = re.compile(
+    r"\b(?:foi|foram|houve|sendo)\s+(?:o\s+)?(?:desmembra\w+|destaca\w+|destaque|desapropria\w+|vendid[oa]|alienad[oa])\b[^.;]{0,60}$")
+_RE_COM_AREA = re.compile(r"\bcom\s+(?:[ao]\s+)?(?:area|superficie)\b[^,;]{0,40}$")
+_RE_MESMA_MEDIDA = re.compile(  # "20 alqueires paulistas (48,40 ha)"
+    r"(?:\s+(?:paulista|mineiro|goiano|baiano|geometrico)s?\b)?\s*(?:\([^)\d]{1,80}\)\s*)?"
+    r"(?:\(|,?\s*(?:ou(?:\s+seja)?|equivalentes?\s+a|correspondentes?\s+a|iguais\s+a|=)\s*,?)\s*$")
+ALCANCE_DA_MEDIDA = 400  # até onde, antes da medida, se procura de quem ela é
+
+
+@dataclass
+class DadosDeOutro:
+    """O que o texto corrido cita de outro imóvel (confrontante, matrícula de origem, pedaço vendido).
+
+    ``matriculas``: posição da menção e de quem ela é: "" (do imóvel descrito), "vizinho", "origem",
+    "passagem", "lista" (linha de lista de confrontantes que também pode abrir outro imóvel),
+    "provavel" (a do vizinho, ao que parece) ou "duvida" (depois de uma divisa, sem certeza). ``areas`` e ``areas_em_duvida``: intervalos das
+    medidas que não são, ou podem não ser, as do imóvel. ``fichas``: frases que só falam do outro.
+    """
+
+    matriculas: dict[int, str] = field(default_factory=dict)
+    areas: list[tuple[int, int, str]] = field(default_factory=list)   # (início, fim, "vizinho" ou "origem")
+    areas_em_duvida: list[tuple[int, int]] = field(default_factory=list)
+    fichas: list[tuple[int, int]] = field(default_factory=list)
+
+
+def _divisas_em(n: str) -> list[re.Match[str]]:
+    so_localiza = [m.span() for m in _RE_SO_LOCALIZA.finditer(n)]
+    return sorted((m for padrao in (_RE_CONFRONTO, _RE_LADO_DA_DIVISA) for m in padrao.finditer(n)
+                   if not any(a <= m.start() < b for a, b in so_localiza)), key=lambda m: m.end())
+
+
+_RE_DIRETO_A_MATRICULA = re.compile(r"(?:^|\b(?:com|d[ao])\s|:)\s*(?:[oa]\s+)?(?:imovel\s+(?:rural\s+)?(?:objeto\s+)?d[ae]\s+|imovel\s+)?$")
+
+
+def _quem_confronta(n: str, pos: int) -> str:
+    """De quem é a matrícula que vem depois de uma divisa: "vizinho", "provavel" ou "duvida".
+
+    "Confrontando com a matrícula X" é a do vizinho; "confrontando com Fulano, matrícula X" deve ser;
+    em "confrontando com a estrada municipal, matrícula X" ela é mais provavelmente a do imóvel.
+    """
+    antes = _antes_na_frase(n, pos)
+    divisas = _divisas_em(antes)
+    meio = antes[divisas[-1].end():] if divisas else antes
+    # "com terras de Fulano e com a estrada municipal": só conta o último dos confrontantes
+    meio = re.split(r"\be\s+(?=(?:com|ao?s?|pel[oa]s?|por)\b)", meio)[-1]
+    if _RE_VOLTA_AO_DESCRITO.search(meio) or len(meio) > 150:
+        return "duvida"
+    if _RE_DIRETO_A_MATRICULA.search(meio):
+        # "com Beltrano, do lado esquerdo, matrícula X" pode ser a do imóvel
+        return "provavel" if divisas and not meio.strip() and divisas[-1].group(0).endswith(",") else "vizinho"
+    desde = antes[divisas[-1].start():] if divisas else antes
+    medida = _RE_ALGUMA_AREA.search(desde)
+    if medida and re.search(r"(?:,|\s-)\s*(?:com|(?:a\s+)?area|medindo|contendo)\b[^,;]*$", desde[:medida.start()]):
+        return "duvida"  # "confrontando com Fulano, com área de 4,84 ha, matrícula X"
+    if _RE_TERRAS_DE_ALGUEM.search(meio):
+        return "vizinho"
+    if re.search(rf"\b{_BEM_A_VENDA}\b", meio):
+        return "provavel"  # "confrontando com o Sítio Modelo (matrícula X)"
+    return "duvida" if not divisas or _RE_DIVISA_SEM_DONO.search(meio) else "provavel"
+
+
+def dados_de_outro_imovel(n: str, orig: str, inicios: list[int], frases: list[tuple[int, int]]) -> DadosDeOutro:
+    """Separa, no texto corrido ``n``, a matrícula e a área do confrontante e do imóvel de origem das do imóvel.
+
+    ``inicios``: onde começa cada linha; ``frases``: os intervalos das frases.
+    """
+    saida = DadosDeOutro()
+    fins = inicios[1:] + [len(n) + 1]
+    linhas = [_Linha(0, i, orig[a:b - 1], n[a:b - 1], False, a) for i, (a, b) in enumerate(zip(inicios, fins)) if n[a:b - 1].strip()]
+    quebras = _quebras_sem_ponto(linhas)
+    if quebras:  # a quebra de linha vale como ponto final
+        letras = list(n)
+        for a in quebras:
+            letras[a - 1] = "\n"
+        n = "".join(letras)
+        frases = [(a, b) for ini, fim in frases for cortes in [[ini, *(q for q in quebras if ini < q < fim), fim]]
+                  for a, b in zip(cortes, cortes[1:])]
+    de_divisa: list[tuple[int, list[str]]] = []
+    _mencoes_de_matricula(n, de_divisa)
+    mencoes, em_lista = _mencoes_do_texto(linhas, n)
+    do_descrito, na_lista, na_divisa = ({pos for pos, _ in grupo} for grupo in (mencoes, em_lista, de_divisa))
+
+    titulos = {l.ini for l in linhas if _RE_SO_TITULO_DE_DIVISAS.match(l.n)}
+    abertas = [False] * len(frases)  # a frase é de uma lista de confrontantes, ou da matrícula de origem
+    em_divisas = False
+    for k, (ini, fim) in enumerate(frases):
+        frase = n[ini:fim]
+        if _RE_ABRE_DIVISAS.match(frase) or ini in titulos:
+            em_divisas = abertas[k] = True
+        elif em_divisas and _RE_ITEM_DE_DIVISA.match(frase) and not _RE_SAI_DAS_DIVISAS.match(frase):
+            abertas[k] = True
+        else:
+            em_divisas = False
+            abertas[k] = bool(_RE_ABRE_ORIGEM.match(frase))
+
+    comecos = [ini for ini, _ in frases]
+    fim_da_mencao: dict[int, int] = {}
+    for m in _txt._RE_MATRICULA.finditer(n):
+        pos = m.start()
+        if _txt._e_matricula_de_leiloeiro(n, m) or not _txt._numero_plausivel(m.group("n1")):
+            continue
+        fim_da_mencao[pos] = fim = _txt._lista_de_numeros(n, m)[1]
+        k = max(0, bisect_right(comecos, pos) - 1)
+        aberta, na_frase = bool(frases) and abertas[k], n[max(frases[k][0] if frases else 0, pos - ALCANCE_DA_MEDIDA):pos]
+        na_linha = n[inicios[max(0, bisect_right(inicios, pos) - 1)]:pos]
+        if _e_matricula_de_origem(n, pos):
+            dono = "provavel" if _RE_ORIGEM_PROVAVEL.search(_antes_na_frase(n, pos, 60)) else "origem"
+        elif pos in na_lista:
+            dono = "lista"
+        elif pos in do_descrito and aberta and not (_RE_ABRE_COM_A_MATRICULA.match(na_linha) or _RE_VOLTA_AO_DESCRITO.search(na_frase)
+                                                    or _RE_PROPRIA_DEPOIS_DA_DIVISA.search(na_frase + n[pos:pos + 10])):
+            dono = "lista"
+        elif pos in do_descrito:
+            antes = _antes_na_frase(n, pos, 90)
+            if re.search(r"\bpresente\s+$", antes):
+                dono = ""
+            elif _RE_MATRICULA_DE_PASSAGEM.search(antes):
+                dono = "passagem"
+            elif _RE_MATRICULA_ABERTA.search(antes):
+                dono = "passagem" if _RE_SAIU_UM_PEDACO.search(_antes_na_frase(n, pos)) else "duvida"
+            else:
+                dono = ""
+        elif pos in na_divisa and not aberta and not _divisas_em(na_frase) and (
+                _RE_ABRE_COM_ROTULO_DO_BEM.match(na_frase) or not na_frase and re.match(r"matricula[^:\d]{0,12}:", n[pos:pos + 30])):
+            dono = ""  # "Imóvel: matrícula X", na linha abaixo da do confrontante
+        elif pos in na_divisa:
+            dono = "vizinho" if aberta or _RE_VIZINHO_DEPOIS.match(n, fim) else _quem_confronta(n, pos)
+        else:
+            dono = ""
+        saida.matriculas[pos] = dono
+
+    posicoes = sorted(saida.matriculas)
+    anterior = ""  # de quem é a última matrícula citada antes da frase
+    for k, (ini, fim) in enumerate(frases):
+        frase = n[ini:fim]
+        citadas = [(pos - ini, fim_da_mencao[pos] - ini, saida.matriculas[pos])
+                   for pos in posicoes[bisect_left(posicoes, ini):bisect_left(posicoes, fim)]]
+        medidas = list(_RE_ALGUMA_AREA.finditer(frase))
+        if medidas:
+            _medidas_de_outro(frase, ini, abertas[k], citadas, medidas, saida, anterior)
+        if abertas[k] and not any(dono in ("", "duvida", "provavel") for _, _, dono in citadas) and not _RE_VOLTA_AO_DESCRITO.search(frase):
+            saida.fichas.append((ini, fim))
+        if citadas:
+            anterior = citadas[-1][2]
+        elif abertas[k]:
+            anterior = "vizinho"
+        elif not re.match(r"\W*area\b", frase):
+            anterior = ""
+    return saida
+
+
+def _quebras_sem_ponto(linhas: list[_Linha]) -> list[int]:
+    """Onde começa a linha que apresenta um imóvel logo abaixo de um dado sem ponto final ("...com 10,00 ha").
+
+    Sob o título "CONFRONTANTES" a linha sem número é mais um vizinho, salvo depois de itens numerados.
+    """
+    quebras = []
+    sob_titulo = numerada = False
+    for antes, linha in zip(linhas, linhas[1:]):
+        if _RE_SO_TITULO_DE_DIVISAS.match(antes.n):
+            sob_titulo, numerada = True, False
+        if _RE_SO_TITULO_DE_DIVISAS.match(linha.n) and linha.texto[:1].isupper():
+            quebras.append(linha.ini)  # o título da lista não continua a linha de cima
+            continue
+        da_lista = bool(_RE_ITEM_DE_DIVISA.match(linha.n))
+        if da_lista:
+            numerada = True
+        elif (_RE_APRESENTA_IMOVEL.match(linha.n) and linha.texto[:1].isupper() and re.search(r"(?:\d|\bha|\bhectares?|\))$", antes.n)
+                and (not sob_titulo or numerada or linha.n.startswith("imovel"))):
+            quebras.append(linha.ini)
+            sob_titulo = False
+    return quebras
+
+
+def _medidas_de_outro(frase: str, ini: int, aberta: bool, citadas: list[tuple[int, int, str]],
+                      medidas: list[re.Match[str]], saida: DadosDeOutro, anterior: str) -> None:
+    """Distribui as medidas de uma frase: as que são de outro imóvel vão para ``saida``."""
+    marcas = sorted([(m.end(), m.start(), False) for m in _divisas_em(frase)]
+                    + [(m.end(), m.start(), True) for m in _RE_MARCA_DE_ORIGEM.finditer(frase)])
+    fins, comecos = [c[1] for c in citadas], [c[0] for c in citadas]
+    fim_da_ultima, dono_da_ultima = -1, ""  # a medida anterior e de quem ela é
+    for m in medidas:
+        pos, dono = m.start(), ""
+        ultima = citadas[bisect_right(fins, pos) - 1] if fins and fins[0] <= pos else None
+        seguinte = bisect_left(comecos, m.end())
+        depois = citadas[seguinte] if seguinte < len(citadas) else None
+        fim_da_marca, marca, de_origem = marcas[bisect_right(marcas, (pos, len(frase), True)) - 1] if marcas and marcas[0][0] <= pos else (-1, 0, False)
+        perto = frase[max(0, pos - ALCANCE_DA_MEDIDA):pos]
+        if fim_da_ultima >= 0 and _RE_MESMA_MEDIDA.match(frase[fim_da_ultima:pos]):
+            dono = dono_da_ultima  # "10,00 ha (4,13 alqueires)"
+        elif dono_da_ultima and _RE_MAIS_UMA_MATRICULA.search(frase[fim_da_ultima:pos]) and not _RE_VOLTA_AO_DESCRITO.search(frase[fim_da_ultima:pos]):
+            dono = dono_da_ultima  # "matrículas 11.111, com 2,00 ha, e 33.333, com 2,84 ha"
+        elif aberta:
+            if not _RE_VOLTA_AO_DESCRITO.search(perto) and not (ultima and ultima[2] == ""):
+                # "Confrontações: Fulano, Beltrano e a estrada, com área de 4,84 ha"
+                solta = not ultima and re.match(r"^\W*(?:\d[\d.]*\s*[-.)]?\s*)?(?:confrontac|divisas|confrontantes|confinantes)", frase)
+                dono = "duvida" if solta and "," in perto and _RE_COM_AREA.search(perto) else "vizinho"
+        elif ultima and ultima[1] >= fim_da_marca:
+            # a primeira medida depois da matrícula do outro é dele
+            _, fim, de = ultima
+            if de not in ("", "duvida") and fim_da_ultima < fim and not _RE_VOLTA_AO_DESCRITO.search(frase[fim:pos]):
+                dono = {"origem": "origem", "provavel": "duvida"}.get(de, "vizinho")
+                if de == "origem" and re.search(r",\s*(?:com|medindo|contendo|e\s+(?:com|tem|mede))\b", frase[fim:pos]) and \
+                        not _RE_MARCA_DE_ORIGEM.search(frase[:fim]):
+                    dono = "duvida"  # "sítio desmembrado da matrícula X, com área de 4,84 ha": pode ser a do sítio
+        elif fim_da_ultima < fim_da_marca:
+            entre, texto_da_marca = frase[fim_da_marca:pos], frase[marca:fim_da_marca]
+            if _RE_VOLTA_AO_DESCRITO.search(entre) or len(entre) > 150:
+                pass
+            elif de_origem:
+                # "área original de 10 ha" pode ser a única; "desmembrada da fazenda X, com área de 4,84 ha" é a da gleba
+                do_que_saiu = texto_da_marca.startswith("de") or "transcric" in texto_da_marca
+                incerta = "original" in texto_da_marca or do_que_saiu and _RE_COM_AREA.search(entre)
+                dono = "" if len(entre) > 60 else "duvida" if incerta else "origem"
+            elif not _RE_DIVISA_SEM_DONO.search(frase[marca:pos]) or _RE_TERRAS_DE_ALGUEM.search(entre):
+                # "o imóvel vizinho, com área de 10 ha" é do vizinho; "confrontando com Fulano, com 4,84 ha" pode não ser
+                do_lado = _RE_VIZINHO_DE.search(texto_da_marca) and not _RE_CONTRA_QUEM.match(entre)
+                dono = "vizinho" if do_lado or not ("," in entre or _RE_COM_AREA.search(entre)) else "duvida"
+        if not dono and depois and depois[2] in ("origem", "vizinho", "passagem") and _RE_PEDACO_QUE_SAIU.search(perto):
+            dono = "vizinho"  # "foi destacada a área de 3 ha, que passou a constituir a matrícula X"
+        if not dono and not citadas and anterior in ("vizinho", "lista", "origem") and not _RE_VOLTA_AO_DESCRITO.search(perto) and re.match(r"\W*area\b[^:]{0,20}:\s*$", frase[:min(pos, 60)]):
+            dono = "duvida"  # "Confrontante: matrícula X", e "Área:" na linha de baixo
+        if dono == "duvida":
+            saida.areas_em_duvida.append((ini + pos, ini + m.end()))
+        elif dono:
+            saida.areas.append((ini + pos, ini + m.end(), dono))
+        fim_da_ultima, dono_da_ultima = m.end(), dono
+
+
+# --------------------------------------------------------------------------- #
 # Fichas de pesquisa de mercado do laudo
 # --------------------------------------------------------------------------- #
 
@@ -1910,10 +2509,13 @@ def recortar(doc: Optional[DocumentoLido], alvo: Optional[Alvo]) -> Recorte:
         return Recorte()
     try:
         linhas, plano = _linhas(doc)
-        recorte = _por_itens(doc, linhas, alvo) or _por_matriculas(doc, linhas, plano, alvo)
-        if recorte is None and alvo is not None and alvo.matriculas:
+        recorte = _por_itens(doc, linhas, alvo)
+        if recorte is not None and not recorte.partes:
+            return recorte
+        separado = _por_matriculas(doc, linhas, plano, alvo)
+        if separado is None and alvo is not None and alvo.matriculas:
             outros = _outros_imoveis(linhas, plano, alvo)
-            recorte = Recorte(itens=outros + 1, varios=True) if outros else None
-        return recorte or Recorte()
+            separado = Recorte(itens=outros + 1, varios=True) if outros else None
+        return separado or recorte or Recorte()
     except Exception:  # documento estranho: segue sem recorte
         return Recorte()

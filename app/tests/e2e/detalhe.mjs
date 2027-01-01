@@ -26,10 +26,13 @@ async function regraPorTipo({ abrir }) {
   const daqui = partes.filter((p) => !p.modalidades || p.modalidades.includes("judicial"));
   const esperado = daqui.length ? daqui.map((p) => p.texto).join(" ") : regra.por_que_importa;
   assert.equal(semEspaco(await pagina.locator(t("por-que-importa")).innerText()), semEspaco(esperado));
+  // o bloco recolhido junta o que só vale em outros tipos de venda, de "por que importa" e de "o que fazer"
+  const fazer = regra.o_que_fazer_partes ?? [];
+  const deOutros = partes.length - daqui.length + fazer.filter((p) => p.modalidades && !p.modalidades.includes("judicial")).length;
   const outras = pagina.locator(t("outros-tipos-de-venda"));
-  assert.equal(await outras.count(), partes.length > daqui.length ? 1 : 0);
+  assert.equal(await outras.count(), deOutros > 0 ? 1 : 0);
   if (await outras.count()) {
-    assert.match(await outras.locator("summary").innerText(), new RegExp(`Em outros tipos de venda \\(${partes.length - daqui.length}\\)`));
+    assert.match(await outras.locator("summary").innerText(), new RegExp(`Em outros tipos de venda \\(${deOutros}\\)`));
     assert.equal(await outras.evaluate((d) => d.open), false);
     await outras.locator("summary").click();
   }

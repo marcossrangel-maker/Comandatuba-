@@ -162,7 +162,31 @@ Regras:
     apresenta dois imóveis lado a lado; não dispara por matrícula citada como reserva legal, compensação,
     servidão, acesso, vizinho ou unificação;
   - lotes sem matrícula própria são partes de um imóvel só quando o texto diz que ele é formado, composto ou
-    dividido neles, ou quando as áreas somam a área dada antes;
+    dividido neles, ou quando as áreas somam a área dada antes ou a do anúncio; nesse caso não há aviso de
+    vários lotes nem rebaixamento dos riscos. Lotes com matrícula ou avaliação própria, ou com regra de venda por
+    lote em qualquer ponto do documento, continuam tratados como vários; a proibição expressa de venda em
+    separado ("não serão vendidos separadamente") mantém o imóvel único;
+  - a área de gleba, quinhão ou parte com nome não é lida como a do imóvel: se o documento só traz a área das
+    partes, `fatos.area_ha` fica vazio, com aviso para somar e conferir (a soma não é feita, porque pode estar
+    incompleta);
+  - matrícula, área, CCIR, CAR, CIB e cartório ditos do confrontante, confinante, vizinho ou lindeiro, do imóvel
+    de origem (matrícula ou registro anterior, desmembramento, unificação) ou citados de passagem (a matrícula da
+    reserva legal compensada) não são lidos como do imóvel, venham antes ou depois dos dados próprios. A área de
+    origem igual à do anúncio é aceita. O dado ambíguo que é o único do documento é usado com aviso ("A medida
+    de área vem junto da descrição de outro imóvel (confrontante ou de origem); confira se é a do imóvel."); se o
+    documento só traz matrícula ou área de outro imóvel, o campo fica vazio e a análise avisa que a do imóvel não
+    foi identificada. O imóvel declarado sem matrícula mantém esse risco mesmo que o texto cite a do vizinho;
+  - na matrícula, a área remanescente, ou a que o imóvel "passa a ter" por averbação, substitui a da abertura, com
+    aviso de que há mais de uma medida. "Matrícula atual: X" e o número do quadro "MATRÍCULA / FICHA" são lidos
+    como a matrícula do imóvel; o "nº 2" de "Livro nº 2" não é;
+  - arquivo de matrícula com mais de uma certidão: só é lida a que corresponde à matrícula do anúncio ou, na
+    falta dela, à área, e `obs` informa ("O arquivo traz 2 matrículas: foi lido só o registro da matrícula
+    22.222, que corresponde ao anúncio."). O arquivo só se divide quando o título abre de fato outra matrícula:
+    se a numeração dos atos continua, a matrícula foi apenas citada num ato. Se não dá para saber qual certidão
+    é a do anúncio, se o anúncio reúne várias ou se a divisão é duvidosa (título solto com atos numerados de
+    novo, certidão sem os primeiros atos), matrícula, área, cartório e ônus não são extraídos, os riscos de
+    todas as certidões saem como "A confirmar:", `obs` traz "Traz mais de uma matrícula: confira o que se
+    refere a este imóvel." e o semáforo não pode ser verde;
   - no laudo, a lista numerada sob título de pesquisa de mercado (pesquisa de mercado, elementos comparativos,
     dados de mercado) é tratada como amostras quando todos os itens têm bem e preço; uma página pode sair só em
     parte, e `limites` informa a página. A página de conclusão, a que cita o imóvel avaliado e a que fala do
@@ -252,7 +276,30 @@ Regras:
   no começo da frase continua condição ("Estando o imóvel ocupado, a desocupação correrá por conta do
   arrematante"). O bairro ou a vizinhança como sujeito ("região ocupada por famílias") e o imóvel vizinho ou
   lindeiro não contam como ocupação do imóvel. Depois de "tratando-se de imóvel ocupado", o que a frase afirma
-  em seguida sobre o mesmo tema é lido.
+  em seguida sobre o mesmo tema é lido. Regras da leitura (as mesmas no coletor, que alimenta a nota do anúncio,
+  salvo onde indicado):
+  - a ocupação dita com substantivo conta: "constatou-se ocupação por posseiros", "há ocupação no imóvel",
+    "imóvel com ocupação de terceiros", "foram encontrados posseiros", "há invasão no imóvel", e os campos
+    "Ocupação: inquilino" e "Estado de ocupação: ocupado". Invasão de capim, mato, gado ou espécies não conta;
+  - "nenhum imóvel está ocupado", "nunca foi ocupado", "nenhuma ocupação foi constatada" e "não se constatou
+    ocupação" são lidos como desocupado. A negação com ressalva não nega tudo: "não está ocupado por terceiros,
+    mas pelo executado", "não há ocupantes, salvo o caseiro" e "nem todos os lotes estão desocupados" saem como
+    ocupado;
+  - negar a invasão ou a locação ("não há invasão", "não foi invadido", "não está alugado") não afirma ocupação
+    nem desocupação, porque não exclui o executado morando no imóvel. O mesmo vale para "não consta que o imóvel
+    está ocupado" e "não há notícia de ocupação";
+  - no motor, a frase que supõe gente no imóvel sem afirmar sai como "A confirmar:", sem fato: "nenhum posseiro
+    concordou em sair", "não há outros ocupantes", "houve ocupação por posseiros, que já foram retirados", "há
+    posseiros na região do imóvel", a condição que diz quem ocupa ("constatada a ocupação por terceiros, a
+    desocupação caberá ao arrematante") e a frase que afirma os dois estados com a mesma força ("o imóvel está
+    desocupado, mas a casa sede está ocupada por posseiros"). Esse "A confirmar:" não aparece quando outra frase
+    do documento afirma que o imóvel está desocupado. No coletor não existe "A confirmar": esses casos ficam sem
+    declaração;
+  - não contam como ocupação do imóvel: o imóvel vizinho, a região sem menção ao imóvel, a faixa de domínio, a
+    taxa de ocupação, o uso e ocupação do solo, a ocupação agrícola e a "área ocupada por pastagem ou lavoura"
+    (salvo se a frase liga o uso a alguém: "lavoura explorada por terceiros");
+  - limite conhecido: "livre ou não de ocupantes, correndo a desocupação por conta do arrematante" ainda é lido
+    como ocupado.
 - **Usufruto.** Quando a matrícula lida não mostra usufruto em vigor, o que outra fonte afirma sai como
   "A confirmar:"; a menção em tese continua em tese, com a gravidade limitada a `atencao`.
 - **Vegetação nativa.** Quando um documento lido ou o anúncio informa que metade ou mais da área é de vegetação

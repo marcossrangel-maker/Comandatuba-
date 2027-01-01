@@ -1325,15 +1325,111 @@ def extrair_cib(texto: Any) -> Optional[str]:
 # --------------------------------------------------------------------------- #
 
 _BEM = r"(?:imove(?:l|is)|bem|bens|casa|terreno|lote|sitio|chacara|fazenda|area|apartamento|gleba|propriedade|predio|unidade)"
+_BENS = (r"(?:imove(?:l|is)|bem|bens|casas?|terrenos?|lotes?|sitios?|chacaras?|fazendas?|areas?|apartamentos?|glebas?|"
+         r"propriedades?|predios?|unidades?)")
 _ESTAR = r"(?:(?:se\s+)?(?:esta|estao|encontra(?:-se)?|encontram(?:-se)?|acha(?:-se)?|consta(?:\s+como)?|permanece|segue|foi|e)\s+)"
+# depois do "não" e do "nenhum", o passado também nega; "estava ocupado", sozinho, continua com o peso menor
+_ESTAR_NEGADO = (r"(?:(?:se\s+)?(?:esta(?:o|vam?)?|esteve|estiveram|encontra(?:m|vam?)?(?:-se)?|acha(?:m|vam?)?(?:-se)?|constam?(?:\s+como)?|"
+                 r"permanecem?|seguem?|foi|foram|e|sao|eram?|vem\s+sendo)\s+)")
+_HOJE = r"(?:(?:mais|atualmente|hoje|no\s+momento)\s+)?"
 _QUEM_PAGA = r"(?:arrematante|comprador(?:a)?|adquirente|licitante|proponente)"
+_TOMADO = r"(?:invadid|habitad|locad|alugad|arrendad)[oa]s?"
+# "não está locado, arrendado nem ocupado"; em "não está locado, ocupado por posseiros", a vírgula fecha a negação
+_NEM_OCUPADO = (rf"(?:(?:(?:{_TOMADO}\s*,?\s*(?:(?:nem|ou)\s+)?)*{_TOMADO}\s*,?\s+(?:nem|ou)\s+)?ocupad[oa]s?\b|"
+                rf"(?:{_TOMADO}\s*,\s*)+ocupad[oa]s?\b(?=\s*,?\s+(?:nem|ou)\b))")
+_NAO = rf"\b(?:nao|nunca|jamais)\s+{_ESTAR_NEGADO}?{_HOJE}"
+# "nenhum dos lotes penhorados está ..."; em "nenhum lote possui licença e ocupado está o lote 2", o verbo é outro
+_OUTRO_VERBO = (r"(?:possu(?:i|em|ia|iam)|tem|tinham?|teve|tiveram|ha|havia|houve|receb\w+|apresent\w+|disp(?:oe|unha)m?|inclu(?:i|em)|abrang\w+|"
+                r"contam?|contem|pod(?:em?|era|erao|ia)|dev(?:em?|era|erao|eria)|sofr(?:e|em|eu)|serao?|interessa(?:m|ram)?|\w{3,}(?:ou|aram|eram|iram))")
+_NENHUM_BEM = (rf"\bnenhum[a]?\s+(?:(?:d[oa]s|dess[ea]s|dest[ea]s)\s+(?:\w+\s+){{0,2}}?)?(?:{_BENS}|deles|delas)\s+"
+               rf"(?:(?!(?:e|que|mas|pois|por|porque|foi|foram|o|os|as|{_OUTRO_VERBO})\b)(?:\w+|\d[\d.]*\d)\s+){{0,6}}?")
+_NENHUM = rf"{_NENHUM_BEM}{_ESTAR_NEGADO}?{_HOJE}"
+_GENTE = r"(?:ocupantes?|morador(?:es)?|invasor(?:es)?|posseiros?)"
+_CONSTATAR = r"(?:constat|verific|apur|certific|identific|observ|localiz|encontr|registr)"
+# "há", "constatou-se", "foi constatada", "é objeto de": o que afirma (ou, com o "não", nega) a ocupação
+_HA_OCUPACAO = (rf"(?:ha|havia|houve|existem?|existiam?|ocorreu|possui|tem|com|constam?|sofr(?:e|eu)(?:\s+com)?|"
+                rf"(?:objeto|alvo|vitima)\s+de|{_CONSTATAR}(?:a|am|ou|aram)(?:-se)?|{_CONSTATAR}ad[oa]s?)")
+_ARTIGO = r"(?:(?:a|as|uma?|algum|alguma|qualquer|quaisquer|nenhuma|nenhum)\s+)?"
+_PRESENCA = r"(?:(?:presenca|existencia|ocorrencia)\s+de\s+)?"
+# "dois posseiros", "a presença de uma família de posseiros": quantos são só importa quando se afirma
+_QUANTOS = (r"(?:(?:cerca\s+de|aproximadamente|pelo\s+menos|mais\s+de)\s+)?(?:(?:a|as|uma?|alg(?:um|uma|uns|umas)|vari[oa]s|divers[oa]s|muit[oa]s|(?<!com )outr[oa]s?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|"
+            r"dez|\d{1,3}|qualquer|quaisquer)\s+)?")
+_PRESENCA_DE_QUANTOS = rf"{_QUANTOS}(?:(?:presenca|existencia|ocorrencia)\s+de\s+{_QUANTOS})?(?:(?:familias?|grupos?|dezenas?)\s+de\s+)?"
+_QUEM_OCUPA = (r"(?:terceir[oa]s?|posseir[oa]s?|invasor(?:es)?|famili(?:as?|ares)|sem[\s-]terras?|integrantes|moradores|"
+               r"executad[oa]s?|arrendatari[oa]s?|inquilin[oa]s?|locatari[oa]s?|caseir[oa]s?|herdeir[oa]s?|pessoas)\b")
+_POR_ALGUEM = rf"\s+(?:\w+\s+){{0,3}}?(?:por|pel[oa]s?)\s+(?:\w+\s+)?{_QUEM_OCUPA}"
+# "não está ocupado por terceiros, mas pelo executado" e "nenhum está ocupado, exceto o lote 3" não negam tudo; "salvo engano" e
+# "exceto animais" não ressalvam ninguém, e a ressalva de outra oração só conta se falar de alguém ou de um bem
+_RESSALVA = (r"\b(?:exceto|salvo|excecao(?:\s+d[eoa]s?)?|excetuad[oa]s?|a\s+nao\s+ser|senao|alem\s+d[eoa]s?|"
+             r"(?:mas\s+(?:sim\s+)?|e\s+sim\s+)(?=(?:por|pel[oa]s?)\b))")
+_RESSALVA_VAZIA = (r"\s*(?:(?:por|pel[oa]s?|[oa]s?|em|de|d[oa]s?|n[oa]s?)\s+)?(?:(?:melhor|eventua\w+|as|os|expressa)\s+)?(?:de\s+)?"
+                   r"(?:engano|erro|juizo|informac|disposic|prova\b|provas\b|determinac|previs|estipul|ordem|decis|acordo|casos?\b|hipotese|"
+                   r"condomin|tribut|impost|despes|debit|taxa|iptu|itr\b|comissao|custas|anima(?:l|is)\b|gado|semovent|moveis|entulh|"
+                   r"objeto|maquin|conta\b|cautel|precauc|seguranca|forca\b|lei\b|motivo|raz(?:ao|oes)\b)")
+_SEM_RESSALVA = (r"(?!\s+(?:apenas|somente|so|exclusivamente|unicamente)\b)"
+                 rf"(?![^.;,]{{0,60}},?[^.;,\w]*(?:com\s+)?{_RESSALVA}(?!{_RESSALVA_VAZIA}))"
+                 rf"(?![^.;]{{0,120}}?{_RESSALVA}\s*(?![oa]s\s+d)(?:\w+\s+){{0,3}}?(?:{_QUEM_OCUPA}|(?:{_GENTE}|{_BENS}|proprietari[oa]s?|devedor(?:a|es)?|sede)\b))"
+                 # "não há posseiros, mas o imóvel está ocupado pelo executado"
+                 r"(?![^.;]{0,120}?\b(?:mas|porem|contudo|entretanto|todavia)\s+(?:(?!(?:nao|sem|nem|nenhuma?|vizinh\w*|lindeir\w*)\b)[\w-]+\s+){0,8}?"
+                 rf"(?:ocupad[oa]s?|ocupacao|{_GENTE})\b)")
+# "nenhum ocupante foi encontrado no imóvel" nega; "nenhum ocupante se identificou ao oficial" supõe que há ocupantes
+_NINGUEM_LA = (r"(?=(?:\s+(?:irregular(?:es)?|ilega(?:l|is)|clandestin[oa]s?|indevid[oa]s?|atua(?:l|is)|penhorad[oa]s?|avaliand[oa]s?|"
+               r"(?:de|em|por|[nd][oa]s?|pel[oa]s?)\s+\w+)){0,4}\s*(?:[.;,:)]|$|\b(?:conforme|segundo|consoante|ha|havia|houve|existem?|existia|resid\w+|mora|habita|permanec\w+)\b|"
+               rf"(?:se\s+(?!identific){_CONSTATAR}ou|(?:foi|foram|restou)\s+(?:{_CONSTATAR}ad|vist|avistad)[oa]s?)\b"
+               r"(?!\s+(?:pel[oa]\s+(?:nome|documento|cpf)|como|com|nominal\w*|para|em\s+casa)\b)))")
+_NAO_HA = rf"(?:sem|nao\s+(?:se\s+)?(?:(?:foi|foram)\s+)?{_HA_OCUPACAO}|inexist\w+|livres?\s+de)"
+# a matrícula não diz quem está no imóvel
+_NA_MATRICULA = r"(?:n[oa]|junto\s+[ao]o?)\s+(?:(?:propri|referid|respectiv|dit)[oa]\s+|certidao\s+d[ae]\s+)?(?:matricula|transcricao|registro|cartorio)\b"
+_REGISTRADA = r"(?:registrad|averbad|anotad|inscrit|lancad)[oa]s?\b"
+# estado "a confirmar": a frase supõe gente no imóvel ou fala de ocupação que pode ter acabado, sem afirmar. Só o motor de
+# análise usa; para o anúncio, é como não dizer nada
 _REGRAS_OCUPACAO: tuple[tuple[str, Optional[str], int], ...] = (
     # formulações que não afirmam nada
     (r"\b(?:des)?ocupad[oa]s?\s*(?:ou|/|e/ou)\s*(?:nao|(?:des)?ocupad[oa]s?)\b", None, 0),
+    # "ocupação" que não é a do imóvel por alguém: a do solo, a taxa, a profissão
+    (rf"\bocupacao\s+(?:agricola|agropecuaria|pecuaria|rural|urbana|economica|predominante(?:mente)?|antropica|populacional)\b"
+     rf"(?!\s+(?:por|pel[oa]s?)\b|{_POR_ALGUEM}|\s+(?:irregular|ilegal|clandestina|indevida)\b)|"
+     r"\b(?:taxas?|indices?|coeficientes?)\s+(?:mensa(?:l|is)\s+)?de\s+ocupacao\b|\bocupacao\s+(?:do\s+solo|profissional)\b|"
+     r"\binvas(?:ao|oes)\s+(?:de|d[oa]s?|por)\s+(?:especies|plantas|ervas|mato|capim|braquiaria|gado|animais|pragas|domicilio|privacidade)\b|"
+     r"\binvas(?:ao|oes)\s+(?:parcial\s+)?d[eoa]s?\s+(?:ruas?|avenida|estradas?|rodovia|vias?|viela|calcadas?|passeio|recuos?|servidao|logradouros?|"
+     r"faixas?\s+(?:de\s+(?:dominio|rolamento)|non\s+aedificandi|nao\s+edificave(?:l|is)))\b|"
+     r"\bsem\s+ocupacao\s+(?:definida|fixa|remunerada|licita)\b", None, 0),
+    (rf"\bocupacao\s+(?:(?:(?!nao\b)\w+\s+)?(?:maxima|minima|media|permitida|admitida|prevista|projetada)\b|(?:\w+\s+)?de\s+(?:ate\s+)?\d+(?:[.,]\d+)?\s*(?:%|por\s+cento)|"
+     rf"de\s+(?:baixa|media|alta)\s+densidade\b)(?!\s+(?:por|pel[oa]s?)\b|{_POR_ALGUEM})", None, 0),
+    # "não há notícia de ocupação" e "não foi verificada a ocupação" não dizem como o imóvel está
+    (r"\b(?:nao\s+(?:ha|constam?|existem?)|sem|inexist\w+)\s+(?:qualquer\s+|quaisquer\s+)?(?:noticias?|informac(?:ao|oes)|registros?|averbac(?:ao|oes)|"
+     r"indicios?|sinais|relatos?|dados)\s+(?:de|sobre|quanto\s+a|acerca\s+d[ae])\s+"
+     rf"(?!as?\s+ocupac\w+\s+(?:\w+\s+){{0,3}}?(?:por|pel[oa]s?)\b){_ARTIGO}{_PRESENCA}(?:ocupac(?:ao|oes)|invas(?:ao|oes)|{_GENTE})\b",
+     None, 0),
+    (r"\bnao\s+(?:se\s+)?(?:foi\s+)?(?:verific|apur|identific|inform|certific|const)(?:ou|ad[oa]|a)\s+a\s+ocupacao\b", None, 0),
+    (rf"\b{_NAO_HA},?\s+{_NA_MATRICULA}(?:\s+(?:n\S{{0,2}}\s*)?\d[\d.]*)?,?\s+{_ARTIGO}{_PRESENCA}(?:ocupac(?:ao|oes)|invas(?:ao|oes)|{_GENTE})\b", None, 0),
+    (rf"\b(?:{_NAO_HA}\s+{_ARTIGO}|nenhuma\s+)ocupac(?:ao|oes)(?:\s+(?:por|de|pel[oa]s?)\s+\w+)?\s+(?:(?:\w+\s+)?{_REGISTRADA}|{_NA_MATRICULA})", None, 0),
+    (r"\bnenhuma\s+ocupac(?:ao|oes)\s+(?:\w+\s+){0,3}?(?:sera|podera|devera|pode|deve|e\s+(?:permitid|admitid|tolerad)[oa])\b", None, 0),
+    # negar a invasão ou a locação não diz que o imóvel está vazio
+    (rf"\b(?:{_NAO_HA}|nenhuma)\s+{_ARTIGO}{_PRESENCA}invas(?:ao|oes)\b", None, 0),
+    # negar a benfeitoria ocupada também não
+    (rf"{_NENHUM_BEM}(?:possu(?:i|em|ia|iam)|tem|apresent\w+|conta\s+com)\s+(?:(?!(?:e|que|mas|pois|porque)\b)\w+\s+){{1,4}}?ocupad[oa]s?\b", None, 0),
+    # "não há ocupantes com título" e "nenhum lote ocupado por posseiros foi vendido" supõem que há
+    (rf"\b{_NAO_HA}\s+{_ARTIGO}{_PRESENCA}(?:(?:outr[oa]s?|mais)\s+{_GENTE}\b|(?:{_GENTE}|ocupac(?:ao|oes))\s+(?:\w+\s+)?"
+     r"(?:com\s+(?:\w+\s+)?(?:titulo|contrato|documento|autorizacao|registro)|regular(?:es)?\b|regularizad|autorizad|legitim|cadastrad|habilitad|titulad))",
+     "a confirmar", 1),
+    (rf"(?!\bnenhuma?\b[^.;,]{{0,120}}?\b(?:esta(?:o|vam?)?|encontra\w*|acha\w*)(?:-se)?\s+(?:\w+\s+){{0,3}}?ocupad){_NENHUM_BEM}(?:e\s+)?ocupad[oa]s?\b(?=[^.;,]{{0,100}}?\b(?:foi|foram|{_OUTRO_VERBO})\s+(?!{_CONSTATAR}))", "a confirmar", 1),
     # negações
-    (rf"\bnao\s+{_ESTAR}?(?:mais\s+)?ocupad[oa]s?\b", "desocupado", 3),
-    (rf"\bnao\s+{_ESTAR}?(?:mais\s+)?desocupad[oa]s?\b", "ocupado", 3),
-    (r"\b(?:sem|nao\s+(?:ha|possui|tem)|nao\s+existem?|inexist\w+|livre\s+de)\s+(?:ocupantes?|ocupacao|moradores|invasores|posseiros)\b",
+    (rf"(?:{_NAO}|{_NENHUM}){_NEM_OCUPADO}{_SEM_RESSALVA}", "desocupado", 3),
+    (rf"(?:{_NAO}|{_NENHUM}){_TOMADO}\b", None, 0),
+    (rf"(?:{_NAO}(?:(?:totalmente|completamente|inteiramente)\s+)?|{_NENHUM}|\bnem\s+tod[oa]s\s+[oa]s\s+(?:\w+\s+){{1,3}}?{_ESTAR_NEGADO})"
+     r"desocupad[oa]s?\b", "ocupado", 3),
+    (rf"\b{_NAO_HA}(?:,?\s+n[oa]\s+\w+,?)?\s+{_ARTIGO}{_PRESENCA}(?:{_GENTE}|ocupac(?:ao|oes))\b{_SEM_RESSALVA}", "desocupado", 3),
+    (rf"\bnenhuma?\s+(?:{_GENTE}|ocupac(?:ao|oes))\b{_NINGUEM_LA}{_SEM_RESSALVA}", "desocupado", 3),
+    (rf"\bnenhuma?\s+(?:d[oa]s\s+)?(?:{_GENTE}|ocupac(?:ao|oes))\b(?:(?<!morador)|(?!\s+d[oa]\s+(?:local|regiao|bairro|cidade|vizinhanca)\b))",
+     "a confirmar", 1),
+    # "não há arrendamento, benfeitoria ou ocupação"; "não há contrato de arrendamento ou ocupação" fala só do contrato
+    (r"\b(?:sem|nao\s+(?:ha|existem?|possui|tem)|inexist\w+)\s+"
+     r"(?:(?:(?!(?:com|ha|mas|que|esta|estao|possui|tem|existem?)\b)\w+,?\s+){1,8}?nem|"
+     r"(?:(?!(?:com|ha|mas|que|esta|estao|possui|tem|existem?|contratos?|registros?|averbac\w+|titulos?|documentos?|autorizac\w+|clausulas?|"
+     r"previs\w+|ac(?:ao|oes)|processos?)\b)\w+,?\s+){1,8}?ou)\s+"
+     rf"{_ARTIGO}(?:{_GENTE}|ocupacao)\b(?!\s+(?:\w+\s+)?{_REGISTRADA}){_SEM_RESSALVA}", "desocupado", 3),
+    (rf"\b{_CONSTATAR}(?:ou(?:-se)?|ad[oa])\s+(?:a\s+)?(?:(?:ausencia|inexistencia)\s+de\s+(?:{_GENTE}|ocupacao)|desocupacao)\b",
      "desocupado", 3),
     # desocupado
     (rf"\b{_BEM}\s+{_ESTAR}?(?:atualmente\s+)?(?:livre\s+e\s+)?desocupad[oa]s?\b", "desocupado", 3),
@@ -1347,32 +1443,223 @@ _REGRAS_OCUPACAO: tuple[tuple[str, Optional[str], int], ...] = (
     (r"\bocupad[oa]s?\s+(?:pel[oa]s?|por)\b", "ocupado", 3),
     (r"\b(?:situacao|ocupacao|status|estado\s+de\s+ocupacao)\s*:?\s*ocupad[oa]\b", "ocupado", 3),
     (r"\b(?:na|em|sob\s+a)\s+posse\s+(?:direta\s+)?de\s+terceiros?\b", "ocupado", 3),
-    (r"\b(?:ha|existem?|possui|com)\s+(?:ocupantes?|moradores|invasores|posseiros)\b", "ocupado", 3),
+    (rf"\b{_HA_OCUPACAO}\s+{_PRESENCA_DE_QUANTOS}(?:{_GENTE}|ocupac(?:ao|oes)|invas(?:ao|oes))\b", "ocupado", 3),
     (r"\bocupacao\s+(?:irregular|por\s+terceiros?|indevida)\b", "ocupado", 3),
+    (rf"\b(?:ocupac(?:ao|oes)|invas(?:ao|oes)){_POR_ALGUEM}", "ocupado", 3),
+    (r"\b(?:ocupac(?:ao|oes)|invas(?:ao|oes))\s+d[eao]s?\s+(?:terceiros?|posseiros?|invasor(?:es)?|familias|sem[\s-]terras?)\b",
+     "ocupado", 3),
+    # "situação: executado revel" é do processo
+    (rf"\bocupacao\s*:\s*{_QUEM_OCUPA}|\bsituacao\s*:\s*(?:posseir[oa]s?|invasor(?:es)?|inquilin[oa]s?|caseir[oa]s?)\b", "ocupado", 3),
     (r"\bocupad[oa]s?\b", "ocupado", 2),
-    (r"\b(?:invadid[oa]s?|habitad[oa]s?|locad[oa]s?|alugad[oa]s?|arrendad[oa]s?)\b", "ocupado", 2),
+    (rf"\b{_TOMADO}\b", "ocupado", 2),
     (rf"\bdesocupacao\b[^.;]{{0,80}}?\b(?:por\s+conta|a\s+cargo|responsabilidade|expensas|onus)\b[^.;]{{0,30}}?\b{_QUEM_PAGA}\b",
      "ocupado", 1),
     (rf"\b(?:a\s+cargo|por\s+conta|responsabilidade)\s+d[oa]\s+{_QUEM_PAGA}\b[^.;]{{0,120}}?\bdesocupacao\b", "ocupado", 1),
 )
 _REGRAS_OCUPACAO_COMPILADAS = tuple((re.compile(p), estado, forca) for p, estado, forca in _REGRAS_OCUPACAO)
+# o "-se" de "encontra-se" e de "constatou-se" e o "se" de "se encontra ocupado" não são o da condição
 _RE_CONDICIONAL = re.compile(
-    r"\b(?:caso|se|quando|eventual(?:mente)?|na\s+hipotese|havendo|estando|esteja|estiver|estejam|"
-    r"ainda\s+que|mesmo\s+que|porventura|acaso|independentemente|seja|sejam|possivel|eventuais)\b"
+    r"\b(?:caso|quando(?!\s+d[aeo]\s+(?:\w+\s+)?(?:vistoria|visita|diligencia|constatacao|inspecao|pericia|avaliacao)\b)|"
+    r"eventual(?:mente)?|na\s+hipotese|havendo|estando|esteja|estiver|estejam|"
+    r"ainda\s+que|mesmo\s+que|porventura|acaso|independentemente|seja|sejam|possivel|eventuais)\b|"
+    r"(?<![-\w])se\b(?!\s+(?:tratando\b|(?:encontra|acha)(?:m|vam?)?(?![-\w])|(?:constat|verific|apur|identific)ou\b))|"
+    r"\b(?:verificar|conferir|saber|apurar|inform\w+|consta|sabe)\s+se\b|"
+    r"\btratando(?:-?\s?se)?\s+d[eoa]s?\b[^,;]*$|"
+    rf"\bnao\s+(?:se\s+|foi\s+|ficou\s+)?(?:const|comprov|{_CONSTATAR})\w*\s+que\b[^,;]*$"
 )
+# "constatada a ocupação do imóvel, a desocupação caberá ao arrematante" é condição, como "estando o imóvel ocupado, ..."; com
+# "constatado que", data, oficial ou o desfecho no passado, é fato
+RE_CONSTATADA_COMO_CONDICAO = re.compile(
+    rf"(?:^|(?<=[.;:]))\s*(?:{_CONSTATAR}(?:ad[oa]s?(?!(?:\s+(?:pel[oa]|n[oa]|em|por)\s+[^,.;]{{1,60}}?)?\s+que\b)|ando(?:-se)?)|existindo|ocorrendo)\b"
+    r"(?![^,.;]*(?:\d/\d|\bem\s+(?:\w+\s+(?:de\s+)?){0,3}(?:19|20)\d\d\b|\bpel[oa]\s+(?:\w+\s+)?(?:oficial|perit[oa]|avaliador)|"
+    r"\bna\s+(?:vistoria|diligencia|visita)\b))"
+    r"(?=[^,.;]*\b(?:ocupa|invas|invad|posseir)[^,.;]*,\s+(?:(?:a|as|o|os|sua)\s+)?"
+    rf"(?:desocupac|imiss|providenc|despes|cust|caber|sera|devera|ficara|correra|{_QUEM_PAGA})"
+    r"(?![^,.;]*\b(?:foi|foram|ficou|ficaram|restou|restaram|(?:esta|estao)\s+(?:em\b|send|suspens|pendent))))"
+)
+# "o acesso é bom, estando o imóvel ocupado pelo executado" afirma; "Estando o imóvel ocupado, ..." é condição
+_RE_ESTANDO_AFIRMADO = re.compile(
+    r"(?<=[a-z0-9)], )(?<!\be, )estando(?=\s+[^,;:.]{0,60}?\bocupad[oa]s?\s+(?:\w+\s+){0,2}?(?:por|pel[oa]s?)\b)")
+# quem só manda conferir, fala do que pode haver, proíbe a ocupação ou diz que não responde por ela não a afirma
+_RE_OCUPACAO_A_CONFERIR = re.compile(
+    rf"\b(?:{_CONSTATAR}ar|conferir|averiguar|pode(?:ra|rao|m)?\s+(?:haver|existir|ocorrer)|riscos?\s+de|(?:ausencia|inexistencia)\s+de|"
+    r"nao\s+(?:se\s+)?(?:respond\w+|responsabiliz\w+|e\s+responsavel|sao\s+responsaveis)\s+(?:por|pel[oa]s?)|proibid[oa]s?|proibe\w*|vedad[oa]s?|"
+    r"(?<!conseguiu )(?<!conseguiram )(?<!logrou )(?:impedir|evitar|coibir|prevenir)|(?:seguro|protecao|prevencao)\s+contra)\s+"
+    rf"{_ARTIGO}{_PRESENCA}$|\b(?:qualquer|quaisquer)\s+{_PRESENCA}$")
+# "o executado tem ocupação de lavrador" é a profissão; "imóvel com ocupação de agricultor", não
+_RE_PROFISSAO = re.compile(
+    rf"\s+de\s+(?!{_QUEM_OCUPA}|(?:{_GENTE}|parceir[oa]|meeir[oa]|comodatari[oa]|usufrutuari[oa]|proprietari[oa]|possuidora?|companheir[oa]|"
+    r"devedora?|parente|gente)\b)(?:\w+(?:[dts]ora?|eir[oa]|ista|ari[oa]|ante|ente|logo)|medic[oa]|advogad[oa]|aposentad[oa]|domestica|"
+    r"autonom[oa]|militar)\b")
+_RE_BEM_COM = re.compile(rf"\b{_BENS}(?:\s+\w+){{0,2}}?\s+(?:com|tem|possui|(?:objeto|alvo)\s+de)\s+(?:a|uma)?\s*$")
+_RE_SE_HOUVER = re.compile(r"[^.;:]{0,60}?\b(?:se|caso)\s+(?:houver|haja|existir|exista|existentes?|for\s+o\s+caso)\s*(?:[.,;)]|$)")
+# "a invasão do imóvel por terceiros não é motivo para desistência" é cláusula, mas pode falar de invasão que houve
+_RE_CLAUSULA_DEPOIS = re.compile(
+    r"[^.;,]{0,80}?\bnao\s+(?:(?:e|sera|constitui\w*|configura\w*)\s+(?:\w+\s+)?(?:motivo|causa|justificativa|fundamento|razao|vicio|evicao)|"
+    r"(?:enseja|implica|gera|autoriza|exime|isenta|desobriga|acarreta|dara)\w*|da\s+direito)\b")
+# "houve invasão por posseiros, já retirados"
+_RE_OCUPACAO_RESOLVIDA = re.compile(
+    r"(?![^.;]*\b(?:volt(?:ou|aram)|retorn|novamente|reocup|reinvad|continua|permanece|parte|parcial|algu|dever|determin))"
+    rf"(?![^.;]*\b(?:e|mas|enquanto)\s+[oa]s?\s+{_BENS}\b[^.;]*\b(?:ja|sido)\b)"
+    r"[^.;]{0,120}?\b(?:ja|posteriormente|depois|sido)\s+(?:(?!(?:de|nao|as?|sendo|ser\w*)\b)\w+\s+){0,2}?(?:retirad|removid|desocupad|despejad|"
+    rf"expuls|sanad|resolvid|encerrad|cessad|saiu|sairam|deixaram)\w*\b(?!\s+(?:[oa]s?\s+)?{_BENS}\b)")
+
+# -- de quem é a ocupação: do imóvel, do vizinho, do bairro ou do uso do solo --
+_LUGAR = r"(?:regiao|entorno|vizinhanca|arredores|bairro|redondezas?|circunvizinhanca|municipio|cidade)\b"
+_AO_LADO = r"(?:vizinh[oa]s?|lindeir[oa]s?|limitrofes?|confinantes?|confrontantes?)\b"
+_DO_LEILAO = r"(?:avalia[dn]|penhorad|leiload|arrematad|periciad|vistoriad)"
+# "imóvel vizinho ao parque" pode ser o próprio; "imóvel sem vizinhos" também
+_RE_BEM_AO_LADO = re.compile(
+    rf"\b{_BENS}\s+(?:(?!(?:e|sao|esta|estao|fica|ficam|com|sem|em|tem|possui|entre|para|por|pel[oa]s?)\b)\w+\s+)?{_AO_LADO}"
+    rf"(?!\s+(?:a|ao|aos|as|da|do|de|com)\s+(?!(?:{_BENS}\s+)?{_DO_LEILAO}|lado\b|norte\b|sul\b|leste\b|oeste\b|direita\b|esquerda\b|"
+    r"montante\b|jusante\b|fundos?\b))")
+_RE_VIZINHO_DE = re.compile(
+    rf"\b(?:{_AO_LADO}\s+(?:a|ao|de|do|da|com)|(?:confront\w+|divisas?|limita(?:-se)?)\s+com)\s+(?:(?:um|uma|o|a|outr[oa])\s+)?{_BENS}\s*$")
+_RE_LUGAR_NO_COMECO = re.compile(rf"\W*(?:n?[oa]s?\s+)?(?:tod[oa]\s+[oa]\s+)?(?P<lugar>{_LUGAR})(?P<entre>[^,;:]*)$")
+_RE_VERBO_DO_LUGAR = re.compile(rf"\b(?:{_ESTAR_NEGADO}|{_HA_OCUPACAO}\b)")
+_RE_LUGAR_COLADO = re.compile(rf"\b(?P<lugar>{_LUGAR})(?P<aposto>\s+\w+\s*,)?\s*$")
+_RE_POR_CONSTRUCOES = re.compile(
+    r"\s+(?:\w+\s+)?por\s+(?:\w+\s+)?(?:casas|chacaras|sitios|predios|residencias|industrias|condominios|propriedades)\b")
+_RE_LUGAR_FEMININO = re.compile(r"regiao|vizinhanca|redondeza|circunvizinhanca|cidade")
+_DO_VIZINHO = rf"(?:\s+(?!(?:pel[oa]s?|por|com|e|ao?)\b)\w+)?\s+{_AO_LADO}"
+_RE_OCUPACAO_EM_OUTRO_LUGAR = re.compile(
+    rf"(?P<entre>[^.;,]{{0,60}}?)\b(?P<prep>n|d)[oa]s?\s+(?:(?P<lugar>{_LUGAR})|{_BENS}{_DO_VIZINHO}|{_AO_LADO}|"
+    r"faixas?\s+de\s+dominio|calcadas?\b|vias?\s+publicas?|logradouros?\b)")
+# "no Bairro Tal" e "no município de Tal" são o endereço do imóvel; "no bairro" e "no bairro vizinho", não
+_RE_LUGAR_COM_NOME = re.compile(
+    r"(?:bairro|municipio|cidade)\s+(?:d[eoa]s?\s+)?(?!(?:vizinh|proxim|inteir|tod[oa]|tranquil|residencia|inclus|conform|segund|popul)|"
+    rf"(?:e|esta|tem|ha|havia|houve|com|que|em|n[oa]s?|por|pel[oa]s?|foi|foram|sao|nao|onde|possui|existem?|sofre|rural|nobre|{_BENS})\b)\w{{2,}}")
+# a frase diz que é no próprio imóvel: "posseiros no bairro e dentro do imóvel", "ocupação por posseiros da gleba penhorada"
+_BEM_PROPRIO = rf"{_BENS}\b(?!{_DO_VIZINHO}|\s+(?:publica|verde|comum|central|urbana|de\s+(?:preservacao|divisa|\d\S*))s?\b)"
+_RE_NO_PROPRIO_IMOVEL = re.compile(
+    rf"[^.;]{{0,120}}?\b(?:(?<!nao )n[oa]s?|(?:dentro|interior|em\s+parte)\s+d[oa]s?)\s+(?:{_BEM_PROPRIO}|local\b)|"
+    rf"(?:\s+(?!{_LUGAR}|{_AO_LADO}|(?:lado|margens?|proxim\w+|perto|frente|fora|divisas?|fundos|beira|acesso|entrada|faixas?|calcadas?|vias?|estradas?|"
+    rf"ruas?|logradouros?)\b)\w+){{0,4}}\s+d[oa]s?\s+{_BEM_PROPRIO}")
+# "posseiros, segundo informações colhidas na vizinhança", "invasores oriundos do bairro": a fonte ou a origem, e não o lugar
+_RE_FONTE_OU_ORIGEM = re.compile(
+    r"\b(?:conforme|segundo|consoante|acordo|base|relat\w*|inform\w*|declar\w*|depoiment\w*|oriund\w*|proveni\w*|vind[oa]s?|origin\w*)\b")
+_RE_TERMO_TOMADO = re.compile(rf"\b(?:(?:des)?ocupad[oa]s?|{_TOMADO}|ocupac\w+|invas\w+|{_GENTE})\b")
+_USO = (r"(?:(?:um|uma|o|a|os|as|sua|seu)\s+)?(?:pastage|pasto|lavoura|cultur|plantac|plantio|vegetac|mata\b|matas\b|mato\b|"
+        r"capim|braquiaria|floresta|eucalipt|cana\b|cafe\b|citr|laranja|soja|milho|reflorest|benfeitoria|construc|edificac|capoeira|brejo|varzea|"
+        r"represa|lago|acude|gramine)")
+_RE_USO_DO_SOLO = re.compile(
+    r"\s+(?:(?:em\s+sua\s+(?:maioria|maior\s+parte|totalidade)|\w+mente|quase\s+tod[ao])\s+)?(?:d[oa]\s+\w+\s+)?(?:por|com)\s+" + _USO)
+# quem usa o solo: "cana da Usina Tal", "soja por Fulano", "edificação onde funciona a Cooperativa Tal"
+_EMPRESA = r"(?:usina|cooperativa|empresa|associacao|agropecuaria|destilaria|construtora)"
+RE_ONDE_ALGUEM_ESTA = re.compile(
+    rf"\bonde\s+(?:residem?|moram?|vivem?|(?:funciona|opera)\s+(?:a|o|uma?)\s+(?:{_EMPRESA}|escola|igreja|comercio|loja|oficina|restaurante))\b")
+_RE_USO_DE_ALGUEM = re.compile(
+    rf"\b(?:{_QUEM_OCUPA}|proprietari|parceir|arrendad|sra?\b|ltda\b|eireli\b|s/a\b|(?:d|pel)[oa]s?\s+{_EMPRESA}\b)|{RE_ONDE_ALGUEM_ESTA.pattern}|"
+    r"(?<!formad[oa]\s)(?<!compost[oa]\s)(?<!constituid[oa]\s)(?<!cercad[oa]\s)(?<!coberta\s)\bpor\s+"
+    rf"(?!{_USO}|(?:\w+\s+)?{_USO}|(?:cento|cerca|volta|aproximad\w+|tod[oa]s?|quase|conta|forca|meio|parte|ser|serem|estar|nao|falta|ocasiao|ora|mais|"
+    r"menos|outr[oa]s?|arvores|cercas?|\d\S*)\b)\w")
 
 
-def detectar_ocupacao(texto: Any) -> Optional[str]:
-    """Diz se o texto declara o imóvel "ocupado" ou "desocupado" (``None`` se não declara).
+def volta_ao_imovel(antes_do_vizinho: str, entre: str) -> bool:
+    """Depois de citar o imóvel vizinho, a frase voltou a falar do próprio?
 
-    Entende negações ("não se encontra ocupado" é desocupado) e ignora frases condicionais
-    ("caso o imóvel esteja ocupado..."). Quando há afirmações nos dois sentidos, vale a mais
-    explícita sobre o imóvel; em empate, ``None``.
+    "O imóvel vizinho é tranquilo e o penhorado está ...", "o imóvel confronta com fazenda vizinha e foi ..." e
+    "o dono do imóvel vizinho informou que há ...".
     """
-    if not texto:
+    return bool(
+        re.search(r"\b(?:inform|relat|declar|afirm|diss|cont|confirm|esclarec)\w*\s+que\b", entre)
+        or re.search(rf"\be\s+[oa]s?\s+{_DO_LEILAO}", entre)
+        or re.search(r"\be\s+(?:se\s+)?(?:foi|esta|encontra|acha|permanece|segue)\b", entre)
+        and re.search(rf"\b{_BENS}\b.*\b(?:com|por|pel[oa]s?|ao?s?|n[oa]s?|(?:lado|perto|proxim[oa]|divisa)\s+d[eoa])\s+(?:(?:um|uma|o|a)\s+)?$", antes_do_vizinho))
+
+
+def _sujeito_ao_lado(antes: str) -> bool:
+    """O que vem antes do termo de ocupação tem por sujeito o imóvel vizinho?"""
+    if _RE_VIZINHO_DE.search(antes):
+        return True
+    mencoes = list(_RE_BEM_AO_LADO.finditer(antes))
+    if not mencoes:
+        return False
+    vizinho, entre = mencoes[-1], antes[mencoes[-1].end():]
+    if re.search(rf"[;:]|\b{_BENS}\b|(?<!\bdo )(?<!\bda )\bavalia[dn]", entre) or "," in entre and entre.strip() != ",":
+        return False
+    if volta_ao_imovel(antes[:vizinho.start()], entre):
+        return False
+    # "o imóvel e a área vizinha estão ocupados": o sujeito são os dois
+    return not (re.search(r"\b(?:estao|sao|encontram|foram)\b", entre)
+                and re.search(rf"\b{_BENS}(?:\s+\w+)?\s+e\s+(?:[oa]s?\s+)?$", antes[:vizinho.start()]))
+
+
+def _lugar_como_sujeito(antes: str) -> Optional[re.Match[str]]:
+    """"A região é ocupada ..." e "na região há ocupação ...": a frase começa pelo bairro ou pela vizinhança."""
+    m = _RE_LUGAR_NO_COMECO.match(antes)
+    if not m or not _RE_VERBO_DO_LUGAR.search(m.group("entre")):
+        return None  # "Bairro Tal Ocupado", de ficha sem pontuação, é o endereço seguido da situação
+    if re.match(r"\W*n[oa]\s", antes) and _RE_LUGAR_COM_NOME.match(antes, m.start("lugar")):
+        return None  # "no Bairro Tal foi constatada a ocupação por posseiros": também é o endereço
+    # "a região é servida por asfalto e há posseiros": a segunda oração já não é da região
+    if not re.match(r"\W*n[oa]\s", antes) and re.search(
+            rf"\be\s+(?:ha|havia|houve|existem?|(?:foi|foram)\s+{_CONSTATAR}\w+|{_CONSTATAR}ou(?:-se)?)\b", m.group("entre")):
         return None
-    n = sem_acento(texto)
-    forca = {"ocupado": 0, "desocupado": 0}
+    # "a região do imóvel é ocupada" ainda é a região; "a região é boa e o imóvel está ocupado", não
+    entre = re.sub(rf"\bd[oa]s?\s+(?:\w+\s+)?{_BENS}\b", " ", m.group("entre"))
+    return None if re.search(rf"\b{_BENS}\b", entre) else m
+
+
+def _do_genero(lugar: str, termo: str) -> bool:
+    return bool(_RE_LUGAR_FEMININO.match(lugar)) == (termo.rstrip("s")[-1] == "a")
+
+
+def lugar_ocupado(termo: str, antes: str, depois: str) -> bool:
+    """"Sítio em região ocupada por famílias": o bairro ou a região, colado no termo, é que está ocupado?"""
+    m = _RE_LUGAR_COLADO.search(antes)
+    if not m or not _do_genero(m.group("lugar"), termo) or m.group("aposto") and not _RE_POR_CONSTRUCOES.match(depois):
+        return False
+    # "fazenda na região ocupada por posseiros" pode ser a fazenda
+    return not re.match(rf"\s+(?:\w+\s+)?(?:pel[oa]s?\b|por\s+(?:\w+\s+)?(?!famili|pessoas|moradores){_QUEM_OCUPA})", depois)
+
+
+def _ocupado_por_uso(depois: str) -> bool:
+    """"Por pastagem" é o uso do solo; "por lavoura explorada por terceiros" ainda é ocupação."""
+    uso = _RE_USO_DO_SOLO.match(depois)
+    return bool(uso) and not _RE_USO_DE_ALGUEM.search(re.match(r"[^.;]{0,160}", depois).group(0), uso.end())
+
+
+def ocupacao_de_outra_coisa(termo: str, antes: str, depois: str) -> bool:
+    """A "ocupação", a "invasão" ou os "posseiros" da frase são do vizinho, da região, da faixa de domínio ou do solo?"""
+    if _ocupado_por_uso(depois) or _sujeito_ao_lado(antes):
+        return True
+    if _RE_NO_PROPRIO_IMOVEL.match(depois):
+        return False
+    if _lugar_como_sujeito(antes) or _RE_POR_CONSTRUCOES.match(depois) and not re.search(_QUEM_OCUPA, depois[:80]):
+        return True
+    m = _RE_OCUPACAO_EM_OUTRO_LUGAR.match(depois)
+    # "ocupação por chácaras na região": as chácaras são o uso, e não o imóvel do leilão
+    if not m or re.search(rf"\b{_BENS}\b", _RE_POR_CONSTRUCOES.sub(" ", m.group("entre"))) or _RE_FONTE_OU_ORIGEM.search(m.group("entre")):
+        return False
+    if not m.group("lugar"):
+        return True
+    # "moradores da cidade" e "ocupação por famílias da região": de onde vem quem ocupa
+    if m.group("prep") == "d" and (re.match(_GENTE, termo) or re.search(r"\b(?:por|pel[oa]s?)\b", m.group("entre"))):
+        return False
+    # "sítio com posseiros no bairro" e "há moradores no Bairro Tal": o bairro é o endereço
+    return not re.search(rf"\b{_BENS}\b", antes) and not _RE_LUGAR_COM_NOME.match(depois, m.start("lugar"))
+
+
+def _nao_e_do_imovel(termo: str, antes: str, depois: str) -> bool:
+    """O termo de ocupação fala do vizinho, do bairro ou do uso do solo, e não do imóvel anunciado?"""
+    if not termo.rstrip("s").endswith(("ado", "ada", "ido", "ida")):
+        return ocupacao_de_outra_coisa(termo, antes, depois)
+    if not termo.startswith("des") and _ocupado_por_uso(depois) or _sujeito_ao_lado(antes) or lugar_ocupado(termo, antes, depois):
+        return True
+    lugar = _lugar_como_sujeito(antes)
+    # "ocupado pelo executado" nunca é do bairro
+    return bool(lugar) and _do_genero(lugar.group("lugar"), termo) and not re.match(r"\s+(?:\w+\s+)?pel[oa]s?\b", depois)
+
+
+def forcas_da_ocupacao(n: str, sujeito_conferido: bool = False) -> dict[str, int]:
+    """Força com que o texto (minúsculo, sem acento) afirma cada estado; 0 quando não afirma.
+
+    "a confirmar" conta à parte a frase que supõe a ocupação, ou fala de uma que pode ter acabado, sem afirmá-la.
+    Com ``sujeito_conferido``, quem chama já tirou o que fala do vizinho, do bairro e do uso do solo.
+    """
+    n = _RE_ESTANDO_AFIRMADO.sub("esta", RE_CONSTATADA_COMO_CONDICAO.sub(" caso", n))
+    forca = {"ocupado": 0, "desocupado": 0, "a confirmar": 0}
     usados: list[tuple[int, int]] = []
     for padrao, estado, peso in _REGRAS_OCUPACAO_COMPILADAS:
         for m in padrao.finditer(n):
@@ -1384,7 +1671,33 @@ def detectar_ocupacao(texto: Any) -> Optional[str]:
             inicio_frase = max(n.rfind(".", 0, m.start()), n.rfind(";", 0, m.start()), n.rfind(":", 0, m.start())) + 1
             if _RE_CONDICIONAL.search(n[max(inicio_frase, m.start() - 60):m.start()]):
                 continue
+            termo = _RE_TERMO_TOMADO.search(n, m.start(), m.end())
+            if termo:
+                antes, depois = n[max(inicio_frase, termo.start() - 300):termo.start()], n[termo.end():termo.end() + 200]
+                if not sujeito_conferido and _nao_e_do_imovel(termo.group(0), antes, depois):
+                    continue
+                if estado == "ocupado" and _RE_OCUPACAO_A_CONFERIR.search(antes):
+                    continue
+                if estado == "ocupado" and re.match(rf"ocupac|invas|invad|{_GENTE}", termo.group(0)):
+                    if _RE_SE_HOUVER.match(depois) or _RE_PROFISSAO.match(depois) and termo.group(0) == "ocupacao" and not _RE_BEM_COM.search(antes):
+                        continue
+                    if m.start() == termo.start() and _RE_CLAUSULA_DEPOIS.match(depois) or _RE_OCUPACAO_RESOLVIDA.match(depois):
+                        forca["a confirmar"] = 1
+                        continue
             forca[estado] = max(forca[estado], peso)
+    return forca
+
+
+def detectar_ocupacao(texto: Any) -> Optional[str]:
+    """Diz se o texto declara o imóvel "ocupado" ou "desocupado" (``None`` se não declara).
+
+    Entende negações ("não se encontra ocupado" é desocupado) e ignora frases condicionais
+    ("caso o imóvel esteja ocupado...") e o que fala do vizinho, do bairro ou do uso do solo. Quando há
+    afirmações nos dois sentidos, vale a mais explícita sobre o imóvel; em empate, ``None``.
+    """
+    if not texto:
+        return None
+    forca = forcas_da_ocupacao(sem_acento(texto))
     if forca["ocupado"] == forca["desocupado"]:
         return None
     return "ocupado" if forca["ocupado"] > forca["desocupado"] else "desocupado"

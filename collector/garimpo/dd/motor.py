@@ -1378,12 +1378,16 @@ def _documentos(docs: list[_Doc]) -> list[dict]:
             if d.parcial:
                 obs.append("Leitura parcial: parte das páginas não tem texto.")
             ex = d.extracao
-            if ex is not None and ex.trecho and not ex.incerto:
+            if ex is not None and ex.trecho and not ex.incerto and ex.trecho.startswith("registro da matrícula"):
+                obs.append(f"O arquivo traz {ex.itens} matrículas: foi lido só o {ex.trecho}, que corresponde ao anúncio.")
+            elif ex is not None and ex.trecho and not ex.incerto:
                 obs.append(f"Reúne {ex.itens} itens: foi lido o trecho do {ex.trecho}, que corresponde ao anúncio, "
                            "além das cláusulas gerais.")
             elif ex is not None and ex.trecho:
                 obs.append(f"Trata de {ex.itens} imóveis sem separá-los em itens: os dados próprios vieram dos "
                            f"trechos que citam a {ex.trecho}; confira no documento.")
+            elif d.varios_lotes and d.base == "matricula":
+                obs.append("Traz mais de uma matrícula: confira o que se refere a este imóvel.")
             elif d.varios_lotes:
                 obs.append("Traz vários lotes: confira o que se refere a este imóvel.")
         item = {"tipo": d.tipo, "titulo": d.rotulo, "lido": d.lido, "paginas": d.paginas, "obs": " ".join(obs)}

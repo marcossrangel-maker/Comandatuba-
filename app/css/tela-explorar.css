@@ -1035,6 +1035,12 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* Lugar escolhido que fica inteiro além do limite de distância: continua no mapa, sem entrar na busca */
+.tela-explorar .mapa-area-alem {
+  stroke: var(--tinta-2);
+  stroke-dasharray: 5 4;
+}
+
 /* O raio escolhido: linha cheia, para não se confundir com os círculos de referência (tracejados) */
 .tela-explorar .mapa-raio {
   fill: none;
@@ -1134,9 +1140,10 @@
 
 /* ---- busca no mapa: cidade, regiões e distância da capital (telas/explorar/mapa-busca.js) */
 
-/* O topo fixo (busca e categorias) cobre o alto da área que rola. O que recebe o foco pelo teclado na visão de
-   mapa rola para baixo dele, e não para trás; a altura vem de telas/explorar.js */
-.tela-explorar .mapa-visao :is(button, a, input, [tabindex]) {
+/* O topo fixo (busca e categorias) cobre o alto da área que rola. O que recebe o foco pelo teclado abaixo dele
+   (buscas salvas, barra de resultados, mapa, cartões) rola para baixo do topo, e não para trás; a altura vem de
+   telas/explorar.js */
+.tela-explorar :is(button, a, input, select, summary, [tabindex]):not(.explorar-topo *) {
   scroll-margin-top: calc(var(--explorar-topo, 140px) + 6px);
 }
 
@@ -1447,7 +1454,11 @@
   }
 }
 
+/* No celular, duas linhas reservadas: com a contagem longa ("8 imóveis, 1 deles sem distância conhecida") o
+   painel não cresce no meio do arrasto da régua, e os botões não fogem para trás do topo fixo. Com mais
+   largura ela cabe em uma linha (regra logo abaixo) */
 .tela-explorar .mapa-distancia-valor {
+  min-height: calc(2 * 1.35em);
   font-size: var(--t-15);
   line-height: 1.35;
   color: var(--tinta-2);
@@ -1487,7 +1498,8 @@
 }
 
 @media (min-width: 520px) {
-  .tela-explorar .mapa-painel-pe {
+  .tela-explorar .mapa-painel-pe,
+  .tela-explorar .mapa-distancia-valor {
     min-height: 0;
   }
 }

@@ -1132,7 +1132,7 @@ async function acompanhamento({ abrir }, tema, tela) {
 // dia do relógio dos testes. `frases` é o quadro inteiro, entre o título e o link.
 const LIDA_HOJE = "hoje, às 7h";
 const CONFERIDO = `Conferido na página do leiloeiro (Leilões Exemplo) ${LIDA_HOJE}: data, valor e situação conferem.`;
-const CORRIGIDO = `Conferido na página do leiloeiro (Leilões Exemplo) ${LIDA_HOJE}. A base de terceiros trazia dado diferente: vale o do leiloeiro, que é o que esta tela mostra.`;
+const CORRIGIDO = `Conferido na página do leiloeiro (Leilões Exemplo) ${LIDA_HOJE}. O anúncio coletado trazia dado diferente: vale o do leiloeiro, que é o que esta tela mostra.`;
 const ABERTO_NO_SITE = "Situação no site: Aberto para lances.";
 const OFICIAIS = [
   { id: "demo-016", estado: "conferido", tom: "ok", frases: [CONFERIDO, ABERTO_NO_SITE], datas: ["1ª praça", "2ª praça"] },
@@ -1140,7 +1140,7 @@ const OFICIAIS = [
     id: "demo-018",
     estado: "corrigido",
     tom: "atencao",
-    frases: [CORRIGIDO, "Lance mínimo: a base de terceiros informava R$ 363.000,00; a página do leiloeiro mostra R$ 330.000,00.", ABERTO_NO_SITE],
+    frases: [CORRIGIDO, "Lance mínimo: o anúncio coletado informava R$ 363.000,00; a página do leiloeiro mostra R$ 330.000,00.", ABERTO_NO_SITE],
   },
   {
     id: "demo-008",
@@ -1168,7 +1168,7 @@ const OFICIAIS = [
     origem: true, // licitação sem leiloeiro: a página é a "de origem"
     frases: ["A página do anúncio não foi encontrada no site de origem: ele pode ter sido retirado. Confira antes de se programar.", `Tentativa de leitura em example.com ${LIDA_HOJE}.`],
   },
-  { id: "demo-012", estado: "corrigido", tom: "atencao", frases: [CORRIGIDO, "O site do leiloeiro dá o lote como arrematado."] },
+  { id: "demo-012", estado: "corrigido", tom: "atencao", frases: [CORRIGIDO, "Situação: aberto no anúncio coletado; arrematado na página do leiloeiro."] },
 ];
 
 /** Texto à vista de cada parte do quadro "No site do leiloeiro" (título, frases e link), na ordem em que aparecem. */
@@ -1212,12 +1212,50 @@ async function oficial({ abrir }, tema, tela) {
     assert.equal(await link.getAttribute("target"), "_blank", onde);
     assert.equal(await link.getAttribute("rel"), "noopener noreferrer", onde);
     if (caso.datas) assert.deepEqual(await nomesDasDatas(pagina), caso.datas, onde);
+    // Licitação sem leiloeiro: o que falta é um item só, e a orientação não manda ao "site do leiloeiro".
+    if (caso.id === "demo-010") {
+      const falta = (await pagina.locator(t("faltam-no-anuncio")).innerText()).replace(/\s+/g, " ").trim();
+      assert.equal(falta, "Falta no anúncio: leiloeiro. Procure no site de origem antes de decidir.", onde);
+    }
     await conferirTela(pagina, onde);
     await quadro.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await foto(`detalhe-oficial-${caso.id.replace("demo-", "")}-${caso.estado}-${sufixo}`);
     assert.deepEqual(problemas, [], onde);
     await fechar();
   }
+}
+
+/**
+ * O mesmo site tem um nome só na página: o botão ("Ver no site do leiloeiro" ou "Ver no site de origem"), a frase
+ * do que falta no anúncio e o título do quadro da conferência concordam, imóvel por imóvel.
+ */
+async function nomeDoSite({ abrir }) {
+  const vistos = { leiloeiroSemNome: 0, origem: 0 };
+  for (const imovel of BASE) {
+    const onde = `nome do site ${imovel.id}`;
+    const { pagina, problemas, fechar } = await abrir({ tela: PEQUENO, hash: `#imovel-${imovel.id}` });
+    await pagina.waitForSelector(t("secao-leilao"));
+    const textoDe = async (teste) => {
+      const alvo = pagina.locator(t(teste));
+      return (await alvo.count()) ? (await alvo.first().innerText()).replace(/\s+/g, " ").trim() : null;
+    };
+    const botao = await textoDe("site-leiloeiro");
+    const falta = await textoDe("faltam-no-anuncio");
+    const quadro = (await pagina.locator(`${t("oficial")} h3`).count()) ? (await pagina.locator(`${t("oficial")} h3`).first().innerText()).trim() : null;
+    if (botao) {
+      assert.match(botao, /^Ver no site (do leiloeiro|de origem)$/, onde);
+      const nome = botao.replace("Ver no ", "");
+      if (falta && imovel.modalidade !== "venda_direta") assert.ok(falta.endsWith(`Procure no ${nome} antes de decidir.`), `${onde}: o botão diz "${botao}" e a frase diz "${falta}"`);
+      if (quadro) assert.equal(quadro, `No ${nome}`, `${onde}: o botão diz "${botao}" e o quadro da conferência, "${quadro}"`);
+      const semNome = !String(imovel.leiloeiro ?? "").trim();
+      if (semNome && nome === "site do leiloeiro" && falta) vistos.leiloeiroSemNome += 1;
+      if (nome === "site de origem" && falta) vistos.origem += 1;
+    }
+    assert.deepEqual(problemas, [], onde);
+    await fechar();
+  }
+  assert.ok(vistos.leiloeiroSemNome > 0, "nenhum leilão sem nome de leiloeiro nos dados de demonstração: o ensaio ficou sem o caso que importa");
+  assert.ok(vistos.origem > 0, "nenhum anúncio de site de origem com item faltando nos dados de demonstração");
 }
 
 /** O que os dados de demonstração não trazem: registro sem o bloco, bloco malformado, leitura antiga, avisos e nomes fora de medida. */
@@ -1312,9 +1350,9 @@ async function oficialVariado({ abrir }) {
   ];
   await com({ ...LIDO, site: "leiloes-de-exemplo-com-nome-comprido.example.com", situacao: "aberto", corrigido, avisos: [avisos[1]] }, "corrigido");
   assert.deepEqual(await pagina.locator(`${t("oficial-correcoes")} li`).allInnerTexts().then((l) => l.map(semEspaco)), [
-    "Data: a base de terceiros informava 11/02/2027, às 14h; a página do leiloeiro mostra 13/02/2027, às 14h30.",
-    "Lance mínimo: a base de terceiros não informava; a página do leiloeiro mostra R$ 2.500.000,00.",
-    "Avaliação: a base de terceiros informava R$ 2.400.000,00; a página do leiloeiro mostra R$ 2.500.000,00.",
+    "Data: o anúncio coletado informava 11/02/2027, às 14h; a página do leiloeiro mostra 13/02/2027, às 14h30.",
+    "Lance mínimo: o anúncio coletado não informava; a página do leiloeiro mostra R$ 2.500.000,00.",
+    "Avaliação: o anúncio coletado informava R$ 2.400.000,00; a página do leiloeiro mostra R$ 2.500.000,00.",
   ]);
   assert.equal(await pagina.locator(t("oficial-aviso")).count(), 1);
   await conferirTela(pagina, "oficial: várias correções");
@@ -1380,6 +1418,7 @@ const ETAPAS = {
     await oficial(f, "dark", PEQUENO);
     await oficial(f, "dark", LARGO);
     await oficialVariado(f);
+    await nomeDoSite(f);
   },
   "regra-por-tipo": regraPorTipo,
   ausentes: async (f) => {

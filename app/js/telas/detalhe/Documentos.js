@@ -12,7 +12,7 @@ import { copiarComAviso } from "../../ui/Copiar.js";
 import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
 import { classes, usarId } from "../../ui/util.js";
-import { buscaNoMapa, documentosAusentes, documentosDe, dominioDe, historicoDe, nomeDoCartorio, reais } from "./calculos.js";
+import { buscaNoMapa, documentosAusentes, documentosDe, dominioDe, historicoDe, nomeDoCartorio, paginaEDoLeiloeiro, reais } from "./calculos.js";
 import { dataDaLinha, linhasDeOutrasFontes, resumoDasFontes, separarDocumentos, separarIguais, siteDe } from "./fontes-calculo.js";
 import { NomesExplicados } from "./Termos.js";
 import { Secao } from "./Secao.js";
@@ -146,7 +146,7 @@ export function Documentos({ imovel, prazo }) {
   const { deste, deOutros } = separarDocumentos(imovel, documentosDe(imovel));
   const ausentes = documentosAusentes(imovel);
   const mapa = buscaNoMapa(imovel);
-  const doLeiloeiro = imovel.leiloeiro || imovel.modalidade === "judicial" || imovel.modalidade === "extrajudicial";
+  const doLeiloeiro = paginaEDoLeiloeiro(imovel);
 
   return html`<${Secao} titulo="Documentos e links" nome="documentos">
     ${prazo.divergente

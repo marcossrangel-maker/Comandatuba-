@@ -187,18 +187,33 @@ async function fluxoBuscas({ abrir }, { modo, tema, tela, nome }) {
   await pagina.locator(t("duplicar")).click();
   await cartao("(cópia)").waitFor();
   assert.equal(await cartao("(cópia)").locator(t("chave-avisar")).getAttribute("aria-checked"), "false", "copia as chaves");
-  await cartao("(cópia)").locator(t("mais-busca")).click();
-  await pagina.locator(t("renomear")).click();
+  // Pelo teclado: "Mais", "Renomear" e salvar. As duas folhas fecham de uma vez.
+  await cartao("(cópia)").locator(t("mais-busca")).focus();
+  await pagina.keyboard.press("Enter");
+  await pagina.waitForSelector(t("folha-buscas-mais"));
+  await folhaPronta(pagina);
+  await pagina.locator(t("renomear")).focus();
+  await pagina.keyboard.press("Enter");
+  await pagina.waitForSelector(t("folha-buscas-renomear"));
   await folhaPronta(pagina);
   await pagina.locator(t("novo-nome")).fill("Casa de campo perto de São Paulo");
   await pagina.locator(t("confirmar-renomear")).click();
   await pagina.locator(t("folha-buscas-renomear")).getByText("Já existe uma busca com este nome.").waitFor();
   await foto(`nb-${nome}-5-renomear`);
   await pagina.locator(t("novo-nome")).fill("Haras e sítios da família");
-  await pagina.locator(t("confirmar-renomear")).click();
+  await pagina.locator(t("confirmar-renomear")).focus();
+  await pagina.keyboard.press("Enter");
   await semFolha(pagina);
   const familia = cartao("Haras e sítios da família");
   await familia.waitFor();
+  // O foco volta para o botão "Mais" da mesma busca, que abriu tudo: a folha de cima, cujo botão de origem
+  // sumiu com a de baixo, não pode mandá-lo antes para a área principal.
+  await pagina.waitForTimeout(200);
+  const ondeFicou = await pagina.evaluate(() => {
+    const ativo = document.activeElement;
+    return { controle: ativo?.dataset?.teste ?? ativo?.id ?? ativo?.tagName, busca: ativo?.closest('[data-teste="busca"]')?.querySelector("h2")?.textContent.trim() ?? null };
+  });
+  assert.deepEqual(ondeFicou, { controle: "mais-busca", busca: "Haras e sítios da família" }, `${nome}: depois de renomear pelo teclado, o foco não voltou ao botão "Mais" da busca`);
   await familia.locator(t("mais-busca")).click();
   await pagina.locator(t("excluir")).click();
   await conferirTela(pagina, `${nome}: excluir`);

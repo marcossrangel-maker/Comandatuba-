@@ -14,15 +14,26 @@ import { numero, plural } from "../dominio/formato.js";
 import { Botao } from "../ui/Botao.js";
 import { EstadoVazio } from "../ui/EstadoVazio.js";
 import { Icone } from "../ui/icones.js";
-import { contornoDe, divisasEntre, formasDe, lugarDoGrupo, municipioEm } from "./explorar/mapa-area.js";
+import { contornoDe, divisasEntre, emLinhasContinuas, formasDe, lugarDoGrupo, municipioEm } from "./explorar/mapa-area.js";
 import { BuscaNoMapa } from "./explorar/mapa-busca.js";
-import { alternar, chaveDoLocal, contagensDoMapa, notaDaRegiao, regioesDoEstado, temLocal, testeDeArea } from "./explorar/mapa-busca-calculo.js";
+import {
+  alternar,
+  chaveDoLocal,
+  contagensDoMapa,
+  lugaresAlemDoLimite,
+  notaDaRegiao,
+  regioesDoEstado,
+  temLocal,
+  testeDeArea,
+} from "./explorar/mapa-busca-calculo.js";
 import { agruparPorMunicipio } from "./explorar/mapa-calculo.js";
 import { existeNaMalha } from "./explorar/mapa-folha.js";
 import { Quadro } from "./explorar/mapa-quadro.js";
-import { acompanharRolagemPedida, atenderMapaNoAlto } from "./explorar/rolar.js";
+import { acompanharRolagemPedida, atenderMapaNoAlto, ignorarToquesPorUmInstante } from "./explorar/rolar.js";
 
 const PRIMEIROS = 8;
+/** Depois de a folha da cidade abrir, os toques não valem por este tempo: é o segundo de um toque duplo lento. */
+const GUARDA_DA_FOLHA_MS = 500;
 /** Uma lista só, para o quadro não se redesenhar à toa no modo de regiões. */
 const SEM_PONTOS = [];
 const ID_LEGENDA = "mapa-legenda";
@@ -103,6 +114,9 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
   const [modo, definirModo] = useState(null);
   /** Distância em prévia enquanto a régua é arrastada (undefined: nenhuma; null: qualquer distância). */
   const [previa, definirPrevia] = useState(undefined);
+  // A prévia só vale enquanto a régua é arrastada. Arrastar e voltar ao mesmo valor não gera "change", e a
+  // prévia ficaria valendo depois de o limite mudar por outro caminho ("Tirar o limite", a folha de filtros).
+  useLayoutEffect(() => definirPrevia(undefined), [filtro.dist_max_km]);
   /** Região que acabou de entrar ou sair da busca: o pé do mapa diz o nome dela. */
   const [tocada, definirTocada] = useState(null);
 
@@ -114,8 +128,10 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
   // rolada até perto do fim, o navegador puxaria a rolagem para trás e o mapa desceria. A tela ganha então, no
   // pé, o espaço que a rolagem em uso pede, e o devolve conforme a pessoa rola de volta. É espaço a mais, e não
   // altura mínima: assim uma mudança de altura acima do mapa continua mudando a altura da tela e sendo vista aqui.
-  // Tudo isso só vale com o mapa à vista. Com a pessoa lá embaixo, na lista de municípios, segurar o quadro
-  // deixaria a tela em branco quando a página encolhe: aí a rolagem fica por conta do navegador.
+  // Tudo isso só vale com o mapa à vista: metade do quadro ou a barra da busca (em celular deitado o quadro
+  // fica abaixo da dobra enquanto a pessoa toca nos chips das regiões). Com a pessoa lá embaixo, na lista de
+  // municípios, segurar o quadro deixaria a tela em branco quando a página encolhe: aí a rolagem fica por
+  // conta do navegador.
   const raiz = useRef(null);
   useLayoutEffect(() => {
     const area = raiz.current?.closest("[data-rolagem]");
@@ -127,7 +143,8 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
     const quadroNaTela = () => raiz.current?.querySelector(".mapa-quadro") ?? null;
     const peDaTela = parseFloat(getComputedStyle(tela).paddingBottom) || 0;
     let topo = null;
-    let aVista = false;
+    /** O que é mantido no lugar: "quadro", "barra" ou null (nada da busca no mapa à vista). */
+    let ancora = null;
     let alturaDaTela = null;
     let calco = 0;
     /** Dá à tela o espaço no pé que falta para a rolagem pedida caber, ou tira o que sobra. */
@@ -139,19 +156,28 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
       calco = novo;
       tela.style.paddingBottom = calco ? `${peDaTela + calco}px` : "";
     };
-    /** Ao menos metade do quadro aparece entre o topo fixo e o pé da área de rolagem? */
-    const quadroAVista = (quadro) => {
+    const barraNaTela = () => raiz.current?.querySelector(".mapa-busca") ?? null;
+    const elementoDa = (qual) => (qual === "quadro" ? quadroNaTela() : qual === "barra" ? barraNaTela() : null);
+    /**
+     * O que aparece entre o topo fixo e o pé da área de rolagem e, por isso, fica parado quando a página muda de
+     * altura: o quadro, com ao menos metade à vista; sem ele, a barra da busca (celular deitado, onde o quadro
+     * fica abaixo da tela: os botões e os chips não saem de baixo do dedo); sem os dois, nada.
+     */
+    const ancoraAVista = (quadro) => {
       const q = quadro?.getBoundingClientRect();
-      if (!q || q.height <= 0) return false;
+      if (!q || q.height <= 0) return null;
       const a = area.getBoundingClientRect();
-      const fixo = area.querySelector(".explorar-topo")?.getBoundingClientRect().bottom ?? a.top;
-      return Math.min(q.bottom, a.bottom) - Math.max(q.top, fixo, a.top) >= q.height / 2;
+      const alto = Math.max(area.querySelector(".explorar-topo")?.getBoundingClientRect().bottom ?? a.top, a.top);
+      const visivel = (caixa) => Math.min(caixa.bottom, a.bottom) - Math.max(caixa.top, alto);
+      if (visivel(q) >= q.height / 2) return "quadro";
+      const barra = barraNaTela()?.getBoundingClientRect();
+      return barra && barra.height > 0 && visivel(barra) > 0 ? "barra" : null;
     };
     // Chamada depois de toda mudança no espaço do pé: uma altura diferente da anotada é, então, conteúdo que mudou.
     const anotar = () => {
       const quadro = quadroNaTela();
-      topo = quadro?.getBoundingClientRect().top ?? null;
-      aVista = quadroAVista(quadro);
+      ancora = ancoraAVista(quadro);
+      topo = (elementoDa(ancora) ?? quadro)?.getBoundingClientRect().top ?? null;
       alturaDaTela = tela.getBoundingClientRect().height;
     };
     const aoRolar = () => {
@@ -163,14 +189,15 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
     };
     const firmar = () => {
       const quadro = quadroNaTela();
-      if (quadro && topo !== null && !aVista) {
-        // Mapa fora da vista: nada a segurar. Se foi o conteúdo que mudou de altura, o espaço do pé sai inteiro
+      const preso = elementoDa(ancora);
+      if (quadro && topo !== null && !preso) {
+        // Mapa e barra fora da vista: nada a segurar. Se foi o conteúdo que mudou de altura, o espaço do pé sai inteiro
         // e o navegador acomoda a rolagem no fim da página; se foi só o próprio espaço diminuindo enquanto a
         // pessoa rola de volta, ele continua acompanhando a rolagem.
         const mudouOConteudo = alturaDaTela === null || Math.abs(tela.getBoundingClientRect().height - alturaDaTela) >= 0.5;
         if (calco) segurar(mudouOConteudo ? 0 : area.scrollTop);
       } else if (quadro && topo !== null) {
-        const desvio = quadro.getBoundingClientRect().top - topo;
+        const desvio = preso.getBoundingClientRect().top - topo;
         if (Math.abs(desvio) >= 0.5) {
           // A rolagem de destino é lida antes: tirar o espaço do pé pode fazer o navegador recuar a rolagem atual.
           const destino = area.scrollTop + desvio;
@@ -217,7 +244,12 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
       .map((ibge) => ({ ibge, nome: nomeMunicipio(ibge) ?? `Município ${ibge}`, km: municipios?.porIbge.get(ibge)?.dist_capital_km ?? null, quantidade: 0 }));
     return [...grupos, ...vazias].map(noMapa);
   }, [grupos, mapa, filtro.municipios, municipios, nomeMunicipio]);
-  const abrir = (ibges, titulo) => acoes.abrirFolha("mapa-municipio", { ibges, titulo });
+  const abrirFolha = (carga) => {
+    // A folha sobe para debaixo do dedo: o segundo toque de um toque duplo não abre um imóvel dela.
+    ignorarToquesPorUmInstante(GUARDA_DA_FOLHA_MS);
+    acoes.abrirFolha("mapa-municipio", carga);
+  };
+  const abrir = (ibges, titulo) => abrirFolha({ ibges, titulo });
 
   /* ---- busca no mapa */
   const regioes = useMemo(() => regioesDoEstado(municipios), [municipios]);
@@ -232,14 +264,20 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
     const dentroDaMalha = mapa.formas.filter((f) => dentro(f.i)).map((f) => f.i);
     // Só com a distância, o círculo do raio já desenha o limite: o contorno dos municípios ao lado dele seria ruído.
     const comLugares = local.municipios.length > 0 || local.mesorregioes.length > 0;
+    // Cidade ou região escolhida que fica inteira além do limite de distância: nada dela entra na busca, mas
+    // ela continua desenhada (em traço interrompido) e enquadrada, para a pessoa ver do que o aviso fala.
+    const alem = new Set(lugaresAlemDoLimite(local, municipios, regioes));
+    const alemDaMalha = mapa.formas.filter((f) => alem.has(f.i)).map((f) => f.i);
+    const naMalha = [...dentroDaMalha, ...alemDaMalha];
     return {
       fora: formasDe(mapa, (ibge) => !dentro(ibge)),
       contorno: comLugares ? contornoDe(mapa, dentro) : "",
-      lugar: lugarDoGrupo(mapa, dentroDaMalha),
+      alem: alemDaMalha.length ? emLinhasContinuas(contornoDe(mapa, (ibge) => alem.has(ibge))) : "",
+      lugar: lugarDoGrupo(mapa, naMalha),
       // As sedes dos municípios da área: o enquadramento desvia dos botões de zoom também por elas.
-      sedes: dentroDaMalha.map((ibge) => ({ x: mapa.porIbge.get(ibge).x, y: mapa.porIbge.get(ibge).y })),
+      sedes: naMalha.map((ibge) => ({ x: mapa.porIbge.get(ibge).x, y: mapa.porIbge.get(ibge).y })),
     };
-  }, [mapa, municipios, chaveLocal]);
+  }, [mapa, municipios, regioes, chaveLocal]);
   const divisas = useMemo(
     () => (mapa && municipios && modo === "regioes" ? divisasEntre(mapa, (ibge) => municipios.porIbge.get(ibge)?.mesorregiao) : ""),
     [mapa, municipios, modo],
@@ -301,6 +339,7 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
         regiaoTocada=${regiaoTocada}
         regioes=${regioes}
         contagens=${contagens}
+        total=${imoveis.length}
         previa=${previa}
         aoPrever=${definirPrevia}
       />
@@ -342,7 +381,7 @@ export default function MapaDosResultados({ imoveis, vazio = null }) {
             class="mapa-linha mapa-sem-municipio"
             aria-haspopup="dialog"
             data-teste="mapa-sem-municipio"
-            onClick=${() => acoes.abrirFolha("mapa-municipio", { semMunicipio: true })}
+            onClick=${() => abrirFolha({ semMunicipio: true })}
           >
             <${Icone} nome="info" tamanho=${20} />
             <span class="mapa-linha-nome">${plural(semMunicipio, "imóvel", "imóveis")} sem município identificado, fora do mapa</span>

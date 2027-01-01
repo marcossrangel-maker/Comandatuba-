@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { comNavegador } from "./apoio.mjs";
+import { comNavegador, folhaDaCidade, tocar } from "./apoio.mjs";
 
 const t = (nome) => `[data-teste="${nome}"]`;
 const PEQUENA = { width: 360, height: 760 };
@@ -67,12 +67,9 @@ async function conferirTela(pagina, onde) {
 
 /**
  * Espera a folha receber o foco. ui/Folha.js liga o Esc depois da primeira pintura: apertado antes disso
- * (só um robô consegue), ele se perde.
+ * (só um robô consegue), ele se perde. Espera também passar a guarda de toque da folha.
  */
-async function folhaAberta(pagina) {
-  await pagina.waitForSelector(t("folha-mapa-municipio"));
-  await pagina.waitForFunction(() => document.querySelector(".folha")?.contains(document.activeElement));
-}
+const folhaAberta = folhaDaCidade;
 
 async function abrirMapa(pagina) {
   await pagina.waitForSelector(t("cartao"));
@@ -91,19 +88,6 @@ async function mostrarQuadro(pagina) {
   });
   await pagina.waitForTimeout(100);
   return pagina.locator(t("mapa-quadro")).boundingBox();
-}
-
-/** Toques de verdade (um ou dois dedos) pelo protocolo do navegador. */
-async function tocar(pagina, quadros) {
-  const cdp = await pagina.context().newCDPSession(pagina);
-  const pontos = (q) => q.map(([x, y], id) => ({ x, y, id }));
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pontos(quadros[0]) });
-  for (const q of quadros.slice(1)) {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pontos(q) });
-    await pagina.waitForTimeout(16);
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
 }
 
 async function percorrer({ abrir }, modo, tema, tela) {
@@ -202,6 +186,55 @@ async function percorrer({ abrir }, modo, tema, tela) {
   await fechar();
 }
 
+/**
+ * A caneta do celular ou do tablet rola a página como o dedo, mas chega ao app como ponteiro do tipo "pen". O
+ * ensaio usa o gesto de toque de verdade (é o navegador que rola) e só troca o tipo informado ao app: com o
+ * mapa aproximado pela busca, deslizar na vertical continua rolando a página, quantas vezes for.
+ */
+async function caneta({ abrir }) {
+  const { pagina, problemas, fechar } = await abrir({
+    tela: PEQUENA,
+    antes: (p) =>
+      p.addInitScript(() => {
+        const original = Object.getOwnPropertyDescriptor(PointerEvent.prototype, "pointerType");
+        Object.defineProperty(PointerEvent.prototype, "pointerType", {
+          get() {
+            const tipo = original.get.call(this);
+            return tipo === "touch" ? "pen" : tipo;
+          },
+        });
+      }),
+  });
+  await abrirMapa(pagina);
+  await parado(pagina);
+  const inicial = await escala(pagina);
+  await pagina.locator(t("mapa-campo-cidade")).fill("atib");
+  await pagina.locator(t("mapa-opcao-cidade")).first().click();
+  await parado(pagina);
+  await pagina.waitForTimeout(700);
+  const naCidade = await escala(pagina);
+  assert.ok(naCidade > inicial * 2, `a busca por uma cidade não aproximou o mapa (${inicial} para ${naCidade})`);
+  const trilha = (de, ate, n = 10) =>
+    Array.from({ length: n + 1 }, (_, i) => [[de[0] + ((ate[0] - de[0]) * i) / n, de[1] + ((ate[1] - de[1]) * i) / n]]);
+  const rolagem = () => pagina.evaluate(() => document.getElementById("principal").scrollTop);
+  const gestoVertical = () => pagina.locator(t("mapa-quadro")).evaluate((el) => el.style.touchAction);
+  assert.equal(await gestoVertical(), "pan-y");
+  for (const vez of [1, 2]) {
+    await pagina.locator("#principal").evaluate((el) => (el.scrollTop = 0));
+    await pagina.waitForTimeout(150);
+    const caixa = await pagina.locator(t("mapa-quadro")).boundingBox();
+    const meio = caixa.x + caixa.width / 2;
+    const partida = await rolagem();
+    await tocar(pagina, trilha([meio, caixa.y + 170], [meio, caixa.y + 30]));
+    await parado(pagina);
+    assert.ok((await rolagem()) > partida + 60, `caneta: deslizar sobre o mapa aproximado pela busca não rolou a página (vez ${vez})`);
+    assert.equal(await gestoVertical(), "pan-y", `caneta: depois de rolar a página (vez ${vez}), o mapa tomou o gesto vertical`);
+  }
+  assert.equal(await escala(pagina), naCidade);
+  assert.deepEqual(problemas, []);
+  await fechar();
+}
+
 async function gestos({ abrir }) {
   const { pagina, problemas, foto, fechar } = await abrir({ tela: PEQUENA });
   await abrirMapa(pagina);
@@ -266,6 +299,43 @@ async function gestos({ abrir }) {
   await parado(pagina);
   await bolha.tap();
   await folhaAberta(pagina);
+  await pagina.keyboard.press("Escape");
+  await pagina.waitForSelector(t("folha-mapa-municipio"), { state: "detached" });
+
+  // A busca por uma cidade aproxima o mapa sozinha: o dedo que desliza sobre ele continua rolando a página,
+  // quantas vezes for, e a cidade fica no quadro. Só quando a pessoa arrasta de lado o mapa passa a ser dela.
+  await pagina.locator(t("mapa-campo-cidade")).fill("atib");
+  await pagina.locator(t("mapa-opcao-cidade")).first().click();
+  await parado(pagina);
+  await pagina.waitForTimeout(700);
+  const naCidade = await escala(pagina);
+  assert.ok(naCidade > inicial * 2, `a busca por uma cidade não aproximou o mapa (${inicial} para ${naCidade})`);
+  const gestoVertical = () => pagina.locator(t("mapa-quadro")).evaluate((el) => el.style.touchAction);
+  assert.equal(await gestoVertical(), "pan-y", "com o enquadramento automático, o gesto vertical é da página");
+  for (const vez of [1, 2]) {
+    await pagina.locator("#principal").evaluate((el) => (el.scrollTop = 0));
+    await pagina.waitForTimeout(150);
+    const caixa = await pagina.locator(t("mapa-quadro")).boundingBox();
+    const meio = caixa.x + caixa.width / 2;
+    const partida = await rolagem();
+    await tocar(pagina, trilha([meio, caixa.y + 170], [meio, caixa.y + 30]));
+    await parado(pagina);
+    assert.ok((await rolagem()) > partida + 60, `deslizar sobre o mapa aproximado pela busca não rolou a página (vez ${vez})`);
+    assert.equal(await gestoVertical(), "pan-y", `depois de rolar a página (vez ${vez}), o mapa tomou o gesto vertical`);
+  }
+  assert.equal(await escala(pagina), naCidade);
+  const noQuadro = await pagina.locator(t("mapa-quadro")).boundingBox();
+  const daCidade = await pagina.locator(`${t("mapa-bolha")} .mapa-bolha-disco`).first().boundingBox();
+  assert.ok(
+    daCidade.x >= noQuadro.x && daCidade.x + daCidade.width <= noQuadro.x + noQuadro.width && daCidade.y >= noQuadro.y && daCidade.y + daCidade.height <= noQuadro.y + noQuadro.height,
+    "a cidade saiu do quadro com o dedo que só rolava a página",
+  );
+  const antesDoLado = await posicaoDoGrupo(pagina);
+  const altura = noQuadro.y + noQuadro.height * 0.75;
+  await tocar(pagina, trilha([noQuadro.x + noQuadro.width / 2 + 40, altura], [noQuadro.x + noQuadro.width / 2 - 40, altura + 4]));
+  await parado(pagina);
+  assert.notEqual(await posicaoDoGrupo(pagina), antesDoLado, "o arrasto de lado não moveu o mapa");
+  assert.equal(await gestoVertical(), "none", "depois do arrasto de lado, o gesto vertical é do mapa");
   assert.deepEqual(problemas, []);
   await fechar();
 }
@@ -403,6 +473,7 @@ async function lembrar({ abrir }) {
   const guardada = await escala(pagina);
   assert.ok(guardada > inicial);
   await pagina.locator(t("mapa-municipio-linha")).first().click();
+  await folhaAberta(pagina);
   await pagina.locator(`${t("folha-mapa-municipio")} ${t("cartao-link")}`).first().click();
   await pagina.waitForSelector(".tela-detalhe");
   await pagina.goBack();
@@ -458,7 +529,10 @@ await comNavegador(async (ferramentas) => {
     artefato360: () => percorrer(ferramentas, "artefato", "dark", PEQUENA),
     web1280: () => percorrer(ferramentas, "web", "dark", GRANDE),
     artefato1280: () => percorrer(ferramentas, "artefato", "light", GRANDE),
-    gestos: () => gestos(ferramentas),
+    gestos: async () => {
+      await gestos(ferramentas);
+      await caneta(ferramentas);
+    },
     lembrar: () => lembrar(ferramentas),
     falhas: () => falhas(ferramentas),
     muitos360: () => seiscentos(ferramentas, PEQUENA, "light"),

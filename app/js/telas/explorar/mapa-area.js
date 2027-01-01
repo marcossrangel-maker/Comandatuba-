@@ -63,6 +63,53 @@ export function contornoDe(mapa, dentro) {
   return d;
 }
 
+const RE_TRECHO = /M([^ML]+)L([^MLZ]+)/g;
+
+/**
+ * Emenda ponta com ponta os trechos soltos de um contorno ("Mx,yLx,y", um por divisa) em linhas contínuas,
+ * fechadas com Z quando dão a volta. Serve ao traço interrompido: o padrão do tracejado recomeça a cada
+ * subcaminho, e um contorno feito de dezenas de trechos de poucos px saía quase todo cheio.
+ * @param {string} d caminho feito só de trechos "Mx,yLx,y" (a saída de contornoDe)
+ * @returns {string} os mesmos trechos, em poucos subcaminhos
+ */
+export function emLinhasContinuas(d) {
+  const trechos = [];
+  const porPonto = new Map();
+  for (const m of String(d).matchAll(RE_TRECHO)) {
+    for (const ponto of [m[1], m[2]]) {
+      const lista = porPonto.get(ponto);
+      if (lista) lista.push(trechos.length);
+      else porPonto.set(ponto, [trechos.length]);
+    }
+    trechos.push([m[1], m[2]]);
+  }
+  const usado = new Array(trechos.length).fill(false);
+  /** Leva a linha adiante a partir do ponto, trecho a trecho, e devolve os pontos por onde passou. */
+  const seguir = (ponto) => {
+    const caminho = [];
+    for (;;) {
+      const i = porPonto.get(ponto).find((k) => !usado[k]);
+      if (i === undefined) return caminho;
+      usado[i] = true;
+      ponto = trechos[i][0] === ponto ? trechos[i][1] : trechos[i][0];
+      caminho.push(ponto);
+    }
+  };
+  let saida = "";
+  const tracar = (inicio) => {
+    const adiante = seguir(inicio);
+    if (!adiante.length) return;
+    const fechada = adiante[adiante.length - 1] === inicio;
+    // Linha aberta pega pelo meio: o que havia antes do ponto de partida vem na frente, de trás para diante.
+    const pontos = fechada ? [inicio, ...adiante.slice(0, -1)] : [...seguir(inicio).reverse(), inicio, ...adiante];
+    saida += `M${pontos.join("L")}${fechada ? "Z" : ""}`;
+  };
+  // Primeiro as pontas soltas (um trecho só no ponto), para a linha aberta sair inteira; depois, as voltas.
+  for (const [ponto, lista] of porPonto) if (lista.length === 1) tracar(ponto);
+  for (const [ponto] of porPonto) tracar(ponto);
+  return saida;
+}
+
 /**
  * Divisas entre grupos de municípios (as regiões): os trechos entre dois municípios de grupos diferentes.
  * A borda do estado não entra.
@@ -189,6 +236,9 @@ const pesoDoRotulo = (regiao) => (regiao.ativa ? 1000000 : regiao.quantidade > 0
 
 const seCruzam = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
+/** Até quantas regiões marcadas vale refazer o arranjo deixando algumas só com o número. */
+const MARCADAS_COM_EMERGENCIA = 5;
+
 /**
  * Rótulos de região para esta escala, sem um cobrir o outro e sem sair da janela.
  *
@@ -196,6 +246,7 @@ const seCruzam = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b
  *    livre, o número pode tomar o de uma vizinha que ache outro lugar para o dela.
  * 2. As regiões marcadas trocam o número pelo nome (é a escolha da pessoa: tem de dar para ler). Entre os
  *    lugares em que o nome cabe, vale o que deixa mais vizinhas com o número delas, primeiro as que têm imóveis.
+ *    Com muitas marcadas em pouco espaço, uma delas pode ficar só com o número para nenhuma ficar sem rótulo.
  * 3. Onde sobra espaço, o número vira nome, começando pelas regiões com mais imóveis. Apertado, o nome
  *    desliza um pouco para o lado, sem sair de cima do ponto da região, e pode fazer deslizar o nome de uma
  *    vizinha não marcada ou mandar o número dela para um lugar de reserva.
@@ -204,15 +255,22 @@ const seCruzam = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b
  *
  * @param {Array<{nome: string, x: number, y: number, quantidade: number, ativa: boolean, alternativas?: Array<{x: number, y: number}>}>} regioes
  * @param {number} escala px por unidade
- * @param {{janela?: number[], evitar?: number[][]}} [opcoes] em px (unidades da malha vezes a escala): a parte
- *   visível do mapa, [x0, y0, x1, y1], e caixas que nenhum rótulo pode cobrir (os botões de zoom)
+ * @param {{janela?: number[], evitar?: number[][], medida?: {arranjos?: number}}} [opcoes] em px (unidades da
+ *   malha vezes a escala): a parte visível do mapa, [x0, y0, x1, y1], e caixas que nenhum rótulo pode cobrir
+ *   (os botões de zoom). `medida`, se vier, recebe quantos arranjos foram feitos (para os testes do custo)
  * @returns {Array<{nome: string, x: number, y: number, quantidade: number, ativa: boolean, curto: boolean}>}
  *   x e y (centro do rótulo) em unidades da malha; `curto` quando só o número aparece
  */
 export function rotulosDasRegioes(regioes, escala, opcoes = {}) {
   const marcadas = regioes.filter((regiao) => regiao.ativa).map((regiao) => regiao.nome);
   const semRotulo = (rotulos) => marcadas.filter((nome) => !rotulos.some((r) => r.nome === nome));
-  let melhor = arranjarRotulos(regioes, escala, opcoes, []);
+  // Cada arranjo custa de alguns a dezenas de ms, e isto roda a cada toque em uma região: a conta fica à mão.
+  let arranjos = 0;
+  const arranjar = (frente, soNumero) => {
+    arranjos += 1;
+    return arranjarRotulos(regioes, escala, opcoes, frente, soNumero);
+  };
+  let melhor = arranjar([]);
   let faltamNoMelhor = semRotulo(melhor);
   // Com várias regiões marcadas em um canto apertado, o nome de uma pode tomar todos os lugares de outra, que
   // ficaria sem rótulo nenhum. A que faltou passa então à frente das outras marcadas e o arranjo é refeito;
@@ -223,18 +281,43 @@ export function rotulosDasRegioes(regioes, escala, opcoes = {}) {
     const novas = faltam.filter((nome) => !frente.includes(nome));
     if (!novas.length) break;
     frente.unshift(...novas);
-    const outro = arranjarRotulos(regioes, escala, opcoes, frente);
+    const outro = arranjar(frente);
     faltam = semRotulo(outro);
     if (faltam.length < faltamNoMelhor.length) {
       melhor = outro;
       faltamNoMelhor = faltam;
     }
   }
+  // Ainda falta alguma (quatro ou cinco marcadas em uma tela estreita): marcadas passam a ficar só com o
+  // número, e o espaço que o nome delas tomaria serve à que estava sem rótulo. Primeiro uma só (a que faltou
+  // e depois as outras), depois a que faltou junto com cada uma das outras e, por fim, todas: melhor números
+  // a mais que uma região escolhida sem nada escrito. Com seis ou mais marcadas a passada não roda: seriam
+  // dezenas de arranjos a cada toque, para um caso em que a falta de rótulo é limite aceito (ARQUITETURA.md).
+  if (faltamNoMelhor.length && marcadas.length <= MARCADAS_COM_EMERGENCIA) {
+    const candidatas = [...faltamNoMelhor, ...marcadas.filter((nome) => !faltamNoMelhor.includes(nome))];
+    const grupos = candidatas.map((nome) => [nome]);
+    for (let a = 0; a < faltamNoMelhor.length; a += 1) {
+      for (let b = a + 1; b < candidatas.length; b += 1) grupos.push([candidatas[a], candidatas[b]]);
+    }
+    if (candidatas.length > 2) grupos.push(candidatas);
+    for (const soNumero of grupos) {
+      const outro = arranjar(frente, soNumero);
+      const faltam = semRotulo(outro);
+      if (faltam.length >= faltamNoMelhor.length) continue;
+      melhor = outro;
+      faltamNoMelhor = faltam;
+      if (!faltam.length) break;
+    }
+  }
+  if (opcoes.medida) opcoes.medida.arranjos = arranjos;
   return melhor;
 }
 
-/** Um arranjo dos rótulos; `frente` são nomes de regiões marcadas que passam à frente das outras marcadas. */
-function arranjarRotulos(regioes, escala, opcoes, frente) {
+/**
+ * Um arranjo dos rótulos; `frente` são nomes de regiões marcadas que passam à frente das outras marcadas e
+ * `soNumero`, nomes de regiões marcadas que ficam só com o número.
+ */
+function arranjarRotulos(regioes, escala, opcoes, frente, soNumero = []) {
   const { janela = null, evitar = [] } = opcoes;
   const vez = (regiao) => {
     const i = frente.indexOf(regiao.nome);
@@ -391,7 +474,7 @@ function arranjarRotulos(regioes, escala, opcoes, frente) {
   };
 
   numerar();
-  for (const regiao of ordem) if (regiao.ativa) comNomeDeMarcada(regiao);
+  for (const regiao of ordem) if (regiao.ativa && !soNumero.includes(regiao.nome)) comNomeDeMarcada(regiao);
   for (const regiao of ordem) if (!regiao.ativa) comNome(regiao);
   for (const regiao of ordem) if (!regiao.ativa && postos.get(regiao)?.curto) comNomeAbrindoEspaco(regiao);
 

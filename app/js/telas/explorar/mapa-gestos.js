@@ -3,7 +3,10 @@
  * touchpad (roda com Ctrl), toque duplo, toque simples na terra e teclado. A roda comum continua rolando
  * a página.
  *
- * O quadro diz em `touch-action` se o gesto vertical é dele ou da página (ver mapa-quadro.js).
+ * O quadro diz em `touch-action` se o gesto vertical é dele ou da página (ver mapa-quadro.js). Quando é da
+ * página, o dedo que desliza para cima ou para baixo não chega a arrastar o mapa: o navegador ainda entrega os
+ * primeiros movimentos antes de assumir a rolagem, e eles tirariam o enquadramento automático (e, com ele, a
+ * rolagem da página no gesto seguinte).
  */
 
 /** Movimento em px a partir do qual um toque vira arrasto. */
@@ -75,7 +78,12 @@ export function ligarGestos(quadro, acoes) {
     const agora = posicao(evento);
     if (dedos.size === 1) {
       if (!arrastando) {
-        if (Math.hypot(agora.x - inicio.x, agora.y - inicio.y) < LIMIAR) return;
+        const [dx, dy] = [agora.x - inicio.x, agora.y - inicio.y];
+        if (Math.hypot(dx, dy) < LIMIAR) return;
+        // Gesto vertical entregue à página: ela rola, e o mapa fica como está. Se o dedo virar para o lado
+        // antes de o navegador assumir a rolagem, o arrasto começa aí. Vale para dedo e para caneta, que em
+        // celular e tablet também rola a página; o mouse não rola ao arrastar e sempre move o mapa.
+        if (evento.pointerType !== "mouse" && Math.abs(dy) > Math.abs(dx) && quadro.style.touchAction === "pan-y") return;
         capturar();
       }
       dedos.set(evento.pointerId, agora);
@@ -185,13 +193,20 @@ export function ligarGestos(quadro, acoes) {
   ];
   // Um dedo solto fora do quadro antes de virar arrasto também precisa ser esquecido.
   const soltarFora = (evento) => aoSoltar(evento);
+  // Toque na terra e, antes de ele valer, toque em outra coisa da página (o botão "Regiões", por exemplo): a
+  // pessoa mudou de ideia, e o primeiro não marca uma região nem abre a cidade por cima do que ela acabou de abrir.
+  const pressionarFora = (evento) => {
+    if (!quadro.contains(evento.target)) clearTimeout(toqueSimples);
+  };
   for (const [tipo, fn, opcoes] of ouvintes) quadro.addEventListener(tipo, fn, opcoes);
   window.addEventListener("pointerup", soltarFora);
   window.addEventListener("pointercancel", soltarFora);
+  document.addEventListener("pointerdown", pressionarFora, true);
   return () => {
     clearTimeout(toqueSimples);
     for (const [tipo, fn, opcoes] of ouvintes) quadro.removeEventListener(tipo, fn, opcoes);
     window.removeEventListener("pointerup", soltarFora);
     window.removeEventListener("pointercancel", soltarFora);
+    document.removeEventListener("pointerdown", pressionarFora, true);
   };
 }

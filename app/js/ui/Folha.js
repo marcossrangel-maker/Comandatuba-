@@ -1,7 +1,9 @@
 /**
  * Folha: painel que sobe da base da tela (vira diálogo centralizado em telas largas).
  *
- * - O foco entra na folha ao abrir, fica preso nela (Tab dá a volta) e volta para quem abriu ao fechar.
+ * - O foco entra na folha ao abrir, fica preso nela (Tab dá a volta) e volta para quem abriu ao fechar. Se
+ *   quem abriu sumiu com o que a folha fez ("Salvar esta busca" dá lugar à busca salva), o foco vai para o
+ *   substituto que ele indicou em `data-foco-depois` (um seletor) ou para o ponto de retorno da tela (ui/foco.js).
  * - Esc, o véu e o botão fechar chamam `aoFechar`. O botão voltar (do aparelho ou do navegador) fecha só a
  *   folha de cima, em todos os ambientes (ver `usarVoltarFechaFolhas`).
  * - A folha de cima diz aos avisos (ui/Aviso.js) onde ficar: acima dela, se houver espaço, ou logo abaixo do
@@ -14,6 +16,7 @@
 import { html, useLayoutEffect, useRef } from "../lib/preact-htm.js";
 import { assinarRota, definirGuardaDeVolta } from "../nucleo/rotas.js";
 import { BotaoIcone } from "./Botao.js";
+import { focoDeReserva, focoPerdido } from "./foco.js";
 import { classes, usarId } from "./util.js";
 
 const FOCAVEIS =
@@ -59,7 +62,11 @@ export function Folha({ titulo, aoFechar, acao, rodape, cheia = false, inerte = 
 
   // Lido no primeiro desenho: logo depois o fundo fica inerte e o navegador tira o foco de lá.
   const anterior = useRef(undefined);
-  if (anterior.current === undefined) anterior.current = document.activeElement;
+  const substituto = useRef("");
+  if (anterior.current === undefined) {
+    anterior.current = document.activeElement;
+    substituto.current = anterior.current?.dataset?.focoDepois ?? "";
+  }
 
   // Antes da pintura, junto com o ouvinte do Esc: fechada no mesmo instante, a folha ainda devolve o foco.
   useLayoutEffect(() => {
@@ -69,8 +76,11 @@ export function Folha({ titulo, aoFechar, acao, rodape, cheia = false, inerte = 
       // Espera o fundo deixar de ser inerte. Se a tela mudou, o elemento já não está na página.
       setTimeout(() => {
         // Se nesse instante o foco já foi para outro controle, ele fica onde está.
-        const livre = !document.activeElement || document.activeElement === document.body;
-        if (livre && alvo && alvo.isConnected && typeof alvo.focus === "function") alvo.focus({ preventScroll: true });
+        if (!focoPerdido()) return;
+        if (alvo && alvo.isConnected && typeof alvo.focus === "function") alvo.focus({ preventScroll: true });
+        // O alvo saiu da página. Ele pode ter ficado em outra folha, fechada no mesmo instante ("Renomear"
+        // dentro de "Mais"): a de baixo tem a vez de devolver o foco a quem abriu tudo, e só depois vale a reserva.
+        else setTimeout(() => focoPerdido() && focoDeReserva(substituto.current), 0);
       }, 0);
     };
   }, []);

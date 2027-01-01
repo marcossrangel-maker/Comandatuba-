@@ -8,7 +8,7 @@ Duas tarefas agendadas na conta do usuário (em Claude, "Agendadas"):
 
 | Tarefa | Quando | O que faz |
 |---|---|---|
-| Garimpo Rural: coleta e relatório | todo dia de manhã (horário de Brasília) | Coleta as fontes, atualiza o banco do app, o resumo do widget e a due diligence pedida no app. Às segundas e quintas grava o relatório do período e avisa por notificação. |
+| Garimpo Rural: coleta, conferência e relatório | todo dia de manhã (horário de Brasília), no ambiente "Comandatuba-" | Coleta as fontes, confere cada anúncio na página do leiloeiro, atualiza o banco do app, o resumo do widget e a due diligence pedida no app. Às segundas e quintas grava o relatório do período e avisa por notificação. |
 | Widget: Garimpo Rural | todo dia, 7h16 | Copia o resumo `dados/widget` do banco do app para o `data.json` do widget. Não coleta nada. |
 
 A coleta roda antes da tarefa do widget, que só publica resumo com coleta de até 20 horas. Se a coleta
@@ -34,6 +34,8 @@ o resto são chamadas de ferramenta que só a sessão pode fazer.
    (seção 4), confere o resultado contra o contrato de dados e monta as folhas de capas novas. Recusa a
    rodada se a coleta falhar ou se os anúncios abertos caírem para menos da metade. A conferência nos
    sites leva até 4 minutos (`--oficial-segundos`) e pode ser dispensada com `--sem-paginas-oficiais`.
+   Por isso a tarefa roda o comando com limite de 10 minutos e grava a saída em arquivo, em vez de
+   depender do limite padrão de uma chamada.
 4. Olhar cada folha de capas (são miniaturas de fotos de terceiros) e enviá-la com `upload_asset`.
    Baixar os anexos dos pedidos de due diligence, se houver (`read_asset`).
 5. `python tools/rotina.py fechar --trabalho PASTA --gatilho trig_... [--folha ID=ASSET ...]

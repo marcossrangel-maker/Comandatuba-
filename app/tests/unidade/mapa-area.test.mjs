@@ -8,6 +8,7 @@ import {
   aneisDoCaminho,
   contornoDe,
   divisasEntre,
+  emLinhasContinuas,
   formasDe,
   ALTURA_DO_ROTULO,
   larguraDoNumero,
@@ -92,6 +93,43 @@ test("um buraco em uma forma não é dela", () => {
   });
   assert.equal(municipioEm(comBuraco, 2, 2).i, 7);
   assert.equal(municipioEm(comBuraco, 15, 15), null);
+});
+
+test("os trechos soltos de um contorno viram linhas contínuas, para o traço interrompido", () => {
+  // Um quadrado: quatro trechos soltos viram uma volta fechada de quatro pontos.
+  const quadrado = emLinhasContinuas(contornoDe(brinquedo, (i) => i === 1));
+  assert.equal(trechosDe(quadrado), 1);
+  assert.ok(quadrado.endsWith("Z"));
+  assert.equal(aneisDoCaminho(quadrado)[0].length, 4);
+  // Dois vizinhos: uma volta só, de seis pontos, sem a divisa comum. Com o afastado, duas voltas.
+  const dupla = emLinhasContinuas(contornoDe(brinquedo, (i) => i === 1 || i === 2));
+  assert.equal(trechosDe(dupla), 1);
+  assert.equal(aneisDoCaminho(dupla)[0].length, 6);
+  assert.equal(trechosDe(emLinhasContinuas(contornoDe(brinquedo, () => true))), 2);
+  assert.equal(emLinhasContinuas(""), "");
+  // Linha aberta, com os trechos fora de ordem e pega pelo meio: sai inteira, de ponta a ponta, sem fechar.
+  assert.equal(emLinhasContinuas("M1,0L2,0M0,0L1,0M3,0L2,0"), "M0,0L1,0L2,0L3,0");
+  assert.equal(emLinhasContinuas("M5,5L6,6"), "M5,5L6,6");
+  // Na malha do estado: poucas voltas por região (o continente e as ilhas), todas fechadas, e os mesmos trechos.
+  const trechosSoltos = (d) =>
+    [...d.matchAll(/M([^ML]+)L([^MLZ]+)/g)].map((m) => [m[1], m[2]].sort().join("|")).sort();
+  const trechosDasVoltas = (d) =>
+    (d.match(/M[^M]+/g) ?? [])
+      .flatMap((volta) => {
+        const pontos = volta.replace(/^M|Z$/g, "").split("L");
+        const pares = pontos.map((p, k) => [p, pontos[(k + 1) % pontos.length]]);
+        return (volta.endsWith("Z") ? pares : pares.slice(0, -1)).map((par) => par.sort().join("|"));
+      })
+      .sort();
+  for (const regiao of regioes) {
+    const dentro = new Set(regiao.ibges);
+    const solto = contornoDe(mapa, (ibge) => dentro.has(ibge));
+    const emendado = emLinhasContinuas(solto);
+    const voltas = emendado.match(/M[^M]+/g);
+    assert.ok(voltas.length <= 12, `${regiao.nome}: ${voltas.length} subcaminhos no contorno emendado (eram ${trechosDe(solto)})`);
+    assert.ok(voltas.every((volta) => volta.endsWith("Z")), `${regiao.nome}: o contorno de uma região é feito de voltas fechadas`);
+    assert.deepEqual(trechosDasVoltas(emendado), trechosSoltos(solto), `${regiao.nome}: o contorno emendado tem os mesmos trechos`);
+  }
 });
 
 test("na malha do estado a borda tem 343 trechos e cada sede cai no seu município", () => {
@@ -358,4 +396,152 @@ test("com três regiões marcadas no celular, nenhuma delas fica sem rótulo (os
       assert.equal(trios, 455);
     }
   }
+});
+
+test("com quatro regiões marcadas em 360 px, nenhuma fica sem rótulo (as 1.365 combinações)", () => {
+  // Com quatro nomes em um canto apertado, um deles tomava todos os lugares de outra região marcada (Araraquara,
+  // Assis, Marília e Presidente Prudente: a última ficava sem nome e sem número). Quando isso acontece, uma das
+  // marcadas fica só com o número. Com cinco ou mais ainda pode faltar uma, em poucas combinações: é o limite
+  // conhecido, dito na ARQUITETURA.md.
+  const quantidades = [12, 17, 9, 8, 11, 2, 6, 4, 7, 15, 3, 2, 10, 5, 3];
+  const lugares = regioes.map((r, i) => {
+    const lugar = lugarDoGrupo(mapa, r.ibges);
+    return { chave: r.nome, nome: r.curto, x: lugar.x, y: lugar.y, alternativas: lugar.alternativas, quantidade: quantidades[i], ativa: false };
+  });
+  // O quadro do mapa em uma tela de 360 px: 326 x 358, com o estado inteiro à vista.
+  const [largura, altura] = [326, 358];
+  const escala = Math.min((largura - 28) / mapa.largura, (altura - 28) / mapa.altura);
+  const x0 = (mapa.largura * escala - largura) / 2;
+  const y0 = (mapa.altura * escala - altura) / 2;
+  const janela = [x0 + 6, y0 + 6, x0 + largura - 6, y0 + altura - 6];
+  const evitar = [[x0 + largura - 62, y0, x0 + largura, y0 + 150]];
+  const arranjo = (marcadas) => rotulosDasRegioes(lugares.map((l, i) => ({ ...l, ativa: marcadas.includes(i) })), escala, { janela, evitar });
+  let combinacoes = 0;
+  for (let a = 0; a < 15; a++) {
+    for (let b = a + 1; b < 15; b++) {
+      for (let c = b + 1; c < 15; c++) {
+        for (let d = c + 1; d < 15; d++) {
+          combinacoes += 1;
+          const marcadas = [a, b, c, d];
+          const rotulos = arranjo(marcadas);
+          const faltam = marcadas.filter((i) => !rotulos.some((r) => r.chave === lugares[i].chave)).map((i) => lugares[i].nome);
+          assert.deepEqual(faltam, [], `${marcadas.map((i) => lugares[i].nome).join(" + ")}: sem rótulo`);
+          const caixas = rotulos.map((r) => caixaDoRotulo(r, escala));
+          for (let i = 0; i < caixas.length; i++) {
+            for (let j = i + 1; j < caixas.length; j++) assert.ok(!seCobrem(caixas[i], caixas[j]), `${rotulos[i].nome} e ${rotulos[j].nome}`);
+          }
+        }
+      }
+    }
+  }
+  assert.equal(combinacoes, 1365);
+  // O caso que falhava: as quatro aparecem, e a saída de emergência deixa ao menos uma só com o número.
+  const nomes = ["Araraquara", "Assis", "Marília", "Presidente Prudente"];
+  const indices = nomes.map((nome) => lugares.findIndex((l) => l.nome === nome));
+  assert.ok(indices.every((i) => i >= 0), "as quatro regiões existem na lista");
+  const doCaso = arranjo(indices).filter((r) => r.ativa);
+  assert.deepEqual(doCaso.map((r) => r.nome).sort(), nomes);
+  assert.ok(doCaso.some((r) => r.curto), "uma das marcadas cede o nome");
+});
+
+test("quatro regiões marcadas têm rótulo também em quadros mais baixos e mais estreitos", () => {
+  // Ceder um nome só não bastava nestes quadros: a região que faltou cede o nome junto com outra e, se preciso,
+  // todas as marcadas ficam com o número. Contagens do teste anterior e as dos dados de demonstração.
+  const conjuntos = {
+    variadas: [12, 17, 9, 8, 11, 2, 6, 4, 7, 15, 3, 2, 10, 5, 3],
+    demonstracao: [1, 7, 3, 1, 3, 1, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+  };
+  // Quadro de uma tela de 360 px com pouca altura útil e o de uma tela de 320 px.
+  const quadros = [
+    [326, 311],
+    [286, 316],
+  ];
+  // Os casos que ficavam com uma região marcada sem nome e sem número.
+  const casos = [
+    ["demonstracao", 326, ["Araraquara", "Bauru", "Ribeirão Preto", "São José do Rio Preto"]],
+    ["demonstracao", 286, ["Campinas", "Piracicaba", "Araraquara", "Assis"]],
+    ["variadas", 286, ["Metropolitana de São Paulo", "Macro Metropolitana", "Campinas", "Piracicaba"]],
+    ["variadas", 286, ["Metropolitana de São Paulo", "Macro Metropolitana", "Campinas", "Bauru"]],
+    ["variadas", 286, ["Metropolitana de São Paulo", "Macro Metropolitana", "Litoral Sul", "Piracicaba"]],
+  ];
+  for (const [conjunto, quantidades] of Object.entries(conjuntos)) {
+    const lugares = regioes.map((r, i) => {
+      const lugar = lugarDoGrupo(mapa, r.ibges);
+      return { chave: r.nome, nome: r.curto, x: lugar.x, y: lugar.y, alternativas: lugar.alternativas, quantidade: quantidades[i], ativa: false };
+    });
+    for (const [largura, altura] of quadros) {
+      const escala = Math.min((largura - 28) / mapa.largura, (altura - 28) / mapa.altura);
+      const x0 = (mapa.largura * escala - largura) / 2;
+      const y0 = (mapa.altura * escala - altura) / 2;
+      const janela = [x0 + 6, y0 + 6, x0 + largura - 6, y0 + altura - 6];
+      const evitar = [[x0 + largura - 62, y0, x0 + largura, y0 + 150]];
+      const conferir = (marcadas) => {
+        const onde = `${conjunto}, ${largura} x ${altura}, ${marcadas.map((i) => lugares[i].nome).join(" + ")}`;
+        const rotulos = rotulosDasRegioes(lugares.map((l, i) => ({ ...l, ativa: marcadas.includes(i) })), escala, { janela, evitar });
+        const faltam = marcadas.filter((i) => !rotulos.some((r) => r.chave === lugares[i].chave)).map((i) => lugares[i].nome);
+        assert.deepEqual(faltam, [], `${onde}: sem rótulo`);
+        const caixas = rotulos.map((r) => caixaDoRotulo(r, escala));
+        for (let i = 0; i < caixas.length; i++) {
+          for (let j = i + 1; j < caixas.length; j++) assert.ok(!seCobrem(caixas[i], caixas[j]), `${onde}: ${rotulos[i].nome} e ${rotulos[j].nome} se cobrem`);
+        }
+      };
+      for (const [doConjunto, daLargura, nomes] of casos) {
+        if (doConjunto !== conjunto || daLargura !== largura) continue;
+        const indices = nomes.map((nome) => lugares.findIndex((l) => l.nome === nome));
+        assert.ok(indices.every((i) => i >= 0), `as regiões de ${nomes.join(" + ")} existem na lista`);
+        conferir(indices);
+      }
+      // E uma amostra das 1.365 combinações (uma a cada sete), para o conjunto não depender só dos casos conhecidos.
+      let n = 0;
+      for (let a = 0; a < 15; a++) {
+        for (let b = a + 1; b < 15; b++) {
+          for (let c = b + 1; c < 15; c++) {
+            for (let d = c + 1; d < 15; d++) {
+              n += 1;
+              if (n % 7 === 0) conferir([a, b, c, d]);
+            }
+          }
+        }
+      }
+    }
+  }
+});
+
+test("com seis ou mais regiões marcadas o arranjo não é refeito região por região", () => {
+  // A passada que deixa marcadas só com o número custa um arranjo inteiro por tentativa. Com muitas marcadas
+  // ela triplicava o tempo de cada toque sem pôr rótulo em mais nenhuma. O arranjo comum faz no máximo quatro
+  // tentativas (a primeira e três com a região que faltou à frente); a passada só roda com até cinco marcadas.
+  const quantidades = [12, 17, 9, 8, 11, 2, 6, 4, 7, 15, 3, 2, 10, 5, 3];
+  const lugares = regioes.map((r, i) => {
+    const lugar = lugarDoGrupo(mapa, r.ibges);
+    return { chave: r.nome, nome: r.curto, x: lugar.x, y: lugar.y, alternativas: lugar.alternativas, quantidade: quantidades[i], ativa: false };
+  });
+  const [largura, altura] = [286, 316];
+  const escala = Math.min((largura - 28) / mapa.largura, (altura - 28) / mapa.altura);
+  const x0 = (mapa.largura * escala - largura) / 2;
+  const y0 = (mapa.altura * escala - altura) / 2;
+  const opcoes = () => ({ janela: [x0 + 6, y0 + 6, x0 + largura - 6, y0 + altura - 6], evitar: [[x0 + largura - 62, y0, x0 + largura, y0 + 150]], medida: {} });
+  const arranjo = (marcadas) => {
+    const como = opcoes();
+    const rotulos = rotulosDasRegioes(lugares.map((l, i) => ({ ...l, ativa: marcadas.includes(i) })), escala, como);
+    const caixas = rotulos.map((r) => caixaDoRotulo(r, escala));
+    for (let i = 0; i < caixas.length; i++) {
+      for (let j = i + 1; j < caixas.length; j++) assert.ok(!seCobrem(caixas[i], caixas[j]), `${rotulos[i].nome} e ${rotulos[j].nome}`);
+    }
+    return { rotulos, arranjos: como.medida.arranjos };
+  };
+  const todas = lugares.map((_, i) => i);
+  for (const quantas of [6, 8, 10, 15]) {
+    // Grupos de regiões vizinhas na lista: os cantos apertados do leste do estado entram em vários deles.
+    for (let inicio = 0; inicio + quantas <= 15; inicio += 3) {
+      const { arranjos } = arranjo(todas.slice(inicio, inicio + quantas));
+      assert.ok(arranjos <= 4, `${quantas} marcadas a partir da ${inicio + 1}ª: ${arranjos} arranjos`);
+    }
+  }
+  // Com quatro marcadas em um canto apertado a passada roda, e é ela que dá rótulo a todas.
+  const nomes = ["Metropolitana de São Paulo", "Macro Metropolitana", "Campinas", "Piracicaba"];
+  const doCaso = arranjo(nomes.map((nome) => lugares.findIndex((l) => l.nome === nome)));
+  assert.ok(doCaso.arranjos > 4, `o caso apertado de quatro regiões pediu só ${doCaso.arranjos} arranjos`);
+  assert.ok(doCaso.arranjos <= 4 + 4 + 3 + 1, `quatro marcadas: ${doCaso.arranjos} arranjos, mais que uma a uma, os pares com a que faltou e todas`);
+  assert.deepEqual(doCaso.rotulos.filter((r) => r.ativa).map((r) => r.nome).sort(), [...nomes].sort());
 });

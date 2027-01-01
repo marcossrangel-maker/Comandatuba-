@@ -5,7 +5,7 @@
  */
 import { deIso, diaDeBrasilia, instante, lanceVigente, normalizarOficial, paraIso, partesIso, pracasDe } from "../../dominio/imovel.js";
 import { dataHoraBreve, dataNumerica, moeda, rotuloModalidade, rotuloStatus, semAcento } from "../../dominio/formato.js";
-import { dataEHora, rotuloDoLance } from "./calculos.js";
+import { dataEHora, paginaEDoLeiloeiro, rotuloDoLance } from "./calculos.js";
 
 const MS_HORA = 3600000;
 
@@ -43,8 +43,7 @@ export function conferenciaAntiga(iso, agora) {
  * judicial ou extrajudicial, ou anúncio com leiloeiro, é página de leiloeiro; os demais, página de origem.
  */
 function vocabulario(imovel) {
-  const doLeiloeiro = Boolean(texto(imovel?.leiloeiro)) || imovel?.modalidade === "judicial" || imovel?.modalidade === "extrajudicial";
-  return doLeiloeiro
+  return paginaEDoLeiloeiro(imovel)
     ? { de: "do leiloeiro", vale: "o do leiloeiro", lote: "o lote", pagina: "A página do lote", retirado: "o anúncio pode ter sido retirado" }
     : { de: "de origem", vale: "o do site de origem", lote: "o anúncio", pagina: "A página do anúncio", retirado: "ele pode ter sido retirado" };
 }
@@ -58,14 +57,22 @@ const SITUACAO_NOVA = {
   cancelado: "cancelado",
 };
 
-/** Uma linha por dado corrigido: o que a base de terceiros informava e o que a página mostra. */
+/**
+ * Uma linha por dado corrigido: o que o anúncio coletado (a base de terceiros) informava e o que a página mostra.
+ * Na tela a base de terceiros é "o anúncio coletado": é o nome que a pessoa conhece, o da coleta.
+ */
 function linhaDaCorrecao(correcao, imovel, v) {
   const { campo, de, para } = correcao;
-  if (campo === "status") return `O site ${v.de} dá ${v.lote} como ${SITUACAO_NOVA[para]}.`;
+  if (campo === "status") {
+    // Com a situação de antes conhecida, a linha diz as duas, como nas correções de data e de valor.
+    return SITUACAO_NOVA[de] && de !== para
+      ? `Situação: ${SITUACAO_NOVA[de]} no anúncio coletado; ${SITUACAO_NOVA[para]} na página ${v.de}.`
+      : `O site ${v.de} dá ${v.lote} como ${SITUACAO_NOVA[para]}.`;
+  }
   const venda = imovel?.modalidade === "venda_direta";
   const escrever = campo === "data" ? dataEHora : moeda;
   const rotulo = campo === "data" ? (venda ? "Prazo" : "Data") : campo === "avaliacao" ? "Avaliação" : rotuloDoLance(imovel);
-  const antes = de === null ? "a base de terceiros não informava" : `a base de terceiros informava ${escrever(de)}`;
+  const antes = de === null ? "o anúncio coletado não informava" : `o anúncio coletado informava ${escrever(de)}`;
   const depois = para === null ? `a página ${v.de} não mostra ${venda ? "prazo" : "data"}` : `a página ${v.de} mostra ${escrever(para)}`;
   return `${rotulo}: ${antes}; ${depois}.`;
 }
@@ -171,7 +178,7 @@ export function conferenciaOficial(imovel, agora) {
   };
   const correcoes = (oficial.corrigido ?? []).map((c) => linhaDaCorrecao(c, imovel, v));
   if (correcoes.length) {
-    const frase = `Conferido na página ${v.de}${site} ${quando}. A base de terceiros trazia dado diferente: vale ${v.vale}, que é o que esta tela mostra.`;
+    const frase = `Conferido na página ${v.de}${site} ${quando}. O anúncio coletado trazia dado diferente: vale ${v.vale}, que é o que esta tela mostra.`;
     return { ...lida, estado: "corrigido", tom: "atencao", frase, correcoes };
   }
   // Com aviso do leitor (algo que ele esperava achar e não achou), a tela não afirma que tudo confere.

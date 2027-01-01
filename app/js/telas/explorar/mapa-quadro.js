@@ -59,6 +59,7 @@ const Malha = memo(function Malha({ mapa, destaque, area, raioKm, divisas, semCi
           (km) => html`<circle key=${km} class="mapa-circulo" cx=${mapa.capital.x} cy=${mapa.capital.y} r=${km / mapa.kmPorUnidade} />`,
         )}
     ${area?.contorno ? html`<path class="mapa-area" d=${area.contorno} />` : null}
+    ${area?.alem ? html`<path class="mapa-area mapa-area-alem" d=${area.alem} />` : null}
     ${raioKm
       ? html`<circle class="mapa-raio" cx=${mapa.capital.x} cy=${mapa.capital.y} r=${raioKm / mapa.kmPorUnidade} data-km=${raioKm} />`
       : null}`;
@@ -124,7 +125,8 @@ function semMovimento() {
  * @param {Array<{ibge: number, nome: string, quantidade: number, x: number, y: number}>} props.pontos
  * @param {(ibges: number[], titulo: string) => void} props.aoAbrir
  * @param {string} props.idDescricao id do texto que explica o mapa
- * @param {{fora: string, contorno: string} | null} [props.area] área da busca: o que fica fora dela e o contorno
+ * @param {{fora: string, contorno: string, alem?: string} | null} [props.area] área da busca: o que fica fora dela, o
+ *   contorno e, em `alem`, o contorno dos lugares escolhidos que ficam inteiros além do limite de distância
  * @param {number | null} [props.raioKm] raio escolhido a partir da capital
  * @param {string} [props.divisas] divisas entre regiões (modo de regiões)
  * @param {Array<{chave: string, nome: string, x: number, y: number, quantidade: number, ativa: boolean}> | null} [props.regioes]
@@ -190,7 +192,10 @@ export function Quadro({ mapa, pontos, aoAbrir, idDescricao, area = null, raioKm
       if (!refQuadro.current) return;
       definirNivel(nivelDaEscala(vista.escala));
       // Com o estado inteiro à vista não há o que arrastar para cima ou para baixo: o gesto rola a página.
-      refQuadro.current.style.touchAction = cabeNaVertical(vista.escala, atual.current.mapa, quadro) ? "pan-y" : "none";
+      // Também enquanto o enquadramento é o automático (a busca aproximou o mapa, e não a pessoa): o dedo que
+      // passa sobre o quadro continua rolando a página, em vez de arrastar a cidade para fora. Pinça, botão de
+      // zoom ou arrasto de lado entregam o gesto vertical ao mapa.
+      refQuadro.current.style.touchAction = vivo.automatica || cabeNaVertical(vista.escala, atual.current.mapa, quadro) ? "pan-y" : "none";
       refQuadro.current.dataset.escala = vista.escala.toFixed(3);
       ultimaVista = { assinatura: atual.current.assinatura, vista, automatica: vivo.automatica };
       definirParada({ vista, quadro });

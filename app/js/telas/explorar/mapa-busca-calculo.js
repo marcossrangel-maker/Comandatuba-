@@ -187,6 +187,29 @@ export function resumoDasRegioes(escolhidas) {
 }
 
 /**
+ * Municípios das cidades e regiões escolhidas que ficam inteiras além do limite de distância (códigos IBGE):
+ * é o que o mapa desenha em traço interrompido, porque nada dali entra na busca.
+ * @param {{mesorregioes: string[], municipios: number[], dist_max_km: number | null}} filtro
+ * @param {{porIbge: Map<number, {dist_capital_km?: number}>} | null | undefined} municipios
+ * @param {Array<{nome: string, ibges: number[], kmMinimo: number | null}>} regioes
+ * @returns {number[]}
+ */
+export function lugaresAlemDoLimite(filtro, municipios, regioes) {
+  const limite = filtro.dist_max_km;
+  if (typeof limite !== "number") return [];
+  const alem = new Set();
+  for (const nome of filtro.mesorregioes) {
+    const regiao = regioes.find((r) => r.nome === nome);
+    if (regiao && regiao.kmMinimo !== null && regiao.kmMinimo > limite) for (const ibge of regiao.ibges) alem.add(ibge);
+  }
+  for (const ibge of filtro.municipios) {
+    const km = municipios?.porIbge.get(ibge)?.dist_capital_km;
+    if (typeof km === "number" && km > limite) alem.add(ibge);
+  }
+  return [...alem];
+}
+
+/**
  * Cidades e regiões escolhidas que ficam inteiras além do limite de distância: com os dois critérios juntos,
  * nada delas aparece. A cidade de uma região que já está na lista não é repetida, e a região vem escrita como
  * região ("a região Marília"), para não se confundir com a cidade de mesmo nome.

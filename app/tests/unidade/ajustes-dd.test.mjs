@@ -211,6 +211,30 @@ test("páginas dos leiloeiros: quantas foram conferidas, por que as outras não 
   assert.equal(fraseDasPaginasOficiais({ tentados: 7, lidos: 6, nao_lidos: ["rede"] }), "Páginas dos leiloeiros: 6 de 7 conferidas nesta atualização.");
 });
 
+test("páginas dos leiloeiros: a leitura que parou no meio em um site é dita, com o nome do site", () => {
+  const base = { tentados: 166, lidos: 142, corrigidos: 2, fechados: 0, nao_lidos: { bloqueio: 15, layout: 9 }, reaproveitados: 3 };
+  assert.equal(
+    fraseDasPaginasOficiais({ ...base, interrompidos: { "superbid.net": "layout" } }),
+    "Páginas dos leiloeiros: 142 de 166 conferidas nesta atualização (15 não permitem leitura automática, 9 com formato não reconhecido). " +
+      "A leitura de superbid.net parou no meio e continua na próxima atualização. Em 3 das páginas não lidas vale a conferência anterior. " +
+      "2 anúncios tiveram dado corrigido.",
+  );
+  const parada = (interrompidos) => fraseDasPaginasOficiais({ tentados: 9, lidos: 4, interrompidos }).split(". ").slice(1).join(". ");
+  // Vários sites em ordem alfabética; a lista de nomes (como no relatório) serve tanto quanto o dicionário.
+  assert.equal(parada({ "site-b.example": "rede", "site-a.example": "bloqueio" }), "A leitura de site-a.example e site-b.example parou no meio e continua na próxima atualização.");
+  assert.equal(parada(["c.example", "a.example", " b.example ", "a.example"]), "A leitura de a.example, b.example e c.example parou no meio e continua na próxima atualização.");
+  // No máximo seis nomes, cada um com até 60 caracteres; o que não é nome não entra.
+  const muitos = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`s${i}.example`, "rede"]));
+  assert.equal(parada(muitos), "A leitura de s0.example, s1.example, s2.example, s3.example, s4.example e s5.example parou no meio e continua na próxima atualização.");
+  assert.ok(parada({ ["x".repeat(200)]: "rede" }).startsWith(`A leitura de ${"x".repeat(60)} parou`));
+  for (const vazio of [undefined, null, {}, [], "superbid.net", 3, [null, 7, "  "]]) assert.equal(parada(vazio), "", JSON.stringify(vazio));
+  // Sem acesso a nenhuma página, a frase é a de sempre: não há "meio" em que parar.
+  assert.equal(
+    fraseDasPaginasOficiais({ tentados: 9, lidos: 0, sem_acesso: true, interrompidos: { "a.example": "rede" } }),
+    "As páginas dos leiloeiros não puderam ser lidas nesta atualização.",
+  );
+});
+
 test("páginas dos leiloeiros: sem acesso diz isso; sem resumo não diz nada", () => {
   const semAcesso = "As páginas dos leiloeiros não puderam ser lidas nesta atualização.";
   assert.equal(fraseDasPaginasOficiais({ tentados: 169, lidos: 0, sem_acesso: true, segundos: 12.4 }), semAcesso);

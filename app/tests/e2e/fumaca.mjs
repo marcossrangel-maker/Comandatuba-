@@ -292,7 +292,8 @@ async function todosOsCampos({ abrir }) {
   await pagina.waitForSelector(t("estado-vazio-acao"));
   await foto("fumaca-360-vazio");
   const saida = pagina.locator(t("saida")).first();
-  const promessa = numeroEm((await saida.innerText()).split("(").pop());
+  assert.match(await saida.innerText(), /^Tirar .+: \d+ imóve(l|is)$/, "a saída diz o efeito do toque");
+  const promessa = numeroEm((await saida.innerText()).split(":").pop());
   await saida.click();
   await conferirContagem(pagina, promessa, "saída da lista vazia");
   await pagina.locator(t("pilula-busca")).click();

@@ -111,6 +111,8 @@ async function percorrer({ abrir }, { tema, tela, nome }) {
     await gatilho.click();
     await pagina.waitForSelector(t(folha));
     await pagina.waitForFunction(() => document.activeElement?.closest(".folha"));
+    // A folha da cidade do mapa ignora toques por meio segundo depois de abrir (toque duplo na bolha).
+    if (folha === "folha-mapa-municipio") await pagina.waitForTimeout(550);
     return async () => {
       await um(folha).locator(t("folha-fechar")).click();
       await semFolha();

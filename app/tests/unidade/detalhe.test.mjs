@@ -18,6 +18,8 @@ import {
   lanceDianteDaAvaliacao,
   linhaDoTempo,
   nomeDoCartorio,
+  ondeProcurarOQueFalta,
+  paginaEDoLeiloeiro,
   outraDataDe,
   outroLanceDe,
   pctDaAvaliacao,
@@ -215,6 +217,22 @@ test("o que falta no anúncio depende da modalidade", () => {
   const completo = { modalidade: "extrajudicial", avaliacao: 1, matricula: "1", leiloeiro: "L", docs: [{ tipo: "edital", url: "https://a/e.pdf" }] };
   assert.deepEqual(nomes(completo), []);
   assert.deepEqual(nomes({ ...completo, matricula: "", docs: [...completo.docs, { tipo: "matricula", url: "https://a/m.pdf" }] }), []);
+});
+
+test("onde procurar o que falta: o mesmo nome que o botão do site usa", () => {
+  assert.equal(ondeProcurarOQueFalta({ modalidade: "judicial", leiloeiro: "Leilões Exemplo" }), "no site do leiloeiro");
+  // Leilão judicial ou extrajudicial sem o nome do leiloeiro: a página continua sendo a de um leiloeiro.
+  assert.equal(ondeProcurarOQueFalta({ modalidade: "judicial", leiloeiro: " " }), "no site do leiloeiro");
+  assert.equal(ondeProcurarOQueFalta({ modalidade: "extrajudicial" }), "no site do leiloeiro");
+  assert.equal(ondeProcurarOQueFalta({ modalidade: "licitacao", leiloeiro: "Leilões Exemplo" }), "no site do leiloeiro");
+  assert.equal(ondeProcurarOQueFalta({ modalidade: "licitacao", leiloeiro: null }), "no site de origem");
+  for (const imovel of [{ modalidade: "judicial" }, { modalidade: "extrajudicial", leiloeiro: "" }, { modalidade: "licitacao", leiloeiro: "L" }]) {
+    assert.equal(paginaEDoLeiloeiro(imovel), true);
+  }
+  for (const imovel of [{ modalidade: "licitacao" }, { modalidade: "venda_direta", leiloeiro: " " }, {}, null]) {
+    assert.equal(paginaEDoLeiloeiro(imovel), false);
+  }
+  assert.equal(ondeProcurarOQueFalta({ modalidade: "venda_direta", leiloeiro: "L" }), "no site de quem vende");
 });
 
 test("Justiça e tribunal, só no leilão judicial", () => {

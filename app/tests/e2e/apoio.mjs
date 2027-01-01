@@ -61,6 +61,33 @@ export function bancoReal() {
   return arquivo ? JSON.parse(readFileSync(arquivo, "utf8")) : null;
 }
 
+/**
+ * Toques de verdade (um ou dois dedos) pelo protocolo do navegador.
+ * @param {object} pagina
+ * @param {number[][][]} quadros a cada passo, a posição [x, y] de cada dedo
+ */
+export async function tocar(pagina, quadros) {
+  const cdp = await pagina.context().newCDPSession(pagina);
+  const pontos = (q) => q.map(([x, y], id) => ({ x, y, id }));
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pontos(quadros[0]) });
+  for (const q of quadros.slice(1)) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pontos(q) });
+    await pagina.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+/**
+ * Espera a folha da cidade do mapa abrir e ficar pronta para o toque: por meio segundo depois de abrir, os
+ * toques não valem (seriam o segundo de um toque duplo na bolha). O teclado vale desde o começo.
+ */
+export async function folhaDaCidade(pagina) {
+  await pagina.waitForSelector('[data-teste="folha-mapa-municipio"]');
+  await pagina.waitForFunction(() => document.querySelector(".folha")?.contains(document.activeElement));
+  await pagina.waitForTimeout(550);
+}
+
 /** Endereço do app em cada modo. */
 export function endereco(base, modo, { hash = "", parametros = "" } = {}) {
   return modo === "artefato" ? `${base}tests/artefato.html?falso=1${parametros}${hash}` : `${base}${hash}`;

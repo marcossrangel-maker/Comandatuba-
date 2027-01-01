@@ -4,7 +4,17 @@ import { precoPorArea } from "../../dominio/formato.js";
 import { classes } from "../../ui/util.js";
 import { Termo } from "../../ui/Glossario.js";
 import { Icone } from "../../ui/icones.js";
-import { areaDoAnuncioAcrescenta, construcaoDe, equivalentesDeArea, faltamNoAnuncio, nomeDoCartorio, rotuloDaMatricula, rotuloDoLance, trechoDaConstrucao } from "./calculos.js";
+import {
+  areaDoAnuncioAcrescenta,
+  construcaoDe,
+  equivalentesDeArea,
+  faltamNoAnuncio,
+  nomeDoCartorio,
+  ondeProcurarOQueFalta,
+  rotuloDaMatricula,
+  rotuloDoLance,
+  trechoDaConstrucao,
+} from "./calculos.js";
 import { NomesExplicados } from "./Termos.js";
 import { Secao } from "./Secao.js";
 
@@ -26,10 +36,11 @@ const OCUPACAO = { ocupado: "Ocupado", desocupado: "Desocupado" };
 function FaltamNoAnuncio({ imovel }) {
   const itens = faltamNoAnuncio(imovel);
   if (itens.length === 0) return null;
-  const onde = imovel.modalidade === "venda_direta" ? "no site de quem vende" : "no site do leiloeiro";
+  const verbo = itens.length === 1 ? "Falta" : "Faltam";
+  const onde = ondeProcurarOQueFalta(imovel);
   return html`<p class="detalhe-faltam" data-teste="faltam-no-anuncio">
     <${Icone} nome="info" tamanho=${20} />
-    <span><strong>Faltam no anúncio:</strong> <${NomesExplicados} itens=${itens} />. Procure ${onde} antes de decidir.</span>
+    <span><strong>${verbo} no anúncio:</strong> <${NomesExplicados} itens=${itens} />. Procure ${onde} antes de decidir.</span>
   </p>`;
 }
 

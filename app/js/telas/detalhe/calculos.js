@@ -366,6 +366,25 @@ export function faltamNoAnuncio(imovel) {
     .map(({ nome, termo }) => ({ nome, termo }));
 }
 
+/**
+ * A página do anúncio é a de um leiloeiro? É quando o leiloeiro é conhecido ou a venda é por leilão judicial ou
+ * extrajudicial. Regra única para o botão do site ("Ver no site do leiloeiro" ou "Ver no site de origem"), para
+ * o quadro da conferência e para "onde procurar": a tela chama o mesmo site sempre pelo mesmo nome.
+ * @returns {boolean}
+ */
+export function paginaEDoLeiloeiro(imovel) {
+  return Boolean(texto(imovel?.leiloeiro)) || imovel?.modalidade === "judicial" || imovel?.modalidade === "extrajudicial";
+}
+
+/**
+ * Onde procurar o que falta no anúncio, com o nome que o botão do site usa na mesma página.
+ * @returns {string}
+ */
+export function ondeProcurarOQueFalta(imovel) {
+  if (imovel.modalidade === "venda_direta") return "no site de quem vende";
+  return paginaEDoLeiloeiro(imovel) ? "no site do leiloeiro" : "no site de origem";
+}
+
 /** Frases que a coleta escreve quando o sinal não vem de um trecho do texto. */
 const RE_FRASE_DA_COLETA =
   /^(Campo de ocupação informado|Lance mínimo de R\$|Área de .{1,20} ha, abaixo da fração|Sinal registrado em coleta anterior|Alertas da fonte:)/;

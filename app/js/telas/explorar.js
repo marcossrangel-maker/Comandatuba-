@@ -165,6 +165,7 @@ function BuscasSalvas() {
           icone="marcador"
           tracejado=${true}
           aria-haspopup="dialog"
+          data-foco-depois='[data-teste="busca-salva"][aria-pressed="true"]'
           onClick=${() => acoes.abrirFolha("salvar-busca")}
           data-teste="salvar-esta-busca"
           >Salvar esta busca<//
@@ -191,7 +192,7 @@ function BarraDeResultados() {
   // a barra fica: é por ela que se troca entre a lista e o mapa, onde se muda a cidade, a região ou a distância.
   if (dados.fase !== "ok" || (resultados.length === 0 && filtroEhPadrao(filtro))) return null;
   return html`<div class="explorar-barra">
-    <h2 class="explorar-contagem" tabindex="-1" data-teste="contagem-resultados"><span role="status">${resultados.length === 0 ? "Nenhum imóvel" : plural(resultados.length, "imóvel", "imóveis")}</span></h2>
+    <h2 class="explorar-contagem" tabindex="-1" data-foco-de-volta data-teste="contagem-resultados"><span role="status">${resultados.length === 0 ? "Nenhum imóvel" : plural(resultados.length, "imóvel", "imóveis")}</span></h2>
     ${resultados.length === 0
       ? null
       : html`<button
@@ -238,18 +239,14 @@ function AvisoDaLista({ texto, botao, aoAcionar, teste }) {
 
 /** O que entrou na lista sem o dado filtrado e o que ficou de fora por pouco na distância. */
 function AvisosDaLista({ incompletos }) {
-  const { dados, filtro, buscaAtivaId, agora, acoes } = usarEstado();
+  const { dados, filtro, agora, acoes } = usarEstado();
   const alem = useMemo(
     () => (dados.fase === "ok" ? poucoAlemDaDistancia(dados.imoveis, filtro, agora) : null),
     [dados.fase, dados.imoveis, filtro, agora],
   );
   if (dados.fase !== "ok" || (!incompletos && !alem)) return null;
-  const esconder = () => {
-    acoes.definirFiltro({ ...filtro, incluir_incompletos: false });
-    acoes.avisar("Anúncios incompletos escondidos", {
-      acao: { rotulo: "Desfazer", aoAcionar: () => acoes.definirFiltro(filtro, buscaAtivaId) },
-    });
-  };
+  // Pelo desfazer das trocas de busca: o aviso sai da tela se a pessoa mudar outro filtro em seguida.
+  const esconder = () => acoes.trocarFiltroComDesfazer({ ...filtro, incluir_incompletos: false }, "Anúncios incompletos escondidos");
   return html`<div class="explorar-avisos">
     ${incompletos
       ? html`<${AvisoDaLista} texto=${incompletos} botao="Esconder incompletos" aoAcionar=${esconder} teste="incompletos" />`
@@ -287,9 +284,12 @@ function SemResultados() {
       ? html`<div class="chips explorar-saidas">
           ${saidas.map(({ so, sem, total }) => {
             const nome = descreverFiltro(so, { nomeMunicipio }).join(" · ");
-            return html`<${Chip} key=${nome} aoRemover=${() => acoes.definirFiltro(sem)} data-teste="saida"
-              >${nome} <span class="explorar-saida-total">(${plural(total, "imóvel", "imóveis")})</span><//
-            >`;
+            // O número é o que a busca passa a ter sem o critério, e não o que o critério tem: o texto diz o
+            // efeito do toque ("Tirar Bauru: 17 imóveis"), para não parecer que Bauru tem 17 imóveis.
+            return html`<button type="button" key=${nome} class="chip chip-remover" onClick=${() => acoes.definirFiltro(sem)} data-teste="saida">
+              <span>Tirar ${nome}: <span class="explorar-saida-total">${plural(total, "imóvel", "imóveis")}</span></span>
+              <${Icone} nome="fechar" tamanho=${16} />
+            </button>`;
           })}
         </div>`
       : null}

@@ -35,6 +35,19 @@ export function rolarParaBaixoDoTopo(elemento, folga = 8) {
 }
 
 /**
+ * Como rolarParaBaixoDoTopo, mas só quando o alto do elemento ficou escondido atrás do topo fixo (ou acima da
+ * área): quem já o vê inteiro não tem a página mexida.
+ * @param {Element | null | undefined} elemento
+ * @param {number} [folga]
+ */
+export function mostrarAbaixoDoTopo(elemento, folga = 8) {
+  const area = elemento?.closest?.("[data-rolagem]");
+  if (!area) return;
+  const fixo = area.querySelector(".explorar-topo")?.getBoundingClientRect().bottom ?? area.getBoundingClientRect().top;
+  if (elemento.getBoundingClientRect().top < fixo) rolarParaBaixoDoTopo(elemento, folga);
+}
+
+/**
  * Depois de uma ação que tira da tela o controle em foco (um botão que some com o novo desenho), o foco do
  * teclado cairia no corpo da página e a pessoa recomeçaria do alto. Ele segue então para um vizinho que
  * continua na tela. Só age se o foco de fato se perdeu, e não rola a página.

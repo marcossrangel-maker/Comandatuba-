@@ -29,7 +29,7 @@ import {
   temLocal,
   textoDaContagem,
 } from "./mapa-busca-calculo.js";
-import { focarContagem, focarSePerdeu, ignorarToquesPorUmInstante, rolarParaBaixoDoTopo, trazerParaOMeio } from "./rolar.js";
+import { focarContagem, focarSePerdeu, ignorarToquesPorUmInstante, mostrarAbaixoDoTopo, rolarParaBaixoDoTopo, trazerParaOMeio } from "./rolar.js";
 
 const quantos = (n) => (n === 0 ? "nenhum imóvel" : plural(n, "imóvel", "imóveis"));
 const comMaiuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
@@ -43,7 +43,8 @@ const comMaiuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
 function CampoCidade({ lista, completa, porMunicipio, escolhidos, aoEscolher }) {
   const [texto, definirTexto] = useState("");
   const [aberta, definirAberta] = useState(false);
-  const [ativo, definirAtivo] = useState(0);
+  // -1: a pessoa ainda não percorreu a lista com as setas.
+  const [ativo, definirAtivo] = useState(-1);
   const idCampo = usarId("mapa-cidade");
   const idLista = usarId("mapa-cidades");
   const raiz = useRef(null);
@@ -57,20 +58,27 @@ function CampoCidade({ lista, completa, porMunicipio, escolhidos, aoEscolher }) 
   );
   const digitando = texto.trim() !== "";
   const mostrar = aberta && digitando;
-  const indice = Math.min(ativo, Math.max(sugestoes.length - 1, 0));
-  // Sem sugestão, o nome pode ser o de uma cidade que já está na busca: dizer que ela não existe confundiria.
-  // (As sugestões deixam de fora as escolhidas; se a busca sem essa regra acha alguma, é uma delas.)
-  const jaNaBusca = useMemo(
-    () => (sugestoes.length || !escolhidos.length ? null : (buscarMunicipios(lista, texto, { limite: 1 })[0] ?? null)),
-    [sugestoes, lista, texto, escolhidos],
-  );
-  const aviso = !mostrar || sugestoes.length
+  // As sugestões deixam de fora as cidades que já estão na busca. Quando a que melhor combina com o texto é
+  // uma delas, a pessoa é avisada: sem isso a lista ofereceria só as vizinhas de nome ("atib" daria Itatiba,
+  // com Atibaia já escolhida) ou diria que a cidade não existe. Com uma ou duas letras ainda não dá para dizer
+  // qual cidade a pessoa procura, e o aviso seria só ruído.
+  const jaNaBusca = useMemo(() => {
+    if (!escolhidos.length || texto.trim().length < 3) return null;
+    const melhor = buscarMunicipios(lista, texto, { limite: 1, quantos: porMunicipio })[0];
+    return melhor && escolhidos.includes(melhor.ibge) ? melhor : null;
+  }, [lista, texto, escolhidos, porMunicipio]);
+  // A primeira sugestão já vem realçada (Enter a escolhe), menos quando a cidade procurada parece ser uma que
+  // já está na busca: aí o Enter não põe a vizinha de nome no lugar dela, e a pessoa escolhe com as setas ou o toque.
+  const indice = ativo < 0 ? (jaNaBusca ? -1 : 0) : Math.min(ativo, Math.max(sugestoes.length - 1, 0));
+  const aviso = !mostrar
     ? ""
     : jaNaBusca
       ? `${jaNaBusca.nome} já está na busca.`
-      : completa
-        ? "Nenhum município paulista com esse nome."
-        : "A lista de municípios ainda não carregou: por enquanto só aparecem as cidades com imóveis.";
+      : sugestoes.length
+        ? ""
+        : completa
+          ? "Nenhum município paulista com esse nome."
+          : "A lista de municípios ainda não carregou: por enquanto só aparecem as cidades com imóveis.";
 
   // Com o teclado do celular aberto sobra pouca tela: o campo sobe para as sugestões caberem.
   useEffect(() => {
@@ -79,7 +87,7 @@ function CampoCidade({ lista, completa, porMunicipio, escolhidos, aoEscolher }) 
 
   const escolher = (municipio) => {
     definirTexto("");
-    definirAtivo(0);
+    definirAtivo(-1);
     definirAberta(false);
     // No celular o teclado sai do caminho: o que interessa agora é o mapa. Com teclado de verdade o foco fica
     // no campo, para a pessoa seguir dali (outra cidade, ou Tab para os botões).
@@ -95,6 +103,7 @@ function CampoCidade({ lista, completa, porMunicipio, escolhidos, aoEscolher }) 
       if (!digitando || sugestoes.length === 0) return;
       evento.preventDefault();
       if (!mostrar) definirAberta(true);
+      else if (indice < 0) definirAtivo(evento.key === "ArrowDown" ? 0 : sugestoes.length - 1);
       else definirAtivo((indice + (evento.key === "ArrowDown" ? 1 : -1) + sugestoes.length) % sugestoes.length);
     } else if (evento.key === "Enter") {
       evento.preventDefault();
@@ -133,11 +142,11 @@ function CampoCidade({ lista, completa, porMunicipio, escolhidos, aoEscolher }) 
         aria-autocomplete="list"
         aria-expanded=${mostrar ? "true" : "false"}
         aria-controls=${idLista}
-        aria-activedescendant=${mostrar && sugestoes.length ? `${idLista}-${indice}` : undefined}
+        aria-activedescendant=${mostrar && sugestoes.length && indice >= 0 ? `${idLista}-${indice}` : undefined}
         data-teste="mapa-campo-cidade"
         onInput=${(evento) => {
           definirTexto(evento.currentTarget.value);
-          definirAtivo(0);
+          definirAtivo(-1);
           definirAberta(true);
         }}
         onFocus=${() => {
@@ -162,6 +171,9 @@ function CampoCidade({ lista, completa, porMunicipio, escolhidos, aoEscolher }) 
         : null}
     </div>
     <div class="mapa-cidade-sugestoes" hidden=${!mostrar}>
+      <p class="mapa-cidade-aviso" role="status" data-teste="mapa-cidade-aviso">
+        ${aviso}
+      </p>
       <ul class="municipios-lista" id=${idLista} role="listbox" aria-label="Cidades sugeridas" hidden=${!sugestoes.length}>
         ${mostrar
           ? sugestoes.map((municipio, i) => {
@@ -184,9 +196,6 @@ function CampoCidade({ lista, completa, porMunicipio, escolhidos, aoEscolher }) 
             })
           : null}
       </ul>
-      <p class="mapa-cidade-aviso" role="status" data-teste="mapa-cidade-aviso">
-        ${aviso}
-      </p>
     </div>
   </div>`;
 }
@@ -213,7 +222,7 @@ function LimiteNoPainel({ conflito, aoTirar }) {
   </p>`;
 }
 
-function PainelDeRegioes({ id, regioes, porRegiao, escolhidas, tocada, conflito, aoTirarLimite, aoAlternar }) {
+function PainelDeRegioes({ id, regioes, porRegiao, escolhidas, outrosLugares, total, tocada, conflito, aoTirarLimite, aoAlternar }) {
   // A região marcada pelo mapa aparece no trilho: ele corre de lado até ela, sem mexer na página.
   const trilho = useRef(null);
   usarFaixaQueRola(trilho);
@@ -237,7 +246,17 @@ function PainelDeRegioes({ id, regioes, porRegiao, escolhidas, tocada, conflito,
   const naBusca = tocada ? escolhidas.includes(tocada.nome) : false;
   // A contagem da região já está no chip dela, logo acima: em tela estreita a linha fica só com as cidades
   // (duas, para caber sem corte) e a contagem segue no texto lido pelo leitor de tela.
-  const naRegiao = tocada ? comMaiuscula(quantos(porRegiao.get(tocada.nome) ?? 0)) : "";
+  const nDaRegiao = tocada ? (porRegiao.get(tocada.nome) ?? 0) : 0;
+  const naRegiao = tocada ? comMaiuscula(quantos(nDaRegiao)) : "";
+  // Em tela larga o pé do mapa pode ficar abaixo da dobra e a contagem, atrás do topo fixo: a linha do painel
+  // diz também o total da busca, quando ele não é o da própria região.
+  const noTotal = !tocada
+    ? ""
+    : !naBusca
+      ? ` na região, ${numero(total)} no total da busca`
+      : escolhidas.length + outrosLugares > 1 && nDaRegiao !== total
+        ? `, ${numero(total)} no total`
+        : "";
   return html`<div class="mapa-painel" id=${id} role="group" aria-label="Regiões do estado" data-teste="mapa-painel-regioes">
     <div class="mapa-trilho-caixa">
       <div
@@ -286,9 +305,9 @@ function PainelDeRegioes({ id, regioes, porRegiao, escolhidas, tocada, conflito,
                 </p>
                 <p class="mapa-regiao-info-linha">
                   <span class="mapa-so-estreito">${cidadesDaRegiao(tocada.nome, 2)}.</span
-                  ><span class="mapa-so-largo">${naRegiao}. ${cidadesDaRegiao(tocada.nome)}.</span>
+                  ><span class="mapa-so-largo">${naRegiao}${noTotal}. ${cidadesDaRegiao(tocada.nome)}.</span>
                 </p>`
-            : html`<p>Toque nas regiões, aqui ou no mapa, para pôr ou tirar da busca.</p>`}
+            : html`<p>O número é o de imóveis. Toque na região para pôr ou tirar da busca.</p>`}
     </div>
   </div>`;
 }
@@ -351,10 +370,11 @@ function focarDesfazer(raiz) {
  * @param {{nome: string, curto: string} | null} props.regiaoTocada a última região tocada, para o painel dizer quem é
  * @param {ReturnType<import("./mapa-busca-calculo.js").regioesDoEstado>} props.regioes
  * @param {{porMunicipio: Map<number, number>, porRegiao: Map<string, number>}} props.contagens
+ * @param {number} props.total imóveis da busca em uso
  * @param {number | null | undefined} props.previa distância em prévia enquanto a régua é arrastada (undefined: nenhuma)
  * @param {(km: number | null | undefined) => void} props.aoPrever
  */
-export function BuscaNoMapa({ modo, aoMudarModo, aoAlternarRegiao, regiaoTocada, regioes, contagens, previa, aoPrever }) {
+export function BuscaNoMapa({ modo, aoMudarModo, aoAlternarRegiao, regiaoTocada, regioes, contagens, total, previa, aoPrever }) {
   const { dados, filtro, agora, municipios, nomeMunicipio, acoes } = usarEstado();
   const idPainel = usarId("mapa-painel");
   const raiz = useRef(null);
@@ -379,6 +399,18 @@ export function BuscaNoMapa({ modo, aoMudarModo, aoAlternarRegiao, regiaoTocada,
     [modo, dados.imoveis, filtro, agora, km],
   );
   const conflito = useMemo(() => foraDoLimite(filtro, municipios, regioes), [filtro, municipios, regioes]);
+  // O aviso de escolhas que se anulam aumenta a barra, e o mapa (que não sai do lugar) a empurra para trás do
+  // topo fixo. Quando ele aparece com os painéis fechados, a barra volta inteira para a vista: campo, botões
+  // e aviso, com a saída ao lado.
+  const haviaConflito = useRef(Boolean(conflito));
+  useEffect(() => {
+    const ha = Boolean(conflito);
+    const apareceu = ha && !haviaConflito.current && modo === null;
+    haviaConflito.current = ha;
+    if (!apareceu) return undefined;
+    const pedido = requestAnimationFrame(() => mostrarAbaixoDoTopo(raiz.current));
+    return () => cancelAnimationFrame(pedido);
+  }, [conflito, modo]);
 
   // Uma cidade que entra na busca (pelo campo ou pela folha da cidade) aparece na faixa de botões: no celular
   // a faixa corre de lado até ela, sem mexer na página.
@@ -490,6 +522,8 @@ export function BuscaNoMapa({ modo, aoMudarModo, aoAlternarRegiao, regiaoTocada,
           regioes=${regioes}
           porRegiao=${contagens.porRegiao}
           escolhidas=${filtro.mesorregioes}
+          outrosLugares=${filtro.municipios.length}
+          total=${total}
           tocada=${regiaoTocada}
           conflito=${conflito}
           aoTirarLimite=${tirarLimite}

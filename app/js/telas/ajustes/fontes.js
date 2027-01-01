@@ -70,9 +70,28 @@ const PAGINAS_NAO_LIDAS = [
 ];
 
 /**
+ * Sites em que a leitura parou no meio (meta.oficial.interrompidos: {site: motivo}; a lista de nomes, como no
+ * resumo do relatório, também serve). Nomes limpos, sem repetição, em ordem alfabética e no máximo seis.
+ * @returns {string[]}
+ */
+function sitesInterrompidos(interrompidos) {
+  const nomes = Array.isArray(interrompidos)
+    ? interrompidos
+    : interrompidos !== null && typeof interrompidos === "object"
+      ? Object.keys(interrompidos)
+      : [];
+  const limpos = nomes.map((nome) => (typeof nome === "string" ? nome.replace(/\s+/g, " ").trim().slice(0, 60) : "")).filter(Boolean);
+  return [...new Set(limpos)].sort((a, b) => a.localeCompare(b, "pt-BR")).slice(0, 6);
+}
+
+const enumerar = (nomes) => (nomes.length <= 1 ? nomes.join("") : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`);
+
+/**
  * A conferência nas páginas dos leiloeiros (meta.oficial), em uma linha: quantas foram lidas, por que as outras
- * não foram e o que a leitura mudou. Coleta que não passou por essa etapa não traz o resumo.
- * @param {unknown} oficial meta.oficial: {tentados, lidos, corrigidos, fechados, reaproveitados?, nao_lidos?, sem_acesso?}
+ * não foram, em que sites a leitura parou no meio e o que a leitura mudou. Coleta que não passou por essa etapa
+ * não traz o resumo.
+ * @param {unknown} oficial meta.oficial: {tentados, lidos, corrigidos, fechados, reaproveitados?, nao_lidos?,
+ *   interrompidos?, sem_acesso?}
  * @returns {string} "" sem resumo válido ou sem anúncio aberto para conferir
  */
 export function fraseDasPaginasOficiais(oficial) {
@@ -96,6 +115,11 @@ export function fraseDasPaginasOficiais(oficial) {
   const frases = [
     `Páginas dos leiloeiros: ${n(lidos)} de ${n(tentados)} ${lidos === 1 ? "conferida" : "conferidas"} nesta atualização${motivos.length ? ` (${motivos.join(", ")})` : ""}.`,
   ];
+
+  // O site parou de entregar os lotes (recusa, falha de rede ou páginas que não são de lote): a leitura dele
+  // não insiste e é retomada na rodada seguinte.
+  const parados = sitesInterrompidos(oficial.interrompidos);
+  if (parados.length) frases.push(`A leitura de ${enumerar(parados)} parou no meio e continua na próxima atualização.`);
 
   const reaproveitados = inteiro(oficial.reaproveitados) ?? 0;
   if (reaproveitados > 0) frases.push(`Em ${n(reaproveitados)} das páginas não lidas vale a conferência anterior.`);

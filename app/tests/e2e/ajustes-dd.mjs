@@ -479,11 +479,13 @@ async function ajustesPaginasOficiais(abrir, { tema }) {
     tentados: 169, lidos: 142, corrigidos: 1, fechados: 2, reaproveitados: 4, segundos: 80.3,
     nao_lidos: { bloqueio: 14, layout: 3, nao_encontrada: 2, rede: 2, robots: 1, tempo: 5 },
     suspeitos: { "example.com": 3 },
+    interrompidos: { "leiloes.example.com": "layout" },
   });
   assert.equal(
     semEspaco(await paginasOficiais(pagina).innerText()),
     "Páginas dos leiloeiros: 142 de 169 conferidas nesta atualização (15 não permitem leitura automática, 2 não encontradas, 2 sem resposta, " +
-      "5 ficaram para a próxima atualização, 3 com formato não reconhecido). Em 4 das páginas não lidas vale a conferência anterior. " +
+      "5 ficaram para a próxima atualização, 3 com formato não reconhecido). " +
+      "A leitura de leiloes.example.com parou no meio e continua na próxima atualização. Em 4 das páginas não lidas vale a conferência anterior. " +
       "1 anúncio teve dado corrigido e 2 foram fechados no site.",
   );
   await conferirTela(pagina, "páginas dos leiloeiros, todos os motivos");

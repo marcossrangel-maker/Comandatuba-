@@ -261,42 +261,52 @@ test("corrigido: uma linha por dado, com o que a base dizia e o que a página mo
   assert.deepEqual([c.estado, c.tom], ["corrigido", "atencao"]);
   assert.equal(
     c.frase,
-    "Conferido na página do leiloeiro (Leilões Exemplo) hoje, às 6h21. A base de terceiros trazia dado diferente: vale o do leiloeiro, que é o que esta tela mostra.",
+    "Conferido na página do leiloeiro (Leilões Exemplo) hoje, às 6h21. O anúncio coletado trazia dado diferente: vale o do leiloeiro, que é o que esta tela mostra.",
   );
   assert.deepEqual(c.correcoes, [
-    "Lance mínimo: a base de terceiros informava R$ 508.713,80; a página do leiloeiro mostra R$ 442.349,33.",
-    "Data: a base de terceiros informava 12/01/2027, às 14h; a página do leiloeiro mostra 19/01/2027, às 14h30.",
-    "Avaliação: a base de terceiros informava R$ 1.400.000,00; a página do leiloeiro mostra R$ 1.500.000,00.",
+    "Lance mínimo: o anúncio coletado informava R$ 508.713,80; a página do leiloeiro mostra R$ 442.349,33.",
+    "Data: o anúncio coletado informava 12/01/2027, às 14h; a página do leiloeiro mostra 19/01/2027, às 14h30.",
+    "Avaliação: o anúncio coletado informava R$ 1.400.000,00; a página do leiloeiro mostra R$ 1.500.000,00.",
   ]);
   assert.deepEqual(c.avisos, ["A página não informa a comissão."]);
 
   const linhas = (corrigido, resto) => conferenciaOficial(com({ ...LIDO, corrigido }, resto), AGORA).correcoes;
   assert.deepEqual(linhas([{ campo: "lance_min", de: null, para: 442349.33 }]), [
-    "Lance mínimo: a base de terceiros não informava; a página do leiloeiro mostra R$ 442.349,33.",
+    "Lance mínimo: o anúncio coletado não informava; a página do leiloeiro mostra R$ 442.349,33.",
   ]);
   assert.deepEqual(linhas([{ campo: "data", de: null, para: "2027-01-19" }]), [
-    "Data: a base de terceiros não informava; a página do leiloeiro mostra 19/01/2027.",
+    "Data: o anúncio coletado não informava; a página do leiloeiro mostra 19/01/2027.",
   ]);
   assert.deepEqual(linhas([{ campo: "data", de: "2027-01-12T14:00:00-03:00", para: null }]), [
-    "Data: a base de terceiros informava 12/01/2027, às 14h; a página do leiloeiro não mostra data.",
+    "Data: o anúncio coletado informava 12/01/2027, às 14h; a página do leiloeiro não mostra data.",
   ]);
   // Venda direta: preço e prazo, e a página é de quem vende, não de leiloeiro.
   const venda = { modalidade: "venda_direta", leiloeiro: null };
   assert.deepEqual(linhas([{ campo: "lance_min", de: 700000, para: 640000 }, { campo: "data", de: "2027-01-12", para: null }], venda), [
-    "Preço de venda: a base de terceiros informava R$ 700.000,00; a página de origem mostra R$ 640.000,00.",
-    "Prazo: a base de terceiros informava 12/01/2027; a página de origem não mostra prazo.",
+    "Preço de venda: o anúncio coletado informava R$ 700.000,00; a página de origem mostra R$ 640.000,00.",
+    "Prazo: o anúncio coletado informava 12/01/2027; a página de origem não mostra prazo.",
   ]);
 });
 
 test("corrigido: situação nova no site", () => {
-  const linha = (para, resto) => conferenciaOficial(com({ ...LIDO, situacao: para, corrigido: [{ campo: "status", de: "aberto", para }] }, resto), AGORA).correcoes[0];
-  assert.equal(linha("arrematado"), "O site do leiloeiro dá o lote como arrematado.");
-  assert.equal(linha("encerrado"), "O site do leiloeiro dá o lote como encerrado.");
-  assert.equal(linha("sem_lance"), "O site do leiloeiro dá o lote como encerrado sem lance.");
-  assert.equal(linha("suspenso"), "O site do leiloeiro dá o lote como suspenso.");
-  assert.equal(linha("cancelado"), "O site do leiloeiro dá o lote como cancelado.");
+  const linha = (para, resto, de = "aberto") =>
+    conferenciaOficial(com({ ...LIDO, situacao: para, corrigido: [{ campo: "status", de, para }] }, resto), AGORA).correcoes[0];
+  // Com a situação de antes conhecida, a linha diz as duas, como nas correções de data e de valor.
+  assert.equal(linha("arrematado"), "Situação: aberto no anúncio coletado; arrematado na página do leiloeiro.");
+  assert.equal(linha("encerrado"), "Situação: aberto no anúncio coletado; encerrado na página do leiloeiro.");
+  assert.equal(linha("sem_lance"), "Situação: aberto no anúncio coletado; encerrado sem lance na página do leiloeiro.");
+  assert.equal(linha("suspenso"), "Situação: aberto no anúncio coletado; suspenso na página do leiloeiro.");
+  assert.equal(linha("cancelado"), "Situação: aberto no anúncio coletado; cancelado na página do leiloeiro.");
+  assert.equal(linha("aberto", undefined, "suspenso"), "Situação: suspenso no anúncio coletado; aberto na página do leiloeiro.");
+  assert.equal(
+    linha("encerrado", { modalidade: "venda_direta", leiloeiro: "" }),
+    "Situação: aberto no anúncio coletado; encerrado na página de origem.",
+  );
+  // Sem a situação de antes (registro antigo ou valor desconhecido), a linha diz só a de agora.
+  assert.equal(linha("arrematado", undefined, null), "O site do leiloeiro dá o lote como arrematado.");
+  assert.equal(linha("arrematado", undefined, "outra"), "O site do leiloeiro dá o lote como arrematado.");
   assert.equal(linha("aberto"), "O site do leiloeiro dá o lote como aberto.");
-  assert.equal(linha("encerrado", { modalidade: "venda_direta", leiloeiro: "" }), "O site de origem dá o anúncio como encerrado.");
+  assert.equal(linha("encerrado", { modalidade: "venda_direta", leiloeiro: "" }, null), "O site de origem dá o anúncio como encerrado.");
   // O rótulo do site só vira linha quando acrescenta algo à situação nova, que a correção já diz.
   const fechado = (situacao_texto, para = "arrematado") => {
     const c = conferenciaOficial(com({ ...LIDO, situacao: para, situacao_texto, corrigido: [{ campo: "status", de: "aberto", para }] }, { status: para }), AGORA);

@@ -228,10 +228,15 @@ Regras:
   a marca e gera `penhoras_multiplas`. "Conversão em penhora do arresto" conta como a penhora, não como arresto
   de outro credor.
 - **De quem é cada gravame.** A matrícula não diz qual penhora é a do leilão. Por isso o motor entrega a cada
-  leitura o que já sabe do leilão: o número do processo (o do anúncio; na falta dele, o informado no pedido; e os
-  que o edital e o laudo trazem) e o nome do exequente lido no edital. O edital é lido antes do laudo, e os dois
-  antes da matrícula e dos demais documentos; a lista de documentos sai na ordem de entrada. O nome do exequente
-  só serve para comparação: não entra em fato, trecho ou aviso. Com esse contexto:
+  leitura o que já sabe do leilão: o número do processo e o nome do exequente lido no edital. O número vale por
+  níveis. É certo o da fonte de maior peso que trouxer número: o anúncio; na falta dele, o informado no pedido;
+  depois os editais e, por fim, os laudos. É duvidoso o número que só uma fonte de menor peso dá (o laudo de
+  outra execução, o edital que diverge do anúncio): não prova que o gravame é o do leilão nem que é de outro
+  credor, e o achado sai como "A confirmar:". É aparentado o número que o edital liga ao seu processo
+  (principal, origem da carta precatória, apenso, numeração antiga): não conta como outro credor. O edital é
+  lido antes do laudo, e os dois antes da matrícula e dos demais documentos; a lista de documentos sai na ordem
+  de entrada. O nome do exequente só serve para comparação: não entra em fato, trecho ou aviso. Com esse
+  contexto:
   - o ato da matrícula (penhora, arresto, sequestro, ação averbada) que cita o número do leilão sai marcado
     ("Penhora (Av.5, processo N, a deste processo)") e não conta como outro credor;
   - o ato que só cita outro número de primeiro grau gera `penhoras_multiplas` com certeza alta. Não decidem o
@@ -258,12 +263,46 @@ Regras:
     o achado como "A confirmar:";
   - o ato que abre o item seguinte de uma lista ("penhora em favor de X, Av.7 - penhora destes autos") não é
     atribuído à menção anterior; a penhora que o texto dá a outro credor fica em `fatos.onus` ainda que sem ato;
-  - a releitura do texto do anúncio com esse contexto gera `penhoras_multiplas` mesmo quando o coletor não marcou
-    o sinal (o coletor só marca três ou mais penhoras, hipoteca ou outros credores declarados).
+  - o número que decide é o que o ato liga ao gravame: o número do leilão citado no fecho da certidão, ou em
+    outro ponto do ato, não faz do ato o do leilão; o desdobramento dito longe do número ("agravo", "embargos")
+    não faz dele o número de um incidente; o cancelamento de outro ato não tira este;
+  - a comparação do credor com o exequente aceita a sigla, a abreviatura, o órgão que representa o ente, mais de
+    um exequente, o cônjuge dito junto da parte ("Fulano e sua mulher Beltrana") e o espólio no lugar da parte.
+    O nome apenas parecido (o que contém o do exequente, o sobrenome em comum) sai como "A confirmar:", porque
+    pode ser outra empresa do grupo ou outra pessoa. O credor lido dentro do próprio gravame ("ação movida por
+    X", sem exequente no cabeçalho) não vira o exequente do leilão: o exequente nunca é lido de modo circular;
+  - a fórmula que não dá nome a ninguém ("em favor da parte credora", "a requerimento do banco exequente") não
+    acusa outro credor; quem aparece no ato sem ser o credor também não; as custas ditas no meio do ato não
+    escondem o exequente dito depois delas;
+  - sem número no padrão do CNJ, decidem o juízo e o ramo ditos no ato: a vara do trabalho, quando o leilão não é
+    trabalhista, gera o achado com certeza alta; a vara de outra comarca e o número incompleto, "A confirmar:";
+  - contam como constrição a averbação da execução (CPC, art. 828), a distribuição de ação averbada e a
+    "constrição judicial"; a segunda averbação do próprio exequente (reforço de penhora, carta precatória,
+    arresto) não é afirmada como de outro credor;
+  - tabela com barra vertical: cada linha é uma menção; lista com parênteses: a marca da primeira penhora não
+    passa para a segunda; uma menção com dois processos ou dois credores conta o que não é o do leilão; o plural
+    com lista de atos ("penhoras das Av.5, Av.6 e Av.7") gera o achado ao menos como "A confirmar:";
+  - não acusam outro credor: a cláusula de limpeza ("as penhoras em outros processos serão canceladas"), a
+    descrição genérica, o plural que o texto dá ao próprio processo ("duas penhoras, ambas do mesmo processo"), o
+    ramo ou o "outro processo" ditos de outra coisa ou de outros bens, e "ainda", "também" e "nova" na narrativa
+    da própria penhora ("determinou-se, ainda, a penhora do imóvel"). "Há penhoras a serem canceladas" fica no
+    máximo como "A confirmar:";
+  - "estes autos", "em epígrafe" e "supramencionados" dão o gravame ao processo do leilão, também no rol de ônus
+    ("Av.12 - Penhora: estes autos"), e o item sai com a marca do processo;
+  - o laudo é lido com as mesmas regras. No texto do anúncio, o número que está na linha do gravame não é tomado
+    como o processo do leilão, e sem processo conhecido o anúncio não afirma "outro processo";
+  - a releitura do texto do anúncio com esse contexto gera qualquer sinal de texto que o coletor não tenha
+    marcado (`penhoras_multiplas`, `indisponibilidade`, `direitos_possessorios` e os demais), com `o_que_vimos`
+    começando por "O anúncio menciona". A ocupação é exceção: segue o campo do anúncio e os documentos.
 
   Limites: sem o número do processo do leilão (nem no anúncio, nem no pedido, nem no edital), a única penhora da
-  matrícula continua presumida a do leilão; o nome de pessoa física só é comparado quando vem depois de uma das
-  fórmulas acima; "penhorado nestes autos e também nos autos nº X", na mesma oração, não é separado.
+  matrícula continua presumida a do leilão; sem número no anúncio e com dois editais que divergem, os dois
+  números ficam certos; o nome de pessoa física só é comparado quando vem depois de uma das fórmulas acima; de
+  uma lista de exequentes separados por vírgula só o primeiro nome é lido (o segundo, quando ligado por "e", e o
+  cônjuge são lidos); o mesmo credor com outro número de processo não gera achado; duas cópias da mesma
+  matrícula num arquivo só, e o ato que transporta vários ônus, registram só parte dos itens em `fatos.onus` (o
+  sinal aparece do mesmo jeito); "penhorado nestes autos e também nos autos nº X", na mesma oração, não é
+  separado.
 - **Avaliação atualizada.** Quando o documento traz o valor original e o atualizado, `fatos.avaliacao` é o
   atualizado e `fatos.avaliacao_data` é a data da avaliação original, se o documento a informa. A data da
   atualização nunca é gravada como data da avaliação ("R$ X, atualizado até DD/MM/AAAA" não grava data); quando
@@ -298,8 +337,45 @@ Regras:
   - não contam como ocupação do imóvel: o imóvel vizinho, a região sem menção ao imóvel, a faixa de domínio, a
     taxa de ocupação, o uso e ocupação do solo, a ocupação agrícola e a "área ocupada por pastagem ou lavoura"
     (salvo se a frase liga o uso a alguém: "lavoura explorada por terceiros");
-  - limite conhecido: "livre ou não de ocupantes, correndo a desocupação por conta do arrematante" ainda é lido
-    como ocupado.
+  - a ocupação dita com verbo de moradia ou de posse conta: "o executado reside no imóvel", "mora no imóvel um
+    caseiro", "posseiros ocupam a área", "o imóvel encontra-se na posse do executado", "a casa sede é utilizada
+    como residência do executado", "há inquilino no imóvel", "a ocupação do imóvel é exercida por terceiros", e os
+    campos de laudo "Ocupação:", "Posse:", "Ocupantes:" e "Uso:". "Não foi possível vistoriar o imóvel, que está
+    ocupado pelo executado" afirma a ocupação: o "não foi possível" relata o fato, e não o nega;
+  - também conta o morador que o perito ouviu ou que esteve na vistoria: "a vistoria foi acompanhada pela
+    moradora do imóvel", "fomos recebidos pelo morador do imóvel", "segundo o morador do imóvel", e o aposto de
+    pessoa nomeada ("Fulana de Tal, moradora do imóvel, declarou"). O morador do bairro, da região ou do imóvel
+    vizinho, o antigo morador e o ocupante em tese da cláusula ("intimação dos ocupantes do imóvel") não contam;
+  - saem como "A confirmar:" no motor, e sem declaração no coletor, as frases que apontam gente no imóvel sem
+    cravar: o lugar que pode não ser o imóvel do leilão ("reside no Sítio Exemplo", "reside no imóvel da Rua
+    Exemplo, nº 10", "moradores do local"), o passado ("residia no imóvel"), a suposição ("possivelmente",
+    "há indícios de que"), a posse sem moradia ("o executado tem a posse do imóvel", "explora o imóvel"), a
+    moradia no imóvel de outra matrícula citada no mesmo texto, e os moradores que o texto supõe sem que ninguém
+    os tenha visto ("não foi possível contato com os moradores do imóvel", "a visitação depende de autorização
+    dos ocupantes do imóvel");
+  - o título "IMÓVEL OCUPADO:" seguido só da providência ("desocupação por conta do arrematante") sai como "A
+    confirmar:" no motor. Num edital de modelo, com uma série de títulos de cláusula em maiúsculas ("HIPOTECA:",
+    "MEAÇÃO:", "COMISSÃO:"), o título nomeia a hipótese de que a cláusula trata: não gera achado, e `limites` diz
+    que o documento trata da desocupação por cláusula geral. Com rótulo de situação antes ("Situação: imóvel
+    ocupado: ..."), o termo é a resposta do campo e afirma a ocupação. No coletor, que lê o texto do anúncio, o
+    título seguido da providência conta como ocupado;
+  - o campo respondido vale pela resposta: "Imóvel ocupado: não" e "Ocupação: não" são lidos como desocupado;
+    "Desocupado: não", como ocupado; "não informado", "não consta", "a verificar" e "prejudicado" não dizem
+    nada. No formulário de marcar vale a caixa assinalada ("Imóvel ocupado: ( ) sim (x) não"); sem marca, nada;
+  - a pergunta do quesito vale pelo que a resposta diz: "O imóvel está ocupado? Não." é lido como desocupado;
+    "O imóvel está desocupado? Não, reside no local o executado", como ocupado; a pergunta sem resposta, ou com
+    resposta em branco, não diz nada; "ocupado por terceiros? Não." nega os terceiros, e não a ocupação;
+  - "livre ou não de ocupantes", "com ou sem ocupantes" e "ocupado ou não" são fórmula de praxe: não geram achado
+    nem dão o imóvel por vazio;
+  - o trecho mostrado na tela é o da frase que fundou o sinal; na falta dela, só serve de trecho a frase que
+    traz "ocupado", "invadido", "invasão" ou "posseiro".
+
+  Limites: "o imóvel pode estar ocupado por terceiros" conta como ocupado no coletor e não gera achado no motor;
+  "Ocupantes: Fulano de Tal", só com nome próprio, "aluga ou arrenda o imóvel a terceiros" e "cria gado no
+  imóvel" não são lidos como ocupação; o verbo de moradia não distingue gente de bicho ("uma família de capivaras
+  habita o imóvel" sai como ocupado); "o caseiro", "o inquilino" e "o arrendatário" ouvidos na vistoria, sem a
+  palavra "morador" ou "ocupante", não contam por essa regra; a frase do documento de vários imóveis que não diz
+  de qual deles fala sai como "A confirmar:".
 - **Usufruto.** Quando a matrícula lida não mostra usufruto em vigor, o que outra fonte afirma sai como
   "A confirmar:"; a menção em tese continua em tese, com a gravidade limitada a `atencao`.
 - **Vegetação nativa.** Quando um documento lido ou o anúncio informa que metade ou mais da área é de vegetação

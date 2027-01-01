@@ -431,12 +431,15 @@ _RE_ACAO_ENCERRADA = _re(r"[^.;]{0,60}?\b(?:extint[oa]s?|arquivad[oa]s?|transita
 _INDISP = r"indisponibilidades?\b"
 _RE_PALAVRA_INDISP = _re(_INDISP)
 _RE_INDISPONIBILIDADE = _re(
-    rf"\b{_INDISP}\s+(?:(?:judicial|judiciais)\s+)?(?:de\s+(?:todos\s+os\s+)?(?:seus\s+)?bens\b|"
+    rf"\b{_INDISP}\s+(?:(?:judicial|judiciais)\s+)?(?:d(?:e|os)\s+(?:todos\s+os\s+)?(?:seus\s+)?bens\b|"
     rf"(?:d[eo]s?|sobre\s+[oa]s?)\s+{_REFERIDO}(?:{_BEM}|matriculas?)\b)|"
     rf"\b{_INDISP}[^.;,]{{0,30}}?\b(?:na|nas|da)\s+{_REFERIDO}matriculas?\b|"
     rf"\b{_INDISP}\s+(?:averbad|registrad|decretad|anotad|determinad|lancad|prenotad)\w*|"
-    rf"\b(?:averbac(?:ao|oes)|averbad[oa]s?|registro|registrad[oa]s?|decretacao|decretad[oa]s?|anotacao|anotad[oa]s?|ordens?|ordem)\s+"
-    rf"(?:(?:de|da|a|uma)\s+)?{_INDISP}|"
+    rf"\b(?:averbac(?:ao|oes)|averbad[oa]s?|registro|registrad[oa]s?|decretacao|decretad[oa]s?|anotacao|anotad[oa]s?|ordens?|ordem|"
+    rf"determinacao|determinad[oa]s?|lancad[oa]s?|prenotad[oa]s?)\s+(?:(?:de|da|a|uma)\s+)?{_INDISP}|"
+    # "indisponibilidade, conforme Av.18 da matrícula": o ato da matrícula vem depois da palavra
+    rf"\b{_INDISP}\s*[,:(\-]?\s*(?:(?:conforme|objeto|constante|averbad[oa]s?|registrad[oa]s?|lancad[oa]s?)\s+)?(?:(?:sob|n[ao]s?|d[ao]s?)\s+)?"
+    rf"(?:[ao]s?\s+)?(?:av|r)\s*[.\-]?\s*\d{{1,3}}\b(?!\s+de\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b)|"
     rf"\b(?:consta\w*|ha|existe\w*|existencia\s+de|pesa\w*|recai\w*|possui|com)\s+"
     rf"(?:(?:sobre\s+o\s+(?:imovel|bem)|na\s+matricula)\s+)?(?:(?:a|as|uma|varias|diversas)\s+)?{_INDISP}|"
     rf"\b(?:av|r)\s*[.\-]?\s*\d{{1,3}}\b[^.;]{{0,40}}?\b{_INDISP}|"
@@ -447,7 +450,7 @@ _RE_INDISP_DE_OUTRA_COISA = _re(
     r"indisponibilidades?\s+(?:(?:tecnica|temporaria|momentanea)\s+)?(?:(?:d[eoa]s?|n[oa]s?)\s+)?"
     r"(?:sistema|site|internet|conexao|energia|agua|plataforma|portal|sinal|acesso|informac\w+|visita\w*|"
     r"agendamento|fotos?|servico|rede|pagina|datas?)\b|"
-    r"indisponibilidades?\s+(?:de\s+bens\s+)?(?:(?:em\s+nome\s+)?d[oa]|contra\s+[oa])\s+(?:arrematante|licitante|comprador|interessado)\b|"
+    r"indisponibilidades?\s+(?:d(?:e|os)\s+bens\s+)?(?:(?:em\s+nome\s+)?d[oa]|contra\s+[oa])\s+(?:arrematante|licitante|comprador|interessado)\b|"
     r"indisponibilidades?[^.;,]{0,30}?\b(?:para|a)\s+visita"
 )
 _RE_INDISP_DESCARTAR_ANTES = _re(
@@ -995,7 +998,14 @@ _ANCORAS: dict[str, tuple[re.Pattern[str], ...]] = {
     "direitos_possessorios": (_RE_DIREITOS, _RE_CESSAO, _RE_POSSE),
     "nua_propriedade": (_RE_NUA, _RE_USUFRUTO),
     "maior_area": (_RE_MAIOR_AREA,),
-    "ocupado": (_re(r"(?<!des)ocupad\w+|\binvadid\w+|\binvas(?:ao|oes)\b|\bposseir\w+"),),
+    "ocupado": (_re(
+        r"(?<!des)ocupad\w+|\binvadid\w+|\binvas(?:ao|oes)\b|\bposseir\w+|(?<!des)ocupac(?:ao|oes)\b|\bocupa(?:m|ndo)?\b|\bocupantes?\b|\bmorador\w*|\bhabitad\w+|"
+        r"\bresid(?:e|em|indo|ir)\b|\b(?:moram|morando|morar|habitam?|vivem?|permanecem?)\b|(?<!\bde\s)(?<!\bem\s)(?<!\ba\s)mora\b|"
+        r"\b(?:moradia|residencia)\s+(?:aos?|as?|d[ao]s?|pel[ao]s?)\b|\bposse\s+(?:\w+\s+)?d[aeo]s?\b|\b(?:inquilin|locatari|arrendatari)\w+|"
+        r"(?<!casa de )\bcaseir\w+|\bfamilias\b|\b(?:locad|alugad|arrendad)[oa]s?\b|\bexplorad[oa]s?\b|\bexploram?\b|\bcultivad[oa]s?\b|\bcultivam?\b|"
+        r"\bposse(?:\s+atual)?\s*:|\bposse\s+(?=d[oa]\s+\w+\s+(?:e|esta|pertence)\b)|\bem\s+poder\s+d|\babriga[m]?\b|\bcomodato\b|\binvad(?:iram|iu|em)\b|\b(?:instalad|acampad|alojad|tomad)[oa]s?\b|"
+        r"\binstal(?:ou|aram)-se\b|\b(?:moradia|residencia)\s+n[oa]s?\b|\b(?:sua|como)\s+(?:moradia|residencia)\b|\bmoradia\s+para\b|\bresidi(?:a|am)\b|\bresidentes?\s+n[oa]\b|\b(?:ha|havia|existem?|com|tem|possui|encontrad[oa]s?)\s+(?:\w+\s+){0,3}?"
+        r"(?:pessoas|gente|familia|terceiros|meeir\w+|parceir\w+|comodatari\w+|funcionari\w+)\b|\b(?:residir|residam?|habitar|habitando|ocupar(?:em)?|ocupem?)\b|\bquem\b"),),
     "arrendamento": (_RE_ARRENDAMENTO,),
     "sem_matricula": (_RE_SEM_MATRICULA,),
     "debitos_arrematante": (_RE_ATRIBUICAO, _RE_COMPRADOR_ARCA, _RE_DEBITO),
@@ -1110,15 +1120,24 @@ def _recorte_que_sustenta(sinal: str, original: str, frase: str, tipo: Optional[
     return _recorte(original, posicoes[0], por_oracao=False)
 
 
+# na falta de frase que acenda o sinal sozinha, a primeira menção. Na ocupação só valem os termos que a nomeiam: os
+# verbos de moradia e de posse servem para recortar a frase que já acendeu o sinal, e soltos apontariam frases que
+# falam de outra coisa ("de quem da rua olha para o imóvel")
+_ANCORAS_DE_MENCAO: dict[str, tuple[re.Pattern[str], ...]] = {
+    "ocupado": (_re(r"(?<!des)ocupad\w+|\binvadid\w+|\binvas(?:ao|oes)\b|\bposseir\w+"),),
+}
+
+
 def _trecho_do_texto(sinal: str, frases: list[tuple[str, str]], tipo: Optional[str]) -> Optional[str]:
     for original, frase in frases:
         if _aciona(sinal, original, frase, tipo):
             return _recorte_que_sustenta(sinal, original, frase, tipo)
     # sinais que só saem do conjunto (várias penhoras em frases separadas): a primeira menção
+    padroes = _ANCORAS_DE_MENCAO.get(sinal) or _ANCORAS.get(sinal, ())
     for original, frase in frases:
-        posicao = _ancora(sinal, frase)
-        if posicao is not None and not _negado(frase, posicao):
-            return _recorte(original, posicao)
+        achados = [m.start() for padrao in padroes if (m := padrao.search(frase))]
+        if achados and not _negado(frase, min(achados)):
+            return _recorte(original, min(achados))
     return None
 
 

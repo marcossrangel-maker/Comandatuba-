@@ -1172,7 +1172,7 @@ def test_ato_escrito_por_extenso_conta_como_ato_citado(resto, ato):
 
 @pytest.mark.parametrize("fim", [
     "\u2026",
-    "\u2026 Alertas da fonte: Venda de direitos sobre o imóvel.",
+    "\u2026 Alertas da fonte: Valor sujeito a atualização.",
     "; AV\u2026 Alertas da fonte: Descrição cita algo.",
     ". Consta também pen\u2026 Alertas da fonte: Descrição cita algo.",
     ". Consta também pen... Alertas da fonte: Descrição cita algo.",

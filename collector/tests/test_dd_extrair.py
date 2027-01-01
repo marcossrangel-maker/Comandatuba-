@@ -891,9 +891,6 @@ def test_ocupacao_por_pessoa_nao_some_pelo_endereco_rotulo_ou_uso_do_solo(frase)
     "O imóvel vizinho está ocupado por terceiros.",
     "A área é ocupada por pastagem, sem presença de terceiros.",
     "A área é ocupada por pastagem, conforme informou o executado.",
-    "IMÓVEL OCUPADO: desocupação por conta do arrematante.",
-    "IMÓVEL OCUPADO: as providências para imissão na posse serão do comprador.",
-    "IMÓVEL OCUPADO: não.",
     "IMÓVEL OCUPADO: a responsabilidade pela desocupação é do comprador, inclusive se ocupado por terceiros.",
     "O laudo aponta que a região do entorno é ocupada por pequenas propriedades de famílias locais.",
     "O imóvel faz divisa com sítio vizinho ocupado por posseiros.",
@@ -1146,7 +1143,13 @@ def test_ocupacao_e_do_imovel_ou_da_vizinhanca(frase, ocupacao):
     ("Banco Mercantil do Brasil S.A.", "R.4 - Hipoteca em favor do exequente Banco do Brasil S.A.", "Hipoteca (R.4)", "alta"),
     # a única penhora nomeia credor que não é o exequente do leilão: pode ser outro crédito, e fica a confirmar
     ("Fazenda Nacional", "Av.4 - Penhora em favor da exequente Fazenda do Estado de São Paulo.", "Penhora (Av.4)", "baixa"),
-    ("João da Silva Inventado", "Av.4 - Penhora em favor da exequente Maria da Silva Fictícia.", "Penhora (Av.4)", None),
+    # o sobrenome em comum não faz de duas pessoas a mesma: também fica a confirmar
+    ("João da Silva Inventado", "Av.4 - Penhora em favor da exequente Maria da Silva Fictícia.", "Penhora (Av.4)", "baixa"),
+    # um dos dois exequentes do leilão, e o espólio no lugar da parte
+    ("João da Silva Inventado e Maria da Silva Fictícia", "Av.4 - Penhora em favor de Maria da Silva Fictícia.",
+     "Penhora (Av.4, em favor do exequente)", None),
+    ("Espólio de João da Silva Inventado", "Av.4 - Penhora em favor de João da Silva Inventado.",
+     "Penhora (Av.4, em favor do exequente)", None),
     (None, "Av.4 - Penhora em favor da União, com pedido de reserva de valores nestes autos.", "Penhora (Av.4)", None),
     (None, "R.4 - Hipoteca em favor do Banco Inventado S.A., sobre o imóvel objeto da presente execução.", "Hipoteca (R.4)", "alta"),
     (None, "Av.4 - Penhora em favor da União, que participa do concurso de credores nestes autos.", "Penhora (Av.4)", None),

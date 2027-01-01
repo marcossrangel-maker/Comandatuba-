@@ -365,7 +365,6 @@ def test_percentual_de_vegetacao_nativa(frase, esperado):
 
 
 @pytest.mark.parametrize("frase", [
-    "IMÓVEL OCUPADO: A desocupação do imóvel será realizada mediante mandado de imissão na posse.",
     "A área é ocupada por pastagem e por pequena lavoura de milho.",
     "A região é ocupada em sua maioria por propriedades rurais de diversos tamanhos.",
     "O bairro é ocupado predominantemente por chácaras de recreio.",

@@ -13,6 +13,7 @@ import html
 import math
 import re
 import unicodedata
+from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -1383,9 +1384,32 @@ _NA_MATRICULA = r"(?:n[oa]|junto\s+[ao]o?)\s+(?:(?:propri|referid|respectiv|dit)
 _REGISTRADA = r"(?:registrad|averbad|anotad|inscrit|lancad)[oa]s?\b"
 # estado "a confirmar": a frase supõe gente no imóvel ou fala de ocupação que pode ter acabado, sem afirmar. Só o motor de
 # análise usa; para o anúncio, é como não dizer nada
+# resposta que não responde: "Imóvel ocupado: não informado", "O imóvel está ocupado? Prejudicado."
+_EM_BRANCO = (r"(?:nao\s+(?:informad\w+|consta\w*|verificad\w+|identificad\w+|apurad\w+|se\s+sabe|foi\s+possivel|ha\s+informac\w+|disponivel|declarad\w+|"
+              r"se\s+aplica)|sem\s+informac\w+|nada\s+consta|n/\s?[acid]\b|a\s+(?:verificar|confirmar|apurar|definir)\b|verificar\b|consultar\b|"
+              r"desconhecid\w+|ignorad\w+|prejudicad\w+)")
+
+# "Imóvel ocupado: não" responde o campo; "não informado" e "não há ..." não respondem
+CAMPO_NEGADO = (r"nao\b(?!\s+(?:se|ha|foi|e|esta|estao|houve|obstante|informad\w+|consta\w*|verificad\w+|identificad\w+|apurad\w+|disponivel|"
+                r"declarad\w+)\b)")
+_CAIXA_VAZIA, _CAIXA_MARCADA = r"[(\[]\s*[)\]]", r"[(\[]\s*x\s*[)\]]"
+
 _REGRAS_OCUPACAO: tuple[tuple[str, Optional[str], int], ...] = (
     # formulações que não afirmam nada
     (r"\b(?:des)?ocupad[oa]s?\s*(?:ou|/|e/ou)\s*(?:nao|(?:des)?ocupad[oa]s?)\b", None, 0),
+    # o campo em branco ("Imóvel ocupado: não informado"), o título seguido de hipótese ("IMÓVEL OCUPADO: caso esteja ...") e o campo
+    # respondido ("Imóvel ocupado: não")
+    (rf"\b(?:(?:des)?ocupad[oa]s?|ocupacao|ocupantes?)\s*:\s*(?:{_EM_BRANCO}|caso\b|se\b|na\s+hipotese\b|em\s+caso\b|quando\b|havendo\b|eventual\w*|estando\b)",
+     None, 0),
+    (rf"\b(?:ocupad[oa]s?|ocupacao|ocupantes?)\s*:\s*{CAMPO_NEGADO}", "desocupado", 3),
+    (rf"\bdesocupad[oa]s?\s*:\s*{CAMPO_NEGADO}", "ocupado", 3),
+    # formulário de marcar: "Imóvel ocupado: ( ) sim (x) não", "( ) ocupado (x) desocupado"
+    (rf"\b(?:des)?ocupad[oa]s?\s*[:?]?\s*(?:{_CAIXA_VAZIA}\s*sim\s*{_CAIXA_VAZIA}|{_CAIXA_MARCADA}\s*sim\s*{_CAIXA_MARCADA})\s*nao\b", None, 0),
+    (rf"\bocupad[oa]s?\s*[:?]?\s*{_CAIXA_MARCADA}\s*sim\s*{_CAIXA_VAZIA}\s*nao\b", "ocupado", 3),
+    (rf"\bocupad[oa]s?\s*[:?]?\s*{_CAIXA_VAZIA}\s*sim\s*{_CAIXA_MARCADA}\s*nao\b", "desocupado", 3),
+    (rf"\bdesocupad[oa]s?\s*[:?]?\s*{_CAIXA_MARCADA}\s*sim\s*{_CAIXA_VAZIA}\s*nao\b", "desocupado", 3),
+    (rf"\bdesocupad[oa]s?\s*[:?]?\s*{_CAIXA_VAZIA}\s*sim\s*{_CAIXA_MARCADA}\s*nao\b", "ocupado", 3),
+    (rf"{_CAIXA_VAZIA}\s*(?:des)?ocupad[oa]s?\b", None, 0),
     # "ocupação" que não é a do imóvel por alguém: a do solo, a taxa, a profissão
     (rf"\bocupacao\s+(?:agricola|agropecuaria|pecuaria|rural|urbana|economica|predominante(?:mente)?|antropica|populacional)\b"
      rf"(?!\s+(?:por|pel[oa]s?)\b|{_POR_ALGUEM}|\s+(?:irregular|ilegal|clandestina|indevida)\b)|"
@@ -1417,6 +1441,7 @@ _REGRAS_OCUPACAO: tuple[tuple[str, Optional[str], int], ...] = (
     # negações
     (rf"(?:{_NAO}|{_NENHUM}){_NEM_OCUPADO}{_SEM_RESSALVA}", "desocupado", 3),
     (rf"(?:{_NAO}|{_NENHUM}){_TOMADO}\b", None, 0),
+    (rf"{_NAO}(?:na|em|sob\s+a)\s+posse\s+(?:direta\s+)?de\s+terceiros?\b(?!\s*,?\s+(?:mas|e\s+sim)\b)", None, 0),
     (rf"(?:{_NAO}(?:(?:totalmente|completamente|inteiramente)\s+)?|{_NENHUM}|\bnem\s+tod[oa]s\s+[oa]s\s+(?:\w+\s+){{1,3}}?{_ESTAR_NEGADO})"
      r"desocupad[oa]s?\b", "ocupado", 3),
     (rf"\b{_NAO_HA}(?:,?\s+n[oa]\s+\w+,?)?\s+{_ARTIGO}{_PRESENCA}(?:{_GENTE}|ocupac(?:ao|oes))\b{_SEM_RESSALVA}", "desocupado", 3),
@@ -1442,10 +1467,14 @@ _REGRAS_OCUPACAO: tuple[tuple[str, Optional[str], int], ...] = (
     (rf"\b{_BEM}\s+{_ESTAR}?(?:atualmente\s+)?ocupad[oa]s?\b", "ocupado", 3),
     (r"\bocupad[oa]s?\s+(?:pel[oa]s?|por)\b", "ocupado", 3),
     (r"\b(?:situacao|ocupacao|status|estado\s+de\s+ocupacao)\s*:?\s*ocupad[oa]\b", "ocupado", 3),
+    (r"\bpod(?:e|em|era|erao|eria|eriam)\s+(?:\w+\s+)?(?:estar|encontrar(?:-se)?)\s+(?:na|em|sob\s+a)\s+posse\s+(?:direta\s+)?de\s+terceiros?\b", None, 0),
     (r"\b(?:na|em|sob\s+a)\s+posse\s+(?:direta\s+)?de\s+terceiros?\b", "ocupado", 3),
     (rf"\b{_HA_OCUPACAO}\s+{_PRESENCA_DE_QUANTOS}(?:{_GENTE}|ocupac(?:ao|oes)|invas(?:ao|oes))\b", "ocupado", 3),
     (r"\bocupacao\s+(?:irregular|por\s+terceiros?|indevida)\b", "ocupado", 3),
     (rf"\b(?:ocupac(?:ao|oes)|invas(?:ao|oes)){_POR_ALGUEM}", "ocupado", 3),
+    # "a ocupação do imóvel é exercida por terceiros": o particípio afasta o "por" da palavra
+    (rf"\b(?:ocupac(?:ao|oes)|invas(?:ao|oes))\s+(?:(?!(?:nao|nunca|jamais|nem|sera|seria|podera|deve\w*|caso|se)\b)\w+\s+){{0,5}}?"
+     rf"(?:exercid|mantid|feit|realizad|promovid|praticad)[oa]s?\s+(?:\w+mente\s+)?(?:por|pel[oa]s?)\s+(?:\w+\s+)?{_QUEM_OCUPA}", "ocupado", 3),
     (r"\b(?:ocupac(?:ao|oes)|invas(?:ao|oes))\s+d[eao]s?\s+(?:terceiros?|posseiros?|invasor(?:es)?|familias|sem[\s-]terras?)\b",
      "ocupado", 3),
     # "situação: executado revel" é do processo
@@ -1464,8 +1493,12 @@ _RE_CONDICIONAL = re.compile(
     r"ainda\s+que|mesmo\s+que|porventura|acaso|independentemente|seja|sejam|possivel|eventuais)\b|"
     r"(?<![-\w])se\b(?!\s+(?:tratando\b|(?:encontra|acha)(?:m|vam?)?(?![-\w])|(?:constat|verific|apur|identific)ou\b))|"
     r"\b(?:verificar|conferir|saber|apurar|inform\w+|consta|sabe)\s+se\b|"
-    r"\btratando(?:-?\s?se)?\s+d[eoa]s?\b[^,;]*$|"
-    rf"\bnao\s+(?:se\s+|foi\s+|ficou\s+)?(?:const|comprov|{_CONSTATAR})\w*\s+que\b[^,;]*$"
+    r"\btratando(?:-?\s?se)?\s+d[eoa]s?\b[^,;]*$"
+)
+# "não consta que o imóvel está ocupado" não diz como ele está; "... que o imóvel ocupado por posseiros tenha ..." diz
+_RE_SEM_PROVA = re.compile(
+    rf"\bnao\s+(?:se\s+|foi\s+|ficou\s+)?(?:const|comprov|{_CONSTATAR})\w*\s+que\b[^,;]*$|"
+    r"\b(?:nao\s+(?:ha|existem?)|sem|inexist\w+)\s+(?:\w+\s+)?(?:noticias?|informac\w+|provas?|indicios?|registros?)\s+de\s+que\b[^,;]*$"
 )
 # "constatada a ocupação do imóvel, a desocupação caberá ao arrematante" é condição, como "estando o imóvel ocupado, ..."; com
 # "constatado que", data, oficial ou o desfecho no passado, é fato
@@ -1652,14 +1685,792 @@ def _nao_e_do_imovel(termo: str, antes: str, depois: str) -> bool:
     return bool(lugar) and _do_genero(lugar.group("lugar"), termo) and not re.match(r"\s+(?:\w+\s+)?pel[oa]s?\b", depois)
 
 
+# -- moradia e posse ditas com verbo: "o executado reside no imóvel", "posseiros ocupam a área" --
+# quem pode morar no imóvel ou ocupá-lo; o arrematante e o interessado ficam de fora
+_TERCEIRO = (r"(?:terceir[oa]s?|estranh[oa]s|posseir[oa]s?|invasor(?:a|es)?|ocupantes?|morador(?:a|es)?|sem[\s-]terras?|assentad[oa]s?|acampad[oa]s?|"
+             r"inquilin[oa]s?|locatari[oa]s?|arrendatari[oa]s?|comodatari[oa]s?|usufrutuari[oa]s?|meeir[oa]s?|parceir[oa]s?|caseir[oa]s?|agregad[oa]s?|"
+             r"(?:com)?promissari[oa]s?(?:\s+comprador(?:a|es)?)?|promitentes?[\s-]+comprador(?:a|es)?|comprador(?:a|es)?\s+(?:anterior(?:es)?|primitiv[oa]s?|"
+             r"por\s+contrato|de\s+gaveta)|cessionari[oa]s?(?!\s+d[eo]s?\s+credito)|colonos?|familias?|familiares|pessoas|gente|alguem|integrantes|grupos?|comunidade|indigenas?|quilombolas?|vizinh[oa]s?|confrontantes?)")
+_DO_DONO = (r"(?:(?:ex-?\s?)?(?:executad[oa]s?|devedor(?:a|es)?|requerid[oa]s?|reus?|re|(?:co-?\s?)?proprietari[oa]s?|possuidor(?:a|es)?|detentor(?:a|es)?|"
+            r"vendedor(?:a|es)?|fiduciantes?|mutuari[oa]s?|don[oa]s?|titular(?:es)?|condomin[oa]s?|depositari[oa]s?|exequentes?|autor(?:a|es)?|credor(?:a|es)?|"
+            r"espos[oa]|marido|mulher|conjuges?|companheir[oa]|genitor(?:a|es)?|pais?|mae|filh[oa]s?|irma[os]?s?|net[oa]s?|avos?|ti[oa]s?|primos?|"
+            r"sobrinh[oa]s?|genro|nora|sogr[oa]s?|enteados?|cunhad[oa]s?|parentes?|herdeir[oa]s?|viuv[oa]|casal)|funcionari[oa]s?|empregad[oa]s?|"
+            r"trabalhador(?:a|es)?|lavrador(?:a|es)?|agricultor(?:a|es)?|zelador(?:a|es)?|vigias?|vigilantes?|senhor(?:a|es)?|sra?|srs|homem|homens|mulheres|"
+            r"idos[oa]s?|criancas?)")
+_GENTE_DE_FORA = r"(?:arrematantes?|adquirentes?|comprador(?:a|es)?(?!\s+(?:anterior|primitiv|por\s+contrato|de\s+gaveta))|licitantes?|proponentes?|interessad[oa]s?|visitantes?|voce|leiloeir[oa]s?|perit[oa]s?)"
+_PARENTE = (r"(?:pais?|mae|filh[oa]s?|irma[os]?s?|avos?|sogr[oa]s?|genro|nora|parentes?|amig[oa]s?|companheir[oa]|patr(?:ao|oa)|empregador\w*|terceir[oa]s?|"
+            r"vizinh[oa]s?|confrontantes?)")
+_CASA = (r"(?:casas?|sede|ediculas?|residencias?|moradias?|construc(?:ao|oes)|edificac(?:ao|oes)|benfeitorias?|barrac(?:ao|oes|os?)|galp(?:ao|oes)|ranchos?|"
+         r"comodos?|alojamentos?)")
+_BEM_OU_CASA = rf"(?:{_BENS}|{_CASA})"
+# o que ocupa espaço sem ser gente ("a reserva legal ocupa ...")
+_COISA = (rf"(?:{_BEM_OU_CASA}|reservas?|app|pastage(?:m|ns)|pastos?|pomar(?:es)?|lavouras?|culturas?|plantac(?:ao|oes)|plantios?|vegetac(?:ao|oes)|florestas?|"
+          r"matas?|mato|capim|braquiaria|eucaliptos?|cana(?:vial|viais)?|cafe(?:zal|zais)?|citros|laranja(?:l|is)?|soja|milho|horta|reflorestamento|capoeira|"
+          r"brejo|varzea|represas?|barrage(?:m|ns)|reservatorios?|tanques?|lagos?|lagoas?|acudes?|rios?|corregos?|nascentes?|estradas?|ruas?|rodovia|"
+          r"servid(?:ao|oes)|faixas?|redes?|linhas?|torres?|piscinas?|curra(?:l|is)|jardi(?:m|ns)|projeto|loteamento|condominio|equipamentos?|maquin\w+|"
+          r"moveis|anima(?:l|is)|gado)")
+_RE_SUJEITO = re.compile(rf"\b(?:(?P<fora>{_GENTE_DE_FORA})|(?P<dono>{_DO_DONO})|(?P<terceiro>{_TERCEIRO})|(?P<empresa>{_EMPRESA}|igreja|movimento)|"
+                         rf"(?P<coisa>{_COISA}))\b")
+# "do executado", "pelos posseiros", "no imóvel" são complemento; em "um dos executados" e "grupo de posseiros", é o sujeito
+_RE_COMPLEMENTO = re.compile(
+    r"(?<!\bum )(?<!\buma )(?<!\bdois )(?<!\bduas )(?<!\btres )(?<!\bparte )(?<!\bmaioria )(?<!\bdezenas )(?<!\balguns )(?<!\balgumas )(?<!\bcerca )(?<!\bmais )"
+    r"\b(?:d[eoa]s?|n[oa]s?|em|pel[oa]s?|por|aos?|com|para|contra|sobre|entre|segundo|conforme|consoante|junto)\s+"
+    r"(?:(?:um|uma|os?|as?|seus?|suas?|tres|\d+)\s+)?(?:(?:atua(?:l|is)|propri[oa]s?|referid[oa]s?|mesm[oa]s?|supost[oa]s?|antig[oa]s?|senhor|sr)\s+)?$")
+_QUANTA_GENTE = (r"(?:(?:apenas|somente|tambem|atualmente|hoje|so)\s+)?(?:(?:cerca\s+de|aproximadamente|pelo\s+menos|ao\s+menos|mais\s+de)\s+)?"
+                 r"(?:(?:os?|as?|uma?|uns|umas|alg(?:um|uma|uns|umas)|vari[oa]s|divers[oa]s|muit[oa]s|outr[oa]s?|dois|duas|tres|quatro|cinco|seis|sete|oito|"
+                 r"nove|dez|doze|vinte|\d{1,3}|seus?|suas?|ess[ea]s?|est[ea]s?)\s+){0,2}(?:(?:atua(?:l|is)|propri[oa]s?|referid[oa]s?|supost[oa]s?|"
+                 r"antig[oa]s?)\s+)?")
+_RE_GENTE_A_SEGUIR = re.compile(
+    rf"\s*,?\s*{_QUANTA_GENTE}(?:(?P<fora>{_GENTE_DE_FORA})|(?P<dono>{_DO_DONO})|(?P<terceiro>{_TERCEIRO})|(?P<empresa>{_EMPRESA}|igreja|movimento))\b")
+_RE_NAO_E_GENTE = re.compile(
+    r"\b(?:anima(?:l|is)|gado|aves?|peixes?|especies?|fauna|bois|vacas|bovinos|cavalos|macacos?|abelhas|controversia|questao|problemas?|interesse|valor|"
+    r"roedores|passaros|insetos|importancia|diferenca|dificuldade|riscos?|divergencia|ponto|razao|motivo|fundamento|merito|vantagem|potencial|atrativo|diferencial)\b")
+
+# o lugar: o imóvel do leilão ou uma construção dele
+_REFERIDO_BEM = (r"(?:(?:referid|presente|mesm|propri|dit|citad|mencionad|respectiv|aludid|supracitad|antig|pequen|unic|principa|simple|primeir|"
+                 r"segund)\w*\s+)?")
+_RE_NO_LUGAR = re.compile(
+    rf"\b(?:(?:n[oa]s?|nest[ea]s?|ness[ea]s?|naquel[ea]s?|(?:dentro|interior|parte|fundos|{_CASA}(?:\s+existentes?)?)\s+[dn][oa]s?|"
+    rf"em\s+(?:(?:uma?|outr[oa]|duas|dois|tres|algu(?:mas|ns)|cada\s+uma?)\s+d[oa]s|amb[oa]s\s+[oa]s))\s+{_REFERIDO_BEM}"
+    rf"(?P<bem>{_BEM_OU_CASA}|loca(?:l|is)|terras|lugar(?!\s+d)|endereco\s+d[oa]\s+(?:imovel|bem|propriedade))|"
+    r"(?P<pronome>nel[ea]s?|ali|la|aqui|onde|em\s+que|n[oa]s?\s+qua(?:l|is)|"
+    r"na\s+(?:primeir|segund|terceir|quart|outr)a(?=\s+(?:delas\s+)?(?:resid|mora|vive|habita))))\b")
+# "no imóvel vizinho", "no lote ao lado", "na casa de sua mãe", "na sede da comarca", "na área central", "no local indicado na inicial"
+_RE_OUTRO_BEM = re.compile(
+    rf"\w+(?:{_DO_VIZINHO}|\s+(?:(?:ao|d[oa])\s+lado|em\s+frente|d[ae]\s+(?:frente|esquina)|proxim[oa]|divers[oa]|distint[oa]|contigu[oa]|alhei[oa])\b|"
+    rf"\s+(?:(?:de\s+propriedade\s+)?d[eoa]s?\s+)(?:(?:seus?|suas?|outr[oa]|uma?)\s+)?{_PARENTE}\b|\s+d[eoa]\s+(?:saude|repouso|detencao|comarca|municipio|"
+    rf"empresa)\b)|"
+    rf"(?:casas?|apartamentos?)\s+(?:n\S{{0,2}}\s*)?\d+\w?\s*,?\s+(?:d[oa]|n[oa])\s+(?:rua|av|avenida|alameda|travessa|edificio|condominio|residencial|bloco|"
+    r"conjunto|quadra|vila)\b|terras\s+(?:publica|devoluta|indigena|da\s+uniao)|"
+    r"areas?\s+(?:publicas?|verdes?|comu(?:m|ns)|centra(?:l|is)|nobres?|de\s+(?:preservacao|divisa|risco|servidao)|(?:urbanas?|rura(?:l|"
+    r"is))(?!\s+(?:penhorad|avalia|objeto|leiload|em\s+(?:questao|tela))))|bens\s+moveis|loca(?:l|is)\s+(?:indicad|informad|declinad|divers|incert|"
+    r"de\s+trabalho)")
+# "no imóvel da Rua Tal" pode ser o do leilão ou a casa de quem é qualificado
+_RE_COM_ENDERECO = re.compile(
+    r"\s*,?\s*(?:de\s+(?:sua|seu)\s+propriedade\s*,?\s*)?(?:(?:situad|localizad|sit)[oa]s?\s|n[oa]\s+(?:cidade|centro)\b|\(?(?:n?a|d?a)\s+(?:rua|avenida|av|alameda|travessa)\b|em\s+(?!questao|tela|analise|litigio|comento|leilao|"
+    r"diligencia|vistoria|visita|cumprimento|data\b|estado\b|seguida|parte\b|decorrencia|funcao|que\b|casa\b|bo[ma]|otim|pessim|precari|regular|companhia|conjunto|comum|carater|regime|condic|uniao|razao|face|virtude|\w+ndo\b|\d)\w)")
+# "no Sítio Exemplo" também; "no sítio com a família" e "no sítio penhorado" são o do leilão
+_RE_SEM_NOME_PROPRIO = re.compile(
+    r"\s*(?:$|[^\w\s])|\s+(?:com|ha|desde|e|que|uma?|[oa]s?|dois|duas|tres|quatro|cinco|cerca|mais|pelo|aproximadamente|varias|divers[oa]s|algu\w+|apenas|"
+    r"somente|so|atualmente|hoje|ainda|sozinh[oa]|junt\w+|acompanhad\w+|onde|como|por|para|sem|seus?|suas?|famil\w+|pessoas|terceiros|posseiros|invasores|"
+    r"moradores|resid\w+|mora\w*|habit\w+|viv\w+|ocup\w+|permanec\w+|nao|existe\w*|inclusive|enquanto|conforme|segundo|pel[oa]s?)\b|\s+(?:constat|verific|encontr|foi\b|foram\b|penhorad|"
+    r"avalia[dn]|leiload|periciad|vistoriad|arrematad|descrit|objeto|matriculad|em\s+(?:questao|tela|analise|leilao|comento)|d[oa]s?\s+(?:executad|devedor|"
+    r"requerid|presente|leilao|matricula))")
+_RE_OUTRO_ENDERECO = re.compile(
+    r"\b(?:em\s+(?!(?:questao|tela|analise|leilao|companhia|conjunto|comum|carater|regime|condic\w+|uniao|razao|face|virtude|comodato|arrendamento|locacao|"
+    r"parceria|garantia|favor|alvenaria|madeira|construcao|bom|boas?|pessim\w+|otim\w+|regula\w+|mau|mas|estado|ruinas?|parte|uma?|duas|dois|tres|seu|sua|"
+    r"area|tod[oa]s?|que|casas?|situac\w+|meio|torno|geral|nome|\d+)\b)\w|(?:rua|avenida|cidade|municipio|comarca|exterior|bairro|distrito|vila)\b)")
+# verbo ou conjunção que muda de oração entre o verbo e o lugar
+_RE_OUTRA_ORACAO = re.compile(
+    r"\b(?:mas|porem|contudo|enquanto|embora|cuj[oa]s?|quando|foi|foram|esta|estao|possu(?:i|em)|tem|ha(?!\s+(?:anos|mais|cerca|muit|varios|poucos|algum|"
+    r"tempo|decadas|meses|\w+\s+(?:anos|meses)))|existem?|que|nao|sera|serao|devera\w*|podera\w*|proxim[oa]|perto|vizinh[oa]|e\s+(?:n[oa]s?|nel[ea]|ali|"
+    r"onde))\b")
+_RE_OUTRA_ORACAO_ANTES = re.compile(
+    rf"\b(?:mas|porem|contudo|enquanto|embora|cuj[oa]s?|possu(?:i|em)|tem|ha|existem?|sera|serao|devera\w*|podera\w*|proxim[oa]|perto|"
+    rf"(?:esta|estao|foi|foram)(?!\s*$|\s+(?:\w+\s+)?{_CONSTATAR})|e\s+(?=(?:[oa]s?|uma?|se|so)\b)(?!{_QUANTA_GENTE}(?:{_TERCEIRO}|{_DO_DONO})\b))\b")
+_RE_VERBO_A_SEGUIR = re.compile(
+    r"\s*,?\s*(?:ha|havia|existe\w*|foi|foram|esta|estao|e|sao|nao|se|encontra\w*|resid\w+|mora[mn]?|permanece\w*|possui|tem|funciona|constat\w+|verific\w+)\b")
+
+_MORADIA = r"(?:moradia|residencia|habitacao|domicilio|lar|morada|abrigo)"
+_SUA_MORADIA = rf"(?:(?:a|sua|seu|unica|atual|propria|habitual|local\s+de)\s+){{0,3}}{_MORADIA}"
+# "em mora", "a mora do devedor", "juros de mora": atraso no pagamento
+_MORA = ("".join(rf"(?<!\b{p}\s)" for p in ("a", "da", "de", "em", "na", "sua", "com", "sem", "pela", "ou", "juros", "juros e", "multa e", "purgar"))
+         + r"mora(?!\s+d[oae]\b)")
+_DIZ_OU_PASSA_A = (r"(?:(?:declar|inform|afirm|aleg|relat|confirm|diss)\w*(?:\s+ainda)?|(?:continua[m]?|pass(?:ou|aram)|volt(?:ou|aram)|veio|vieram)\s+a|foi|"
+                   r"foram|vieram|cheg(?:ou|aram)\s+a)\s+")
+_RE_MORA = re.compile(
+    rf"\b(?:residem?|residindo|{_MORA}|moram|morando|habita[m]?(?!-)|habitando|vive[m]?|vivendo|{_DIZ_OU_PASSA_A}(?:residir|morar|viver|habitar)|"
+    r"(?P<dado>residir(?:em)?|morar(?:em)?|habitar(?:em)?|viver(?:em)?|residam?|more[m]?|habite[m]?(?!-)|viva[m]?)|"
+    rf"(?:fixou|fixaram|estabeleceu|estabeleceram|instalou)\s+{_SUA_MORADIA}|(?P<tem>mantem|possui|possuem|tem)\s+{_SUA_MORADIA}|(?P<residente>residentes?)|"
+    rf"(?:fixou|fixaram|estabeleceu|estabeleceram|mantem|tem)(?=\s+n[oa]s?\s+[^,;.]{{1,50}}?\s(?:sua|seu)\s+(?:\w+\s+)?{_MORADIA}\b)|"
+    r"(?P<passado>residi(?:a|am|u|ram)|mora(?:va|vam|ram)|morou|habita(?:va|vam|ram)|habitou|vivi(?:a|am)|viveu|viveram))\b")
+_RE_FICA = re.compile(
+    r"\b(?:permanece[m]?|(?:(?P<passado>permaneci(?:a|am)|permaneceu|estava[m]?|encontrava[m]?(?:-se)?)|continua[m]?|encontra[m]?(?:-se)?|esta|estao|"
+    r"(?:foi|foram)\s+(?:encontrad|localizad)[oa]s?)"
+    rf"(?=\s+(?:\w+mente\s+|ainda\s+)?(?:(?:n[oa]s?|nest[ea]|ali|nel[ea])\b|(?P<gente>{_QUANTA_GENTE}(?:{_TERCEIRO}|{_DO_DONO})\b))))(?![\w-])")
+_RE_OCUPA = re.compile(
+    rf"\b(?:ocupa[m]?|ocupando|habita[m]?(?!-)|habitando|{_DIZ_OU_PASSA_A}(?:ocupar|habitar)|(?P<dado>(?:ocup|habit)ar(?:em)?|ocupe[m]?|habite[m]?(?!-))|"
+    rf"(?P<invade>invad(?:iram|iu|em?|indo))|(?P<explora>explora[m]?|explorando|cultiva[m]?|cultivando|(?P<usa>utiliza[m]?|utilizando|usa[m]?|"
+    rf"usando))|(?P<passado>(?:ocup|habit)(?:ava|avam|aram|ou)))\b")
+_RE_SERVE_DE_CASA = re.compile(
+    rf"\b(?:(?:(?P<passado>servi(?:a|am|u))|serve[m]?|servindo|(?P<dado>servir(?:em)?|sirvam?))\s+(?:atualmente\s+|ainda\s+)?(?:de|como|para|a)\s+{_SUA_MORADIA}|"
+    rf"(?:utilizad|usad|(?P<destinado>destinad))[oa]s?\s+(?:(?P<por>pel[oa]s?\s+[^,;.]{{1,60}}?)\s+)?(?:\w+mente\s+)?(?:como|para|"
+    rf"a)\s+(?:fins\s+de\s+)?{_SUA_MORADIA}|(?P<e>e|sao|sendo|ser|constitu(?:i|em|indo)|trata(?:-se)?\s+d[ea])\s+(?:tambem\s+|atualmente\s+|"
+    rf"hoje\s+)?{_SUA_MORADIA}(?=\s+(?:\w+\s+)?d[eoa]s?\b)|"
+    r"(?P<abriga>abriga[m]?|abrigando))\b")
+_RE_USA_COMO_CASA = re.compile(
+    rf"\b(?:utiliza[m]?|usa[m]?|utilizando|usando|faz(?:em)?)\s+(?:(?:d?[oa]|d?est[ea])\s+{_REFERIDO_BEM}(?:{_BEM_OU_CASA}|local)\b(?P<qual>[^,;.]{{0,40}}?)\s(?:como|"
+    rf"para|a|sua)\s+{_SUA_MORADIA}|(?:como|para)\s+{_SUA_MORADIA}\s+[oa]\s+{_REFERIDO_BEM}(?:{_BEM_OU_CASA}|local))\b")
+_COMO_E_A_POSSE = r"(?:(?:direta|precaria|indireta|mansa|exclusiva|plena|e|pacifica|atual|irregular|ininterrupta)\s+){0,4}"
+_RE_TEM_A_POSSE = re.compile(
+    rf"\b(?:(?P<na>(?:(?:na|em|sob\s+a|com\s+a)\s+posse\s+{_COMO_E_A_POSSE}|em\s+poder\s+)d[eoa]s?)|(?P<tem>detem|exercem?|mantem|possuem?|tem|"
+    rf"possui)\s+a\s+posse\s+{_COMO_E_A_POSSE}(?:d[oa]s?|sobre\s+[oa]s?)|"
+    rf"posse\s+(?:\w+\s+)?d[oa]s?\s+{_REFERIDO_BEM}{_BEM_OU_CASA}\s+(?:\w+mente\s+)?(?:(?:e|sao)\s+d[eoa]s?|pertence\s+(?:aos?|as?))|"
+    r"posse\s+(?:[^,;.]{1,50}?\s)??(?:exercida|mantida|detida|esta|encontra-se|permanece|continua)\s+(?:\w+mente\s+)?(?:por|pel[oa]s?|com))\b")
+_RE_EXPLORADO_POR = re.compile(rf"\b{_BENS}(?:\s+\w+){{0,4}}?\s+(?:(?P<usado>utilizad|usad)|explorad|cultivad|tomad)[oa]s?\s+(?:\w+\s+){{0,2}}?(?:por|pel[oa]s?)\b")
+_RE_HA_GENTE = re.compile(
+    rf"\b(?:(?:ha|havia|existem?|existiam?|mantem|mantinha|{_CONSTATAR}(?:ou|aram|ad[oa]s?)(?:-se)?)(?P<la>\s*,?\s*n[oa]s?\s+(?:\w+\s+){{0,2}}?\w+,?(?=\s))?|"
+    rf"(?P<com>com|tem|possui|possuem))\s+(?:a\s+)?(?:(?:presenca|existencia)\s+de\s+)?{_QUANTA_GENTE}"
+    r"(?:(?P<firme>familias?|pessoas|gente|terceir[oa]s?|estranhos)|(?P<do_campo>inquilin[oa]s?|locatari[oa]s?|arrendatari[oa]s?|comodatari[oa]s?|"
+    r"meeir[oa]s?|parceir[oa]s?\s+agricolas?|caseir[oa]s?)|funcionari[oa]s?|empregad[oa]s?|trabalhador(?:a|es)?)\b"
+    r"(?!\s+(?:\w+\s+)?(?:interessad|prejudicad|garantidor|cadastrad|habilitad|alhei|de\s+boa))")
+
+_RE_VERBO_NEGADO = re.compile(
+    r"\b(?:nao|nunca|jamais|nem|tampouco)\s+(?!(?:so|somente|apenas|obstante|nega\w*|negou|contest\w+|impugn\w+|discut\w+)\b)(?:[\w-]+\s+){0,2}$|\b(?:deixou|deixaram)\s+de\s+(?:\w+\s+)?$|"
+    r"\b(?:ninguem|nenhuma?|nem)\b(?:(?!\b(?:mas|pois|porque|e\s+[oa]s?)\b)[^,;])*$|\bsem\s+que\b[^,;]*$|"
+    rf"\bnao\s+(?:possu\w+|tem|ha|existe\w*|(?:foi|foram)\s+\w+)\s+(?:\w+\s+)?{_BENS}\s+(?:onde|em\s+que|n[oa]s?\s+qua(?:l|is))\s+(?:\w+\s+){{0,3}}$")
+_RE_NADA_HA = re.compile(
+    r"\b(?:nao|sem|inexist\w+|ausencia)\b(?!\s+(?:obstante|so|somente|apenas)\b)(?:(?!\b(?:mas|porem|e)\s+(?:ha|existem?|foi|"
+    r"foram)\b)[^,;])*(?<!\be )(?<!\bmas )$")
+_RE_RESSALVA_DE_GENTE = re.compile(
+    rf"[^.;]{{0,80}}?\b(?:exceto|salvo|a\s+nao\s+ser|senao|alem\s+d[eoa]s?|(?:mas|e)\s+sim|mas(?=[^,.;]{{1,50}}(?:[.;]|"
+    rf"$)))\s*(?:por\s+)?{_QUANTA_GENTE}(?:{_TERCEIRO}|{_DO_DONO})\b"
+    r"(?![^.;]*\bnao\b)")
+# "não há prova de que o executado reside" e "não se sabe se" não dizem nem que sim nem que não
+_RE_SEM_CERTEZA = re.compile(
+    rf"\b(?:nao|sem|inexist\w+|nem)\s+(?:\w+\s+){{0,3}}?(?:inform(?:ac\w+|ou|aram)|declar(?:ou|aram)|noticias?|provas?|provou|indicios?|elementos?|evidencias?|certeza|registros?|const\w*|"
+    rf"comprov\w*|sabe|soube\w*|demonstr\w*|afirm\w+|confirm\w*|{_CONSTATAR}\w*)\s+(?:\w+\s+){{0,3}}?(?:que|quem|se)\b[^,;]*$")
+_RE_QUEM_MORA = re.compile(r"\b(?:quem|aquel\w+\s+que|qualquer\b[^,;]*|tod[oa]s\s+(?:[oa]s\s+)?que|(?:d|pel)?[oa]s\s+que)\s+(?:[\w-]+\s+){0,3}$")
+_RE_E_ALGUEM = re.compile(rf"[^,.;]{{0,60}}?\b(?:e|sao|era)\s+{_QUANTA_GENTE}(?:{_TERCEIRO}|{_DO_DONO})\b")
+_RE_SE_ANTES = re.compile(
+    rf"(?<![-\w])(?:(?<!\bno )(?<!\bneste )(?<!\bnesse )(?<!\bem )caso|se(?!\s+(?:trata|encontra|acha|sabe|{_CONSTATAR}|\w{{3,}}(?:ou|eu|iu|aram|eram|iram)\b))|"
+    rf"eventua(?:l|is)|eventualmente|"
+    r"porventura|acaso|havendo|na\s+hipotese|em\s+caso\s+de|ainda\s+que|mesmo\s+que|independentemente|possive(?:l|is)|sempre\s+que|"
+    r"(?<!\bdesde )quando(?!\s+d[aeo]\b|[^,;]{0,60}\b\w{3,}(?:ou|eu|iu|aram|eram|iram)\b))(?![-\w])")
+_RE_TALVEZ = re.compile(
+    r"\b(?:possivelmente|provavelmente|aparentemente|supostamente|talvez|parece\w*|indicios?|suspeita\w*|presum\w+|acredita\w*|"
+    r"(?<!\bem se )tratando(?:-se)?)\b")
+# "a casa onde mora o executado", "o imóvel ocupado por posseiros", "os posseiros que ocupam a área", com artigo, dão a ocupação como certa:
+# a negação ou a dúvida que vem antes é de outra coisa ("não houve acesso à casa onde ...", "não há prova de que o imóvel ocupado por ...")
+_O = r"(?:[oa]s?|d[oa]s?|n[oa]s?|aos?|pel[oa]s?|(?:[dn])?(?:est|ess)[ea]s?)"
+_RE_LUGAR_CERTO_ANTES = re.compile(
+    rf"\b{_O}\s+{_REFERIDO_BEM}(?:(?:{_BEM_OU_CASA}|local)(?:\s+(?!(?:que|e|esta|nao)\b)\w+){{0,2}}?\s*,?\s+(?:onde|em\s+que|n[oa]s?\s+qua(?:l|is)|(?P<que>que))|"
+    rf"(?P<alguem>{_TERCEIRO}|{_DO_DONO})\s*,?\s+que)\s+(?:(?!(?:nao|nunca|nem|ja|sequer|se)\b)[\w-]+\s+){{0,5}}$")
+_RE_OCUPADO_CERTO = re.compile(
+    rf"\b{_O}\s+{_REFERIDO_BEM}(?:{_BEM_OU_CASA}(?:\s+(?!(?:que|e|se|nao|esta\w*|estej\w+|encontr\w+|ach\w+|sejam?|sao|foi|foram|sido|permane\w+|tem|tenha\w*|possu\w+)\b)[\w.,]+(?:ad[oa]s?\s+e)?){{0,4}}?\s+(?:ocupad[oa]s?\b|(?:alugad|locad|arrendad|invadid|"
+    rf"habitad)[oa]s?\s+(?:aos?|as?|por|pel[oa]s?)\b|(?:onde|em\s+que|n[oa]s?\s+qua(?:l|is))\s+(?:resid|mora[mn]?\b|vive|habita))|"
+    rf"(?:{_TERCEIRO}|{_DO_DONO})\s*,?\s+que\s+(?:resid|mora[mn]?\b|habita|ocupa))")
+# a dúvida é sobre a própria ocupação ("... de que o imóvel está ocupado", "... de que há posseiros"); em "... de que a ocupação por
+# posseiros tenha cessado" e "... de que o imóvel penhorado e ocupado por terceiros tenha contrato", não
+_RE_E_O_QUE_SE_DUVIDA = re.compile(
+    rf"\b(?:esta(?:o|va|vam)?|esteja[m]?|encontr\w+(?:-se)?|ach\w+(?:-se)?|sejam?|sao|eram?|foi|foram|sido|permane\w+|segue\w*|consta\w*|(?<!\d )ha|haja|havia|havido|houve\w*|exist\w+|ocorr\w+|"
+    rf"sofr\w+|tenham?|possu\w+|{_BENS}\s+e)\s+(?:{_CONSTATAR}\w+\s+)?(?:\w+mente\s+|ainda\s+|hoje\s+)?{_PRESENCA_DE_QUANTOS}$")
+# "não há registro de que o arrendatário tenha saído e o imóvel está ocupado": depois do "e", já é outra afirmação
+_RE_OUTRA_AFIRMACAO = re.compile(rf"\b(?:tenham?|hajam?|sejam?|fossem?)\b[^,;]*\be\s+[oa]s?\s+{_BENS}\s+(?:se\s+)?(?:esta|encontra|acha|permanece|segue|continua)")
+# "não se sabe há quanto tempo ocupam", "apurar a que título ocupa": o que se ignora é o resto
+_RE_IGNORA_O_RESTO = re.compile(
+    r"\b(?:a\s+que\s+titulo|(?:ha|por)\s+quanto\s+tempo|desde\s+(?:quando|que\s+\w+)|(?:em|sob)\s+que\s+(?:condic\w+|titulo|regime)|por\s+que\s+(?:motivo|razao))\s+(?:(?!\b(?:nao|ninguem)\b)[^,;]){0,80}$")
+# "embora o executado resida no imóvel", "por residir no imóvel": o infinitivo e o subjuntivo que contam um fato
+_RE_DADO_POR_CERTO = re.compile(
+    r"\b(?:apesar\s+d[eo]|a\s+despeito\s+d[eo]|embora|conquanto|(?:nao|in)\s*obstante|em\s+que\s+pese|malgrado|(?:em|por)\s+(?:razao|virtude|causa|forca|conta)\s+d[eo]|"
+    r"devido\s+a|(?:pelo|o|do|ao)\s+fato\s+de|tendo\s+em\s+vista|haja\s+vista|visto|dado|alem\s+de|nao\s+neg\w+|(?<!responsavel )por(?=\s+(?:\w+\s+){0,3}$))\b[^,;]*$")
+# "pode haver pessoas residindo", "pode estar na posse de terceiros": cláusula de ciência; com o nome de quem, é pergunta
+_RE_PODE = re.compile(
+    r"\bpod(?:e|em|era|erao|eria|eriam)\s+(?:\w+\s+)?(?:estar|(?:se\s+)?encontrar(?:-se)?|haver|existir|permanecer)\s+(?:[\w-]+\s+){0,5}$")
+_RE_GENTE_GENERICA = re.compile(r"(?:terceir|pessoas|ocupante|morador|familias|alguem|gente|estranh)")
+# "estando o executado residindo no imóvel, a desocupação caberá ao arrematante": condição, mas diz quem
+_RE_CONDICAO_NO_COMECO = re.compile(rf"^\W*(?:estando|encontrando-se|achando-se|existindo|permanecendo|{_CONSTATAR}ad[oa]\s+que)\b[^,;]*$")
+_RE_CONSEQUENCIA = re.compile(
+    rf"(?!.*\b(?:foi|foram|ficou|restou|vistoria|diligencia|oficial)\b)[^,;]*,\s+[^;]*\b(?:desocupacao|sera|serao|caber[a]o?|correra|ficara|devera|deverao|podera|{_QUEM_PAGA})\b")
+# "comprovar que reside", "rejeitada a alegação de que reside", "nega que reside", "..., o que foi afastado": há versão, e não fato
+_RE_SO_ALEGADO = re.compile(
+    r"\b(?<!logrou )(?<!conseguiu )(?:compro(?:var|ve)|prov(?:ar|e)|demonstr(?:ar|e))[m]?\s+(?:\w+\s+)?que\s+[^,;]*$|(?<!\bnao )\bneg(?:a|am|ou|aram)\s+(?:\w+\s+){0,2}?que\s+[^,;]*$|"
+    r"\b(?:rejeit|afast|refut|desacolh|repel|inveridic|(?:nao\s+)(?:foi\s+)?(?:acolh|comprov|prov))\w*\s+[^,;]{0,30}\b(?:alegac|tese|argument|afirmac|versao)\w*\s+(?:\w+\s+){0,4}?de\s+"
+    r"(?:que\s+)?[^,;]*$")
+_RE_DESMENTIDO = re.compile(
+    r"[^.;]{0,60}?,?\s+(?:o\s+que|alegacao\s+que|versao\s+que|tese\s+que|fato\s+que|mas|porem)\s+(?:nao\s+(?:(?:foi|ficou|restou|se)\s+)?(?:comprov|prov|demonstr|confirm|acolh|aceit|procede)\w*|nao\s+(?:e\s+verdade|ha\s+prova)|(?:foi|restou)\s+"
+    r"(?:afastad|rejeitad|refutad|desmentid|negad)\w*)")
+# a lei e o conceito não falam deste imóvel ("bem de família é o imóvel utilizado como residência pela família")
+_RE_EM_TESE = re.compile(r"\bconsidera(?:m)?(?:-se|\s+se)\b(?!\s+(?:\w*provad|demonstrad|ocupad|cert))|\bentende-se\b|\bou\s+(?:pel|d)a\s+entidade\s+familiar\b|\bbem\s+de\s+familia\s+e\s+(?:[oa]|aquele|todo|um)\b")
+_RE_PARTE_DO_CASO = re.compile(r"\b(?:executad|devedor|requerid|reus?\b|re\b|caseir|posseir|inquilin|locatari|arrendatari|invasor)")
+# "o executado é quem reside no imóvel", "é o executado quem ocupa", "constatei que quem mora no imóvel é Fulano": responde, e não pergunta
+_RE_E_QUEM = re.compile(
+    rf"(?:^\W*|[,;]\s*|\bque\s+)(?:[oa]s?\s+)?(?:{_TERCEIRO}|{_DO_DONO})(?:\s+(?!(?:e|que)\b)\w+){{0,3}}?\s+(?:e|sao|era|eram)\s+quem\s+(?:[\w-]+\s+){{0,3}}$|"
+    rf"\b(?:e|sao|era|eram)\s+{_QUANTA_GENTE}(?:{_TERCEIRO}|{_DO_DONO})(?:\s+(?!e\b)\w+){{0,3}}?\s+quem\s+(?:[\w-]+\s+){{0,3}}$")
+_RE_RELATA_QUEM = re.compile(rf"\b(?:{_CONSTATAR}|inform|declar|relat|diss|afirm|consta)\w*\s+(?:\w+\s+){{0,3}}?que\s+quem\s+(?:[\w-]+\s+){{0,3}}$")
+# "a retirada das pessoas que ocupam o imóvel"; em "há pessoas que ocupam", afirma
+_RE_GENTE_QUALQUER = re.compile(
+    rf"^(?!.*\b(?:ha|havia|existem?|{_CONSTATAR}\w*)\b).*\b(?:pessoas|terceiros?|ocupantes?|moradores|familias)\s+(?:\w+\s+)?que\s+$|\bquant[oa]s\s+[^,;]*$|\b(?:ficara|permanecera|"
+    rf"(?:sera|ficara)\s+\w+)\s+$")
+# "enquanto permanecer na posse do imóvel", "poderá ficar": cláusula, e não a situação de hoje
+_RE_ENQUANTO = re.compile(r"\b(?:permanecer|estiver|ficar|continuar|mantiver|manter|restar)(?:em)?\s+$")
+# a diligência conta no passado o que viu ("constatou que o executado residia no local"); "até 2019" é passado mesmo
+_RE_VISTO = re.compile(rf"\b(?:{_CONSTATAR}\w*|vistoria|diligencia|visita|inspecao)\b")
+_RE_ACABOU = re.compile(r"\b(?:ate|antigamente|outrora|antes|anteriormente|epoca|falec\w+|mud(?:ou|aram)\w*|saiu|sairam|(?:em|de)\s+(?:19|20)\d\d)\b")
+_RE_SEM_POSSE_AINDA = re.compile(r"\b(?:imiss\w*|imit\w+|invest\w+|reintegr\w+|manutenc\w+|entr(?:ar|ara|arao|ada|ou)|direitos?)\s+(?:[\w-]+\s+){0,3}$")
+_RE_COMODOS = re.compile(r"(?:\s+\w+){0,4}?\s+(?:com|de|em|medindo)\s+(?:(?:\w+\s+){0,2}?(?:quartos?|comodos?|dormitorios?|salas?)|\d|alvenaria|madeira)\b")
+_RE_DONO_DA_CASA = re.compile(
+    rf"(?:\s+(?:propria|habitual|permanente|unica|familiar|atual|e\s+{_MORADIA})){{0,2}}\s*(?:(?:aos?|as|d[oa]s?|pel[oa]s?|para\s+[oa]s?|a)\s+"
+    rf"(?:(?:atua(?:l|is)|propri[oa]|sua|seu)\s+)?(?:{_TERCEIRO}|{_DO_DONO})|(?:de|a|por|para)\s+"
+    rf"(?:(?!{_TERCEIRO}\b|{_DO_DONO}\b){_QUANTA_GENTE}(?:{_TERCEIRO}|{_DO_DONO})|familias|pessoas|terceiros|invasores|posseiros))\b")
+# benfeitoria descrita pelo uso: "casa 2 utilizada como residência do caseiro, com 60 m²", "..., casa do caseiro e galpão"
+_RE_BENFEITORIA_DESCRITA = re.compile(rf"\s*[,(]\s*(?:(?:com|de|em|medindo|area|contendo)\s+[^.;]{{0,40}}?(?:\d|quartos?|comodos?|dormitorios?|salas?|alvenaria|madeira)|{_CASA}\b|"
+                                      r"curra(?:l|is)|piscina|pomar|paiol)")
+_RE_DE_LAZER = re.compile(r"\s+(?:\w+\s+)?(?:aos?|para|de)\s+(?:gado|anima|aves|temporad|veraneio|lazer|baix|alt|famil|pessoas)")
+_RE_GENTE_NAO_IDENTIFICADA = re.compile(
+    rf"\b(?:identificar|qualificar|intimar|citar|contatar|entrevistar|notificar)\s+(?:todos\s+)?[oa]s?\s+(?:{_GENTE}|caseir[oa])\b|"
+    r"\b(?:identificar|apurar|precisar|saber|verificar|determinar|certificar|informar)\s+quem\s+(?:resid|mora|habita|vive|ocupa|esta)")
+_RE_RESPOSTA = re.compile(r"\?\s*(?:r\w*\s*[.:]\s*)?(?:(?P<sim>sim\b)|(?P<nao>nao\b))?")
+_RE_ABREVIATURA = re.compile(r"\b(sra?|srs|dra?|exm[oa]|n|nr|art|av|mat|matr|fls?|proc|adv|dep)\.(?=\s)")
+_RE_VOLTA_AO_LUGAR = re.compile(r"\b(?:nel[ea]s?|ali|na\s+(?:primeir|segund|terceir|quart|outr)a)\b")
+_RE_FIM_DE_FRASE = re.compile(r"[;:?!|\u2022]|\.(?=\s|$)")
+
+# "não foi possível vistoriar o imóvel, que está ocupado" relata um fato, e não abre hipótese; "não foi possível verificar a
+# ocupação" não diz nada, até a vírgula ou o "pois"
+_NAO_FOI_POSSIVEL = (r"\bnao\s+(?:(?:lhe|me|nos|se)\s+)?(?:(?:foi|e|era|sera|ser|sendo|tendo\s+sido|restou|ficou|(?:fez|mostrou|"
+                     r"tornou)(?:-se)?)\s+)?(?:mais\s+)?possivel\b"
+                     r"(?![^,;.]{0,40}\s(?:de\s+|em\s+|a\s+)?imoveis\s+ocupados)")  # "não é possível visitar imóveis ocupados": regra do banco
+# o que não se conseguiu verificar é a própria ocupação; em "verificar o interior do imóvel ocupado pelo executado", não
+_A_OCUPACAO = (rf"(?:(?:,|n[oa]\s+(?:local|imovel)|in\s+loco|com\s+\w+|ao\s+certo)\s+){{0,2}}(?:se\b|que\b|(?:sobre\s+|quanto\s+)?(?:[oa]s?\s+)?(?:(?:atual|real|eventual|eventuais|efetiv[oa]|"
+               rf"possivel|exat[oa]|propri[oa]|regular)\s+)?(?:(?:presenca|existencia|ausencia|ocorrencia|informac\w+|noticias?|alegac\w+|relatos?|afirmac\w+|posse|{_GENTE}|pessoas|quem)\b|ocupac|"
+               r"desocupac|invas(?:ao|oes)|(?:estado|situacao|status|condic\w+)\s+(?:atual\s+)?(?:de\s+)?(?:ocupac|posse)))")
+_RE_NAO_FOI_POSSIVEL = re.compile(
+    rf"{_NAO_FOI_POSSIVEL}(?:\s+(?:a\s+)?(?:se\s+)?(?:{_CONSTATAR}|confirm|afirm|saber|aferi|precis|determin|averigu|dizer|inform|atest|assegur|garant|"
+    rf"conferi|esclarec|comprov|apura)\w*\s+(?={_A_OCUPACAO})"
+    r"(?:[^,;.]|(?<=\bsr)\.|(?<=\bsra)\.|\.(?=\d)){0,300}?"
+    r"(?:(?:,(?!\s*(?:pois|porque|porquanto|ja|uma|visto|dado|tendo|e|mas|que)\b)[^,;.]{1,60}){1,4},\s*(?:resid|mora|habit|viv|ocup|esta|"
+    r"encontra)[^,;.]{0,200}?)?(?=[,;]|(?<!\bsr)(?<!\bsra)\.(?=\s|$)|$|\b(?:pois|porque|porquanto|ja\s+que|uma\s+vez\s+que|visto\s+que|dado\s+que|"
+    r"tendo\s+em\s+vista|por\s+(?:estar|se\s+encontrar|encontrar-se))\b))?")
+# "livre ou não de ocupantes", "esteja ou não ocupado", "com ou sem ocupantes": cláusula de praxe, que não afirma nada
+_ESTADO_DO_BEM = (r"(?:livres?|vag[oa]s?|vazi[oa]s?|(?:des)?ocupad[oa]s?|desembaracad[oa]s?|(?:des)?habitad[oa]s?|invadid[oa]s?|locad[oa]s?|alugad[oa]s?|"
+                  r"arrendad[oa]s?)")
+_DE_QUEM = rf"(?:pessoas?|coisas|bens|moveis|{_GENTE}|terceiros|inquilinos?|locatarios?)"
+_RE_TANTO_FAZ = re.compile(
+    rf"\b(?:(?:{_ESTADO_DO_BEM}\s*,?\s*(?:e/ou|ou|/)\s*nao\b(?!\s+(?:foi|foram|esta|estao|ha|se|tem|possui)\b)|ou\s+nao\s+(?:\w+mente\s+)?{_ESTADO_DO_BEM}|"
+    rf"(?:livres?|desocupad[oa]s?)\s+ou\s+ocupad[oa]s?|ocupad[oa]s?\s+ou\s+(?:livres?|desocupad[oa]s?))(?:,?\s+(?:de|por)\s+{_DE_QUEM}(?:\s*(?:,|e/ou|e|"
+    rf"ou)\s+(?:de\s+)?{_DE_QUEM})*)?|livres?\s+de\s+{_DE_QUEM}(?:\s*(?:,|e)\s+(?:de\s+)?{_DE_QUEM})*\s+ou\s+nao|com\s+ou\s+sem\s+(?:{_DE_QUEM}|ocupac\w+))\b")
+_TANTO_FAZ = "\x1f"
+
+
+def _apagar_o_impossivel(m: re.Match[str]) -> str:
+    """Apaga "não foi possível verificar se ...", menos o que a frase dá como certo ("... se o imóvel ocupado pelo executado tem água")."""
+    certo = _RE_OCUPADO_CERTO.search(m.group(0))
+    fim = certo.start() if certo else len(m.group(0))
+    return "x" * (fim - 1) + " " + m.group(0)[fim:] if certo else "x" * fim
+
+
+def sem_formulas(n: str) -> str:
+    """O texto (minúsculo, sem acento) sem o "não foi possível" que relata um fato e sem o "livre ou não de ocupantes".
+
+    As posições não mudam.
+    """
+    n = _RE_NAO_FOI_POSSIVEL.sub(_apagar_o_impossivel, n)
+    return _RE_TANTO_FAZ.sub(lambda m: _TANTO_FAZ * len(m.group(0)), n)
+
+
+def _qual_bem(frase: str, ini: int, fim: int) -> Optional[str]:
+    """O bem citado em ``frase[ini:fim]`` é o do leilão ("ocupado"), pode ser ("a confirmar") ou é outro (``None``)?"""
+    nome, depois = frase[ini:fim], frase[fim:]
+    if _RE_OUTRO_BEM.match(frase, ini) or nome == "sede" and re.match(rf"\s+d[aeo]\s+(?!{_BENS}\b)", depois):
+        return None
+    if not nome.startswith("loca") and (_RE_COM_ENDERECO.match(depois) or re.match(r"\s+(?:n\S{0,2}\s*)?\d", depois)):
+        return "a confirmar"
+    return "a confirmar" if re.fullmatch(r"sitios?|fazendas?|chacaras?|lotes?", nome) and not _RE_SEM_NOME_PROPRIO.match(depois) else "ocupado"
+
+
+def _bem_da_oracao(antes: str) -> Optional[re.Match[str]]:
+    """O último bem citado, se não é "outro imóvel" nem o do vizinho."""
+    bens = list(re.finditer(rf"\b(?:{_BEM_OU_CASA}|local)\b", antes))
+    if not bens or _sujeito_ao_lado(antes):
+        return None
+    ini, fim = bens[-1].span()
+    alheio = _RE_VIZINHO_DE.search(antes[:fim]) or re.search(r"\b(?:outr[oa]s?|em)\s+$", antes[:ini]) or _RE_OUTRO_BEM.match(antes + " ", ini)
+    return None if alheio else bens[-1]
+
+
+def _lugar(frase: str, m: re.Match[str]) -> Optional[str]:
+    if not m.group("pronome"):
+        return _qual_bem(frase, *m.span("bem"))
+    # "nele", "onde", "ali": vale o lugar que a frase citou por último
+    antes = frase[:m.start()]
+    if m.group("pronome") in ("ali", "la", "aqui") or m.group("pronome").startswith("nel"):
+        if len(antes.split()) <= 1 and not re.search(rf"\b(?:{_BEM_OU_CASA}|{_LUGAR})\b", antes):
+            return "ocupado"  # "Nele residem o executado e a família": o imóvel é o da frase anterior
+        if not re.search(rf"\b(?:{_BEM_OU_CASA}|{_LUGAR}|local)\b", antes) and not _RE_OUTRO_ENDERECO.search(antes):
+            return "a confirmar"  # "O executado reside nele"
+    bem = _bem_da_oracao(antes)
+    lugar = bem and re.search(rf"\b(?!municipio|cidade){_LUGAR}", antes[bem.end():])
+    if not bem or lugar and not _RE_LUGAR_COM_NOME.match(antes, bem.end() + lugar.start()):
+        return None
+    return "a confirmar" if _RE_OUTRO_ENDERECO.search(antes, bem.end()) else "ocupado"
+
+
+def _onde(frase: str, ini: int, fim: int) -> tuple[Optional[str], int]:
+    """Onde está quem o verbo em ``frase[ini:fim]`` diz que mora, e onde termina essa menção ao lugar."""
+    for m in _RE_NO_LUGAR.finditer(frase, fim, min(len(frase), fim + 180)):
+        entre = frase[fim:m.start()]
+        # "reside em Atibaia, onde ..." e "reside em Atibaia, no imóvel há apenas pasto": a oração já é outra
+        if (_RE_OUTRA_ORACAO.search(entre) or (m.group("pronome") or "nel") not in ("ali", "la", "aqui", "nele", "nela", "neles", "nelas", "nel")
+                or re.search(r"(?:,|\be)\s*$", entre) and _RE_VERBO_A_SEGUIR.match(frase, m.end())):
+            break
+        lugar = _lugar(frase, m)
+        return ("a confirmar" if lugar and _RE_OUTRO_ENDERECO.search(entre) else lugar), m.end()
+    # "no imóvel reside o caseiro"; se depois do verbo vem outro endereço, vale ele
+    if re.match(rf"\s*(?:\w+\s+){{0,2}}?{_RE_OUTRO_ENDERECO.pattern}", re.match(r"[^,;]*", frase[fim:fim + 120]).group(0)):
+        return None, fim
+    for m in reversed(list(_RE_NO_LUGAR.finditer(frase, max(0, ini - 160), ini))):
+        if not _RE_OUTRA_ORACAO_ANTES.search(frase[m.end():ini]):
+            lugar = _lugar(frase, m)
+            # "foi localizado na casa onde reside, em Atibaia"
+            longe = lugar and m.group("pronome") and re.match(rf"\s*,\s*(?:n[oa]\s+)?{_RE_OUTRO_ENDERECO.pattern}", frase[fim:])
+            return ("a confirmar" if longe else lugar), fim
+        if not m.group("pronome"):
+            break
+    return None, fim
+
+
+def _quem(antes: str, depois: str = "") -> tuple[str, str]:
+    """O sujeito do verbo ("dono", "terceiro", "empresa", "coisa" ou "fora") e a palavra que o nomeia; vazios se não se acha."""
+    a_seguir = _RE_GENTE_A_SEGUIR.match(re.sub(r"^\s+(?:penhorad|avalia|existente|rural|sede)\w*\b", "", depois))
+    if a_seguir and re.search(r"\b(?:onde|em\s+que|n[oa]s?\s+qua(?:l|is))\s+(?:\w+mente\s+|ainda\s+|hoje\s+)?$", antes):
+        return a_seguir.lastgroup, a_seguir.group(a_seguir.lastgroup)  # "o perito não entrou na casa onde mora o caseiro"
+    for m in reversed(list(_RE_SUJEITO.finditer(antes))):
+        if re.fullmatch(r"[^,;]{0,60},\s*(?:[^,;]{1,60},\s*)?(?:o\s+qua(?:l|is)|que)\s+(?:\w+\s+){0,2}|\s+que\s+", antes[m.end():]):
+            return m.lastgroup, m.group(0)  # "pertence ao executado, que o ocupa"
+        if not _RE_COMPLEMENTO.search(antes[:m.start()]):
+            if m.lastgroup == "coisa" and a_seguir:
+                break  # "no imóvel há casa em que mora o caseiro"
+            return m.lastgroup, m.group(0)
+    return (a_seguir.lastgroup, a_seguir.group(a_seguir.lastgroup)) if a_seguir else ("", "")
+
+
+_RE_VIZINHO = re.compile(r"vizinh|confrontante")
+_RE_VIZINHO_RELATA = re.compile(r"\bvizinh\w+\s[^;]{0,120}\be\s+que\s+(?:\w+\s+){0,2}$")
+
+
+def _le_mora(frase: str, m: re.Match[str]) -> Optional[str]:
+    onde, fim = _onde(frase, *m.span())
+    if not onde or m.group("dado") and not _RE_DADO_POR_CERTO.search(frase[:m.start()]):
+        return None
+    quem, palavra = _quem(frase[:m.start()], frase[m.end():])
+    if quem in ("", "coisa") and fim > m.end():  # "mora no imóvel um caseiro"
+        quem, palavra = _quem("", frase[fim:])
+    # "o vizinho informou que reside no local há anos e que ...": o local é a vizinhança; em "... que no local mora um caseiro", não
+    if _RE_VIZINHO.match(palavra) or fim > m.end() and _RE_VIZINHO_RELATA.search(frase[:m.start()]):
+        outro = next((q for q in (_quem("", frase[fim:]), _quem("", frase[m.end():])) if q[0] and not _RE_VIZINHO.match(q[1])), None)
+        if outro:
+            quem, palavra = outro
+        elif fim > m.end() or _RE_GENTE_A_SEGUIR.match(frase, m.end()):
+            lugar = frase[m.end():fim] or frase[max(0, m.start() - 30):m.start()]
+            return None if re.search(r"\b(?:local|lugar|ali|la)\b", lugar) or re.match(r"\s+del[ea]s?\b", frase[fim:]) else "a confirmar"
+    if quem == "fora" or onde == "a confirmar" and re.match(r"exequente|credor|autor", palavra):
+        return None
+    if quem not in ("dono", "terceiro"):
+        # "a controvérsia reside", "vivem aves no local"; "a fazenda possui residência no ..." é benfeitoria
+        if m.group("tem") or _RE_NAO_E_GENTE.search(frase[max(0, m.start() - 50):m.end() + 60]):
+            return None
+    if m.group("residente"):  # qualificação da parte: só se o lugar é dito sem nome
+        return onde if onde == "ocupado" and fim > m.end() else None
+    return "a confirmar" if m.group(0).startswith("viv") and re.match(r"\s+d[eoa]s?\b", frase[m.end():]) else onde
+
+
+def _le_fica(frase: str, m: re.Match[str]) -> Optional[str]:
+    onde, fim = _onde(frase, *m.span())
+    quem, palavra = _quem(frase[:m.start()], frase[fim:])
+    if not onde or quem not in ("dono", "terceiro") or re.match(r"vizinh|confrontante", palavra):
+        return None
+    if m.group("gente") and not re.match(r"\s+(?:\w+mente\s+|ainda\s+)?(?:n[oa]s?|nest[ea]|ali|nel[ea])\b", frase[m.end():]) and not re.search(
+            rf"\b(?:{_BEM_OU_CASA}|local|ali|nel[ea])\s+(?:\w+mente\s+)?$", frase[:m.start()]):
+        return None  # "no imóvel está o caseiro"; em "está o executado intimado", não
+    firme = (re.match(r"perman|continua", m.group(0)) or quem == "terceiro" and not re.match(r"pessoas|terceir", palavra)
+             or re.search(r"\b(?:ha\s+(?:mais|cerca|muitos|varios|\w+\s+anos)|desde)\b", frase[m.end():]))
+    return onde if firme else "a confirmar"  # "o executado foi encontrado no imóvel"
+
+
+# "irregularmente", "sem oposição", "de forma mansa e pacífica", "há dez anos": entre o verbo e o que se ocupa
+_DE_QUE_MODO = (r"(?:(?:\s*,)?\s*\b(?:\w+mente|hoje|ainda|tambem|apenas|somente|so|ja|de\s+(?:fato|boa[\s-]fe|(?:forma|maneira|modo)\s+\w+(?:\s*(?:,|\be)\s+(?!(?:[oa]s?|uma?|apenas|somente|cerca)\s)\w+(?:[ao]s?|e|l))*)|"
+                r"(?:com|sem)\s+(?:\w+\s+){0,2}?(?:oposicao|titulo|autorizacao|contrato|permissao|animo\s+de\s+don[oa]|familia|familiares|filhos|interrupcao|qualquer\s+\w+)|a\s+titulo\s+(?:de\s+)?\w+|"
+                r"n[oa]\s+(?:imovel|local)|ha\s+(?:\w+\s+){0,3}?(?:anos|meses|decadas|tempo)|desde\s+(?:\w+\s+(?:de\s+)?)?\d+)(?=[\s,])\s*,?)")
+_QUANTO = r"(?:(?:cerca|mais|menos|pouco\s+mais|aproximadamente|quase)\s+(?:de\s+)?)?\d[\d.,]*\s*(?:%|por\s+cento|(?:ha|hectares?|alqueires?|m2|metros\s+quadrados)\b)(?:\s*\([^()]{1,80}\))?"
+_PARTE = (rf"(?:(?:(?:uma?|[oa]s?|tod[oa]\s+[oa]|sua|seu|outra)\s+)?(?:(?:maior|menor|boa|grande|pequen[oa]|significativa|consideravel)\s+)?"
+          r"(?:parte|metade|porcao|faixa|fracao|parcela|trecho|pedaco|quinhao|fundos?|frente|extensao|totalidade|integralidade|interior|lateral|canto|terco|lado)"
+          rf"(?:\s+d[aeo]s?\s+(?:frente|tras|baixo|cima|fundos|meio|lado)|\s+(?!(?:d[eoa]s?|com)\b)\w+){{0,2}}?(?:\s+(?:de|com)\s+{_QUANTO})?|{_QUANTO}(?:\s+de\s+terras?)?|(?:uma?|outr[oa]|duas|dois|tres|algu(?:mas|ns))(?=\s+d[oa]s\s))")
+_RE_OBJETO = re.compile(
+    rf"{_DE_QUE_MODO}{{0,3}}\s*(?P<parte>{_PARTE}\s+d[oa]s?\s+)?"
+    rf"(?:(?:tod[oa]s?\s+)?[oa]s?|est[ea]|ess[ea]|uma?|duas)?\s*{_REFERIDO_BEM}(?P<bem>{_BEM_OU_CASA}|loca(?:l|is)|(?<=\b[oa]\s)lugar(?!\s+(?:d|que|em))|(?<=\ba\s)terra|(?<=\bas\s)terras)\b")
+# "posseiros ocupam cerca de 5 hectares"
+_RE_SO_A_PARTE = re.compile(rf"{_DE_QUE_MODO}{{0,3}}\s*{_PARTE}\s*(?:$|[.,;)]|(?:ha|desde|com|sem)\s)")
+
+
+def _le_ocupa(frase: str, m: re.Match[str]) -> Optional[str]:
+    antes, objeto = frase[:m.start()], _RE_OBJETO.match(frase, m.end())
+    quem, palavra = _quem(antes, frase[objeto.end():] if objeto else "")
+    if objeto and not quem and (alguem := re.search(r"\bquem\s+(?:[\w-]+\s+){0,3}$", antes) and _RE_E_ALGUEM.match(frase, objeto.end())):
+        quem = alguem.lastgroup or "dono"  # "quem ocupa o imóvel é o caseiro"
+    if m.group("dado") and not _RE_DADO_POR_CERTO.search(antes) or not quem and _RE_NAO_E_GENTE.search(frase[max(0, m.start() - 50):m.end() + 60]):
+        return None
+    if objeto:
+        alvo = _qual_bem(frase, *objeto.span("bem"))
+        if alvo == "a confirmar" and re.search(r"\buma?\s+\w+$|^\s*(?!imovel)\w+$", objeto.group(0)):
+            return None  # "ocupa uma casa em Atibaia"
+    elif re.search(r"\b(?:que|nao|es|os|as)\s+[oa]s?\s+$", antes) or re.search(rf"\b{_BEM_OU_CASA}\b[^,;]{{0,60}},?\s*\bque\s+[^,;]{{0,60}}$", antes):
+        bem = _bem_da_oracao(antes)
+        alvo = "ocupado" if bem else None  # "que o ocupa", "o imóvel que o executado ocupa"
+        if quem == "coisa" and bem and re.fullmatch(r"\s+que\s+", antes[bem.end():]) and re.match(r"\s*(?:$|[.,;)]|(?:ha|desde|com|atualmente|hoje)\b)", frase[m.end():]):
+            quem, palavra = _quem(antes[:bem.start()])  # "o executado não quis sair do imóvel que ocupa"
+    elif quem in ("dono", "terceiro") and not m.group("explora") and not re.match(r"credor|exequente|autor", palavra) and _RE_SO_A_PARTE.match(frase, m.end()):
+        alvo = "a confirmar"  # "posseiros ocupam cerca de 5 hectares"
+    elif m.group("explora") and not m.group("usa") and quem in ("dono", "terceiro"):
+        alvo = _onde(frase, *m.span())[0]  # "o parceiro explora cana na área"
+    else:
+        return None
+    if not alvo or quem in ("fora", "coisa"):
+        return None
+    if not quem:  # "Fulano Ficticio ocupa o imóvel": só se sabe que não é lavoura nem construção
+        inteiro = objeto and not objeto.group("parte") and re.fullmatch(r"imovel|propriedade|bem|sitio|fazenda|chacara|casa", objeto.group("bem"))
+        return "a confirmar" if inteiro and not m.group("explora") and not m.group("invade") else None
+    if m.group("invade") and (_RE_VIZINHO.match(palavra) or _RE_ACABOU.search(frase) or re.search(r"reintegr|retirad|expuls|despej", frase)):
+        return "a confirmar"  # "invadiram em 2015"; "a cerca do vizinho invade a área"
+    # quem explora a terra sendo dono pode não estar nela
+    return "a confirmar" if m.group("usa") or m.group("explora") and quem != "terceiro" else alvo
+
+
+def _le_serve_de_casa(frase: str, m: re.Match[str]) -> Optional[str]:
+    """O imóvel como moradia de alguém; "serve de residência para caseiro", sem o artigo, é o uso da benfeitoria."""
+    bem, depois = _bem_da_oracao(frase[:m.start()]), frase[m.end():]
+    dono = _RE_DONO_DA_CASA.match(depois)
+    if m.group("dado") and not (dono and _RE_DADO_POR_CERTO.search(frase[:m.start()])):
+        return None
+    if m.group("abriga"):
+        gente = _RE_GENTE_A_SEGUIR.match(depois)
+        if not bem or not gente or gente.lastgroup not in ("dono", "terceiro"):
+            return None
+        # "abriga a família toda" é o tamanho da casa; "abriga dez pessoas" pode ser
+        if re.search(r"\bfamilia$", gente.group(0)) and re.match(r"\s+(?!d[eoa]s?\b|que\b|ha\b|desde\b|composta|e\b|em\b|n[oa]\b)\w", depois[gente.end():]):
+            return None
+        return "a confirmar" if re.search(r"\b(?:a\s+familia|pessoas)$", gente.group(0)) and not re.match(r"\s+d[oa]s?\b", depois[gente.end():]) else "ocupado"
+    if m.group("por"):
+        if not bem or _quem("", " " + re.sub(r"^pel[oa]s?\s+", "", m.group("por")))[0] not in ("dono", "terceiro"):
+            return None
+        return "a confirmar" if re.fullmatch(_CASA, bem.group(0)) and _RE_BENFEITORIA_DESCRITA.match(depois) else "ocupado"
+    if dono:
+        descrita = bem and re.fullmatch(_CASA, bem.group(0)) and _RE_BENFEITORIA_DESCRITA.match(depois, dono.end())
+        certo = bem and not descrita and "impenhor" not in frase and not m.group("destinado") and not (m.group("e") and _RE_COMODOS.match(depois, dono.end()))
+        return "ocupado" if certo else "a confirmar" if bem or m.group(0).startswith("trata") else None
+    if m.group("e") or m.group("destinado") or not bem or _RE_DE_LAZER.match(depois):
+        return None
+    if re.match(r"serve\w*\s+(?:para|a)\b", m.group(0)):
+        return None  # "serve para moradia ou lazer"
+    # "o imóvel é utilizado como residência": não diz por quem; da casa, é a descrição
+    return "a confirmar" if re.fullmatch(r"imovel|imoveis|propriedade|bem", bem.group(0)) else None
+
+
+def _le_usa_como_casa(frase: str, m: re.Match[str]) -> Optional[str]:
+    return None if _quem(frase[:m.start()])[0] in ("fora", "coisa") else "ocupado"
+
+
+# "as chaves do imóvel estão ...", "o trator penhorado no imóvel está ...", "..., e as chaves estão ...": o sujeito é a coisa
+_MOVEL = (r"(?:chaves?|document\w+|escrituras?|contratos?|titulos?|certid\w+|veiculos?|automove(?:l|is)|trator(?:es)?|maquin\w+|equipamentos?|implementos?|ferramentas?|gado|semoventes?|"
+          r"anima(?:l|is)|bois|vacas|bovinos|cavalos|(?:bens\s+)?moveis|safra|colheita|frutos|aluguel|alugueis|rendas?|valor(?:es)?|objetos?|materia(?:l|is)|madeira|autos|laudo|copias?|"
+          r"motor|bomba)")
+_RE_COISA_DO_BEM = re.compile(
+    rf"(?:^\W*|[,;]\s*|\b(?:que|e|mas)\s+)(?:tod[oa]s\s+)?(?:[oa]s?\s+)?{_MOVEL}\b(?:[^,;]{{0,60}}?\s(?:[dn][oa]s?|que\s+guarnecem\s+[oa]s?)\s+{_REFERIDO_BEM}{_BEM_OU_CASA}\b"
+    rf"(?:\s+e\s+d[oa]s?\s+{_BEM_OU_CASA}\b)?|)(?:\s+(?!(?:e|mas|porque|pois|que|com)\b)\w+){{0,4}}?\s+(?:(?:esta|estao|encontra\w*|permanece\w*|fic\w+|segue\w*|continua\w*)(?:-se)?\s+)?(?:\w+mente\s+)?$")
+
+
+def _e_coisa(antes: str) -> bool:
+    """O sujeito é uma coisa ligada ao imóvel, e não ele? Em "o imóvel e os móveis estão ...", são os dois."""
+    m = _RE_COISA_DO_BEM.search(antes)
+    return bool(m) and not re.search(rf"\b{_BEM_OU_CASA}(?:\s+\w+)?\s*$", antes[:m.start()] if antes[m.start():].startswith("e ") else "")
+
+
+def _le_posse(frase: str, m: re.Match[str]) -> Optional[str]:
+    antes, depois = frase[:m.start()], frase[m.end():]
+    # na alienação fiduciária, o contrato já deixa a posse direta com o fiduciante
+    certeza = "a confirmar" if "fiduciante" in frase else "ocupado"
+    # a posse do credor que vende não é a de um ocupante; e as chaves na posse do executado não são o imóvel
+    gente = _RE_GENTE_A_SEGUIR.match(depois)
+    do_credor = re.compile(r"credor|exequente|fiduciari")
+    if re.search(r"\bindireta\b", m.group(0)) or do_credor.match(_quem(antes)[1]) or gente and do_credor.match(gente.group(gente.lastgroup)):
+        # "na posse do credor e de posseiros"
+        outro = gente and re.match(rf"\s+e\s+(?:d[eoa]s?\s+)?(?={_QUANTA_GENTE}(?:{_TERCEIRO}|{_DO_DONO})\b)", depois[gente.end():])
+        return certeza if outro and m.group("na") and _bem_da_oracao(antes) and not _RE_SEM_POSSE_AINDA.search(antes) else None
+    bem = re.match(rf"\s+{_REFERIDO_BEM}{_BEM_OU_CASA}\b", depois)
+    if not m.group("tem") and not bem and _e_coisa(antes):
+        return None
+    if m.group("tem") or m.group("na") and bem:  # "o executado detém a posse do imóvel", "está na posse do imóvel"
+        if not bem or _quem(antes)[0] not in ("dono", "terceiro") or _RE_SEM_POSSE_AINDA.search(antes):
+            return None
+        return "a confirmar" if re.match(r"tem|possu|mantem", m.group(0)) else certeza
+    if not gente or gente.lastgroup == "fora" or m.group("na") and (not _bem_da_oracao(antes) or _RE_SEM_POSSE_AINDA.search(antes)):
+        return None
+    return certeza if gente.lastgroup in ("dono", "terceiro") else "a confirmar"
+
+
+def _le_explorado(frase: str, m: re.Match[str]) -> Optional[str]:
+    gente = _RE_GENTE_A_SEGUIR.match(frase, m.end())
+    if not gente or gente.lastgroup == "fora" or _do_lado(frase, m) or _sujeito_ao_lado(frase[:m.end()]):
+        return None
+    return "ocupado" if gente.lastgroup == "terceiro" and not m.group("usado") else "a confirmar"
+
+
+def _le_ha_gente(frase: str, m: re.Match[str]) -> Optional[str]:
+    antes, depois = frase[:m.start()], frase[m.end():]
+    if m.group("com"):  # "sítio com caseiro"; "o executado tem família" não fala do imóvel
+        do_bem = re.search(rf"\b{_BENS}(?:\s+\w+){{0,2}}?\s+$", antes) and not _e_coisa(antes) and _bem_da_oracao(antes)
+        return "ocupado" if do_bem and (m.group("do_campo") or re.search(r"(?:familias|pessoas)$", m.group(0))) else None
+    la = m.group("la") and _RE_NO_LUGAR.search(frase, *m.span("la"))
+    onde = _lugar(frase, la) if la else _onde(frase, *m.span())[0]
+    if onde:
+        return onde if m.group("do_campo") or m.group("firme") else "a confirmar"  # "há funcionário no imóvel"
+    fora = re.search(r"\b(?:n[oa]s?|em|aos?|proxim\w+|perto|vizinh\w*|lindeir\w*)\s", depois) or _lugar_como_sujeito(antes)
+    return "a confirmar" if m.group("do_campo") and not fora else None
+
+
+# "famílias acampadas no imóvel", "posseiros instalaram-se na área"
+_RE_INSTALADO = re.compile(
+    r"\b(?:instal(?:ou|aram)-se|se\s+instal(?:ou|aram)|(?:instalad|acampad|alojad|abrigad|assentad)[oa]s?|acampa[m]?|acamparam)(?=\s+(?:\w+\s+){0,4}?(?:n[oa]s?|nest[ea]|ali|nel[ea])\b|"
+    rf"\s+{_QUANTA_GENTE}(?:{_TERCEIRO}|{_DO_DONO})\b)")
+
+
+def _le_instalado(frase: str, m: re.Match[str]) -> Optional[str]:
+    onde, fim = _onde(frase, *m.span())
+    quem = _quem(frase[:m.start()], frase[fim:])[0] if onde else ""
+    return onde if quem in ("dono", "terceiro") else "a confirmar" if quem == "empresa" else None
+
+
+# "o imóvel está cedido em comodato ao irmão", "cedeu a casa em comodato"
+_RE_CEDIDO = re.compile(
+    rf"\b(?:{_BEM_OU_CASA}(?:\s+(?!n[oa]s?\b)\w+){{0,4}}?\s+(?:cedid|emprestad|dad|entregue)[oa]?s?|(?:cede[mu]?|cederam|emprest(?:a|ou)|deu)\s+[oa]s?\s+{_REFERIDO_BEM}{_BEM_OU_CASA})"
+    r"(?:\s+\w+){0,2}?\s+em\s+comodato\b")
+
+
+def _do_lado(frase: str, m: re.Match[str]) -> bool:
+    """O último bem citado no trecho é o do vizinho ("o imóvel é vizinho do sítio explorado por ...")?"""
+    for bem in reversed(list(re.finditer(rf"\b{_BEM_OU_CASA}\b", m.group(0)))):
+        return bool(_RE_OUTRO_BEM.match(frase, m.start() + bem.start()) or _sujeito_ao_lado(frase[:m.start() + bem.end()]))
+    return False
+
+
+def _le_cedido(frase: str, m: re.Match[str]) -> Optional[str]:
+    gente = _RE_GENTE_A_SEGUIR.match(re.sub(r"^\s+(?:\w+mente\s+)?(?:para|aos?|a)\b", "", frase[m.end():]))
+    if gente and gente.lastgroup == "fora" or _do_lado(frase, m) or _sujeito_ao_lado(frase[:m.end()]):
+        return None
+    return "ocupado" if gente and gente.lastgroup in ("dono", "terceiro") and re.search(r"\b(?:esta|encontra)\b", m.group(0)) else "a confirmar"
+
+
+# campo de laudo: "Ocupação: moradia do executado", "Posse atual: executado", "Ocupantes: o executado e família", "Casa 1: mora o executado"
+_RE_CAMPO = re.compile(
+    rf"\b(?:(?P<uso>uso|utilizacao|destinacao|situacao|(?:estado|condicao)\s+de\s+uso)|(?P<posse>posse|possuidor(?:a|es)?)|ocupac(?:ao|oes)|ocupantes?|moradores|(?P<casa>{_CASA}(?:\s+\w+){{0,4}}?))"
+    rf"(?:\s+(?:atua(?:l|is)|direta|d[oa]\s+(?:imovel|bem|casa)))*\s*(?:\(s\)\s*)?:\s*(?P<moradia>(?:utilizad[oa]\s+(?:como|para)\s+)?{_SUA_MORADIA}\s+(?:\w+\s+)?(?=d[eoa]s?\s|pel[oa]s?\s)|"
+    rf"(?:(?:onde|nela|ali|hoje|atualmente)\s+)?(?:resid(?:e|em|indo)|mora[m]?|vive[m]?|ocupad[oa]|habitad[oa])\s+)?(?:(?:com|por|d[eoa]s?|pel[oa]s?)\s+)?"
+    rf"(?P<quem>{_QUANTA_GENTE}(?P<nome>{_TERCEIRO}|{_DO_DONO}))\b")
+
+
+def _le_campo(frase: str, m: re.Match[str]) -> Optional[str]:
+    nome, mora = m.group("nome"), m.group("moradia")
+    if re.match(r"credor|exequente", nome) or m.group("casa") and re.search(rf"\s{_AO_LADO}", m.group("casa")):
+        return None
+    if m.group("casa") and mora and re.search(r"\sd[eoa]s?\s$|\spel[oa]s?\s$|^(?:utiliz\w+\s+\w+\s+)?(?:\w+\s+)*" + _MORADIA, mora):
+        return None  # "benfeitorias: residência do caseiro, galpão"
+    if not mora and (m.group("uso") or m.group("casa") or _RE_OFICIO.match(nome) and not m.group("posse")):
+        return None  # "situação: executado revel" é do processo; "ocupação: lavrador", a profissão
+    if re.search(rf"\b(?:sera|serao|devera\w*|cabera|podera\w*|caso|se|quando|{_QUEM_PAGA})\b", frase[m.end():]):
+        return None if _RE_GENTE_GENERICA.match(nome) else "a confirmar"  # título de cláusula
+    if m.group("posse") and re.match(r"proprietari|titular|possuidor|vendedor|don[oa]", nome):
+        return "a confirmar"
+    return "a confirmar" if m.group("casa") and _RE_BENFEITORIA_DESCRITA.match(frase, m.end()) else "ocupado"
+
+
+_RE_OFICIO = re.compile(r"funcionari|empregad|trabalhador|lavrador|agricultor|zelador|vigi|vendedor|autor|sr|senhor|homem|homens|mulher|idos|crianc|titular|parceir|tio|tia")
+# "identificou-se como moradora do imóvel", "o ocupante do imóvel informou que ..."
+_RE_MORADOR_DO_IMOVEL = re.compile(
+    rf"\b(?:(?:(?:como|sou|ser|(?:qualidade|condicao)\s+de)\s+(?:(?:[oa]|uma?|atua(?:l|is))\s+)?)(?:morador(?:a|es)?|ocupantes?|posseir[oa]s?|caseir[oa]|inquilin[oa]|locatari[oa]|arrendatari[oa]|(?P<possuidor>possuidor(?:a|es)?))\s+|"
+    rf"(?P<artigo>(?P<contraido>d|pel|n)?[oa]s?|(?P<ao>aos?))\s+(?:(?:atual|atuais)\s+)?(?:morador(?:a|as|es)?|ocupantes?)\s+|"
+    rf"(?P<aposto>(?<=,\s)(?:(?:atual|atuais)\s+)?morador(?:a|as|es)?\s+))(?:d|n)(?:[oa]s?|est[ea]|ess[ea])\s+"
+    rf"{_REFERIDO_BEM}(?P<bem>{_BEM_OU_CASA}|local)\b")
+# "acompanhada pela moradora do imóvel", "segundo o morador do imóvel": alguém que esteve presente ou foi ouvido, e não o ocupante
+# em tese da cláusula ("a intimação dos ocupantes do imóvel", "caso os moradores do imóvel não saiam")
+_RE_MORADOR_OUVIDO = re.compile(
+    r"\b(?:(?:acompanh\w+|recebid[oa]s?|recebeu|receberam|atendid[oa]s?|atendeu|atenderam|presencas?|companhia|informad[oa]s?|entrevist\w+|"
+    r"autorizad[oa]s?|franquead[oa]s?|ouvid[oa]s?|encontr(?:ou|aram|amos|ad[oa]s?)|"
+    r"(?:estav\w+|esteve|estiveram|fez-se|fizeram-se|achav\w+(?:-se)?|encontrav\w+(?:-se)?)\s+presentes?|"
+    r"(?:informac(?:ao|oes)|relatos?|declarac(?:ao|oes)|esclareciment\w+)\s+(?:\w+\s+)?(?:d|pel))\b[^;.:]*|(?:segundo|conforme)\b[^;.:,]{0,50})$")
+# "a visitação depende de autorização dos ocupantes do imóvel" supõe que eles existem, sem que ninguém os tenha visto
+_RE_MORADOR_SUPOSTO = re.compile(r"\b(?:autorizac(?:ao|oes)|anuencia|consentimento|permissao|contato|agendamento|aviso)\b[^;.:]{0,60}$")
+# quem o aposto ", morador do imóvel" descreve é gente: o tratamento, o parentesco ou o papel no processo
+_RE_GENTE_ANTES_DO_APOSTO = re.compile(
+    r"\b(?:sra?|srs|sras|dra?|senhor(?:a|es|as)?|dona|espos[oa]|marido|companheir[oa]|filh[oa]s?|mae|pai|irma[os]?|genro|nora|sogr[oa]|caseir[oa]s?|"
+    r"executad[oa]s?|requerid[oa]s?|reu|res|reus|devedor(?:a|es|as)?|proprietari[oa]s?|inquilin[oa]s?|funcionari[oa]s?)\b[^;.:]{0,70}$")
+_RE_MORADOR_EM_TESE = re.compile(
+    r"\b(?:caso|eventua\w+|sera[o]?|seja[m]?|devera[o]?|deve[m]?|podera[o]?|intim\w+|notific\w+|cientific\w+|citac\w+|desocup\w+|despej\w+|imiss\w+|"
+    r"remoc\w+|retirada)\b")
+_RE_MORADOR_RELATA = re.compile(
+    r"\s*,?\s*(?:[^,;]{1,60},\s*)?(?:(?:nao\s+)?(?:inform|declar|relat|afirm|permit|franque|recus|acompanh|receb|atend|autoriz|neg|impedi|assin|confirm|aleg)"
+    r"(?:ou|aram|iu|iram|eu|eram)|diss(?:e|eram))\b")
+
+
+def _le_morador(frase: str, m: re.Match[str]) -> Optional[str]:
+    onde = _qual_bem(frase, *m.span("bem"))
+    if m.group("aposto") is not None:
+        # "Fulano de Tal, morador do imóvel, informou ...": o aposto de alguém que o texto nomeia
+        antes = frase[max(0, m.start() - 140):m.start()]
+        gente = _RE_GENTE_ANTES_DO_APOSTO.search(antes) or _RE_MORADOR_OUVIDO.search(antes) or _RE_MORADOR_RELATA.match(frase, m.end())
+        if not gente or _RE_MORADOR_EM_TESE.search(antes[-80:]) or re.match(r"\s*,?\s*(?:nao|ainda\s+nao)\s+(?:identificad|localizad|encontrad)", frase[m.end():]):
+            return None
+        return "a confirmar" if onde and m.group("bem") == "local" else onde
+    if m.group("artigo"):
+        antes = frase[max(0, m.start() - 140):m.start()]
+        ouvido, depois = _RE_MORADOR_OUVIDO.search(antes), frase[m.end():m.end() + 60]
+        if ouvido and not _RE_MORADOR_EM_TESE.search(antes, ouvido.start()):
+            # "sem a presença dos moradores do imóvel" supõe que eles existem, sem que ninguém os tenha visto; "xxxx" é o "não foi possível"
+            negado = re.search(r"(?:\b(?:nao|sem|nenhum\w*|impossivel)\b|x{8,})[^,;]{0,40}$", antes[:ouvido.end()])
+            return "a confirmar" if onde and (negado or m.group("bem") == "local" or _RE_MORADOR_EM_TESE.search(depois)) else onde
+        suposto = _RE_MORADOR_SUPOSTO.search(antes)
+        if suposto and not _RE_MORADOR_EM_TESE.search(antes, suposto.start()) and not _RE_MORADOR_EM_TESE.search(depois):
+            return "a confirmar" if onde else None
+        if m.group("contraido") or m.group("ao") or not _RE_MORADOR_RELATA.match(frase, m.end()):
+            return None  # "o ocupante do imóvel será intimado"
+    return "a confirmar" if onde and (m.group("possuidor") or m.group("bem") == "local") else onde
+
+
+# "Imóvel rural, moradia do executado"
+_RE_MORADIA_DE = re.compile(rf"\b{_BENS}(?:\s+(?!(?:com|possui|tem|ha|contendo|sem|e|que|n[oa]s?)\b)\w+){{0,5}}?\s*,\s*(?:(?:atual|unica)\s+)?{_MORADIA}\s+(?=d[eoa]s?\s+(?:{_QUANTA_GENTE})(?:{_TERCEIRO}|{_DO_DONO})\b)")
+
+
+def _le_moradia_de(frase: str, m: re.Match[str]) -> Optional[str]:
+    lista = re.search(r"\b(?:com|possui|ha|tem|contendo|benfeitorias?|construc\w+)\b", frase[:m.start()]) or _RE_COMODOS.match(frase, m.end()) or _RE_BENFEITORIA_DESCRITA.search(frase, m.end())
+    return None if lista or _do_lado(frase, m) else "a confirmar"
+
+
+_LEITURAS_DE_MORADIA = (
+    (_RE_MORA, _le_mora), (_RE_FICA, _le_fica), (_RE_OCUPA, _le_ocupa), (_RE_SERVE_DE_CASA, _le_serve_de_casa), (_RE_USA_COMO_CASA, _le_usa_como_casa),
+    (_RE_TEM_A_POSSE, _le_posse), (_RE_EXPLORADO_POR, _le_explorado), (_RE_HA_GENTE, _le_ha_gente), (_RE_INSTALADO, _le_instalado), (_RE_CEDIDO, _le_cedido),
+    (_RE_CAMPO, _le_campo), (_RE_MORADOR_DO_IMOVEL, _le_morador), (_RE_MORADIA_DE, _le_moradia_de))
+
+
+def _dado_como_certo(frase: str, m: re.Match[str]) -> bool:
+    """O verbo está numa oração que dá a moradia como certa ("... à casa onde mora o executado"), e a negação de antes é de outra coisa?"""
+    certo = _RE_LUGAR_CERTO_ANTES.search(frase[:m.start()])
+    if certo and certo.group("que") and m.re is not _RE_OCUPA:
+        return False  # "não se vê no imóvel que o executado resida"
+    # "não comprovou o executado que reside no imóvel": o "que" é o do verbo
+    relata = certo and certo.group("alguem") and re.search(
+        r"\b(?:constat|verific|apur|certific|comprov|prov|demonstr|inform|declar|diss|aleg|afirm|esclarec|sab|confirm|consta)\w*\s+(?:\w+\s+)?$", frase[:certo.start()])
+    return bool(certo) and not relata
+
+
+def _ponderar(frase: str, m: re.Match[str], estado: str) -> Optional[str]:
+    """Negação, hipótese, dúvida e passado em volta do verbo que diz quem mora no imóvel."""
+    antes, depois = frase[:m.start()], frase[m.end():]
+    if re.search(r"\b(?:nao|nunca)\b", m.group(0)):
+        return estado if _RE_RESSALVA_DE_GENTE.match(depois) else None
+    if not _dado_como_certo(frase, m):
+        ignora = _RE_IGNORA_O_RESTO.search(antes)
+        if _RE_VERBO_NEGADO.search(antes) and not ignora or (m.re in (_RE_HA_GENTE, _RE_INSTALADO) or re.search(r"ndo$", m.group(0))) and _RE_NADA_HA.search(antes):
+            return estado if _RE_RESSALVA_DE_GENTE.match(depois) else None  # "ninguém mora no imóvel, exceto o caseiro"
+        if re.search(r",\s*$", antes) and (_RE_SEM_CERTEZA.search(sem_aparte := antes[:antes.find(",")] + " ") or _RE_VERBO_NEGADO.search(sem_aparte)):
+            return "a confirmar"  # "não há prova de que o executado, segundo o oficial, reside ..."
+        if _RE_SEM_CERTEZA.search(antes) and not ignora:
+            return None
+        if re.match(r"\W*quem\s+(?:\w+\s+){0,2}$", antes) and not _RE_E_ALGUEM.match(depois) and re.search(r"\b(?:e|sao)\s+(?:\w+\s+){1,3}\w+\W*$", depois):
+            return "a confirmar" if not re.search(r"\be\s+(?:a\s+que|se|em|desde|qual|como|por|ha|quando|quant\w+)\b", depois) else None  # "quem reside no imóvel é Fulano de Tal"
+        if _RE_QUEM_MORA.search(antes) and not (_RE_E_QUEM.search(antes) and not re.search(r"\b(?:foram|serao|sejam|deverao)\b", depois) or _RE_E_ALGUEM.match(depois)
+                                                or _RE_RELATA_QUEM.search(antes) and re.search(r"\b(?:e|sao|era|eram)\s+\w", depois)):
+            return None  # "certificar quem reside no imóvel"; "quem reside no imóvel é o caseiro" afirma
+    if _RE_SE_HOUVER.match(depois):
+        return None
+    condicoes = list(_RE_SE_ANTES.finditer(antes))
+    if condicoes and not re.search(r"[,;]", antes[condicoes[-1].end():]):
+        return None
+    if _RE_ENQUANTO.search(antes) or _RE_EM_TESE.search(frase) and not _RE_PARTE_DO_CASO.search(frase):
+        return None
+    if _RE_PODE.search(antes):
+        return "a confirmar" if _RE_PARTE_DO_CASO.search(frase) or not _RE_GENTE_GENERICA.search(frase) else None
+    if condicoes or _RE_GENTE_QUALQUER.search(antes) or _RE_TALVEZ.search(antes) or _RE_SO_ALEGADO.search(antes) or _RE_OCUPACAO_RESOLVIDA.match(depois) or _RE_DESMENTIDO.match(depois):
+        return "a confirmar"
+    comeco = antes if _RE_CONDICAO_NO_COMECO.match(antes) else m.group(0).endswith("ndo") and not antes.strip()
+    if comeco and _RE_CONSEQUENCIA.match(antes[antes.rfind(",") + 1:] + m.group(0) + depois):
+        return "a confirmar"
+    if m.groupdict().get("passado") and not (re.search(r"[iv]am?$", m.group(0).split()[0]) and _RE_VISTO.search(antes) and not _RE_ACABOU.search(frase)):
+        return "a confirmar"
+    return estado
+
+
+_RE_DA_MATRICULA = re.compile(rf"\b{_BENS}\s+(?:(?:d[ao]|objeto|matriculad[oa]|sob|n[oa])\s+){{1,3}}(?:matricula\s+)?(?:sob\s+)?(?:o\s+)?(?:n\S{{0,2}}\s*)?(?P<n>\d[\d.]{{2,}})")
+_RE_NUMERO_DE_MATRICULA = re.compile(r"\bmatriculas?\s+(?:\w+\s+)?(?:n\S{0,2}\s*)?(\d[\d.]{2,})")
+
+
+def _de_outra_matricula(frase: str, documento: str) -> bool:
+    """"Reside no imóvel da matrícula nº 99.999", num texto que só aí cita esse número e cita o de outra."""
+    citada = "matricul" in frase and _RE_DA_MATRICULA.search(frase)
+    if not citada:
+        return False
+    numeros = [x.replace(".", "") for x in _RE_NUMERO_DE_MATRICULA.findall(documento)]
+    numero = citada.group("n").replace(".", "")
+    return numeros.count(numero) < 2 and any(x != numero for x in numeros)
+
+
+def moradia_declarada(n: str, documento: str = "") -> list[tuple[int, str]]:
+    """O que o texto (minúsculo, sem acento) diz com verbo de moradia ou de posse: ``(posição, estado)``.
+
+    Estado "ocupado" quando afirma que alguém mora no imóvel, ou o ocupa ("o executado reside no imóvel", "posseiros ocupam a
+    área", "serve de moradia ao caseiro"); "a confirmar" quando supõe, conta do passado ou não deixa claro se o lugar é o imóvel.
+    ``documento`` é o texto inteiro de que ``n`` é parte, para reconhecer o imóvel de outra matrícula.
+    """
+    achados = [(m.start(), "a confirmar") for m in _RE_GENTE_NAO_IDENTIFICADA.finditer(n)
+               if re.search(rf"{_NAO_FOI_POSSIVEL}\s+$", n[max(0, m.start() - 60):m.start()])]
+    n = _RE_ABREVIATURA.sub(r"\1 ", sem_formulas(n))
+    fins = [m.start() for m in _RE_FIM_DE_FRASE.finditer(n)]
+    afirmadas: set[int] = set()  # frases que já afirmaram: nada muda com o que vem depois nelas
+    for padrao, ler in _LEITURAS_DE_MORADIA:
+        lidas: dict[tuple[str, int], Optional[str]] = {}  # o mesmo trecho repetido é lido uma vez só
+        for verbo in padrao.finditer(n):
+            i = bisect_left(fins, verbo.start())
+            if i in afirmadas:
+                continue
+            comeco = fins[i - 1] + 1 if i else 0
+            # "... duas casas: na primeira reside o executado": o lugar está antes dos dois-pontos
+            if i and n[fins[i - 1]] == ":" and _RE_VOLTA_AO_LUGAR.search(n, comeco, verbo.end()):
+                comeco = fins[i - 2] + 1 if i > 1 else 0
+            ini = max(verbo.start() - 250, comeco)
+            fim = min(verbo.end() + 200, next((f for f in fins[i:i + 3] if f >= verbo.end()), len(n)))
+            frase = n[ini:verbo.start()].replace(":", ";") + n[verbo.start():fim]
+            onde = verbo.start() - ini
+            if (frase, onde) not in lidas:
+                m = padrao.search(frase, onde)
+                estado = ler(frase, m) if m and m.start() == onde else None
+                lidas[frase, onde] = estado and _ponderar(frase, m, estado)
+            estado = lidas[frase, onde]
+            resposta = _RE_RESPOSTA.match(n, fim) if estado else None
+            if resposta and not resposta.group("sim"):  # "O executado reside no imóvel?"
+                estado = None if resposta.group("nao") else "a confirmar"
+            if estado == "ocupado" and _de_outra_matricula(frase, documento or n):
+                estado = "a confirmar"
+            if estado:
+                achados.append((verbo.start(), estado))
+                if estado == "ocupado":
+                    afirmadas.add(i)
+    return sorted(achados)
+
+
+_RE_ATE_A_INTERROGACAO = re.compile(r"[^.;!?|\u2022]*\?")
+_RE_RESPOSTA_EM_BRANCO = re.compile(rf"\?\s*(?:r\w*\s*[.:]\s*)?{_EM_BRANCO}")
+# "ocupado por terceiros? Não." nega os terceiros, e não a ocupação
+_RE_PERGUNTA_COM_QUEM = re.compile(r"\b(?:por|pel[oa]s?)\s+\w|\b(?:irregular|indevid|clandestin|ilega)")
+
+
+def resposta_da_pergunta(n: str, pos: int) -> Optional[str]:
+    """O que responde a pergunta que termina em ``n[pos] == "?"``: "sim", "nao" ou ``None`` (em branco, ou outra coisa)."""
+    m = _RE_RESPOSTA.match(n, pos)
+    if not m or _RE_RESPOSTA_EM_BRANCO.match(n, pos):
+        return None
+    return "sim" if m.group("sim") else "nao" if m.group("nao") else None
+
+
 def forcas_da_ocupacao(n: str, sujeito_conferido: bool = False) -> dict[str, int]:
     """Força com que o texto (minúsculo, sem acento) afirma cada estado; 0 quando não afirma.
 
     "a confirmar" conta à parte a frase que supõe a ocupação, ou fala de uma que pode ter acabado, sem afirmá-la.
-    Com ``sujeito_conferido``, quem chama já tirou o que fala do vizinho, do bairro e do uso do solo.
+    Com ``sujeito_conferido``, quem chama já tirou o que fala do vizinho, do bairro e do uso do solo, e lê à parte a
+    ocupação dita com verbo de moradia (``moradia_declarada``).
     """
-    n = _RE_ESTANDO_AFIRMADO.sub("esta", RE_CONSTATADA_COMO_CONDICAO.sub(" caso", n))
     forca = {"ocupado": 0, "desocupado": 0, "a confirmar": 0}
+    if not sujeito_conferido:
+        for _, estado in moradia_declarada(n):
+            forca[estado] = 3 if estado == "ocupado" else 1
+    n = sem_formulas(n)
+    n = _RE_ESTANDO_AFIRMADO.sub("esta", RE_CONSTATADA_COMO_CONDICAO.sub(" caso", n))
     usados: list[tuple[int, int]] = []
     for padrao, estado, peso in _REGRAS_OCUPACAO_COMPILADAS:
         for m in padrao.finditer(n):
@@ -1668,10 +2479,27 @@ def forcas_da_ocupacao(n: str, sujeito_conferido: bool = False) -> dict[str, int
             usados.append(m.span())
             if estado is None:
                 continue
+            # "O imóvel está ocupado? Não.": a pergunta vale pelo que a resposta diz
+            pergunta = _RE_ATE_A_INTERROGACAO.match(n, m.end())
+            if pergunta:
+                resposta = resposta_da_pergunta(n, pergunta.end() - 1)
+                if not resposta or estado not in ("ocupado", "desocupado"):
+                    continue
+                if resposta == "nao":
+                    if peso < 2 or estado == "ocupado" and _RE_PERGUNTA_COM_QUEM.search(n, m.start(), pergunta.end()):
+                        continue
+                    estado = "desocupado" if estado == "ocupado" else "ocupado"
             inicio_frase = max(n.rfind(".", 0, m.start()), n.rfind(";", 0, m.start()), n.rfind(":", 0, m.start())) + 1
-            if _RE_CONDICIONAL.search(n[max(inicio_frase, m.start() - 60):m.start()]):
+            contexto = n[max(inicio_frase, m.start() - 60):m.start()]
+            if _RE_CONDICIONAL.search(contexto):
                 continue
-            termo = _RE_TERMO_TOMADO.search(n, m.start(), m.end())
+            termo, duvida = _RE_TERMO_TOMADO.search(n, m.start(), m.end()), _RE_SEM_PROVA.search(contexto)
+            if duvida and not _RE_OUTRA_AFIRMACAO.search(contexto[duvida.start():] + m.group(0)) and _RE_E_O_QUE_SE_DUVIDA.search(
+                    contexto[duvida.start():] + n[m.start():termo.start() if termo else m.start()]):
+                continue
+            # "livre ou não de ocupantes, correndo a desocupação por conta do arrematante": a cláusula inteira é de praxe
+            if peso == 1 and estado == "ocupado" and _TANTO_FAZ in re.match(r"[^.;]*", n[max(inicio_frase, m.start() - 300):m.end() + 200]).group(0):
+                continue
             if termo:
                 antes, depois = n[max(inicio_frase, termo.start() - 300):termo.start()], n[termo.end():termo.end() + 200]
                 if not sujeito_conferido and _nao_e_do_imovel(termo.group(0), antes, depois):

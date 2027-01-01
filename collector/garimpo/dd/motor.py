@@ -245,22 +245,39 @@ def _sem_repetir(itens: Iterable) -> list:
 
 def _leilao(imovel: dict, pedido: Optional[dict] = None, docs: Iterable[_Doc] = (),
             base: Optional[Leilao] = None) -> Leilao:
-    """O processo e o exequente do leilão: pelo anúncio, pelo pedido (se o anúncio não traz número) e pelos
-    editais e laudos já lidos. É o que permite dizer, na matrícula, de quem é cada penhora."""
-    processos = set(base.processos) if base else set()
-    exequente = base.exequente if base else ""
+    """O processo, o exequente e o juízo do leilão: é o que permite dizer de quem é cada gravame lido.
+
+    Vale a fonte de maior peso que trouxer número de processo: o anúncio, o pedido (se o anúncio não traz número),
+    os editais e, por fim, os laudos. O número que só uma fonte de menor peso dá (o laudo de outra execução, um
+    edital que diverge do anúncio) fica como duvidoso: não prova que o gravame é o do leilão nem que é de outro
+    credor. Os números que o edital liga ao seu processo (principal, origem, apenso, numeração antiga) ficam
+    como aparentados. O exequente e o juízo vêm do edital cujo processo é o do leilão.
+    """
+    certos = set(base.processos) if base else set()
+    duvidosos = set(base.duvidosos) if base else set()
+    parentes = set(base.parentes) if base else set()
+    campos = {c: getattr(base, c) if base else "" for c in ("exequente", "vara", "comarca", "natureza")}
     do_anuncio = imovel.get("processo") if isinstance(imovel, dict) and isinstance(imovel.get("processo"), str) else None
     informado = _texto(pedido.get("processo_informado")) if isinstance(pedido, dict) else ""
     for bruto in (do_anuncio, None if do_anuncio and cnj_valido(do_anuncio) else informado):
         if bruto and cnj_valido(bruto):
-            processos.add(formatar_cnj(bruto))
-    for d in docs:
-        if d.lido and d.base in ("edital", "laudo"):
-            if d.extracao.fatos.get("processo"):
-                processos.add(d.extracao.fatos["processo"])
-            if d.base == "edital":
-                exequente = exequente or d.extracao.fatos.get("exequente") or ""
-    return Leilao(frozenset(processos), exequente)
+            certos.add(formatar_cnj(bruto))
+    lidos = [d for d in docs if d.lido and d.base in ("edital", "laudo")]
+    ja_havia = bool(certos)
+    for d in lidos:
+        # "consta penhora nos autos nº X" no começo do texto dá o número de um gravame, e não o do documento
+        numero = None if d.extracao.processo_de_gravame else d.extracao.fatos.get("processo")
+        if numero and numero not in certos:
+            (duvidosos if ja_havia else certos).add(numero)
+    do_leilao = [d for d in lidos if d.extracao.fatos.get("processo") in certos or "processo" not in d.extracao.fatos]
+    for d in do_leilao:
+        parentes |= d.extracao.parentes
+    editais = [d for d in lidos if d.base == "edital"]
+    for d in [d for d in editais if d in do_leilao][:1] or editais[:1]:
+        for campo in campos:
+            campos[campo] = campos[campo] or _texto(d.extracao.fatos.get(campo))
+    return Leilao(frozenset(certos), campos["exequente"], campos["vara"], campos["comarca"], campos["natureza"],
+                  frozenset(duvidosos - certos), frozenset(parentes - certos))
 
 
 def _ler_documentos(documentos: Iterable[DocumentoEntrada], alvo: Optional[Alvo] = None,
@@ -820,11 +837,15 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
             if anuncio is not None:
                 evs = _evidencias(anuncio, anuncio.evidencias_sinais.get(sinal, []), anuncio=True)
             anotar(sinal, "anuncio", "alta", evs)
-    # o coletor só marca três ou mais penhoras, hipoteca ou outros credores declarados; a releitura do texto do
-    # anúncio vê também a constrição de outro processo ou de outro credor, o arresto e o sequestro
-    if anuncio is not None and "penhoras_multiplas" in anuncio.sinais and "penhoras_multiplas" not in do_anuncio:
-        anotar("penhoras_multiplas", "anuncio", anuncio.certeza_sinais.get("penhoras_multiplas", "baixa"),
-               _evidencias(anuncio, anuncio.evidencias_sinais.get("penhoras_multiplas", []), anuncio=True))
+    # o que a releitura do texto do anúncio acha e o coletor não marcou: o coletor só marca três ou mais penhoras,
+    # hipoteca ou outros credores declarados, e a releitura vê também a constrição de outro processo ou de outro
+    # credor, o arresto e o sequestro; vê ainda a indisponibilidade dita como ato da matrícula. A ocupação segue
+    # pelo campo do anúncio e pelos documentos
+    for sinal in SINAIS:
+        if (anuncio is not None and sinal in anuncio.sinais and sinal not in do_anuncio and sinal != "ocupado"
+                and not any(s.origem == "anuncio" for s in sinais.get(sinal, []))):
+            anotar(sinal, "anuncio", anuncio.certeza_sinais.get(sinal, "baixa"),
+                   _evidencias(anuncio, anuncio.evidencias_sinais.get(sinal, []), anuncio=True))
 
     if j.fatos.get("ocupacao") == "ocupado" and "ocupado" not in sinais:
         anotar("ocupado", j.origem["ocupacao"], "alta", j.evidencias.get("ocupacao"))

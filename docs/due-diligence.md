@@ -131,8 +131,34 @@ Regras:
   quando faltou ler documento essencial (edital ou matrícula); `verde` só com edital e matrícula lidos e
   nenhum achado `critico` ou `atencao`; `indefinido` quando não há material mínimo para opinar.
 - `gravidade`: `critico` (pode inviabilizar a compra ou o uso pretendido), `atencao` (exige providência
-  ou custo relevante), `info` (contexto), `favoravel` (ponto positivo verificado).
+  ou custo relevante), `info` (contexto), `favoravel` (ponto positivo verificado). O achado leva a gravidade da
+  regra do catálogo, com uma exceção: quando a única base é leitura em tese (regra geral que o edital cita com a
+  lei, meação, transmissão antiga contada pela matrícula), o título começa com "A confirmar:" e a gravidade é no
+  máximo `atencao`. Leitura incerta por outro motivo (documento que não foi reconhecido, matrícula que não
+  confirma o que o edital diz) também sai como "A confirmar:", mas mantém a gravidade da regra.
 - `achados` vêm ordenados por gravidade (critico, atencao, info, favoravel) e, dentro dela, pela ordem do catálogo.
+- **Documento de vários imóveis.** Quando o edital reúne vários lotes ou itens, a leitura procura o do anúncio
+  (pela matrícula, pelos valores, pela área e pelos códigos CCIR e CIB do anúncio) e lê só o trecho dele e as
+  cláusulas gerais. `documentos[].obs` diz o que foi lido ("Reúne 2 itens: foi lido o trecho do Lote 2, que
+  corresponde ao anúncio, além das cláusulas gerais.") e o edital conta como lido. O laudo que trata de mais de
+  um imóvel sem separá-los em itens é lido pelos trechos que citam a matrícula do anúncio e fica marcado em
+  `obs` ("Trata de 2 imóveis sem separá-los em itens..."); os sinais que só aparecem fora desses trechos saem
+  como "A confirmar:". Se o lote não é identificado, ou se o anúncio reúne mais de um item do documento, nenhum
+  dado próprio do imóvel é extraído (matrícula, área, avaliação, ocupação, ônus), os sinais saem como
+  "A confirmar:" e `obs` traz "Traz vários lotes: confira o que se refere a este imóvel."; nesses dois casos o
+  semáforo não pode ser verde. As fichas de pesquisa de mercado do laudo (amostras de outros imóveis) não são
+  analisadas, e `limites` informa as páginas.
+- **Ônus.** `fatos.onus` marca o gravame do próprio processo ("Penhora (Av.2, a deste processo)", "Hipoteca
+  (R.1, em favor do exequente)") e lista a ação de outro credor averbada na matrícula ("Averbação de ação
+  (Av.5)"). O achado `penhoras_multiplas` não é gerado quando os únicos gravames lidos são os do próprio
+  processo; ônus citado só em cláusula de praxe (baixa de penhoras, intimação de credores, hipoteca que garante
+  o parcelamento) não entra na lista.
+- **Avaliação atualizada.** Quando o documento traz o valor original e o atualizado, `fatos.avaliacao` é o
+  atualizado e `fatos.avaliacao_data` é a data da avaliação original, se o documento a informa. O valor
+  original não gera `divergencia_avaliacao` com o laudo.
+- **Vegetação nativa.** Quando um documento ou o anúncio informa que metade ou mais da área é de vegetação
+  nativa, o achado `passivo_ambiental` sai com o título "Vegetação nativa em grande parte da área: confira onde
+  é possível construir" e com o percentual lido em `o_que_vimos`. O texto jurídico continua sendo o da regra.
 - `fatos.processo_origem` (opcional) só existe quando o número do processo foi informado por quem pediu a análise:
   "número do processo informado por quem pediu a análise; não consta do anúncio". Nesse caso o item
   `tribunal_processo` da lista continua `pendente` até o número ser visto no edital.

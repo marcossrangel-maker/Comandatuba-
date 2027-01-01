@@ -122,3 +122,18 @@ def test_ler_texto_divide_por_quebra_de_pagina():
     assert doc.total_paginas == 2 and len(doc.paginas) == 2 and not doc.digitalizado
     assert ler_texto("").erro and ler_texto("  \f \f ").erro
     assert ler_texto("curto demais").digitalizado
+
+
+def test_ligaduras_de_fonte_sao_desfeitas_quando_o_texto_as_marca():
+    # PDFs de tribunal trazem "ti", "tt", "ft" e "fí" como um só caractere de outra escrita
+    lido = ler_texto("Fica feita a in\u019fmação, a \u01a1tulo de o\u0130cios; área na\u019fva. Edital n.\u02da 5, so\u014cware, a\u01a9ach \ufb03.")
+    assert lido.paginas == ["Fica feita a intimação, a título de ofícios; área nativa. Edital n.º 5, software, attach ffi."]
+    # sem a marca, o caractere é letra de verdade e fica como está
+    assert ler_texto("Sr. \u0130smail, edital n.\u02da 5.").paginas == ["Sr. \u0130smail, edital n.º 5."]
+
+
+def test_linha_de_carimbo():
+    from garimpo.dd.pdf import e_carimbo
+    assert e_carimbo("Este documento é cópia do original, assinado digitalmente por FULANO FICTICIO.")
+    assert e_carimbo("Solicitado por: Cartório Fictício - 01/02/2026")
+    assert not e_carimbo("MATRÍCULA Nº 12.345 - LIVRO 2 - REGISTRO GERAL")

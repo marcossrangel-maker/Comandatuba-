@@ -32,8 +32,10 @@ from .catalogo import (RAMOS, Catalogo, checklist_do_imovel, nota_do_ramo, refer
 from .custos import estimar_custos, itens_de_custo
 from .datajud import BASE as BASE_DATAJUD
 from .datajud import CATEGORIAS_DE_ATENCAO, Consulta, descrever_movimento, nao_consultada
-from .extrair import NOME_OMITIDO, Extracao, _INSTITUICAO, _txt, extrair, mascarar_documentos
+from .extrair import (NOME_OMITIDO, VEGETACAO_QUE_LIMITA, Extracao, _DESTE_PROCESSO, _INSTITUICAO, _txt, extrair,
+                      mascarar_documentos)
 from .pdf import DocumentoLido, ler_texto
+from .recorte import Alvo, alvo_do_anuncio
 
 __all__ = ["DocumentoEntrada", "analisar", "numero_do_processo", "MAX_BYTES_RESULTADO"]
 
@@ -62,6 +64,7 @@ _PRECEDENCIA = {
     **{c: _DO_LEILAO for c in (
         "processo", "vara", "comarca", "natureza", "exequente", "executado", "avaliacao", "avaliacao_data",
         "lance_minimo_pct", "comissao_pct", "parcelamento", "debitos", "ocupacao")},
+    "vegetacao_nativa_pct": ("laudo", "edital", "outro", "matricula"),  # uso interno: não vai para "fatos"
 }
 # campos de "fatos", na ordem do contrato
 _CAMPOS_DE_FATOS = (
@@ -240,7 +243,8 @@ def _sem_repetir(itens: Iterable) -> list:
 # Documentos e anúncio
 # --------------------------------------------------------------------------- #
 
-def _ler_documentos(documentos: Iterable[DocumentoEntrada]) -> list[_Doc]:
+def _ler_documentos(documentos: Iterable[DocumentoEntrada], alvo: Optional[Alvo] = None) -> list[_Doc]:
+    """Lê os documentos; ``alvo`` é o imóvel do anúncio, para separar o lote certo num edital de vários."""
     docs: list[_Doc] = []
     quantos: dict[str, int] = {}
     for entrada in documentos or []:
@@ -266,7 +270,7 @@ def _ler_documentos(documentos: Iterable[DocumentoEntrada]) -> list[_Doc]:
             d.motivo = "sem texto suficiente para a leitura automática (provável documento digitalizado)"
             continue
         try:
-            d.extracao = extrair(lido, d.base, titulo=rotulo, url=url)
+            d.extracao = extrair(lido, d.base, titulo=rotulo, url=url, alvo=alvo)
         except Exception as erro:  # documento estranho não derruba a análise
             d.motivo = f"falha na leitura automática ({type(erro).__name__})"
             continue
@@ -277,7 +281,7 @@ def _ler_documentos(documentos: Iterable[DocumentoEntrada]) -> list[_Doc]:
             continue
         d.lido = True
         d.parcial = lido.parcial
-        d.varios_lotes = any("vários lotes" in a for a in d.extracao.avisos)
+        d.varios_lotes = d.extracao.incerto
     return docs
 
 
@@ -440,7 +444,7 @@ def numero_do_processo(imovel: dict, documentos: Iterable[DocumentoEntrada],
 
     Sem nenhum deles, o ``processo_informado`` do pedido, se for um número válido.
     """
-    j = _juntar(_fatos_do_anuncio(imovel), _ler_documentos(documentos))
+    j = _juntar(_fatos_do_anuncio(imovel), _ler_documentos(documentos, alvo_do_anuncio(imovel)))
     _processo_do_pedido(imovel, j, pedido)
     return j.fatos.get("processo")
 
@@ -477,6 +481,14 @@ def _ramo(imovel: dict, j: _Juncao, modalidade: str) -> tuple[Optional[str], Opt
 # Sinais
 # --------------------------------------------------------------------------- #
 
+def _so_gravames_do_processo(extracao: Optional[Extracao]) -> bool:
+    """Os ônus lidos no texto são só os do próprio processo, e nada nele indica outros credores?"""
+    if extracao is None or "penhoras_multiplas" in extracao.sinais:
+        return False
+    onus = extracao.fatos.get("onus") or []
+    return bool(onus) and all(any(d in o for d in _DESTE_PROCESSO) for o in onus)
+
+
 def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Juncao,
             modalidade: str) -> tuple[dict[str, list[_Sinal]], dict[str, str]]:
     """Sinais por fonte e as observações que alguns deles pedem."""
@@ -493,6 +505,8 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
         for sinal in SINAIS:
             if sinal in ex.sinais:
                 # documento não reconhecido pode ser de outra coisa, mas o alerta não é jogado fora
+                # documento que não conta como lido não afirma nada com certeza, nem vale a leitura "em tese"
+                # própria do tipo informado (o texto pode nem ser daquele tipo)
                 certeza = ex.certeza_sinais.get(sinal, "baixa") if d.lido else "baixa"
                 anotar(sinal, d.base if d.lido else "outro", certeza,
                        _evidencias(ex, ex.evidencias_sinais.get(sinal, [])))
@@ -500,6 +514,8 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
     do_anuncio = imovel.get("sinais") if isinstance(imovel.get("sinais"), list) else []
     for sinal in SINAIS:
         if sinal in do_anuncio and sinal not in ("preco_vil_risco", "area_abaixo_fmp"):
+            if sinal == "penhoras_multiplas" and _so_gravames_do_processo(anuncio):
+                continue  # a releitura do anúncio mostra só a penhora e a hipoteca do próprio processo
             evs = []
             if anuncio is not None:
                 evs = _evidencias(anuncio, anuncio.evidencias_sinais.get(sinal, []), anuncio=True)
@@ -507,6 +523,21 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
 
     if j.fatos.get("ocupacao") == "ocupado" and "ocupado" not in sinais:
         anotar("ocupado", j.origem["ocupacao"], "alta", j.evidencias.get("ocupacao"))
+
+    vegetacao, origem = j.fatos.get("vegetacao_nativa_pct"), j.origem.get("vegetacao_nativa_pct")
+    evidencias = j.evidencias.get("vegetacao_nativa_pct")
+    if not vegetacao and anuncio is not None and anuncio.fatos.get("vegetacao_nativa_pct"):
+        vegetacao, origem = anuncio.fatos["vegetacao_nativa_pct"], "anuncio"
+        evidencias = _evidencias(anuncio, anuncio.evidencias.get("vegetacao_nativa_pct", []), anuncio=True)
+    if vegetacao and vegetacao >= VEGETACAO_QUE_LIMITA:
+        if "passivo_ambiental" in sinais:
+            notas["vegetacao_nativa_e_mais"] = "1"  # além da vegetação, o texto cita pendência ambiental
+        sinais.setdefault("passivo_ambiental", []).insert(0, _Sinal(origem, "alta", list(evidencias or [])))
+        quanto = "em toda a área" if vegetacao >= 99.995 else f"em cerca de {_pct(vegetacao)} da área"
+        notas["vegetacao_nativa"] = (
+            f"{_maiuscula(_COM_ARTIGO[origem])} informa vegetação nativa {quanto} do imóvel. Com a área quase toda "
+            "coberta, pode sobrar pouco ou nenhum espaço sem vegetação para a casa: confira no local e no CAR onde "
+            "é possível construir antes de dar o lance.")
 
     _preco_vil(imovel, j, modalidade, sinais, anotar)
     if modalidade == "judicial" and "preco_vil_risco" in do_anuncio and "preco_vil_risco" not in sinais:
@@ -689,6 +720,9 @@ def _achado_de_sinal(catalogo: Catalogo, sinal: str, anotacoes: list[_Sinal], j:
             frase = f"{frase} Ônus identificados: {_lista(averbadas[:6])}.".strip()
     elif sinal == "sem_matricula" and not origens:
         titulo = "Matrícula não identificada"
+    elif sinal == "passivo_ambiental" and "vegetacao_nativa" in notas:
+        titulo = "Vegetação nativa em grande parte da área: confira onde é possível construir"
+        frase = notas["vegetacao_nativa"] + (f" {frase}" if "vegetacao_nativa_e_mais" in notas and frase else "")
 
     if sinal in notas:
         frase = notas[sinal]
@@ -696,7 +730,11 @@ def _achado_de_sinal(catalogo: Catalogo, sinal: str, anotacoes: list[_Sinal], j:
         frase = f"{frase} {notas['nua_propriedade_matricula']}"
     if not frase:
         frase = f"Os dados do imóvel indicam {_MENCAO[sinal]}."
-    return _achado_da_regra(catalogo, regra, titulo, frase, _intercalar(anotacoes))
+    achado = _achado_da_regra(catalogo, regra, titulo, frase, _intercalar(anotacoes))
+    if achado.dados["gravidade"] == "critico" and all(s.certeza == "tese" for s in anotacoes):
+        # regra em tese ou história da matrícula: pede conferência, mas não acende o vermelho
+        achado.dados["gravidade"] = "atencao"
+    return achado
 
 
 def _achados_gerais(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc],
@@ -791,6 +829,10 @@ def _divergencias(catalogo: Catalogo, imovel: dict, j: _Juncao, docs: list[_Doc]
          lambda v: f"lance mínimo de {_pct(v)} da avaliação no 2º leilão"),
     ):
         versoes = por_fonte(campo)
+        if campo == "avaliacao":
+            # o valor original, que o próprio edital atualizou, não diverge do atualizado
+            originais = [v for _, v, _ in j.versoes("avaliacao_original")]
+            versoes = [v for v in versoes if not any(abs(v[1] - o) <= 0.01 * o for o in originais)]
         valores = [v for _, v, _ in versoes]
         if valores and max(valores) - min(valores) > margem * max(valores):
             incluir(ident, "info", titulo, informam(versoes, formato), versoes)
@@ -1007,7 +1049,14 @@ def _documentos(docs: list[_Doc]) -> list[dict]:
             obs = [d.obs.rstrip(".") + "."] if d.obs else []
             if d.parcial:
                 obs.append("Leitura parcial: parte das páginas não tem texto.")
-            if d.varios_lotes:
+            ex = d.extracao
+            if ex is not None and ex.trecho and not ex.incerto:
+                obs.append(f"Reúne {ex.itens} itens: foi lido o trecho do {ex.trecho}, que corresponde ao anúncio, "
+                           "além das cláusulas gerais.")
+            elif ex is not None and ex.trecho:
+                obs.append(f"Trata de {ex.itens} imóveis sem separá-los em itens: os dados próprios vieram dos "
+                           f"trechos que citam a {ex.trecho}; confira no documento.")
+            elif d.varios_lotes:
                 obs.append("Traz vários lotes: confira o que se refere a este imóvel.")
         item = {"tipo": d.tipo, "titulo": d.rotulo, "lido": d.lido, "paginas": d.paginas, "obs": " ".join(obs)}
         if d.url:
@@ -1115,6 +1164,8 @@ def _parecer(semaforo: str, achados: list[dict], docs: list[_Doc], consulta: Con
 
     def curto(a: dict) -> str:
         texto = _EM_POUCAS_PALAVRAS.get(a["id"], a["titulo"].lower())
+        if a["id"] == "passivo_ambiental" and a["titulo"].startswith("Vegetação nativa"):
+            texto = "vegetação nativa em grande parte da área"
         return f"{texto} (a confirmar)" if a["titulo"].startswith("A confirmar:") else texto
 
     sem_ler = [nome for base, nome in (("edital", "edital"), ("matricula", "matrícula"))
@@ -1282,7 +1333,7 @@ def analisar(
     if agora.tzinfo is None:
         agora = agora.replace(tzinfo=BRT)
     consulta = consulta or nao_consultada("consulta não realizada")
-    docs = _ler_documentos(documentos)
+    docs = _ler_documentos(documentos, alvo_do_anuncio(imovel))
     anuncio = _ler_anuncio(imovel)
     do_anuncio = _fatos_do_anuncio(imovel)
     j = _juntar(do_anuncio, docs)

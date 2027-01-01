@@ -18,6 +18,8 @@ from garimpo.modelo import BRT
 from garimpo.rede import ClienteFalso
 from test_dd_datajud import cnj, fonte, resposta
 from test_dd_pdf import pdf_com_texto
+from test_dd_recorte import DOIS_ITENS, DOIS_LOTES, LAUDO_CONJUNTO
+from test_dd_recorte import PROCESSO as PROCESSO_DOS_LOTES
 
 CATALOGO = carregar_catalogo()
 AGORA = datetime(2026, 12, 29, 10, 0, tzinfo=BRT)
@@ -148,8 +150,11 @@ def conferir_contrato(r):
             assert set(ev) <= {"trecho", "fonte", "url"} and 0 < len(ev["trecho"]) <= 240 and ev["fonte"]
         regra = CATALOGO.por_id.get(a["id"])
         if regra:
-            for campo in ("gravidade", "confirmar", "controvertido"):
+            for campo in ("confirmar", "controvertido"):
                 assert a[campo] == regra[campo], (a["id"], campo)
+            # leitura em tese (regra geral citada, história da matrícula) sai no máximo como ponto de atenção
+            em_tese = regra["gravidade"] == "critico" and a["gravidade"] == "atencao" and a["titulo"].startswith("A confirmar:")
+            assert a["gravidade"] == regra["gravidade"] or em_tese, (a["id"], "gravidade")
             assert a["controversia"] == (regra["controversia"] or None)
             assert bool(a["controversia"]) == a["controvertido"]
             # as referências são as da regra que valem para a venda, na ordem do catálogo, sem alteração
@@ -835,3 +840,129 @@ def test_custos_trazem_o_que_falta_confirmar_sem_colchetes():
     assert "confirmar" not in itens["outros"]
     sem_lance = rodar(imovel(pracas=[], lance_min=None), docs=[], consulta=None)["custos"]["itens"]
     assert any(i.get("confirmar") for i in sem_lance) and all("[" not in i["nota"] for i in sem_lance)
+
+
+# --------------------------------------------------------------------------- #
+# Documento de vários imóveis, cláusulas de praxe e leitura em tese
+# --------------------------------------------------------------------------- #
+
+def do_lote_2(**extra):
+    base = dict(matricula="22.222", area_ha=4.84, avaliacao=420000.0, lance_min=357000.0,
+                descricao="Sítio Outono, gleba de terras com 4,84 ha em Atibaia.",
+                pracas=[{"n": 1, "data": "2027-03-04T14:00:00-03:00", "lance_min": 420000.0},
+                        {"n": 2, "data": "2027-03-25T14:00:00-03:00", "lance_min": 357000.0}])
+    base.update(extra)
+    return imovel(**base)
+
+
+def test_edital_de_varios_lotes_e_lido_pelo_lote_do_anuncio():
+    r = rodar(do_lote_2(), docs=[documento("edital", DOIS_LOTES)], consulta=None)
+    conferir_contrato(r)
+    f = r["fatos"]
+    assert f["matricula"] == "22222" and f["area_ha"] == 4.84 and f["avaliacao"] == 420000.0
+    assert f["processo"] == PROCESSO_DOS_LOTES and f["onus"] == ["Penhora (Av.3, a deste processo)"]
+    assert f["ocupacao"] == "desocupado"
+    achados = por_id(r)
+    assert not {"ocupado", "arrendamento", "penhoras_multiplas", "divergencia_area", "divergencia_matricula",
+                "divergencia_avaliacao"} & set(achados)
+    doc = r["documentos"][0]
+    assert doc["lido"] and "Reúne 2 itens: foi lido o trecho do Lote 2" in doc["obs"]
+    assert semaforo(r) == "amarelo" and "matrícula" in r["parecer"]["resumo"]  # só falta a matrícula
+    assert not any("vários lotes" in limite for limite in r["limites"])
+    # o mesmo edital, para o outro lote, mostra os riscos que são dele
+    outro = rodar(do_lote_2(matricula="11.111", area_ha=12.1, avaliacao=950000.0, lance_min=807500.0, pracas=[]),
+                  docs=[documento("edital", DOIS_LOTES)], consulta=None)
+    assert {"ocupado", "arrendamento", "penhoras_multiplas"} <= set(por_id(outro))
+    assert outro["fatos"]["matricula"] == "11111"
+
+
+def test_sem_identificar_o_lote_o_edital_de_varios_lotes_continua_conservador():
+    r = rodar(do_lote_2(matricula="99.999", area_ha=55.0, avaliacao=None, lance_min=None, pracas=[]),
+              docs=[documento("edital", DOIS_LOTES)], consulta=None)
+    conferir_contrato(r)
+    assert "Traz vários lotes" in r["documentos"][0]["obs"]
+    assert r["fatos"].get("matricula") == "99.999" and "onus" not in r["fatos"]  # nada próprio veio do edital
+    assert all(a["titulo"].startswith("A confirmar:") for a in r["achados"]
+               if a["id"] in ("ocupado", "arrendamento", "penhoras_multiplas"))
+    assert semaforo(r) != "verde"
+
+
+def test_clausulas_de_praxe_do_edital_nao_acendem_o_vermelho():
+    im = imovel(matricula="44.444", area_ha=7.26, avaliacao=620000.0, lance_min=434000.0, pracas=[],
+                descricao="Terreno rural com 7,26 ha, denominado Sítio B.")
+    r = rodar(im, docs=[documento("edital", DOIS_ITENS)], consulta=None)
+    conferir_contrato(r)
+    achados = por_id(r)
+    assert not {"fracao_ideal", "ocupado", "direitos_possessorios", "penhoras_multiplas", "nua_propriedade",
+                "divergencia_matricula", "divergencia_avaliacao"} & set(achados)
+    assert not [a for a in r["achados"] if a["gravidade"] == "critico"] and semaforo(r) == "amarelo"
+    assert achados["debitos_arrematante"]["titulo"].startswith("A confirmar:")
+    f = r["fatos"]
+    assert f["matricula"] == "44444" and f["avaliacao"] == 620000.0 and "onus" not in f
+    assert "avaliacao_original" not in f and "vegetacao_nativa_pct" not in f  # uso interno do motor
+
+
+def test_laudo_de_dois_imoveis_sem_itens_fica_marcado():
+    r = rodar(do_lote_2(), docs=[documento("edital", DOIS_LOTES), documento("laudo", LAUDO_CONJUNTO)], consulta=None)
+    conferir_contrato(r)
+    laudo = r["documentos"][1]
+    assert laudo["lido"] and "Trata de 2 imóveis" in laudo["obs"] and "matrícula 22.222" in laudo["obs"]
+    achados = por_id(r)
+    assert not {"ocupado", "arrendamento", "divergencia_area", "divergencia_avaliacao"} & set(achados)
+    # "toda a área é coberta por vegetação nativa" vira ponto de atenção com título próprio
+    ambiental = achados["passivo_ambiental"]
+    assert ambiental["gravidade"] == "atencao"
+    assert ambiental["titulo"] == "Vegetação nativa em grande parte da área: confira onde é possível construir"
+    assert ambiental["o_que_vimos"].startswith("O laudo informa vegetação nativa em toda a área do imóvel.")
+    assert ambiental["evidencias"] and "vegetação nativa" in ambiental["evidencias"][0]["trecho"]
+
+
+def test_vegetacao_nativa_so_vira_achado_quando_cobre_boa_parte_da_area():
+    base = EDITAL_LIMPO + "Conforme o laudo, o imóvel tem aproximadamente {} de área de vegetação nativa.\n"
+    muito = rodar(docs=[documento("edital", base.format("99,54%")), documento("matricula", MATRICULA_LIMPA)])
+    conferir_contrato(muito)
+    achado = por_id(muito)["passivo_ambiental"]
+    assert "em cerca de 99,54% da área" in achado["o_que_vimos"] and achado["titulo"].startswith("Vegetação nativa")
+    assert semaforo(muito) == "amarelo"
+    pouco = rodar(docs=[documento("edital", base.format("30%")), documento("matricula", MATRICULA_LIMPA)])
+    assert "passivo_ambiental" not in por_id(pouco) and semaforo(pouco) == "verde"
+
+
+def test_gravames_do_proprio_processo_nao_viram_outros_credores():
+    onus = ("Ônus e Gravames: R.1 - HIPOTECA em favor de Banco Exemplo S.A. (exequente da presente Ação); "
+            "AV.2 - PENHORA referente aos autos da presente Ação.\n")
+    im = imovel(sinais=["penhoras_multiplas"], descricao="Sítio de 12 hectares em Atibaia. " + onus)
+    r = rodar(im, docs=[documento("edital", EDITAL_LIMPO + onus)], consulta=None)
+    conferir_contrato(r)
+    assert "penhoras_multiplas" not in por_id(r)
+    assert r["fatos"]["onus"] == ["Hipoteca (R.1, em favor do exequente)", "Penhora (Av.2, a deste processo)"]
+    # havendo outro credor no texto, o sinal do anúncio continua valendo
+    outro = onus + "AV.3 - PENHORA em favor de Outro Credor Ltda.\n"
+    r = rodar(imovel(sinais=["penhoras_multiplas"], descricao="Sítio de 12 hectares em Atibaia. " + outro),
+              docs=[documento("edital", EDITAL_LIMPO + outro)], consulta=None)
+    assert por_id(r)["penhoras_multiplas"]["titulo"].startswith("Há indicação")
+
+
+def test_valor_original_que_o_edital_atualizou_nao_diverge_do_laudo():
+    edital = EDITAL_LIMPO.replace("Avaliação: R$ 1.500.000,00 em 10/03/2026.",
+                                  "Imóvel avaliado em R$ 1.400.000,00, em 10/03/2026. Atualizado para R$ 1.500.000,00, em 05/11/2026.")
+    laudo = "LAUDO DE AVALIAÇÃO\nImóvel: Sítio Santa Luzia, matrícula nº 12.345, com 12 hectares.\nValor total de avaliação: R$ 1.400.000,00.\n"
+    r = rodar(docs=[documento("edital", edital), documento("laudo", laudo), documento("matricula", MATRICULA_LIMPA)])
+    conferir_contrato(r)
+    assert r["fatos"]["avaliacao"] == 1500000.0 and r["fatos"]["avaliacao_data"] == "2026-03-10"
+    assert "divergencia_avaliacao" not in por_id(r)
+    # valor diferente do original e do atualizado continua sendo divergência
+    r = rodar(docs=[documento("edital", edital), documento("laudo", laudo.replace("1.400.000,00", "1.100.000,00")),
+                    documento("matricula", MATRICULA_LIMPA)])
+    assert "divergencia_avaliacao" in por_id(r)
+
+
+def test_historia_da_matricula_pede_conferencia_sem_acender_o_vermelho():
+    matricula = MATRICULA_LIMPA + "R.2 - VENDA da fração ideal de 50% do imóvel a Beltrano Ficticio, em 1998.\n"
+    r = rodar(docs=[documento("edital", EDITAL_LIMPO), documento("matricula", matricula)])
+    conferir_contrato(r)
+    fracao = por_id(r)["fracao_ideal"]
+    assert fracao["titulo"].startswith("A confirmar:") and fracao["gravidade"] == "atencao"
+    assert semaforo(r) == "amarelo" and not [a for a in r["achados"] if a["gravidade"] == "critico"]
+    # o edital que afirma a venda de fração ideal continua crítico
+    assert por_id(rodar(docs=[documento("edital", EDITAL_FRACAO)]))["fracao_ideal"]["gravidade"] == "critico"

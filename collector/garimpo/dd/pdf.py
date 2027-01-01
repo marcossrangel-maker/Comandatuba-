@@ -40,9 +40,14 @@ _RE_CARIMBO = re.compile(
     r"este documento (?:e|é) c[oó]pia do original|assinado digitalmente por|assinado eletronicamente por|"
     r"para conferir o original|valide (?:aqui )?este documento|validar (?:o )?documento|"
     r"visualiza[çc][ãa]o disponibilizada|registradores\.onr\.org\.br|assinador\.|protocolado em \d|"
-    r"documento assinado (?:digital|eletronica)mente",
+    r"documento assinado (?:digital|eletronica)mente|^\s*solicitado por\s*:",
     re.I,
 )
+
+
+def e_carimbo(linha: str) -> bool:
+    """A linha é carimbo de assinatura, de conferência ou de emissão, e não texto do documento?"""
+    return bool(_RE_CARIMBO.search(linha))
 
 
 @dataclass
@@ -108,11 +113,29 @@ def _caracteres_uteis(pagina: str, repetidas: set[str]) -> int:
     return total
 
 
+# ligaduras que a fonte junta num só desenho e o PDF devolve como um caractere
+_LIGADURAS = {"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\u02da": "\u00ba"}
+# certas fontes (Calibri, por exemplo) devolvem "ti", "tt" e "ft" como letras de outros alfabetos: "in\u019fma\u00e7\u00e3o"
+# por "intimação". Só se desfaz quando o documento traz as marcas inequívocas desse defeito.
+_MARCAS_DE_LIGADURA = ("\u019f", "\u01a9")
+_LIGADURAS_DE_FONTE = {"\u019f": "ti", "\u01a1": "t\u00ed", "\u01a9": "tt", "\u014c": "ft", "\u0130": "f\u00ed"}
+
+
 def _arrumar(texto: str) -> str:
     texto = unicodedata.normalize("NFC", texto)
-    texto = texto.replace("\ufb01", "fi").replace("\ufb02", "fl").replace("\u00a0", " ").replace("\u00ad", "")
+    for ligadura, letras in _LIGADURAS.items():
+        texto = texto.replace(ligadura, letras)
+    texto = texto.replace("\u00a0", " ").replace("\u00ad", "")
     texto = texto.replace("\r\n", "\n").replace("\r", "\n")
     return re.sub(r"[\x00-\x08\x0b\x0e-\x1f\x7f\ud800-\udfff]", " ", texto)
+
+
+def _desfazer_ligaduras(paginas: list[str]) -> list[str]:
+    """Devolve as páginas com as ligaduras de fonte desfeitas, se o documento tiver esse defeito."""
+    if not any(marca in pagina for pagina in paginas for marca in _MARCAS_DE_LIGADURA):
+        return paginas
+    tabela = str.maketrans(_LIGADURAS_DE_FONTE)
+    return [pagina.translate(tabela) for pagina in paginas]
 
 
 def _medir(doc: DocumentoLido) -> DocumentoLido:
@@ -194,7 +217,7 @@ def ler_pdf(origem: Union[bytes, bytearray, str, Path]) -> DocumentoLido:
         return _falha("PDF corrompido ou ilegível: nenhuma página pôde ser lida", total)
     if len(paginas) < total:
         avisos.append(f"Só as primeiras {len(paginas)} de {total} páginas foram lidas.")
-    doc = _medir(DocumentoLido(paginas=paginas, total_paginas=total, avisos=avisos))
+    doc = _medir(DocumentoLido(paginas=_desfazer_ligaduras(paginas), total_paginas=total, avisos=avisos))
     if doc.parcial and doc.paginas_sem_texto:
         doc.avisos.append(
             f"{len(doc.paginas_sem_texto)} de {total} página(s) sem texto extraível (provável imagem)."
@@ -207,7 +230,7 @@ def ler_texto(texto: str) -> DocumentoLido:
     if not isinstance(texto, str) or not any(ch.isalnum() for ch in texto):
         return _falha("texto vazio")
     cortado = len(texto) > MAX_CARACTERES
-    paginas = _arrumar(texto[:MAX_CARACTERES]).split("\f")
+    paginas = _desfazer_ligaduras(_arrumar(texto[:MAX_CARACTERES]).split("\f"))
     if len(paginas) > 1 and not paginas[-1].strip():
         paginas.pop()  # o pdftotext termina cada página, inclusive a última, com \f
     total = len(paginas)

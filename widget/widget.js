@@ -165,10 +165,12 @@ widget = {
       // Com largura, a conta dos leilões fica à direita, na linha de base da contagem; sem ela, vai sob a contagem enquanto sobra altura para a lista.
       const lado = W >= 250 && n ? conta : "", cr = W - 2 * E - (lado ? 87 : 0);
       const comConta = !lado && n > 0 && H - E - (altoCab(cr, 28, true) + 10) * ctx.fontScale >= 64 * fs;
+      // Com dados velhos a linha da idade tira altura da lista: onde a linha do leilão não caberia inteira, a contagem diminui.
+      const most = n > 0 && velho && H - E - (altoCab(cr, 28, comConta) + 10) * ctx.fontScale < (W < 210 ? 64 : 56) * fs ? 20 : 28;
       corpo = Column(M.fillMaxSize(),
         Row(M.padding({ horizontal: E, top: E }), { verticalAlignment: Alignment.Bottom, horizontalArrangement: Arrangement.spacedBy(12) },
-          cabeca(cr, M.weight(1), 28, comConta), lado ? say(lado, 13, Normal, K.soft, M.padding({ bottom: 4 })) : null),
-        n ? rol(M.weight(1).fillMaxWidth().padding({ top: 4 }), H - E - (altoCab(cr, 28, comConta) + 10) * ctx.fontScale, W, false)
+          cabeca(cr, M.weight(1), most, comConta), lado ? say(lado, 13, Normal, K.soft, M.padding({ bottom: 4 })) : null),
+        n ? rol(M.weight(1).fillMaxWidth().padding({ top: 4 }), H - E - (altoCab(cr, most, comConta) + 10) * ctx.fontScale, W, false)
           : say(aviso, 13, Normal, K.soft, M.weight(1).padding({ horizontal: E, top: 8 }), { maxLines: 3 }));
     } else {
       // Alto e grande: a contagem com a folha do próximo leilão; de 500 de altura em diante, a faixa dos 14 dias; depois a lista.

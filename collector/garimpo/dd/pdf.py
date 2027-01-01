@@ -50,6 +50,37 @@ def e_carimbo(linha: str) -> bool:
     return bool(_RE_CARIMBO.search(linha))
 
 
+# O carimbo que o tribunal ou o cartório imprime em cada página não é texto do documento: traz o número do processo em
+# que a cópia foi juntada e o nome de quem assinou, e, lido no meio de uma frase, passa esses dados ao ato vizinho.
+# Sai só o que tem a forma exata do carimbo; na dúvida, a linha fica.
+_RE_CARIMBO_NO_MEIO = re.compile(
+    r"\s*para conferir o original,? acesse o site \S+,? informe o processo [\d.\-]+ e (?:o )?c[oó]digo \w+\s*\.?|"
+    r"\s*este documento (?:e|é) c[oó]pia do original,? assinado digitalmente por [^\n]{0,200}?"
+    r"(?:protocolado|liberado nos autos) em \d{2}/\d{2}/\d{4} [aà]s \d{2}:\d{2}\s*,?\s*(?:sob o n[uú]mero \w+\s*)?\.?",
+    re.I,
+)
+_RE_LINHA_DE_CARIMBO = re.compile(
+    r"\s*(?:para conferir o original,? acesse\b|este documento (?:e|é) c[oó]pia do original\b|"
+    r"assinado eletronicamente por\s*:|documento assinado (?:digital|eletronica)mente\b|"
+    r"visualiza[çc][ãa]o disponibilizada\b|solicitado por\s*:)",
+    re.I,
+)
+
+
+def _sem_carimbos(pagina: str) -> str:
+    """A página sem as linhas de carimbo (e sem o carimbo colado no fim de uma linha de texto)."""
+    if not _RE_CARIMBO.search(pagina):
+        return pagina
+    linhas = []
+    for linha in pagina.split("\n"):
+        if _RE_CARIMBO.search(linha):
+            linha = _RE_CARIMBO_NO_MEIO.sub("", linha)
+            if not linha.strip() or _RE_LINHA_DE_CARIMBO.match(linha):
+                continue
+        linhas.append(linha)
+    return "\n".join(linhas)
+
+
 @dataclass
 class DocumentoLido:
     """Texto de um documento, página por página.
@@ -217,7 +248,8 @@ def ler_pdf(origem: Union[bytes, bytearray, str, Path]) -> DocumentoLido:
         return _falha("PDF corrompido ou ilegível: nenhuma página pôde ser lida", total)
     if len(paginas) < total:
         avisos.append(f"Só as primeiras {len(paginas)} de {total} páginas foram lidas.")
-    doc = _medir(DocumentoLido(paginas=_desfazer_ligaduras(paginas), total_paginas=total, avisos=avisos))
+    paginas = [_sem_carimbos(pagina) for pagina in _desfazer_ligaduras(paginas)]
+    doc = _medir(DocumentoLido(paginas=paginas, total_paginas=total, avisos=avisos))
     if doc.parcial and doc.paginas_sem_texto:
         doc.avisos.append(
             f"{len(doc.paginas_sem_texto)} de {total} página(s) sem texto extraível (provável imagem)."
@@ -230,7 +262,7 @@ def ler_texto(texto: str) -> DocumentoLido:
     if not isinstance(texto, str) or not any(ch.isalnum() for ch in texto):
         return _falha("texto vazio")
     cortado = len(texto) > MAX_CARACTERES
-    paginas = _desfazer_ligaduras(_arrumar(texto[:MAX_CARACTERES]).split("\f"))
+    paginas = [_sem_carimbos(pagina) for pagina in _desfazer_ligaduras(_arrumar(texto[:MAX_CARACTERES]).split("\f"))]
     if len(paginas) > 1 and not paginas[-1].strip():
         paginas.pop()  # o pdftotext termina cada página, inclusive a última, com \f
     total = len(paginas)

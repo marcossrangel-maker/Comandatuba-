@@ -147,18 +147,86 @@ Regras:
   dado próprio do imóvel é extraído (matrícula, área, avaliação, ocupação, ônus), os sinais saem como
   "A confirmar:" e `obs` traz "Traz vários lotes: confira o que se refere a este imóvel."; nesses dois casos o
   semáforo não pode ser verde. As fichas de pesquisa de mercado do laudo (amostras de outros imóveis) não são
-  analisadas, e `limites` informa as páginas.
+  analisadas, e `limites` informa as páginas. Regras do recorte por imóvel:
+  - a frase que dá a situação de cada lote é dividida por oração, e cada oração fica com o seu lote; se não dá
+    para dividir com segurança, o risco sai como "A confirmar:" para todos os lotes que a frase cita;
+  - "os demais lotes", "os outros" e "os restantes" valem para todos menos os citados na frase ou na anterior; a
+    ressalva ("todos os lotes, exceto o lote 3, estão ocupados") vale para todos menos o ressalvado, e o lote
+    ressalvado recebe o risco como "A confirmar:", porque a ressalva não prova o contrário;
+  - o risco dito de "o imóvel", sem dizer qual, depois do último lote e mesmo sob título geral ("DOS ÔNUS",
+    "VISITAÇÃO"), sai como "A confirmar:" para os outros lotes, com o aviso de trecho sem dono certo; comissão,
+    parcelamento e débitos de praxe continuam cláusula geral;
+  - o confrontante citado com a matrícula e a área dele não é outro imóvel do documento: as divisas (pontos
+    cardeais, frente, fundos, lista sob o título CONFRONTANTES) não apagam o imóvel do anúncio;
+  - a rede de segurança ("Traz vários lotes") dispara também em tabela de matrícula, área e valor e em frase que
+    apresenta dois imóveis lado a lado; não dispara por matrícula citada como reserva legal, compensação,
+    servidão, acesso, vizinho ou unificação;
+  - lotes sem matrícula própria são partes de um imóvel só quando o texto diz que ele é formado, composto ou
+    dividido neles, ou quando as áreas somam a área dada antes;
+  - no laudo, a lista numerada sob título de pesquisa de mercado (pesquisa de mercado, elementos comparativos,
+    dados de mercado) é tratada como amostras quando todos os itens têm bem e preço; uma página pode sair só em
+    parte, e `limites` informa a página. A página de conclusão, a que cita o imóvel avaliado e a que fala do
+    valor de mercado fora de ficha ficam.
+- **Carimbos.** O carimbo que o tribunal ou o cartório imprime em cada página ("Para conferir o original,
+  acesse o site...", "Este documento é cópia do original, assinado digitalmente por...", "Solicitado por:",
+  "Visualização disponibilizada...") sai do texto antes da leitura: o número de processo e o nome de quem
+  assinou não são do documento e, lidos no meio de uma frase, passavam esses dados ao ato vizinho. Só sai a
+  linha que começa pelo carimbo ou o carimbo na forma exata; na dúvida, a linha fica.
+- **Fração ideal.** A venda de parte ideal afirmada pelo documento é `critico`. A penhora de parte ideal com
+  venda do imóvel inteiro na mesma frase (CPC, art. 843) sai no máximo como "A confirmar:", com gravidade
+  `atencao`; com o art. 843 citado e sem percentual, não gera achado. A cláusula de preferência do coproprietário
+  ou do cônjuge, sem percentual e sem dizer que a parte é leiloada, não gera alerta quando cita o art. 843 e vale
+  no máximo como leitura em tese sem ele. A frase com fração que não é do coproprietário e termo de venda nunca
+  fica em tese: vale ao menos como "A confirmar:", com a gravidade da regra.
 - **Ônus.** `fatos.onus` marca o gravame do próprio processo ("Penhora (Av.2, a deste processo)", "Hipoteca
   (R.1, em favor do exequente)") e lista a ação de outro credor averbada na matrícula ("Averbação de ação
   (Av.5)"). O achado `penhoras_multiplas` não é gerado quando os únicos gravames lidos são os do próprio
   processo; ônus citado só em cláusula de praxe (baixa de penhoras, intimação de credores, hipoteca que garante
-  o parcelamento) não entra na lista.
+  o parcelamento) não entra na lista. O sinal de outros credores que o coletor viu no anúncio só é dispensado
+  quando a releitura do texto prova que todos os gravames citados são do próprio processo. Para isso:
+  - o texto tem de estar inteiro: a base guarda só os primeiros 1.500 caracteres da descrição, e reticências em
+    qualquer ponto (também antes de "Alertas da fonte:"), frase que para no meio ou parêntese aberto indicam corte;
+  - cada penhora, hipoteca, ação averbada, arresto, sequestro, bloqueio, caução, penhor, cédula rural ou protesto
+    contra alienação precisa trazer a marca do processo: o número dele (o do edital ou o do anúncio) ou uma fórmula
+    como "destes autos" e "exequente da presente ação", desde que ela qualifique o gravame. Gravame sem marca nenhuma
+    não prova nada;
+  - não pode haver outros credores, outros ônus, concurso de credores ou crédito habilitado;
+  - todo ato numerado (R.3, Av.3, "Registro 3", "Averbações nºs 5 e 6") tem de ser um gravame do processo.
+
+  Não contam a menção negada, a hipótese ("eventual arresto", "caso existam outras penhoras") e a cláusula de praxe
+  (intimação de credores, baixa de penhoras, ordem de pagamento), salvo se a frase afirma que o gravame existe ou diz
+  de quem ele é. Faltando a prova, o achado sai como "A confirmar:" e `o_que_vimos` diz o motivo.
+
+  O corte do texto do anúncio deixa de pesar quando o edital ou a matrícula foi lido por inteiro (sem página
+  ilegível e com o lote identificado) e só mostra gravames do próprio processo: o que o anúncio cortou está no
+  documento. A marca do processo exige que o credor seja o exequente (pelo nome inteiro, não só por "banco" ou
+  "fazenda") ou que a fórmula qualifique o gravame: a hipoteca descrita só pelo nome de outro credor aparece sem
+  a marca e gera `penhoras_multiplas`. "Conversão em penhora do arresto" conta como a penhora, não como arresto
+  de outro credor.
 - **Avaliação atualizada.** Quando o documento traz o valor original e o atualizado, `fatos.avaliacao` é o
-  atualizado e `fatos.avaliacao_data` é a data da avaliação original, se o documento a informa. O valor
-  original não gera `divergencia_avaliacao` com o laudo.
-- **Vegetação nativa.** Quando um documento ou o anúncio informa que metade ou mais da área é de vegetação
-  nativa, o achado `passivo_ambiental` sai com o título "Vegetação nativa em grande parte da área: confira onde
-  é possível construir" e com o percentual lido em `o_que_vimos`. O texto jurídico continua sendo o da regra.
+  atualizado e `fatos.avaliacao_data` é a data da avaliação original, se o documento a informa. A data da
+  atualização nunca é gravada como data da avaliação ("R$ X, atualizado até DD/MM/AAAA" não grava data); quando
+  a avaliação original só informa mês e ano, `avaliacao_data` fica ausente e `limites` diz isso. O valor
+  atualizado só substitui a avaliação quando o complemento de "atualizado" traz data, índice ou a própria
+  avaliação: saldo de contrato, de cédula ou valor "devido a" alguém não entram. O valor original não gera
+  `divergencia_avaliacao` com o laudo ou o anúncio que o repete. O valor escolhido entra sempre na comparação,
+  ainda que a correção tenha sido pequena.
+- **Ocupação.** "Estando o imóvel ocupado por [alguém]" depois de vírgula, no fim da frase, afirma a ocupação;
+  no começo da frase continua condição ("Estando o imóvel ocupado, a desocupação correrá por conta do
+  arrematante"). O bairro ou a vizinhança como sujeito ("região ocupada por famílias") e o imóvel vizinho ou
+  lindeiro não contam como ocupação do imóvel. Depois de "tratando-se de imóvel ocupado", o que a frase afirma
+  em seguida sobre o mesmo tema é lido.
+- **Usufruto.** Quando a matrícula lida não mostra usufruto em vigor, o que outra fonte afirma sai como
+  "A confirmar:"; a menção em tese continua em tese, com a gravidade limitada a `atencao`.
+- **Vegetação nativa.** Quando um documento lido ou o anúncio informa que metade ou mais da área é de vegetação
+  nativa, sai o achado `vegetacao_nativa` (gravidade `atencao`), com o título e o texto jurídico da regra própria.
+  Vale o maior percentual entre as fontes, e `o_que_vimos` cita as demais: "O edital informa vegetação nativa em
+  cerca de 99% da área do imóvel; o laudo, em cerca de 30%.". Abaixo da metade em todas as fontes, não há achado.
+  O achado `passivo_ambiental` e o item `embargos` da lista de verificação tratam só de pendência ambiental
+  (embargo, autuação, passivo); havendo as duas coisas, saem os dois achados. O percentual de uma parte do
+  imóvel (reserva legal, APP) e o do imóvel vizinho não contam como vegetação do imóvel. O que custaria
+  desmatar ("os custos e processos para desmatamento deverão ser computados") e o desmatamento que depende de
+  licença futura não são pendência; o desmatamento já feito com licença vencida, cassada ou não obtida é.
 - `fatos.processo_origem` (opcional) só existe quando o número do processo foi informado por quem pediu a análise:
   "número do processo informado por quem pediu a análise; não consta do anúncio". Nesse caso o item
   `tribunal_processo` da lista continua `pendente` até o número ser visto no edital.
@@ -253,15 +321,20 @@ Campos e convenções:
 - `ramos` (na regra, na referência e no item da lista): lista de `estadual`, `trabalho`, `federal`. Só
   restringe o leilão judicial: o que tem `ramos` não vale para as outras modalidades; no leilão judicial sem
   ramo conhecido, vale (na dúvida, mostra-se tudo). As referências da Lei 6.830/1980 e as Súmulas 121 e 128
-  do STJ estão marcadas com `federal` e os textos dizem que valem "se o processo for execução fiscal".
+  do STJ estão marcadas com `estadual` e `federal`, porque a lei rege a cobrança da dívida ativa da União, dos
+  Estados, do Distrito Federal e dos Municípios (art. 1º) e a execução fiscal estadual e municipal corre na
+  Justiça Estadual; o art. 98 da Lei 8.212/1991 (dívida ativa da União e do INSS) fica só com `federal`. Os
+  textos dizem que valem "se o processo for execução fiscal", e a nota do ramo `estadual` começa por essa
+  condição, porque nem o anúncio nem a leitura dizem se o processo é execução fiscal.
 - `por_que_partes` (nas regras com mais de uma modalidade): o mesmo texto de `por_que_importa` dividido em partes,
   na ordem de leitura. `modalidades` diz a que tipos de venda a parte se aplica; `null` vale para todos. As partes
   unidas por espaço formam exatamente `por_que_importa`. Quem conhece a modalidade do imóvel mostra as partes
   gerais e as dela (em Python, `garimpo.dd.catalogo.texto_da_venda`). Fica o texto inteiro quando a regra não traz
   o campo, quando a modalidade não é conhecida ou quando nenhuma parte vale para ela, o que hoje acontece em
-  `preco_vil_risco` na venda direta e na licitação e, só em `por_que_importa`, em `penhoras_multiplas` fora do
-  leilão judicial (as três frases tratam da arrematação em execução, inclusive a da hipoteca, que vem do
-  Código Civil, art. 1.501). Frases sobre "vendas da Caixa" valem para venda direta e
+  `preco_vil_risco` na venda direta e na licitação. Em `penhoras_multiplas` cada tipo de venda tem frase
+  própria: as da arrematação em execução (inclusive a da hipoteca, do Código Civil, art. 1.501) só no leilão
+  judicial, a do art. 27, §§ 11 e 12, da Lei 9.514/1997 no extrajudicial e a do cancelamento dos registros pelas
+  vias da Lei 6.015/1973 na venda direta e na licitação. Frases sobre "vendas da Caixa" valem para venda direta e
   licitação, e também para o leilão extrajudicial quando a regra lista a referência da Caixa para ele.
 - `o_que_fazer_partes` (opcional): mesmo formato, para `o_que_fazer`. Só existe quando há providência própria de um
   tipo de venda.
@@ -285,28 +358,77 @@ Campos e convenções:
   item da lista, custo ou glossário.
 - Referência nova só entra com `verificado: true` quando a fonte foi vista na pesquisa, com endereço e
   trecho registrados na ficha em `docs/pesquisa/`. Sem isso entra com `verificado: false` e a afirmação
-  correspondente vai para `confirmar`.
+  correspondente vai para `confirmar`. Referência de lei com página no Planalto só entra depois de lida na página
+  oficial e registrada em `docs/pesquisa/conferencia-oficial.json` (ver "Leitura das páginas oficiais", abaixo).
 
 Significado dos marcadores, que a tela sempre mostra:
-- `verificado: true`: o teor foi conferido durante a pesquisa (data em `conferido_em`) em reprodução do
-  texto ou em fonte oficial. O link aponta para a fonte, que deve ser consultada antes de citar.
+- `verificado: true`: o teor foi conferido (data em `conferido_em`) em fonte oficial ou em reprodução do
+  texto. O link aponta para a fonte, que deve ser consultada antes de citar.
 - `verificado: false`: referência "a conferir" (citada de memória ou vista só em parte).
 - `conferencia: "busca"` (opcional, ao lado de `verificado: true` ou `confirmado: true`): o teor foi visto em
-  resultado de busca na internet, em reprodução do texto, sem abrir a página oficial indicada no link. É o caso
-  das referências incluídas ou reconferidas em 30/12/2026 (36 ao todo: fichas de `docs/pesquisa/` e referências
-  escritas em `tools/gerar_regras.py` com `conferencia="busca"`), quando o ambiente de pesquisa não conseguia
-  abrir os sites oficiais. A observação de cada uma diz o que foi exibido literalmente e o que veio só em resumo
-  da busca. A tela mostra o selo "Não conferido na fonte oficial".
-- Estado em 30/12/2026: das 135 referências, 6 continuam `verificado: false` (5 delas usadas em regras):
-  `caixa-debitos-venda-online-licitacao`, `cc-1322`, `cnj-cnn-320g-indisponibilidade`, `cnj-prov-195-2025`,
-  `lei9514-26-par3-4` e `geo-carta-arrematacao`. A observação de cada uma registra o que a busca mostrou e o
-  que falta. Número de julgado visto só em busca não vira jurisprudência do catálogo: aparece em `confirmar`
-  como pista, com o aviso de confirmar no site do tribunal antes de usar.
+  resultado de busca na internet, em reprodução do texto, sem abrir a página oficial indicada no link. A
+  observação de cada uma diz o que foi exibido literalmente e o que veio só em resumo da busca. A tela mostra o
+  selo "Não conferido na fonte oficial". Em 30/12/2026 eram 36; depois da leitura das páginas oficiais, em
+  01/01/2027, restam 6, todas de sites que o ambiente não abre: `caixa-responsabilidade-ambiental`, `cnj-res65-1`,
+  `lei-sp-11331-2002`, `tst-in39-3-XX` e as Súmulas 121 e 128 do STJ.
+- Estado em 01/01/2027: das 162 referências, 129 são dispositivos de lei relidos na página oficial do Planalto;
+  4 continuam `verificado: false` (3 delas usadas em regras): `caixa-debitos-venda-online-licitacao`,
+  `cnj-cnn-320g-indisponibilidade`, `cnj-prov-195-2025` e `geo-carta-arrematacao`. A observação de cada uma
+  registra o que a busca mostrou e o que falta. Número de julgado visto só em busca não vira jurisprudência do
+  catálogo: aparece em `confirmar` como pista, com o aviso de confirmar no site do tribunal antes de usar.
 - Jurisprudência com `confirmado: true` teve tribunal, órgão e número confirmados em pelo menos uma
   fonte; `fonte_oficial: false` avisa que o link é de fonte secundária e que o inteiro teor deve ser
   conferido no site do tribunal. Precedente sem número confirmado não entra como jurisprudência: vira
   item de `confirmar`, com a frase "Número do julgado não localizado: confirme no site do tribunal antes de usar".
 - `controvertido: true`: entendimento disputado ou em evolução, sempre com a linha `controversia`.
+
+### Leitura das páginas oficiais (`docs/pesquisa/conferencia-oficial.json`)
+
+Em 01/01/2027 as 26 páginas do Planalto citadas pelo catálogo foram abertas por inteiro, uma de cada vez, no
+navegador do ambiente (o site não responde a requisição direta), e o texto vigente foi separado do texto riscado.
+Cada dispositivo citado foi relido na redação vigente e comparado com o rótulo e a nota da referência; o que
+divergiu passou por segunda leitura antes de ser corrigido. O arquivo registra:
+
+```json
+{"data": "2027-01-01", "como": "...",
+ "paginas": [{"url": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm", "norma": "Lei 9.514/1997 (...)"}],
+ "referencias": [{"id": "lei9514-27-par1", "pagina": "https://...", "resultado": "corrigida",
+                  "o_que_mudou": "...", "observacao": "...", "ref": "...", "nota": "Resumo: ..."}]}
+```
+
+- `resultado`: `confere` (a nota já dizia o que o texto diz; 74 referências), `corrigida` (rótulo ou nota
+  ajustados; 35) ou `nova` (referência criada a partir da leitura; 20). Nenhuma nota foi contrariada em
+  substância; as correções acrescentam parágrafos, exceções e condições, acertam numeração e separam o que é
+  texto da lei do que é leitura do catálogo.
+- Depois da primeira leitura, os textos finais das regras, da lista de verificação, dos custos e do glossário
+  passaram por conferência independente contra as mesmas páginas (três leituras separadas: processo e
+  arrematação, garantias e venda de bancos, imóvel rural; cada apontamento foi depois submetido a tentativa de
+  refutação). Os 26 apontamentos confirmados foram aplicados: 12 referências novas e correções em cerca de 20
+  regras (execução fiscal de Estado e Município na Justiça Estadual, evicção fora do leilão judicial,
+  constrições sobre o direito do devedor fiduciante, efeito da apelação, débitos de condomínio, locação e
+  arrendamento do imóvel ocupado, terceiro que deu o imóvel em garantia, título da hipoteca, áreas consolidadas
+  do Código Florestal, imóvel rural objeto de ação judicial, preferência do condômino).
+- Para as referências listadas, a leitura oficial prevalece no gerador sobre o estado anterior (das fichas ou
+  das chamadas de `lei()`): o `url` passa a ser o da página lida, a referência fica `verificado: true`, perde
+  `conferencia` e ganha `oficial_em` (a data da leitura). `obs` guarda o que mudou, o link anterior, quando era
+  de outro site, e a anotação da pesquisa anterior.
+- `ref` e `nota` aparecem no arquivo só para as referências vindas das fichas (as fichas ficam como registro da
+  pesquisa e não são reescritas). As referências escritas em `tools/gerar_regras.py` se corrigem lá, e o gerador
+  recusa texto delas neste arquivo, para não haver duas fontes.
+- `oficial_em` fica só em `referencias.json`; `regras.json`, que vai para o app, não o repete. Na tela, a
+  referência relida simplesmente deixa de ter o selo "Não conferido na fonte oficial".
+- Ficaram de fora, por estarem em sites que o ambiente não abre: atos do CNJ, Instrução Normativa do TST,
+  súmulas do STJ, lei estadual de emolumentos e páginas da Caixa. Também não foram lidos, e estão ditos em
+  `confirmar` nas regras: o teor da ADI 4.903 (remissão no art. 4º, IV, da Lei 12.651/2012), o das ações a que
+  a página remete nos arts. 61-A, 67 e 68 da mesma lei (ADC 42 e ADIs 4.901, 4.902 e 4.937) e os atos a que o
+  art. 20 da Lei 9.393/1996 remete. Questões de aplicação sem resposta no texto também ficam em `confirmar`:
+  se os arts. 27, § 7º, e 37-B da Lei 9.514/1997 alcançam o arrendamento rural, se o Registro de Imóveis aplica
+  à carta de arrematação a regra do imóvel rural objeto de ação judicial (Decreto 5.570/2005, art. 2º, I) e se a
+  averbação de indisponibilidade é cancelada com a venda do art. 27, §§ 11 e 12, da Lei 9.514/1997.
+- Ponto sensível registrado na regra `itbi_registro`: a Lei Complementar 227/2026 deu nova redação aos
+  arts. 35 e 41 do CTN e incluiu os §§ 1º a 4º no art. 38 (valor venal como preço à vista em condições normais de
+  mercado, estimado por critérios técnicos e contestável por avaliação contraditória). A regra manda confirmar a
+  redação vigente e como os tribunais aplicam esses parágrafos à arrematação.
 
 ### Lista de verificação (`checklist`)
 
@@ -351,9 +473,9 @@ não como recomendação.
 ### Geração
 
 O catálogo é gerado por `tools/gerar_regras.py` a partir das fichas de verificação em `docs/pesquisa/`
-(cada afirmação com dispositivo, fonte, trecho conferido e observações) e grava também
-`referencias.json`, o banco completo de referências para a análise aprofundada. Nunca edite os dois JSON à
-mão. Depois de gerar, copie `collector/garimpo/dd/regras.json` para `app/data/regras.json`: os testes conferem
+(cada afirmação com dispositivo, fonte, trecho conferido e observações) e do registro da leitura das páginas
+oficiais (`conferencia-oficial.json`), e grava também `referencias.json`, o banco completo de referências para a
+análise aprofundada. Nunca edite os dois JSON à mão. Depois de gerar, copie `collector/garimpo/dd/regras.json` para `app/data/regras.json`: os testes conferem
 que os dois arquivos são idênticos. O gerador para com erro se faltar `em_resumo`, se algo controvertido não
 disser qual é a controvérsia, se as partes não somarem o texto inteiro, se uma frase que nomeia o tipo de venda
 ficar sem marca, se uma pendência vier com colchetes ou se um item da lista apontar dispositivo de

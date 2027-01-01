@@ -245,8 +245,18 @@ _ABREVIATURAS = _enr._ABREVIATURAS | frozenset(
 )
 
 
-# "que se encontra ocupado" não é condição, mas o padrão de hipótese lê todo "se" como tal
-_RE_SE_REFLEXIVO = re.compile(r"(?<![-\w])se(?=\s+(?:encontra|encontram|encontrava|encontravam|acha|acham|achava|achavam)\b)")
+# "que se encontra ocupado" e "quando da vistoria" não são condição, mas o padrão de hipótese lê todo
+# "se" e todo "quando" como tal
+_RE_SE_REFLEXIVO = re.compile(
+    r"(?<![-\w])se(?=\s+(?:encontra|encontram|encontrava|encontravam|acha|acham|achava|achavam)\b)|"
+    r"(?<=\bque\s)se(?=\s+(?:vende|leiloa|aliena|oferta)m?\b)|"
+    r"\bquando(?=\s+d[aeo]\s+(?:(?:sua|nossa|realizacao\s+da|ultima)\s+)?(?:vistoria|visita|diligencia|constatacao|"
+    r"inspecao|pericia|avaliacao)\b)"
+)
+
+
+def _apagar(m: re.Match[str]) -> str:
+    return " " * len(m.group(0))
 
 
 @dataclass(frozen=True)
@@ -254,6 +264,10 @@ class _Frase:
     ini: int
     fim: int
     n: str  # minúsculas, sem acento; mesma posição do original
+
+
+# "EDITAL DE LEILÃO" no topo de todas as páginas é o título; "Documento anexo ao Edital", não
+_RE_TITULO_DO_DOCUMENTO = re.compile(r"(?i)\W*(?:edital\s+(?:de|do|da|para|[úu]nico|judicial|eletr[ôo]nico)\b|laudo\b)")
 
 
 class _Texto:
@@ -267,6 +281,7 @@ class _Texto:
         self.inicios: list[int] = []  # posição em que começa cada página
         fronteiras: set[int] = set()
         cabeca: list[str] = []  # começo do documento sem carimbos, para reconhecer o tipo
+        corpo: list[str] = []  # o mesmo, sem o cabeçalho e o rodapé que se repetem (salvo o próprio título)
         tamanho = tamanho_da_cabeca = 0
         for pagina in doc.paginas:
             self.inicios.append(tamanho)
@@ -283,9 +298,11 @@ class _Texto:
                         continue
                     vistas.add(chave)
                     em_branco = True
-                elif tamanho_da_cabeca < 600 and not e_carimbo(linha):
+                if tamanho_da_cabeca < 600 and not e_carimbo(linha):
                     cabeca.append(linha)
                     tamanho_da_cabeca += len(linha) + 1
+                    if chave not in repetidas or _RE_TITULO_DO_DOCUMENTO.match(linha):
+                        corpo.append(linha)
                 if em_branco or (_RE_INICIO_DE_ITEM.match(linha) and not _RE_PEDE_CONTINUACAO.search(anterior)):
                     fronteiras.add(tamanho)
                 em_branco, anterior = False, linha
@@ -293,6 +310,7 @@ class _Texto:
                 tamanho += len(linha) + 1
         self.orig, self.n = _txt._posicional(mascarar_documentos(" ".join(pedacos)))
         self.cabeca = _txt._posicional(" ".join(cabeca))[1][:600]
+        self.corpo = _txt._posicional(" ".join(corpo))[1][:600]
         self.nomes = _intervalos_de_nomes(self.n, _achar_nomes(self.orig))
         self.frases = self._dividir(fronteiras)
         self._inicios_de_frase = [f.ini for f in self.frases]
@@ -316,7 +334,7 @@ class _Texto:
             while b > a and self.n[b - 1] == " ":
                 b -= 1
             if b > a:
-                frases.append(_Frase(a, b, _RE_SE_REFLEXIVO.sub("  ", self.n[a:b])))
+                frases.append(_Frase(a, b, _RE_SE_REFLEXIVO.sub(_apagar, self.n[a:b])))
             inicio = proximo
         return frases
 
@@ -704,7 +722,10 @@ _RE_PALAVRA_AVALIACAO_DO_LAUDO = re.compile(
     + r"|\bvalor\s+d[oe]\s+(?:imovel|bem|sitio|fazenda|chacara|gleba|propriedade)\b"
 )
 _RE_DATA_DO_LAUDO = re.compile(r"\bdata\s+d[aoe]\s+(?:avaliacao|vistoria|laudo)\s*[:\-]?\s*")
-_RE_ATUALIZADO_DEPOIS = re.compile(r"\s*\(?\s*(?:valor\s+)?(?:ja\s+)?atualizad")
+_RE_MARCA_DE_ATUALIZACAO = re.compile(r"\b(?:atualizad|corrigid)[oa]s?\b")
+# "R$ 560.000,00 (valor já atualizado até...)", "R$ 560.000,00, atualizado até..."
+_RE_ATUALIZADO_DEPOIS = re.compile(
+    r"\s*[,\-]?\s*\(?\s*(?:(?:valor|montante)\s+)?(?:(?:ja|devidamente|monetariamente)\s+)*(?:atualizad|corrigid)[oa]s?\b(?P<resto>[^$;]{0,80})")
 _RE_REAIS = re.compile(r"r\s?\$\s*\d[\d.]*(?:,\d{1,2})?(?:\s*(?:mil|milhao|milhoes)\b)?")
 _RE_DATA = (_txt._RE_DATA_NUM, _txt._RE_DATA_EXTENSO)
 _RE_MES_ANO = re.compile(
@@ -744,7 +765,58 @@ _RE_MONTANTE_DA_FRACAO = re.compile(
 
 
 # "avaliado em R$ 100.000,00, em 10/01/2025. Atualizado para R$ 110.000,00, em 05/06/2026"
-_RE_ATUALIZADO_PARA = re.compile(r"\W*(?:(?:valor|montante)\s+)?atualizad[oa]s?\b[^$.;]{0,60}?(?=r\s?\$)")
+_RE_ATUALIZADO_PARA = re.compile(
+    r"\W*(?:(?:o\s+)?(?:valor|montante)\s+(?P<de>[^$.;:]{0,40}?)\s*)?(?:(?:ja|devidamente|monetariamente)\s+)*(?:atualizad|corrigid)[oa]s?\b"
+    r"(?P<ate>[^$;]{0,90}?)(?=r\s?\$)"
+)
+_NOME_DO_BEM = r"(?:imovel|bem|sitio|fazenda|chacara|gleba|propriedade|terreno)"
+# o que cabe entre "atualizado" e o valor quando se atualiza a própria avaliação; outro complemento ("do contrato",
+# "devido ao banco") mostra que o valor é de outra coisa
+_RE_COMPLEMENTO_DA_ATUALIZACAO = re.compile(
+    rf"\bd[aeo]\s+(?:(?:referid|presente)\w*\s+)?(?:(?:valor\s+d[ao]\s+)?avaliacao|laudo|{_NOME_DO_BEM})(?:\s+(?:avaliad|penhorad|periciad)[oa])?\b|"
+    r"\b(?:pel[oa]s?|segundo|conforme|com\s+base|de\s+acordo|nos\s+termos|mediante)\b[^$;:()]*?(?=\bate\b|\bpara\b|\bem\s+\d|[,:;()]|$)|"
+    r"\b(?:monetariamente|judicialmente|oficialmente|aproximadamente|ate|em|para|desde|de|a\s+partir|a|o|e|sera|importa|corresponde|"
+    r"perfaz|totaliza|resulta|passa|(?:data\s+d[ao]|presente|est[ea])\s+(?:edital|leilao|praca|publicacao)|valor|montante|quantia|total|presente|atual|esta|nesta|data|mes|dia|hoje|cerca|n[oa]|ja|"
+    r"agora|ora|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b|\d[\d./]*"
+)
+
+
+def _atualiza_a_avaliacao(complemento: str) -> bool:
+    """O complemento de "atualizado" só traz data, índice ou a própria avaliação, e não o nome de outra conta?"""
+    if _RE_VALOR_DE_OUTRA_COISA.search(complemento):
+        return False
+    return not re.search(r"[a-z]", _RE_COMPLEMENTO_DA_ATUALIZACAO.sub(" ", complemento))
+
+
+# valor atualizado que não é o da avaliação: a dívida costuma vir logo depois dela no edital
+_RE_VALOR_DE_OUTRA_COISA = re.compile(
+    r"\b(?:dividas?|debitos?|creditos?|execuc(?:ao|oes)|exequend[oa]s?|condenac(?:ao|oes)|causa|iptu|itr|tributos?|"
+    r"impostos?|taxas?|"
+    r"condomini\w+|custas|honorarios|multas?|saldo|financiament\w+|contrat\w+|emprestimos?|mutuo|cedulas?|garantias?|quitacao|"
+    r"remanescente|devid[oa]s?|lances?|parcelas?|caucao|(?:quota|cota)s?|partes?\s+idea(?:l|is)|"
+    r"frac(?:ao|oes))\b"
+)
+# o mesmo, na frase da própria avaliação, em que "execução" pode ser só o processo em que se avaliou
+_RE_DIVIDA_ATUALIZADA = re.compile(
+    r"\b(?:dividas?|debitos?|creditos?|exequend[oa]s?|condenac(?:ao|oes)|iptu|itr|saldo|financiament\w+|contrat\w+|emprestimos?|"
+    r"mutuo|cedulas?|devid[oa]s?)\b|\b(?:valor|"
+    r"montante)\s+(?:atualizado\s+)?da\s+(?:execucao|causa)\b"
+)
+
+
+def _datas_da_avaliacao(t: _Texto, ini: int, fim: int, pos: int, alcance: int = 120) -> list[tuple[int, int, Any]]:
+    """Datas do intervalo que estão perto do valor e não são as do leilão."""
+    return [d for d in _datas(t, ini, fim)
+            if abs(d[0] - pos) <= alcance and not re.search(r"leilao|praca|pregao", t.n[min(d[1], pos):max(d[0], pos)])]
+
+
+def _atualizado_ate(frase: str, fim: int) -> bool:
+    """O valor que termina em ``fim`` é o atualizado ("R$ X, atualizado até 05/2026"), e não o que se atualizou ("para R$ Y")?"""
+    m = _RE_ATUALIZADO_DEPOIS.match(frase, fim)
+    if not m:
+        return False
+    proximo = _RE_REAIS.search(frase, m.end("resto") - len(m.group("resto")), m.end("resto") + 30)
+    return not proximo or not _atualiza_a_avaliacao(frase[m.start("resto"):proximo.start()].replace(")", " "))
 
 
 def _avaliacao(t: _Texto, ex: Extracao) -> None:
@@ -757,8 +829,11 @@ def _avaliacao(t: _Texto, ex: Extracao) -> None:
             # a atualização pode vir na frase seguinte à da avaliação, sem repetir a palavra
             inicio = _RE_ATUALIZADO_PARA.match(frase.n) if ultima and ultima[0] == i - 1 else None
             m = _RE_REAIS.match(frase.n, inicio.end()) if inicio else None
-            valor = _txt.parse_brl(t.orig[frase.ini + m.start():frase.ini + m.end()]) if m else None
-            if valor and valor >= 100:
+            if not m or not all(_atualiza_a_avaliacao(inicio.group(g) or "") for g in ("de", "ate")):
+                continue
+            valor = _txt.parse_brl(t.orig[frase.ini + m.start():frase.ini + m.end()])
+            # correção monetária não reduz: valor menor que o da avaliação é de outra coisa
+            if valor and valor >= 100 and valor >= candidatas[ultima[1]][1]:
                 candidatas[frase.ini + m.start()] = (4, valor, frase)
             continue
         anterior = 0  # fim do valor anterior na mesma frase
@@ -783,9 +858,13 @@ def _avaliacao(t: _Texto, ex: Extracao) -> None:
                 continue
             if de_fracao and _RE_MONTANTE_DA_FRACAO.fullmatch(entre):
                 continue
+            desde = frase.n[max([m.start() - len(desde_o_anterior)] + [c.end() for c in chaves if c.end() <= m.start()]):m.start()]
+            atualizado = _RE_MARCA_DE_ATUALIZACAO.search(desde_o_anterior)
+            if atualizado and _RE_DIVIDA_ATUALIZADA.search(desde):
+                continue
             pontos = 1
             # "atualizada" vale para o valor que vem depois dela, não para o antigo que a antecede
-            if "atualizad" in desde_o_anterior or _RE_ATUALIZADO_DEPOIS.match(frase.n, m.end()):
+            if atualizado or _atualizado_ate(frase.n, m.end()):
                 pontos = 4
             elif re.search(r"valor\s+(?:d[ae]\s+)?avalia|valor\s+total|valor\s+de\s+mercado|avaliad|avalio|avaliamos", contexto):
                 pontos = 2
@@ -797,6 +876,9 @@ def _avaliacao(t: _Texto, ex: Extracao) -> None:
                 pontos += 3
             valor = _txt.parse_brl(t.orig[frase.ini + m.start():frase.ini + m.end()])
             if valor and valor >= 100:
+                original = candidatas[ultima[1]] if pontos == 4 and ultima and ultima[0] >= i - 1 else None
+                if original and original[0] >= 1 and valor < original[1]:
+                    pontos = 1  # valor "atualizado" menor que o original não o substitui
                 candidatas[frase.ini + m.start()] = (pontos, valor, frase)
                 ultima = (i, frase.ini + m.start())
     if not candidatas:
@@ -812,21 +894,23 @@ def _avaliacao(t: _Texto, ex: Extracao) -> None:
             "O documento traz mais de um valor ligado à avaliação; "
             + ("foi usado o atualizado." if pontos == 4 else "confira qual vale.")
         )
-    datas = [d for d in _datas(t, frase.ini, frase.fim)
-             if abs(d[0] - pos) <= 120 and not re.search(r"leilao|praca|pregao", t.n[min(d[1], pos):max(d[0], pos)])]
     # valor atualizado: o original é o que vem logo antes, e a data que conta é a da avaliação original
     antes = [p for p, (pts, v, _) in candidatas.items()
              if pontos == 4 and pts >= 1 and p < pos and pos - p <= 400 and abs(v - valor) > 0.01]
+    fim = frase.fim
     if antes:
-        p0 = max(antes)
-        f0 = candidatas[p0][2]
-        _registrar(ex, "avaliacao_original", candidatas[p0][1], t.evidencia_da_frase(f0, p0 - f0.ini))
-        fim = min(f0.fim, pos) if f0 is frase else f0.fim
-        marca = t.n.find("atualizad", p0, fim)
-        da_original = [d for d in _datas(t, p0, fim if marca < 0 else marca) if d[0] - p0 <= 160]
-        if da_original:
-            datas, pos = da_original[:1], da_original[0][0]
-            frase = f0
+        anterior, pos = pos, max(antes)
+        frase = candidatas[pos][2]
+        _registrar(ex, "avaliacao_original", candidatas[pos][1], t.evidencia_da_frase(frase, pos - frase.ini))
+        na_mesma_frase = frase.ini <= anterior < frase.fim
+        fim = anterior if na_mesma_frase else frase.fim
+    if pontos == 4:
+        # a data que vem depois de "atualizado" é a da correção, e não a da avaliação
+        marca = _RE_MARCA_DE_ATUALIZACAO.search(t.n, pos if antes else frase.ini, fim)
+    else:
+        marca = _RE_MARCA_DE_ATUALIZACAO.search(t.n, pos, fim)
+    fim = marca.start() if marca else fim
+    datas = _datas_da_avaliacao(t, frase.ini, fim, pos, 160 if antes else 120)
     if datas:
         d = min(datas, key=lambda d: abs(d[0] - pos))
         _registrar(ex, "avaliacao_data", d[2].date().isoformat(), t.evidencia(frase.ini, frase.fim, d[0]))
@@ -837,7 +921,7 @@ def _avaliacao(t: _Texto, ex: Extracao) -> None:
             f = t.frase_em(rotulada.start())
             _registrar(ex, "avaliacao_data", proximas[0][2].date().isoformat(),
                        t.evidencia(f.ini, max(f.fim, proximas[0][1]), proximas[0][0]))
-        elif _RE_MES_ANO.search(frase.n):
+        elif _RE_MES_ANO.search(t.n, frase.ini, fim):
             ex.avisar("A data da avaliação só informa mês e ano; não foi registrada como data.")
 
 
@@ -1042,40 +1126,182 @@ _RE_OCUPADO_POR_USO = re.compile(
     r"construc|edificac|capoeira|brejo|varzea|reserva|app\b|area|residencia|chacara|sitio|fazenda|industria|"
     r"comercio|galpo|estrada|represa|lago|acude)"
 )
-_RE_SUJEITO_VIZINHANCA = re.compile(
-    r"\b(?:regiao|entorno|vizinhanca|arredores|bairro|redondezas?|circunvizinhanca|municipio|cidade)\b[^.;:]{0,70}$"
+_REGIAO = r"(?:regiao|entorno|vizinhanca|arredores|bairro|redondezas?|circunvizinhanca|municipio|cidade)\b"
+_DONO_DA_FRASE = r"(?:imove(?:l|is)|bem|sitios?|fazendas?|chacaras?|glebas?|propriedades?|terrenos?|areas?|lotes?|casas?)\b"
+# a região só importa quando é o sujeito ("o bairro é ocupado por chácaras"); no endereço, não
+_RE_REGIAO_COMO_SUJEITO = re.compile(
+    rf"(?:(?:^|[,;:]|\b(?:e|que|enquanto|mas|onde)\b)\W*(?:tod[oa]\s+)?[oa]s?\s+|^\W*(?:n?[oa]s?\s+)?)(?P<regiao>{_REGIAO})")
+_RE_VERBO_ATE_O_TERMO = re.compile(r"\b(?:e|sao|esta|estao|foi|encontra(?:m|-se|m-se)?)\b[^.;:]{0,25}$|^\s*(?:\w+\s+)?$")
+_RE_REGIAO_FEMININA = re.compile(r"regiao|vizinhanca|redondeza|circunvizinhanca|cidade")
+# "em bairro residencial, ocupado por casas": o aposto é do bairro
+_RE_BAIRRO_ANTES = re.compile(rf"\b{_REGIAO}[^,;]{{0,40}},\s*$")
+_RE_POR_CONSTRUCOES = re.compile(r"\s+(?:\w+\s+)?por\s+(?:\w+\s+)?(?:casas|chacaras|sitios|predios|residencias|industrias|condominios|propriedades)\b")
+_BENS = r"(?:imove(?:l|is)|sitios?|fazendas?|chacaras?|glebas?|propriedades?|terrenos?|areas?|lotes?)"
+# "imóvel vizinho ao avaliando" e "sítio lindeiro ao norte" são o do lado; "imóvel vizinho ao parque" pode ser o próprio
+_RE_IMOVEL_VIZINHO = re.compile(
+    rf"\b{_BENS}\s+(?:(?!(?:e|sao|esta|estao|fica|ficam)\b)\w+\s+)?(?:vizinh[oa]s?|lindeir[oa]s?|limitrofes?|confinantes?|confrontantes?)\b"
+    r"(?!\s+(?:a|ao|aos|as|da|do|de|com)\s+(?!(?:(?:referid|presente|mesm|nosso|propri)\w*\s+)?(?:avaliand|avaliad|norte\b|sul\b|leste\b|"
+    rf"oeste\b|direita\b|esquerda\b|montante\b|jusante\b|nascente\b|poente\b|nordeste\b|sudeste\b|sudoeste\b|noroeste\b|lado\b|fundos?\b|{_BENS}(?=\s+(?:avaliad|"
+    r"avaliand|em\s+(?:questao|analise|leilao|tela)|objeto|penhorad|leiload|periciad|vistoriad|descrit|e\b|esta|encontra|tem\b|possui)|"
+    r"\s*(?:[,.;]|$)))))"
+)
+_PESSOA = (
+    r"(?:terceir[oa]s?|executad[oa]s?|devedor\w*|requerid[oa]s?|invasor\w*|posseir\w*|inquilin\w*|locatari\w*|"
+    r"arrendatari\w*|"
+    r"comodatari\w*|parceir[oa]s?|meeir\w*|caseir\w*|famili(?:as?|ares)|morador\w*|herdeir\w*|filh[oa]s?|"
+    r"genitor\w*|espos[oa]|"
+    r"conjuge|parentes?|coproprietari\w*|possuidor\w*|ocupantes?|funcionari\w*|empregad[oa]s?|pessoas?|"
+    r"sem[\s-]terras?|assentad[oa]s?|"
+    r"acampad[oa]s?|empresas?|ltda|eireli|s[./]\s?a)\b"
+)
+_RE_POR_PESSOA = re.compile(
+    rf"\s+(?:\w+\s+){{0,2}}?(?:por|pel[oa]s?)\s+(?:(?:\w+\s+){{0,2}}?{_PESSOA}|(?:[\w./&'-]+\s+){{1,6}}?(?:ltda|"
+    rf"eireli|s[./]\s?a)\b)")
+# quem usa o solo: "lavoura explorada por terceiros", "residência do executado", "indústria X, locatária"
+_RE_PESSOA_NO_USO = re.compile(rf"\b(?:{_PESSOA}|proprietari[oa]s?\b)")
+_RE_SEM_LIGACAO = re.compile(
+    r"\b(?:sem|nao|nem|livre)\b[^,;]{0,40}$|\b(?:conforme|segundo|inform\w+|declar\w+|relat\w+|intim\w+|"
+    r"cientific\w+)\b[^;]{0,50}$")
+# "IMÓVEL OCUPADO:" como título de cláusula: o resto trata do que fazer, e não de quem está no imóvel
+_RE_PROVIDENCIA = re.compile(
+    r"\b(?:desocup|imiss|imitid|providenc|responsab|arrematant|adquirent|comprador|mandado|despej|reintegr|"
+    r"medidas?\b|por\s+conta\b)")
+_RE_SEM_RESPOSTA = re.compile(
+    r"\W*(?:$|(?:nao|nada|sem|nenhum\w*|desconhec\w*|ignorad\w*|prejudicad\w*|verificar|consultar|a\s+(?:verificar|"
+    r"confirmar|apurar)|"
+    r"n/\s?[acid])(?![\w]))")
+_RE_QUEM_ESTA = re.compile(
+    rf"\b(?:resid(?:e|em|indo)|mora|moram|morando|habita|habitam|vive|vivem)\b|^\W*(?:(?:o|a|os|as|um|uma|por|"
+    rf"pel[oa]s?)\s+)?(?:\w+\s+)?{_PESSOA}|"
+    rf"\b(?:ocupad[oa]s?|(?:na|sob\s+a|em)\s+posse)\s+(?:por|pel[oa]s?|d[eoa]s?)\s+(?:\w+\s+)?{_PESSOA}"
 )
 
 
-def _termo_de_ocupacao(n: str) -> tuple[Optional[re.Match[str]], str]:
-    """Primeiro termo da frase que fala da ocupação do imóvel, e a frase sem os que não falam."""
-    pos = 0
-    while True:
-        m = _RE_TERMO_DE_OCUPACAO.search(n, pos)
-        if not m:
-            return None, n
-        titulo = re.match(r"\s*:(?!\s*(?:sim\b|pel[oa]s?\b|por\b))", n[m.end():m.end() + 12])  # "IMÓVEL OCUPADO: a desocupação será..."
-        fora = (titulo or _RE_OCUPADO_POR_USO.match(n, m.end())
-                or (m.group(0).startswith("ocupad") and _RE_SUJEITO_VIZINHANCA.search(n[:m.start()])))
-        if not fora:
-            return m, n
-        n = n[:m.start()] + " " * (m.end() - m.start()) + n[m.end():]
-        pos = m.end()
+def _titulo_de_clausula(resto: str) -> bool:
+    """O que vem depois de "IMÓVEL OCUPADO:" é cláusula (ou resposta em branco), e não afirmação?"""
+    if re.match(r"\s*(?:sim\b|pel[oa]s?\b|por\b)", resto):
+        return False
+    if _RE_SEM_RESPOSTA.match(resto):
+        return True
+    clausula = _RE_PROVIDENCIA.search(resto) or _RE_OCUPACAO_GENERICA.search(resto[:60]) or _enr._RE_HIPOTESE.search(resto[:60])
+    quem = _RE_QUEM_ESTA.search(resto)
+    return bool(clausula) and not (quem and not _RE_SOB_CONDICAO.search(resto[:quem.start()]))
+
+
+def _nomeia_pessoa(trecho: str, nomes: Iterable[tuple[int, int]] = ()) -> bool:
+    """O trecho que segue "ocupado por ..." liga o uso do solo a alguém?"""
+    achados = [m.start() for m in _RE_PESSOA_NO_USO.finditer(trecho[:160])] + [a for a, _ in nomes if 0 <= a < 160]
+    return any(";" not in trecho[:p] and not _RE_SEM_LIGACAO.search(trecho[:p]) for p in achados)
+
+
+# "o imóvel é vizinho de sítio [ocupado por posseiros]"
+_RE_AO_LADO_DE = re.compile(
+    rf"\b(?:vizinh|lindeir|confront|confin|limitrof)\w*\s+(?:a|ao|de|do|da|com)\s+(?:(?:um|uma|o|a|outr[oa])\s+)?{_BENS}\s*$")
+
+
+def _e_do_vizinho(antes: str) -> bool:
+    """O que vem antes do termo de ocupação tem por sujeito o imóvel do lado?"""
+    if _RE_AO_LADO_DE.search(antes):
+        return True
+    mencoes = list(_RE_IMOVEL_VIZINHO.finditer(antes))
+    if not mencoes:
+        return False
+    vizinho, entre = mencoes[-1], antes[mencoes[-1].end():]
+    if re.search(rf";|\b(?:o|a|este|esta|no|na)\s+{_DONO_DA_FRASE}|\b(?:e|como|quanto)\s+[oa]\s+avalia[dn]", entre):
+        return False
+    # "o imóvel e a área vizinha estão ocupados": o sujeito são os dois
+    if re.search(r"\b(?:estao|sao|encontram)\b", entre) and re.search(
+            rf"{_DONO_DA_FRASE}[^,;]{{0,40}}\be\s+(?:[oa]s?\s+)?$", antes[:vizinho.start()]):
+        return False
+    if "," not in entre:
+        return len(entre) <= 60
+    if re.fullmatch(r"\s*,\s*(?:que\s+(?:esta|(?:se\s+)?encontra(?:-se)?)\s+)?(?:atualmente\s+)?", entre):
+        return True  # "o imóvel vizinho, ocupado por invasores, não interfere"
+    # "o sítio vizinho, ao norte, está ocupado": o aposto não muda o sujeito que abre a frase
+    return entre.count(",") == 2 and bool(re.fullmatch(r"\W*(?:[oa]s?\s+)?", antes[:vizinho.start()]))
+
+
+def _e_da_regiao(antes: str, termo: str, por_pessoa: Optional[re.Match[str]]) -> bool:
+    """O sujeito de "ocupado" é o bairro ou a vizinhança, e não o imóvel que fica nele?
+
+    "Ocupado pelo executado" nunca é do bairro; "ocupado por famílias" pode ser, se o bairro é o sujeito.
+    """
+    sujeitos = list(_RE_REGIAO_COMO_SUJEITO.finditer(antes))
+    if not sujeitos or por_pessoa and re.search(r"\bpel[oa]s?\b", por_pessoa.group(0)):
+        return False
+    sujeito, entre = sujeitos[-1], antes[sujeitos[-1].end():]
+    if bool(_RE_REGIAO_FEMININA.match(sujeito.group("regiao"))) != (termo.rstrip("s")[-1] == "a"):
+        return False
+    # "a região do imóvel é ocupada" ainda é a região; "a região é boa e o imóvel está ocupado", não
+    entre = re.sub(rf"\bd[oa]\s+(?:\w+\s+)?{_DONO_DA_FRASE}", " ", entre)
+    return not re.search(rf"[;:]|\b{_DONO_DA_FRASE}", entre) and bool(_RE_VERBO_ATE_O_TERMO.search(entre))
+
+
+def _termo_de_ocupacao(n: str, seguinte: str = "", nomes: Iterable[tuple[int, int]] = ()) -> tuple[Optional[re.Match[str]], str]:
+    """Primeiro termo da frase que fala da ocupação do imóvel, e a frase sem os que não falam.
+
+    ``seguinte`` é a frase que vem depois, para o título que termina nos dois-pontos; ``nomes``, as
+    posições dos nomes de pessoa na frase.
+    """
+    primeiro = None
+    for m in _RE_TERMO_DE_OCUPACAO.finditer(n):
+        # tabela sem pontuação vira uma frase enorme: basta o que está perto do termo
+        antes, depois = n[max(0, m.start() - 1500):m.start()], n[m.end():m.end() + 1500]
+        dois_pontos = re.match(r"\s*:", depois)
+        por_pessoa = _RE_POR_PESSOA.match(depois)
+        fora = (
+            bool(dois_pontos) and _titulo_de_clausula(depois[dois_pontos.end():].strip() or seguinte)
+            or bool(_RE_OCUPADO_POR_USO.match(depois)) and not _nomeia_pessoa(depois, [(a - m.end(), b) for a, b in nomes])
+            or bool(_RE_BAIRRO_ANTES.search(antes) and _RE_POR_CONSTRUCOES.match(depois)) and not _nomeia_pessoa(depois)
+            or _e_do_vizinho(antes)
+            or m.group(0).startswith(("ocupad", "habitad")) and _e_da_regiao(antes, re.match(r"\w+", n[m.start():]).group(0), por_pessoa)
+        )
+        if fora:
+            n = n[:m.start()] + " " * (m.end() - m.start()) + n[m.end():]
+        else:
+            primeiro = primeiro or m
+    return primeiro, n
+
+
+# a oração principal diz como o imóvel está, e não só o que fazer com quem o ocupa
+_RE_OCUPACAO_AFIRMADA = re.compile(
+    rf"\b(?:esta|estao|encontra\w*|acha\w*|permanece\w*|e|possui|ha|existem?|constat\w+|verific\w+)(?:-se)?\s+(?:se\s+)?(?:\w+\s+){{0,2}}?"
+    rf"(?:{_RE_TERMO_DE_OCUPACAO.pattern})|\bocupad[oa]s?\s+(?:\w+\s+)?(?:por|pel[oa]s?)\b")
+
+
+# "o acesso é bom, estando o imóvel ocupado pelo executado" afirma; "Estando o imóvel ocupado, ..." é condição
+_RE_ESTANDO_OCUPADO = re.compile(
+    rf"(?<=[a-z0-9)], )estando(?=\s+[^,;:]{{0,60}}?\bocupad[oa]s?{_RE_POR_PESSOA.pattern})")
 
 
 def _ocupacao(t: _Texto, ex: Extracao) -> None:
     achados: dict[str, list[tuple[_Frase, int]]] = {}
+    em_hipotese: list[tuple[_Frase, int]] = []  # "tratando-se de imóvel ocupado pelo executado"
     praxe = False
-    for frase in t.frases:
-        m, n = _termo_de_ocupacao(frase.n)
+    for i, frase in enumerate(t.frases):
+        nomes = [(a - frase.ini, b - frase.ini) for a, b in t.nomes if frase.ini <= a < frase.fim]
+        m, n = _termo_de_ocupacao(frase.n, t.frases[i + 1].n if i + 1 < len(t.frases) else "", nomes)
         if not m:
             praxe = praxe or bool(_RE_DESOCUPACAO_DE_PRAXE.search(frase.n))
             continue
         generica = _RE_OCUPACAO_GENERICA.search(n)
         if (generica and generica.start() < m.start() + 20) or _RE_GENERICA.search(n[max(0, m.start() - 60):m.start()]) or _enr._RE_HIPOTESE.search(n[max(0, m.start() - 100):m.start()]):
             continue
+        while m and _oracao_do_tratando_se(n, m.start()):
+            if m.group(0).startswith("ocupad") and _RE_POR_PESSOA.match(n, m.end()):
+                em_hipotese.append((frase, m.start()))
+            # "tratando-se de imóvel ocupado, informa-se que o sítio está ocupado pelo executado": vale a menção seguinte
+            n = n[:m.start()] + " " * (m.end() - m.start()) + n[m.end():]
+            m = _RE_TERMO_DE_OCUPACAO.search(n, m.end())
+            principal = re.match(r"[^,;:]*", n[m.end():]).group(0) if m else ""
+            if m and not _RE_OCUPACAO_AFIRMADA.search(n[max(0, m.start() - 60):m.end()] + principal):
+                m = None
+        if not m:
+            continue
         presente = re.sub(r"\bencontrava(-se)?\b", r"encontra\1", n)
+        presente = re.sub(r"(?<=[a-z])-se\b", "", presente)  # "encontra-se", "informa-se": não é o "se" da condição
         presente = re.sub(r"\b(?:se\s+)?(?:estava|achava(?:-se)?)\b", "esta", presente)
+        presente = _RE_ESTANDO_OCUPADO.sub("esta", presente)
         # "não possui ocupantes": texto.detectar_ocupacao só enxerga o "possui ocupantes"
         presente = _RE_SEM_OCUPANTES.sub("sem ocupantes", presente)
         estado = _txt.detectar_ocupacao(presente)
@@ -1087,6 +1313,9 @@ def _ocupacao(t: _Texto, ex: Extracao) -> None:
         ex.sinais.add("ocupado")
         ex.evidencias_sinais["ocupado"] = evs
         ex.certeza_sinais["ocupado"] = "baixa"
+        return
+    if not achados and em_hipotese:
+        _anotar_sinal(ex, "ocupado", "baixa", [t.evidencia_da_frase(f, p) for f, p in em_hipotese[:MAX_EVIDENCIAS]])
         return
     if not achados:
         if praxe:
@@ -1143,7 +1372,8 @@ _VEGETACAO_NATIVA = r"(?:vegetacao|mata|floresta|cobertura\s+(?:vegetal|floresta
 _RE_PCT_DE_VEGETACAO = (
     re.compile(
         rf"(?<![\d.,])(?P<pct>\d{{1,3}}(?:[.,]\d+)?)\s*%\s*(?:\([^)]*\)\s*)?(?:d[aeo]\s+)?(?:sua\s+)?(?:area\s+)?"
-        rf"(?:total\s+)?(?:(?:e|esta|sao|estao)\s+)?(?:de\s+|com\s+|em\s+|(?:cobert|compost|ocupad|constituid)[ao]s?\s+"
+        rf"(?:total\s+)?(?:d[oa]\s+)?(?:(?:referid|presente)\w*\s+)?(?:(?:imovel|sitio|fazenda|chacara|gleba|propriedade|terreno)\s+)?"
+        rf"(?:(?:e|esta|sao|estao)\s+)?(?:de\s+|com\s+|em\s+|(?:cobert|compost|ocupad|constituid)[ao]s?\s+"
         rf"(?:por|de|com)\s+)?(?:area\s+de\s+)?{_VEGETACAO_NATIVA}"),
     re.compile(
         rf"{_VEGETACAO_NATIVA}\s+(?:em|de|correspondente\s+a|equivalente\s+a|ocupa(?:ndo)?|cobr(?:e|indo))\s+"
@@ -1156,21 +1386,94 @@ _RE_TODA_EM_VEGETACAO = re.compile(
 VEGETACAO_QUE_LIMITA = 50.0  # a partir deste percentual a vegetação nativa vira ponto de atenção
 
 
+# de que é o percentual: o próprio imóvel, outra coisa (vizinho, município, amostra) ou uma parte dele
+_RE_DO_PROPRIO_IMOVEL = re.compile(
+    r"(?:^\W*|\b(?:n?[oa]|est[ea]|nest[ea])\s+(?:\w+\s+)?)(?:imovel|bem|sitio|fazenda|chacara|gleba|propriedade|"
+    r"terreno)\b(?!\s+(?:\w+\s+)?(?:vizinh|lindeir|limitrof|confinant|paradigma|ofertad|pesquisad|comparativ))|\barea\s+total\b|\b[oa]\s+avaliand[oa]\b"
+)
+# depois do percentual, diz de quem ele é: "70% de vegetação nativa no imóvel"
+_RE_DEPOIS_DO_PROPRIO_IMOVEL = re.compile(
+    r"\s*(?:\([^)]*\)\s*)?(?:d[oa]|n[oa])\s+(?:area\s+(?:total\s+)?d[oa]\s+)?(?:(?:referid|presente)\w*\s+)?"
+    r"(?:imovel|bem|sitio|fazenda|chacara|gleba|propriedade|terreno)\b"
+    r"(?!\s+(?:\w+\s+)?(?:vizinh|lindeir|limitrof|confinant))")
+_RE_DE_OUTRA_COISA = re.compile(
+    r"(?:^|[,;:]|\b(?:e|que|enquanto|mas)\b)\W*(?:n?[oa]s?\s+)(?:vizinh[oa]s?|lindeir[oa]s?|confrontantes?)\b|"
+    r"\b(?:amostras?|paradigmas?|comparativ[oa]s?|elementos?\s+(?:de\s+pesquisa|n?[º.o]*\s*\d)|ofertad[oa]s?|"
+    r"pesquisad[oa]s?)\b|\barea\s+(?:restante|dos\s+fundos)\b|"
+    r"(?:^|[,;:]|\b(?:e|que|enquanto|mas)\b)\W*[oa]\s+(?:bacia|bioma|estado\s+de)\b|^\W*n[oa]\s+(?:bacia|bioma|estado)\b"
+)
+# uma parte do imóvel: o percentual só é dela quando ela é o sujeito ("da reserva legal, 90%...") ou quando
+# o percentual a qualifica ("possui APP com 90%..."); em "possui reserva legal e 85% de mata nativa", não
+_RE_PARTE_DO_IMOVEL = re.compile(
+    r"\b(?P<area>areas?\s+(?:de|da|das|destinada\s+a)\s+)?(?:reservas?\s+(?:legal|florestal|legais)|preservacao\s+permanente|apps?\b|"
+    r"mata\s+ciliar|faixas?\s+de\s+servidao|faixas?\b|servidao\b)"
+)
+_RE_ABRE_COM_A_PARTE = re.compile(
+    r"(?:(?:^|[;:])\W*(?:(?:(?:tod)?[oa]s?|d[aeo]s?|n[ao]s?|sua|dentro\s+d[ao])\s+){0,3}|"
+    r"(?:,|\b(?:e|que|enquanto|mas)\b)\W*(?:tod[oa]\s+)?(?:as?|os?|d[ao]s?|n[ao]s?|sua)\s+)$"
+)
+_RE_QUALIFICA_A_PARTE = re.compile(r"^[^,;]{0,60}?\b(?:com|compost[ao]|cobert[ao]|formad[ao]|constituid[ao]|que|cuj[ao]|onde)\b[^,;]{0,40}$")
+_RE_NOVO_ITEM = re.compile(r"(?:,|\be)\s+(?:(?:cerca\s+de|aproximadamente|outros|os|mais|ha|tem|possui|com)\s+)*$")
+_RE_SUJEITO_DE_FORA = re.compile(
+    rf"(?:^|[,;:]|\be\b|\benquanto\b|\bque\b)\W*(?:tod[oa]\s+)?(?:o|a|os|as)\s+{_REGIAO}|"
+    rf"^\W*(?:em\s+)?(?:n[oa]s?\s+)?{_REGIAO}|"
+    rf"\barea\s+d[oa]\s+{_REGIAO}|\bmedia\s+d[oa]\s+{_REGIAO}"
+)
+_RE_DEPOIS_DE_OUTRA_COISA = re.compile(
+    rf"\s*(?:\([^)]*\)\s*)?(?:d[oa]s?|n[oa]s?)\s+(?:area\s+(?:total\s+)?d[oa]\s+)?(?:{_REGIAO}|estado\b|bacia\b|"
+    rf"reserva\s+(?:legal|florestal)|"
+    r"area\s+de\s+(?:preservacao|reserva)|app\b|faixa\b|(?:imovel|sitio|propriedade|fazenda|area)\s+(?:vizinh|"
+    r"lindeir|limitrof))"
+)
+_RE_TITULO_DE_AMOSTRA = re.compile(r"^\W*(?:amostras?|paradigmas?|elementos?|comparativos?|ofertas?)\b")
+
+
+def _vegetacao_de_outra_coisa(frase: str, m: re.Match[str], anterior: str) -> bool:
+    """O percentual é do vizinho, do município, de uma amostra do laudo ou só de uma parte do imóvel?"""
+    if _RE_DEPOIS_DE_OUTRA_COISA.match(frase, m.end()) or _percentual_de_uma_parte(frase, m):
+        return True
+    if _RE_DEPOIS_DO_PROPRIO_IMOVEL.match(frase, m.end()):
+        return False
+    ate = frase[:m.end()]
+    proprio = max((x.end() for x in _RE_DO_PROPRIO_IMOVEL.finditer(ate)), default=-1)
+    alheio = [x.end() for padrao in (_RE_DE_OUTRA_COISA, _RE_SUJEITO_DE_FORA, _RE_IMOVEL_VIZINHO) for x in padrao.finditer(ate)]
+    if alheio:
+        return max(alheio) > proprio
+    # "Amostra 2: Fazenda X. Possui 90% de mata nativa": a frase continua a falar da amostra
+    return proprio < 0 and bool(_RE_TITULO_DE_AMOSTRA.match(anterior))
+
+
+def _percentual_de_uma_parte(frase: str, m: re.Match[str]) -> bool:
+    """O percentual é da reserva legal, da APP ou de uma faixa, e não do imóvel?"""
+    partes = list(_RE_PARTE_DO_IMOVEL.finditer(frase, 0, m.end()))
+    if not partes:
+        return False
+    parte = partes[-1]
+    if parte.start() >= m.start():
+        # "toda a área de preservação permanente é composta": a própria área é a parte
+        return bool(parte.group("area") and re.fullmatch(r"(?:toda\s+a|totalidade\s+da)\s+", frase[m.start():parte.start()]))
+    entre = frase[parte.end():m.start()]
+    if _RE_DO_PROPRIO_IMOVEL.search(" " + entre):
+        return False
+    if _RE_ABRE_COM_A_PARTE.search(frase[:parte.start()]):
+        # "reserva legal averbada, e 85% de mata nativa": outro item, a não ser que a parte venha com artigo
+        return not (_RE_NOVO_ITEM.search(entre) and not re.search(r"\b(?:[oa]s?|d[ao]s?|n[ao]s?|sua)\s+$", frase[:parte.start()]))
+    return bool(_RE_QUALIFICA_A_PARTE.search(entre)) and not _RE_NOVO_ITEM.search(entre)
+
+
 def _vegetacao_nativa(t: _Texto, ex: Extracao) -> None:
     """Percentual do imóvel coberto por vegetação nativa, quando o documento o declara."""
     achados: list[tuple[float, Evidencia]] = []
-    for frase in t.frases:
-        for padrao in _RE_PCT_DE_VEGETACAO:
-            m = padrao.search(frase.n)
-            if m and not _enr._negado(frase.n, m.start()) and not _RE_GENERICA.search(frase.n[:m.start()]):
-                pct = _txt.parse_numero_br(m.group("pct"))
+    for i, frase in enumerate(t.frases):
+        anterior = t.frases[i - 1].n if i else ""
+        for padrao in (*_RE_PCT_DE_VEGETACAO, _RE_TODA_EM_VEGETACAO):
+            for m in padrao.finditer(frase.n):
+                if (_enr._negado(frase.n, m.start()) or _RE_GENERICA.search(frase.n[:m.start()])
+                        or _vegetacao_de_outra_coisa(frase.n, m, anterior)):
+                    continue
+                pct = 100.0 if padrao is _RE_TODA_EM_VEGETACAO else _txt.parse_numero_br(m.group("pct"))
                 if pct and 0 < pct <= 100:
                     achados.append((float(pct), t.evidencia_da_frase(frase, m.start())))
-                break
-        else:
-            m = _RE_TODA_EM_VEGETACAO.search(frase.n)
-            if m and not _enr._negado(frase.n, m.start()) and not _RE_GENERICA.search(frase.n[:m.start()]):
-                achados.append((100.0, t.evidencia_da_frase(frase, m.start())))
     if not achados:
         return
     maior = max(pct for pct, _ in achados)
@@ -1190,13 +1493,45 @@ _RE_VERIFICAR = re.compile(
 _RE_GENERICA = re.compile(
     r"(?<![-\w])(?:caso|nos\s+casos|na\s+hipotese|nas\s+hipoteses|se\s+houver|havendo|porventura|acaso|eventual\w*|"
     r"eventuais|na\s+eventualidade|quando\s+for|quando\s+(?:houver|existir|se\s+tratar)|se\s+for\s+o\s+caso|"
-    r"se\s+existente\w*|(?:em\s+se\s+)?tratando-?\s?se\s+de|em\s+se\s+tratando\s+de|se\s+se\s+tratar\s+de|"
+    r"se\s+existente\w*|se\s+se\s+tratar\s+de|"
     r"pode(?:ra|rao|m)?\s+(?:estar|haver|existir|ter|ser)|possivelmente|provavelmente)(?![-\w])"
 )
+# "tratando-se de X, ..." supõe X (ou o dá como causa) só até a vírgula que fecha a oração; o que a oração
+# principal diz depois dela é afirmação
+_RE_TRATANDO_SE = re.compile(r"(?<![-\w])(?:em\s+se\s+tratando|(?:em\s+se\s+)?tratando-?\s?se)\s+d[eoa]s?\b")
+_RE_FECHA_ORACAO = re.compile(r"[;:]|,(?!\d)")
+_BEM_DO_LEILAO = r"(?:(?:referid|descrit|mencionad|citad|presente)\w*\s+)?(?:imovel|bem|sitio|fazenda|chacara|gleba|propriedade|terreno|area)\b"
+# dado que só cabe ao objeto deste leilão: percentual, ato, número de processo, titular, prazo, órgão que embargou
+_RE_DADO_CONCRETO = re.compile(
+    r"\d\s*%|\bpor\s+cento\b|(?<![\d/.])\d{1,2}/\d{1,3}(?![\d/])|\b(?:metade|um\s+terco|dois\s+tercos|um\s+quarto)\b|"
+    r"(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}\b|\d{7}-\d{2}|\b(?:executad|devedor)\w*|\bem\s+(?:favor|"
+    r"nome)\s+d[eoa]s?\b|"
+    r"\bate\s+(?:[\w/]+\s+){0,4}?(?:\d{2}/)*20\d{2}\b|\b(?:ibama|cetesb)\b"
+)
+_RE_BEM_DETERMINADO = re.compile(r"\b(?:[oa]|[dn][oa])\s+" + _BEM_DO_LEILAO)
+# verbo ou fórmula que afirma a existência do gravame ou da situação
+_RE_AFIRMA = re.compile(
+    r"\b(?:consta\w*|ha|existem?|pesa\w*|recai\w*|incide\w*|possui|tem|esta|estao|encontra\w*|acha|permanece|"
+    r"gravad\w*|onerad\w*|averb\w*|registr\w*|instituid\w*|constituid\w*)\b"
+)
+
+
+def _oracao_do_tratando_se(frase: str, pos: int) -> str:
+    """A oração "tratando-se de ..." em que a menção está; vazio quando ela está fora de uma."""
+    for m in _RE_TRATANDO_SE.finditer(frase, 0, pos):
+        fecha = _RE_FECHA_ORACAO.search(frase, m.end())
+        fim = fecha.start() if fecha else len(frase)
+        if pos < fim:
+            return frase[m.start():fim]
+    return ""
+
+
 # art. 843 do CPC: o bem indivisível vai inteiro a leilão e a cota do coproprietário sai do preço
 _RE_QUOTA_SOBRE_O_PRODUTO = re.compile(
-    r"\bart(?:igo)?\.?\s*843\b|\bsobre\s+o\s+produto\s+d[ae]\s+(?:alienacao|arrematacao|venda)\b"
+    r"\bart(?:igo)?\.?\s*843\b|\b(?:sobre|com)\s+o\s+produto\s+d[ae]\s+(?:alienacao|arrematacao|venda)\b"
 )
+# de quem é a quota que se paga com o produto da venda
+_RE_QUOTA_ALHEIA = re.compile(r"\bco-?proprietari\w*|\bcondomin\w*|\bconjuge\w*|\bmeeir\w*|\bsobre\s+o\s+produto\b")
 _RE_REGRA_EM_TESE = re.compile(r"\b(?:podera|poderao|tera|terao|devera|deverao|assegurad\w+)\b")
 _RE_CITA_LEI = re.compile(r"\bart(?:igo)?s?\.?\s*\d|\blei\s+(?:n[º.o]*\s*)?\d|\bestatuto\s+da\s+terra\b|\bcodigo\s+(?:civil|de\s+processo)\b")
 
@@ -1259,10 +1594,38 @@ def _tudo_negado(sinal: str, frase: str) -> bool:
     return bool(posicoes) and all(_enr._negado(frase, p) or _negado_em_lista(frase, p) for p in posicoes)
 
 
+# "sem autorização para o desmatamento" nega a licença, e não o desmatamento
+_RE_SEM_LICENCA = re.compile(
+    r"\b(?:sem|(?:falta|ausencia|inexistencia)\s+de|nao\s+(?:ha|havia|houve|consta\w*|possui\w*|(?:foi|"
+    r"foram)\s+\w+))\s+(?:(?!necessidade\b)\w+\s+){0,2}?(?:autorizac|licenc|permiss|alvara)\w*")
+
+# licença que não cobre o que foi feito
+_LICENCA_SEM_VALOR = (
+    r"vencid|expir|caduc|cassad|revogad|cancelad|anulad|suspens|indeferid|negad|falsa|falsific|"
+    r"(?:nao|nunca|jamais)\s+(?:(?:foi|foram|fora|haver|ter|sido|se)\s+)*(?:obti|obtev|apresent|conced|emiti|expedi|renov|localiz|"
+    r"encontr|comprov|consta|requeri|solicit|exib)"
+)
+
+# "não houve desmatamento", "desmatamento realizado com autorização": nega o passivo, ou o dá por regular
+_RE_DESMATAMENTO_REGULAR = re.compile(
+    r"\bnao\s+(?:houve|ocorreu|(?:foi|foram|se)\s+\w+|[a-z]+(?:ou|eu)(?:-se)?)\s+(?:(?!mas\b|e\b|autoriz|"
+    r"licen)\w+\s+){0,3}?desmatamento\b|"
+    r"\bdesmatamento\s+(?:(?!nao\b|sem\b)\w+\s+){0,3}?(?:com\s+(?:(?!falta\b|ausencia\b)\w+\s+){0,2}?(?:autorizac|"
+    r"licenc)\w+|(?:autorizad|licenciad)o)\b"
+    rf"(?![^.;]{{0,60}}\b(?:{_LICENCA_SEM_VALOR}|irregular|alem\b|exced))"
+)
+
+
 def _detecta(sinal: str, frase: str, original: str) -> bool:
     """Roda sobre uma frase o detector do sinal que está em ``enriquecer``."""
     if sinal == "passivo_ambiental":
+        frase = _RE_SEM_LICENCA.sub(_apagar, _RE_DESMATAMENTO_REGULAR.sub(_apagar, frase))
         return _enr._passivo_ambiental([frase], original)
+    if sinal == "fracao_ideal" and _enr._RE_QUOTA_NO_PRECO.search(frase) and _e_objeto_da_venda(sinal, frase):
+        # o detector toma toda quota-parte citada com o art. 843 pela que se paga com o preço
+        frase = _enr._RE_QUOTA_NO_PRECO.sub(_apagar, frase)
+    if sinal == "fracao_ideal":  # "60% da gleba é de vegetação nativa" não é fração à venda
+        frase = _RE_PCT_DE_VEGETACAO[0].sub(_apagar, frase)
     if sinal == "condominio_rural":
         return _enr._condominio_rural([frase], None)
     if sinal == "sem_matricula":
@@ -1276,27 +1639,337 @@ def _depois_de(padrao: re.Pattern[str], frase: str, pos: int) -> bool:
     return bool(m) and m.start() <= pos
 
 
+# -- a frase diz que a parte ideal (ou a posse) é o que se vende? ------------- #
+
+_SER = r"\b(?:sera|serao|e|sao|foi|foram|esta\s+sendo|estao\s+sendo)\s+(?:\w+\s+){0,2}?"
+_LEVADO = r"levad[oa]s?\s+(?:a|ao)\s+(?:\w+\s+)?(?:leilao|hasta|praca|pregao|venda)"
+_VENDIDO = rf"(?:(?:leiload|alienad|vendid|ofertad|apregoad|pracead|arrematad|penhorad|constrit)[oa]s?|{_LEVADO})\b"
+_VAI_A_LEILAO = r"\b(?:vai|vao|ira|irao|segue|seguem)\s+(?:a|ao|para)\s+(?:\w+\s+)?(?:leilao|hasta|praca|pregao|venda)\b"
+_DA_VENDA = r"(?:(?:judicial|eletronic[oa]|publica|unico|em\s+(?:leilao|hasta\s+publica|praca))\s+)*"
+# verbo que, antes da menção, faz dela o objeto da venda
+_RE_VERBO_DA_VENDA = re.compile(
+    rf"{_SER}{_VENDIDO}|{_VAI_A_LEILAO}|\b(?:leiloa|aliena|vende|penhora|oferta)m?-se\b|(?:\bse|(?<=\bque))\s+(?:leiloa|aliena|"
+    rf"vende|oferta)m?\b|"
+    r"\b(?:tem|tera|tendo|teve)\s+(?:por|como)\s+objeto\b|\b(?:recai|recaem|recaiu|recairam|recaira|recairao|recaindo|incidente|"
+    r"incide|incidira|incidiu)\s+(?:\w+\s+)?sobre\b|"
+    rf"\b(?:objeto\b[^,;]{{0,45}}?|(?:bem|bens|imovel|imoveis)\s+(?:(?:a\s+ser(?:em)?|ora|que\s+(?:sera|serao|foi|foram|e|sao))\s+)?{_VENDIDO}\s*)"
+    rf"(?:\b(?:e|sera|compreende|corresponde\s+a)\b|\bconsist\w+\s+(?:em|n[oa])\b|\bconstitui-se\s+d[eoa]\b)|"
+    rf"\b(?:leilao|hasta\s+publica|praca|venda|alienacao|penhora)\s+{_DA_VENDA}(?:compreende\w*|abrange\w*|alcanca\w*|"
+    r"atinge\w*|consist\w+\s+(?:em|n[oa])|refere-se\s+a|versa\w*\s+sobre|limita-se\s+a|restringe-se\s+a|e|sera|foi)\b|"
+    r"\b(?:arrematante|comprador|adquirente)\s+(?:adquire|adquirira|recebera|comprara)\b"
+)
+# o mesmo com substantivo ("leilão da parte ideal", "penhora de 50% do imóvel") ou infinitivo, que também servem à regra geral
+_RE_NOME_DA_VENDA = re.compile(
+    rf"\b(?:leilao|hasta\s+publica|praca|venda|alienacao|arrematacao|penhora|constricao|lances?)\s+{_DA_VENDA}"
+    r"(?=(?:d[aeo]s?|sobre|pel[ao]s?)\b)|\b(?:arrematante|adquirente|comprador)\s+(?=d[ao]\b)|\barrematar(?:em)?(?:-se-[aá]o?)?\b|"
+    r"\b(?:apenas|somente|tao[\s-]somente|exclusivamente|unicamente)\b"
+)
+_RE_ROTULO_DO_BEM = re.compile(
+    r"^[^:;,]{0,40}\b(?:bem|bens|imove(?:l|is)|objeto|lote|item|descricao)\b[^:;,]{0,30}(?::|"
+    r"\s-)\s*(?:\w+\s+){0,2}$|^\W*lote\s+\w+\W*$|"
+    # "Percentual leiloado: 50% do imóvel", "PARTE PENHORADA: metade ideal do sítio"
+    r"^\W*(?:(?:percentual|porcentagem|proporcao|parte|fracao|quota|cota|quinhao)\b(?:\s+(?:parte|ideal))?[^:;,]{0,15}?\s+"
+    r"(?:(?:a\s+ser|em|objeto\s+d[aeo])\s+)?(?:leilao|hasta|venda|penhora|(?:leiload|vendid|alienad|ofertad|penhorad)[oa])|"
+    r"leilao|penhora|venda)\s*(?::|\s-)\s*(?:\w+\s+){0,2}$"
+)
+_RE_VENDA_DEPOIS = re.compile(
+    rf"{_SER}{_VENDIDO}|{_VAI_A_LEILAO}|\b(?:e|sera|constitui|como)\s+(?:o\s+)?objeto\b|"
+    rf"^\s*(?:\w+\s+){{0,2}}?penhorad[oa]s?\b"
+)
+# a ligação é só com a constrição: penhorar a parte não impede que o bem indivisível vá inteiro a leilão
+_RE_SO_CONSTRICAO = re.compile(r"\b(?:penhor|constri|arrest)\w*|\b(?:apenas|somente|tao[\s-]somente|exclusivamente|unicamente)\b")
+_RE_TERMO_DE_VENDA = re.compile(r"\b(?:leil|alien|vend[ae]|vendid|arremat|hasta\b|praca\b|lances?\b)")
+_INTEIRO = (
+    r"(?:\bpor\s+inteiro\b|\binteir[oa]s?\b|\bintegralmente\b|\b(?:totalidade|integralidade)\b|\bem\s+sua\s+integra\b|"
+    r"\b(?:imovel|bem|sitio|fazenda|chacara|gleba|propriedade|terreno)\s+(?:como\s+um\s+)?tod[oa]\b|"
+    r"\btod[oa]\s+[oa]\s+(?:imovel|bem|sitio|fazenda|chacara|gleba|propriedade|terreno)\b|\bsobre\s+o\s+todo\b|(?<!\d)100\s*%)"
+)
+# entre a venda e o "inteiro" não cabe a própria parte ("leilão de 50% da totalidade") nem outra afirmação
+_SEM_PARTE = (r"(?:(?!\b(?:parte|partes|fracao|quota|cota|quinhao|metade|meacao|nao|avaliad|avaliac|pag|preco|valor|e\s+a|e\s+o)\w*\b|"
+              r"(?<!\d)\d{1,2}(?:,\d+)?\s*%|\d/\d)[^,;:]){0,70}?")
+_RE_VENDA_POR_INTEIRO = re.compile(
+    rf"(?:\b(?:leilao|hasta\s+publica|praca|venda|alienacao|expropriacao)\b|{_VENDIDO}|{_VAI_A_LEILAO}|\b(?:leiloa|aliena|vende)-se\b){_SEM_PARTE}{_INTEIRO}|"
+    rf"{_INTEIRO}{_SEM_PARTE}(?:\b(?:e|sera|serao|ira|vai)\s+(?:\w+\s+)?{_VENDIDO}|{_VAI_A_LEILAO})|"
+    r"\b(?:estendid|ampliad)[oa]\s+(?:a|ao|para)\s+(?:\w+\s+)?(?:totalidade|integralidade|todo)\b"
+)
+# entre o verbo e a menção, mostra que o que se vende é outra coisa, ou que a menção é só uma ressalva
+_RE_OUTRO_OBJETO = re.compile(
+    r"\b(?:imove(?:l|is)|bem|bens|sitio|fazenda|chacara|gleba|propriedade|terreno|integral\w*|inteir\w*|totalidade|"
+    r"produto|"
+    r"preferencia|valor|preco|quantia|montante|equivalente|nao)\b|\b(?:resguard|reserv|ressalv|respeit|assegur|"
+    r"preserv)\w*|"
+    r"\be\s+(?:a|o|as|os)\b"
+)
+_RE_SUJEITO_DO_PRODUTO = re.compile(
+    r"\b(?:co-?proprietari|condomin|conjuge|meeir|alhei)\w*(?![^,;]{0,25}\bexecutad)|\b(?:produto|preferencia|"
+    r"recaira|nao|tera|terao)\b|"
+    r"\b(?:resguard|reserv|ressalv|respeit)\w*|(?:,|\b(?:e|mas|porem|contudo|todavia|entretanto|embora))\s+(?:o|a|os|as)\s+"
+    r"(?:\w+\s+)?(?:bem|imovel|sitio|fazenda|chacara|gleba)\b"
+)
+# "penhorada a parte ideal, vai a leilão o bem inteiro", "50% do imóvel, que será leiloado por inteiro"
+_RE_OUTRO_SUJEITO_DEPOIS = re.compile(
+    rf"\s+(?:[oa]\s+(?:bem|imovel|sitio|fazenda|chacara|gleba|propriedade|terreno)\b|(?:\w+\s+){{0,2}}?{_INTEIRO})")
+_RE_RESSALVA_ANTES = re.compile(
+    r"(?:\b(?:resguard|reserv|ressalv|respeit|assegur|preserv)\w*|\b(?:equivalente|correspondente|referente|"
+    r"relativ[oa]|preferencia|direito)\b)"
+    r"[^,;:]{0,40}$"
+)
+_RE_SOB_CONDICAO = re.compile(
+    r"(?<![-\w])(?:se(?!\s+(?:leiloa|aliena|vende|oferta))|caso|casos|quando|hipoteses?|sempre\s+que|sempre|"
+    r"em\s+que|ainda\s+que|"
+    r"mesmo\s+que|eventual\w*|eventuais|porventura)(?![-\w])"
+)
+_RE_DO_EXECUTADO = re.compile(
+    r"^[^;]{0,120}?\b(?:d[oa]s?|ao?s?|pel[oa]s?)\s+(?:[\w-]+\s+)?(?:executad|devedor|requerid|reus?\b)"
+)
+_RE_DONO_ALHEIO = re.compile(r"^[^,;]{0,30}?\bd[oa]s?\s+(?:co-?proprietari|condomin|conjuge|meeir)\w*(?![^,;]{0,25}\bexecutad)")
+_RE_TITULO_NOMINAL = re.compile(r"\b(?:matricula|denominad|situad|localizad)\w*|\bpertencente\s+a\w*\s+executad")
+
+
+_COPROPRIETARIO = r"(?:co-?proprietari|condomin|conjuge|meeir)\w*"
+# "o condômino poderá arrematar a parte ideal": o que se diz é o direito dele, e não o que vai a leilão
+_RE_DIREITO_DO_COPROPRIETARIO = re.compile(
+    rf"\b{_COPROPRIETARIO}(?![^,;]{{0,25}}\bexecutad)[^;]{{0,80}}?\b(?:pod(?:e|em|era|erao)|te[mr]|tera|terao|exerc\w+|facultad\w+|"
+    r"preferencia|direito|adquirir|aquisicao|arrematar)\b[^;]{0,80}$|"
+    rf"\bpreferencia\b[^;]{{0,40}}\b{_COPROPRIETARIO}[^;]{{0,80}}$"
+)
+# "recaindo a penhora sobre parte ideal, ..." abre a frase como condição
+_RE_GERUNDIO_QUE_SUPOE = re.compile(r"(?:^|[;:,])\W*(?:em\s+)?(?:recaindo|incidindo|sendo|havendo|existindo|ocorrendo)\b")
+_RE_ARTIGO_DE_LEI = re.compile(
+    r"\b(?:art(?:igo)?s?\.?)\s*\d[\d.]*\s*[ºo°]?(?:\s*,?\s*(?:§+|paragrafo|inciso|inc\.?|caput|[ivxl]+\b)\s*(?:\d+|unico)?\s*[ºo°]?)*"
+    r"(?:\s*,?\s*(?:tod[oa]s\s+)?d[oa]\s+(?:(?:novo\s+)?cpc|ccb?\b|codigo\s+(?:civil|de\s+processo\s+civil)))?"
+)
+_RE_APARTE = re.compile(
+    r",\s*(?:nos?\s+termos?|na\s+forma|conforme|consoante|segundo|com\s+(?:base|fundamento|fulcro|amparo)|a\s+teor|por|em|"
+    r"nest[ea]s?|observad[oa]s?|respeitad[oa]s?)\b[^,]{0,90},"
+)
+# "parte do executado, equivalente a 50% do imóvel": o aposto só dá a medida da parte
+_RE_MEDIDA_DA_PARTE = re.compile(
+    r"(\b(?:partes?|frac(?:ao|oes)|(?:quota|cota)s?|quinhao|metade|meacao)\b[^,;]{0,50}?),?\s*(?:ou\s+seja|isto\s+e|"
+    r"(?:que\s+)?(?:equivalentes?|equivale|correspondentes?|corresponde)\s+a|no\s+percentual\s+de|na\s+proporcao\s+de)\s*,?"
+)
+
+
+def _sem_apartes(trecho: str) -> str:
+    """Tira a citação de lei, o parêntese e o aposto que separam o verbo do objeto dele."""
+    trecho = re.sub(r"\([^)]*\)", " ", _RE_ARTIGO_DE_LEI.sub(" ", trecho))
+    return _RE_MEDIDA_DA_PARTE.sub(r"\1 ", _RE_APARTE.sub(" ", trecho))
+
+
+def _so_supoe(frase: str, pos: int) -> bool:
+    """A menção está numa oração de condição ("tratando-se de", "recaindo a penhora sobre") sem dado do imóvel?"""
+    hipotese = _oracao_do_tratando_se(frase, pos)
+    for m in _RE_GERUNDIO_QUE_SUPOE.finditer(frase, 0, pos):
+        fecha = _RE_FECHA_ORACAO.search(frase, m.end())
+        if not fecha or pos >= fecha.start():
+            continue
+        # no meio da frase o gerúndio costuma afirmar ("foi deferida a penhora, recaindo sobre a parte ideal")
+        if not frase[:m.start()].strip() or re.search(rf"\b(?:{_COPROPRIETARIO}|preferencia)\b", frase[fecha.end():]):
+            hipotese = hipotese or frase[m.start():fecha.start()]
+    return bool(hipotese) and not _RE_DADO_CONCRETO.search(hipotese)
+
+
+def _mencoes_do_objeto(sinal: str, frase: str) -> list[re.Match[str]]:
+    padroes = _padroes_do_sinal(sinal) + ((_RE_PARTE_DO_BEM,) if sinal == "fracao_ideal" else ())
+    return sorted((m for p in padroes for m in p.finditer(frase)), key=lambda m: m.start())
+
+
+def _ligacao_com_a_venda(sinal: str, frase: str) -> str:
+    """Como a frase liga a parte ideal, a posse ou a nua-propriedade ao leilão: "venda", "penhora" ou vazio.
+
+    Decide a ligação entre o verbo da venda e a menção: "será leiloada a parte ideal", "a parte ideal
+    vai a leilão", "BEM: parte ideal...". A quota do coproprietário sobre o produto e a preferência
+    dele não têm essa ligação e continuam a ser regra em tese, mesmo com percentual.
+    """
+    ligacao = ""
+    for alvo in _mencoes_do_objeto(sinal, frase):
+        if _so_supoe(frase, alvo.start()):
+            continue
+        antes, depois = frase[max(0, alvo.start() - 400):alvo.start()], frase[alvo.end():alvo.end() + 400]
+        oracao = antes[max(antes.rfind(";"), 0):]
+        alheio = bool(_RE_DONO_ALHEIO.match(depois))
+        rotulo = _RE_ROTULO_DO_BEM.search(antes)
+        if rotulo and not alheio:
+            if not _RE_SO_CONSTRICAO.search(rotulo.group(0)):
+                return "venda"
+            ligacao = "penhora"
+        if not antes.strip(" -.(\"'") and not alheio and _RE_TITULO_NOMINAL.search(depois[:160]):
+            return "venda"  # "Parte ideal de 1/2 do Sítio X, matrícula nº ...": título do lote
+        do_coproprietario = bool(_RE_DIREITO_DO_COPROPRIETARIO.search(oracao))
+        verbos = [(m, True) for m in _RE_VERBO_DA_VENDA.finditer(oracao)]
+        verbos += [(m, False) for m in _RE_NOME_DA_VENDA.finditer(oracao) if not do_coproprietario]
+        for verbo, finito in verbos:
+            entre = _sem_apartes(oracao[verbo.end():])
+            if re.search(r"\bque\s*$", oracao[:verbo.start()]):
+                entre = re.sub(r"^\s*(?:e|sera|sao)\s+", " ", entre)  # "o que se leiloa é a parte ideal"
+            if len(entre) > 70 or re.search(r"[,:](?!\d)", entre) or _RE_OUTRO_OBJETO.search(entre):
+                continue
+            inicio = oracao[:verbo.start()]
+            if _RE_SOB_CONDICAO.search(inicio[-120:]) or re.search(r"\b(?:nao|preferencia|usufruto|hipoteca|servidao|itbi|imposto|"
+                                                                  r"comissao|produto)\b[^,;]{0,60}$", inicio):
+                continue
+            if not finito:
+                # "na alienação de quota-parte, o coproprietário terá preferência" é regra, e não objeto
+                regra = (alheio or re.search(r"\b(?:n[oa]s?|em)\s*$", inicio) or re.match(r"\s*de\s*$", entre)
+                         or re.match(r"arrematar|arrematante|adquirente|comprador", verbo.group(0)) and not re.sub(r"^\s*d[ao]\b", "", entre).strip())
+                if regra and (alheio or not _RE_DADO_CONCRETO.search(alvo.group(0) + depois[:60])):
+                    continue
+            # "a penhora recaiu sobre": quem rege o verbo é a penhora, e não o leilão
+            sujeito = re.search(r"\b(penhora|constricao|leilao|venda|alienacao|praca|hasta)\b[^,;]{0,40}$", inicio)
+            so_penhora = _RE_SO_CONSTRICAO.search(verbo.group(0)) or (
+                sujeito and sujeito.group(1) in ("penhora", "constricao") and re.match(r"recai|incid", verbo.group(0)))
+            if not so_penhora:
+                return "venda"
+            ligacao = "penhora"
+        m = _RE_VENDA_DEPOIS.search(depois[:260])
+        if (m and ";" not in depois[:m.start()] and not _RE_SUJEITO_DO_PRODUTO.search(depois[:m.start()])
+                and not _RE_OUTRO_SUJEITO_DEPOIS.match(depois, m.end())
+                and not _RE_RESSALVA_ANTES.search(antes) and not _RE_SOB_CONDICAO.search(oracao[-60:])):
+            if not _RE_SO_CONSTRICAO.search(m.group(0)):
+                return "venda"
+            if not do_coproprietario:
+                ligacao = "penhora"
+    return ligacao
+
+
+# "a integralidade da fração ideal", "a parte ideal será leiloada por inteiro": inteira é a parte, e não o imóvel
+_UMA_PARTE = r"(?:partes?|frac(?:ao|oes)|quotas?|cotas?|quinhao|metade|meacao)"
+_RE_INTEIRO_DA_PARTE = re.compile(rf"\s*d[aeo]s?\s+(?:\w+\s+){{0,2}}?(?:{_UMA_PARTE}\b|\d{{1,2}}(?:,\d+)?\s*%|\d/\d)")
+_RE_PARTE_COMO_SUJEITO = re.compile(rf"\b{_UMA_PARTE}\b(?:(?!\b[oa]\s+{_NOME_DO_BEM}\b)[^,;]){{0,60}}$")
+
+
+def _vendido_por_inteiro(frase: str) -> bool:
+    """A frase diz que o imóvel inteiro vai a leilão, ainda que a penhora seja só de uma parte?"""
+    for m in _RE_VENDA_POR_INTEIRO.finditer(frase):
+        antes = frase[:m.start()]
+        # "não impede a alienação do bem na totalidade" ainda diz que se vende o todo
+        if (re.search(r"\bnao\b(?!\s+(?:imped|obst|prejudic|afast|impossibilit|inviabiliz))[^,;]{0,30}$", antes)
+                or _RE_SOB_CONDICAO.search(antes[-40:])):
+            continue
+        if _RE_INTEIRO_DA_PARTE.match(frase, m.end()):
+            continue
+        if re.search(r"(?:inteir[oa]s?|integralmente)$", m.group(0)) and not re.search(rf"\b{_NOME_DO_BEM}\b", m.group(0)) \
+                and _RE_PARTE_COMO_SUJEITO.search(antes):
+            continue
+        return True
+    return False
+
+
+def _e_objeto_da_venda(sinal: str, frase: str) -> bool:
+    """A frase diz que o que vai a leilão (ou foi penhorado) é a parte ideal, a posse ou a nua-propriedade?
+
+    A penhora de uma parte não basta quando a própria frase diz que o bem será vendido por inteiro
+    (art. 843 do CPC).
+    """
+    ligacao = _ligacao_com_a_venda(sinal, frase)
+    return ligacao == "venda" or ligacao == "penhora" and not (sinal == "fracao_ideal" and _vendido_por_inteiro(frase))
+
+
+# de quem é o percentual: "coproprietário de 50% do imóvel", "50% do imóvel pertencentes ao cônjuge"
+_RE_DONO_ALHEIO_ANTES = re.compile(
+    rf"\b{_COPROPRIETARIO}(?![^,;]{{0,25}}\bexecutad)(?:(?:(?!\bpreferenc)[^,;]){{0,60}}|\s*,\s*(?:titular|proprietari|detentor|don[oa]|que|com)\b[^,;]{{0,40}})$")
+_RE_DONO_ALHEIO_DEPOIS = re.compile(
+    r"^(?:(?!\b(?:preferenc|assegur|intim|cientific|notific|resguard|ressalv|observ|respeit)\w*)[^,;]){0,60}?\b(?:d[oa]s?|ao?s?)\s+"
+    rf"(?:\w+\s+)?{_COPROPRIETARIO}(?![^,;]{{0,25}}\bexecutad)")
+
+
+def _fracao_e_do_coproprietario(frase: str) -> bool:
+    """Todo percentual do imóvel que a frase traz é o do coproprietário ou do cônjuge?"""
+    posicoes = list(_percentuais_de_fracao(frase).values()) + [m.start() for m in _enr._RE_FRACAO_PERCENTUAL.finditer(frase)]
+    return all(_RE_DONO_ALHEIO_ANTES.search(frase[:p]) or _RE_DONO_ALHEIO_DEPOIS.match(frase[p:])
+               or re.search(r"\b(?:resguard|ressalv|respeit|reserv)\w*[^,;]{0,40}$", frase[:p]) for p in posicoes)
+
+
+def _certeza_do_objeto(sinal: str, frase: str) -> str:
+    """O objeto da venda é certo quando a frase traz a fração ou diz que a parte é do executado."""
+    if sinal != "fracao_ideal" or _percentuais_de_fracao(frase):
+        return "alta"
+    return "alta" if any(_RE_DO_EXECUTADO.match(frase[m.end():]) for m in _mencoes_do_objeto(sinal, frase)) else "baixa"
+
+
+_SINAIS_DO_OBJETO = ("fracao_ideal", "direitos_possessorios", "nua_propriedade")
+# o que a cláusula manda fazer se a hipótese se confirmar
+_RE_CONSEQUENCIA = re.compile(
+    rf"{_RE_REGRA_EM_TESE.pattern}|\b(?:preferencia|cabera|cabe|cabem|caberao|sera|serao)\b|\bpor\s+conta\b|\bresponsab"
+)
+
+
+def _mais_forte(*certezas: Optional[str]) -> Optional[str]:
+    return max(certezas, key=lambda c: _FORCA_DA_CERTEZA.get(c or "", 0))
+
+
+def _julgar_depois_da_hipotese(sinal: str, frase: str, pos: int, tipo: str) -> Optional[str]:
+    """"Tratando-se de parte ideal, o leilão recairá sobre a parte ideal de 50%": julga a menção seguinte.
+
+    Ela só afirma se a oração principal a liga à venda, traz dado do imóvel ou a dá por existente; o que
+    decorre da hipótese ("o arrendatário terá preferência") continua a ser cláusula geral.
+    """
+    adiante = [m for m in _mencoes_do_objeto(sinal, frase) if m.start() > pos and not _oracao_do_tratando_se(frase, m.start())]
+    if not adiante:
+        return None
+    alvo = adiante[0]
+    certeza = _julgar(sinal, frase, alvo.start(), tipo)
+    if certeza in (None, "tese") or sinal in _SINAIS_DO_OBJETO and _e_objeto_da_venda(sinal, frase):
+        return None if certeza == "tese" else certeza
+    inicio = max((m.end() for m in _RE_FECHA_ORACAO.finditer(frase, 0, alvo.start())), default=0)
+    fecha = _RE_FECHA_ORACAO.search(frase, alvo.end())
+    oracao = frase[inicio:fecha.start() if fecha else len(frase)]
+    if _RE_AFIRMA.search(oracao) or _RE_DADO_CONCRETO.search(oracao):
+        return certeza
+    return None if _RE_CONSEQUENCIA.search(oracao) else "baixa"
+
+
 def _julgar(sinal: str, frase: str, pos: int, tipo: str) -> Optional[str]:
     """"alta", "baixa" ou "tese" (pode indicar) ou ``None`` (cláusula que não afirma nada sobre o imóvel)."""
     if _negado_em_lista(frase, pos) or _tudo_negado(sinal, frase):
         return None
-    if (sinal == "fracao_ideal" and _RE_QUOTA_SOBRE_O_PRODUTO.search(frase)
-            and not _enr._RE_FRACAO_PERCENTUAL.search(frase) and not re.search(r"\b(?:apenas|somente)\b", frase)):
-        return None
+    objeto = sinal in _SINAIS_DO_OBJETO and _e_objeto_da_venda(sinal, frase)
+    if sinal == "fracao_ideal" and not objeto:
+        com_fracao = bool(_percentuais_de_fracao(frase) or _enr._RE_FRACAO_PERCENTUAL.search(frase))
+        da_lei = _RE_QUOTA_SOBRE_O_PRODUTO.search(frase)
+        if da_lei and not com_fracao and not re.search(r"\b(?:apenas|somente)\b", frase):
+            return None
+        supoe = bool(_RE_GENERICA.search(frase[max(0, pos - 120):pos])) or _so_supoe(frase, pos)
+        if not supoe and _vendido_por_inteiro(frase):
+            return "tese"  # a parte foi penhorada, mas a frase diz que o imóvel inteiro é que se vende
+        alheia = _RE_QUOTA_ALHEIA.search(frase)
+        if com_fracao and not supoe and (da_lei or alheia and _RE_CITA_LEI.search(frase)) and not _fracao_e_do_coproprietario(frase):
+            if _RE_TERMO_DE_VENDA.search(frase) or not alheia and da_lei and _enr._RE_FRACAO_PERCENTUAL.search(frase):
+                # a fração não é a do coproprietário e a frase fala da venda: é risco, ainda que a ligação não seja clara
+                return "baixa" if alheia or _RE_REGRA_EM_TESE.search(frase) else "alta"
+        if da_lei and (alheia or not _enr._RE_FRACAO_PERCENTUAL.search(frase)):
+            return "tese"
+        if not com_fracao and not supoe and _RE_DIREITO_DO_COPROPRIETARIO.search(frase[:pos]):
+            return "tese"  # a preferência do coproprietário, mesmo sem a lei citada
     if sinal == "passivo_ambiental" and _so_custo_de_desmatar(frase):
         return None
     if sinal == "debitos_arrematante":
         # "regularização de CCIR, ITR... por conta do adquirente" não diz que há dívida
         so_regularizacao = "regulariza" in frase and not re.search(r"\b(?:debitos?|dividas?)\b", frase)
-        return "baixa" if so_regularizacao or _RE_GENERICA.search(frase) else "alta"
+        hipotese = _RE_GENERICA.search(frase) or _RE_TRATANDO_SE.search(frase)
+        return "baixa" if so_regularizacao or hipotese else "alta"
     if sinal == "sem_georreferenciamento" and not _geo_declarado_ausente(frase):
         return "baixa"  # cláusula que só passa a providência ao comprador
     # só o que vem depois de "cabe ao interessado verificar" é que fica em aberto
     if _depois_de(_RE_VERIFICAR, frase, pos) or _RE_GENERICA.search(frase[max(0, pos - 120):pos]):
         return None
+    em_tese = bool(_RE_CITA_LEI.search(frase) and _RE_REGRA_EM_TESE.search(frase))
+    hipotese = _oracao_do_tratando_se(frase, pos)
+    if hipotese:
+        da_hipotese: Optional[str] = "baixa"
+        if not _RE_DADO_CONCRETO.search(hipotese):
+            # "tratando-se de direitos sobre imóvel alienado" é cláusula geral; "... sobre o imóvel" fala deste
+            da_hipotese = None if not _RE_BEM_DETERMINADO.search(hipotese) else "tese" if em_tese else "baixa"
+        return _mais_forte(da_hipotese, _julgar_depois_da_hipotese(sinal, frase, pos, tipo))
     if sinal in ("arrendamento", "nua_propriedade", "direitos_possessorios", "recurso_pendente", "fracao_ideal"):
-        if _RE_CITA_LEI.search(frase) and _RE_REGRA_EM_TESE.search(frase):
-            return "tese"
+        if tipo != "matricula" and objeto and (em_tese or _RE_QUOTA_SOBRE_O_PRODUTO.search(frase)):
+            return _certeza_do_objeto(sinal, frase)  # a lei citada na sequência não muda o que se vende
+        if em_tese and not objeto:
+            # "consta usufruto em favor de X, que deverá ser respeitado (art. ...)" afirma o usufruto
+            afirmado = sinal == "nua_propriedade" and re.search(
+                r"\b(?:consta\w*|ha|existe|pesa|"
+                r"incide)\b[^.;,]{0,40}$", frase[:pos]) and not _RE_SOB_CONDICAO.search(frase[:pos])
+            return "baixa" if afirmado else "tese"
         if "preferencia" in frase and sinal == "arrendamento":
             return "tese"
     if sinal == "passivo_ambiental":
@@ -1304,7 +1977,8 @@ def _julgar(sinal: str, frase: str, pos: int, tipo: str) -> Optional[str]:
         if not concreto and re.search(r"arrematante|adquirente|comprador", frase):
             return "baixa"
     if tipo == "matricula" and sinal in ("fracao_ideal", "direitos_possessorios"):
-        return "tese"  # pode ser uma transmissão antiga, e não o que se vende agora
+        # a transmissão pode ser antiga, e não o que se vende agora; a penhora é o que leva a parte a leilão
+        return "baixa" if re.search(r"\bpenhor(?:as?|ad[oa]s?)\b", frase) and not _RE_CANCELA.search(frase) else "tese"
     if tipo == "matricula" and sinal == "maior_area":
         # "destacado de área maior" na matrícula conta a origem do imóvel, que já tem matrícula própria
         m = _enr._RE_MAIOR_AREA.search(frase)
@@ -1317,12 +1991,40 @@ def _julgar(sinal: str, frase: str, pos: int, tipo: str) -> Optional[str]:
 _RE_ORIGEM_EM_AREA_MAIOR = re.compile(r"(?:destacad|desmembrad|extraid)[oa]s?\s+d[ea]\b")
 
 
+# custo, licença ou autorização que rege o desmatamento ("custo de desmatamento", "licença para o desmatamento")
+_RE_REGE_O_DESMATAMENTO = re.compile(
+    r"\b(?:custos?|despesas?|depreciacao|fator(?:es)?|autorizac(?:ao|oes)|licenc(?:as?|iamento)|necessidade)\s+"
+    # "custos e processos para desmatamento": o segundo nome da dupla segue regido pelo primeiro
+    r"(?:e\s+(?:os\s+|as\s+)?(?:processos?|procedimentos?|tramites?|prazos?|taxas?|despesas?|custos?|licencas?|autorizacoes)\s+)?"
+    r"(?:(?!(?:e|com|em|no|na|por|razao|causa|virtude)\b)\w+\s+){0,5}?(?:de|do|para|com|ao?)\s+(?:o\s+|a\s+)?(?:\w+\s+)?$"
+)
+# "o desmatamento dependerá de licença" também só fala do que será preciso
+_RE_DEPENDE_DE_LICENCA = re.compile(
+    r"\s+(?:\w+\s+){0,3}?(?:depende(?:m|ra|rao|ria)?|necessit(?:a|am|ara|arao|aria)|exig(?:e|em|ira|irao|iria)|"
+    r"requer(?:em|era|erao|eria)?|sujeit[oa]s?)\s+(?:\w+\s+){0,3}?(?:autoriza|licen)\w+")
+# o desmatamento que já aconteceu não é custo nem projeto
+_RE_DESMATAMENTO_FEITO = re.compile(
+    r"\bdesmatamento\s+(?:(?:ja|entao|anteriormente|recentemente)\s+)?(?:realizad|ocorrid|existente|praticad|efetuad|promovid|havid|"
+    r"constatad|verificad|identificad|apurad)")
+_RE_FALTA_ANTES = re.compile(r"\b(?:sem|falta|ausencia|inexist\w+|desprovid\w+|nao|nem)\b[^.;]{0,40}$")
+
+
 def _so_custo_de_desmatar(frase: str) -> bool:
     """"Os custos para desmatamento deverão ser computados": fala do que custaria, não de infração."""
-    termos = {m.group(0) for m in _enr._RE_AMBIENTAL.finditer(frase)}
-    return (termos == {"desmatamento"} and not _enr._RE_ORGAO_AMBIENTAL.search(frase)
-            and bool(re.search(r"\b(?:custos?|depreciacao|fator|necessidade|autorizacao|licenca|licenciamento)\b", frase))
-            and not re.search(r"\b(?:ilegal|irregular|autuad|embarg|multa|constatad|infrac)", frase))
+    mencoes = list(_enr._RE_AMBIENTAL.finditer(frase))
+    if not mencoes or any(m.group(0) != "desmatamento" for m in mencoes) or _enr._RE_ORGAO_AMBIENTAL.search(frase):
+        return False
+    if re.search(r"\b(?:ilegal|irregular|clandestin|autua|embarg|multa|infrac|recupera|recompo|regulariza|repara|dano|sofreu)", frase):
+        return False
+    if re.search(rf"\b(?:{_LICENCA_SEM_VALOR})", frase) or _RE_DESMATAMENTO_FEITO.search(frase):
+        return False
+    for m in mencoes:
+        regente = _RE_REGE_O_DESMATAMENTO.search(frase[:m.start()])
+        if regente and not _RE_FALTA_ANTES.search(frase[:regente.start()]):
+            continue
+        if not _RE_DEPENDE_DE_LICENCA.match(frase, m.end()):
+            return False
+    return True
 
 
 def _geo_declarado_ausente(frase: str) -> bool:
@@ -1366,7 +2068,11 @@ _RE_PARTE_DO_BEM = re.compile(
 _RE_PARTE_RESGUARDADA = re.compile(r"resguard|reserv|respeit|preserv|produto|preco|reserva\s+legal|mata|pastage")
 
 
+_SINAIS_DA_PENHORA_DE_PARTE = ("fracao_ideal", "direitos_possessorios")
+
+
 def _sinais(t: _Texto, ex: Extracao, sinais: Iterable[str]) -> None:
+    com_atos = ex.tipo == "matricula" and bool(_atos(t))
     for sinal in sinais:
         if sinal == "penhoras_multiplas":
             continue  # depende do conjunto dos ônus
@@ -1378,17 +2084,29 @@ def _sinais(t: _Texto, ex: Extracao, sinais: Iterable[str]) -> None:
                 continue
             pos = _ancora(sinal, frase.n)
             certeza = _julgar(sinal, frase.n, pos, ex.tipo)
+            if com_atos and certeza == "baixa" and sinal in _SINAIS_DA_PENHORA_DE_PARTE:
+                certeza = "tese"  # a penhora pode estar cancelada: vale a lista dos atos em vigor
             if certeza:
                 _anotar_sinal(ex, sinal, certeza, [t.evidencia_da_frase(frase, pos)])
     if "fracao_ideal" in sinais:
         for frase in t.frases:
             m = _RE_PARTE_DO_BEM.search(frase.n)
-            if (m and not _RE_PARTE_RESGUARDADA.search(frase.n) and not _negado_em_lista(frase.n, m.start())
-                    and not _enr._negado(frase.n, m.start()) and not _RE_GENERICA.search(frase.n[:m.start()])):
-                certeza = "tese" if m.group(0) == "meacao" else "baixa"
-                _anotar_sinal(ex, "fracao_ideal", certeza, [t.evidencia_da_frase(frase, m.start())])
+            if (not m or _negado_em_lista(frase.n, m.start()) or _enr._negado(frase.n, m.start())
+                    or _RE_GENERICA.search(frase.n[:m.start()])):
+                continue
+            objeto = ex.tipo != "matricula" and _e_objeto_da_venda("fracao_ideal", frase.n)
+            if _RE_PARTE_RESGUARDADA.search(frase.n) and not objeto:
+                continue
+            certeza = "baixa"
+            if m.group(0) == "meacao" and not objeto:
+                if _oracao_do_tratando_se(frase.n, m.start()):
+                    continue
+                certeza = "tese"
+            if not objeto and _vendido_por_inteiro(frase.n):
+                certeza = "tese"
+            _anotar_sinal(ex, "fracao_ideal", certeza, [t.evidencia_da_frase(frase, m.start())])
     # na matrícula com atos separados quem decide é a lista de atos em vigor
-    if "nua_propriedade" in ex.sinais and not (ex.tipo == "matricula" and _atos(t)) and any(_enr._RE_USUFRUTO_EXTINTO.search(f.n) for f in t.frases):
+    if "nua_propriedade" in ex.sinais and not com_atos and any(_enr._RE_USUFRUTO_EXTINTO.search(f.n) for f in t.frases):
         ex.certeza_sinais["nua_propriedade"] = "baixa"
         ex.avisar("O documento menciona usufruto extinto ou cancelado; confira na matrícula se ainda há usufruto.")
 
@@ -1400,6 +2118,8 @@ def _sinais(t: _Texto, ex: Extracao, sinais: Iterable[str]) -> None:
 _TIPOS_DE_ONUS = (
     ("hipoteca", "Hipoteca", r"\bhipotec(?:as?|ad[oa]s?|ou)\b"),
     ("penhora", "Penhora", r"\bpenhoras?\b"),
+    ("arresto", "Arresto", r"\barrestos?\b|\barrestad[oa]s?\b"),
+    ("sequestro", "Sequestro", r"\bsequestros?\b(?!\s+de\s+(?:carbono|co2|gas))|\bsequestrad[oa]s?\b"),
     ("usufruto", "Usufruto", r"\busufruto\b"),
     ("indisponibilidade", "Indisponibilidade",
      r"\bindisponibilidades?\b(?!\s+d[eo]\s+(?:sistema|site|energia|internet|portal))"),
@@ -1410,6 +2130,8 @@ _TIPOS_DE_ONUS = (
     ("acao_averbada", "Averbação de ação",
      r"\bajuizamento\s+d[ae]\s+(?:acao|execucao)\b|\baverbacao\s+premonitoria\b|\bexistencia\s+d[ae]\s+acao\b"),
 )
+_CONSTRICOES = ("penhora", "arresto", "sequestro")  # atos de credor no processo dele
+_COM_MARCA = _CONSTRICOES + ("hipoteca", "acao_averbada")  # os que podem ser do próprio processo do leilão
 _ORDEM_DE_ONUS = [chave for chave, _, _ in _TIPOS_DE_ONUS]
 _ROTULO_DE_ONUS = {chave: rotulo for chave, rotulo, _ in _TIPOS_DE_ONUS}
 _RE_REF_ATO = re.compile(r"(?<![a-z0-9])(?P<t>r|av)\s*[.\-]?\s*0*(?P<n>\d{1,3})(?![\d./]\d)(?![a-z])")
@@ -1431,6 +2153,38 @@ _RE_ONUS_DE_PRAXE = re.compile(
 _RE_TITULO_SOBRE_ONUS = re.compile(
     r"\b(?:baixa|cancelamento|levantamento|extincao|sub-?rogacao|responsabilidade|demais|eventuais|tributos)\b"
 )
+_RE_TITULO_DE_BAIXA = re.compile(r"\b(?:baixa|cancelamento|levantamento|extincao|sub-?rogacao|responsabilidade)\b")
+# credor chamado pelo nome: a cláusula de praxe fala de "credores", "terceiros", "exequente"
+_RE_CREDOR_NOMEADO = re.compile(
+    r"\b(?:em|a)\s+favor\s+d[eoa]s?\s+(?!(?:terceir|credor|eventua|qualquer|quem|quaisquer|arrematant|adquirent|"
+    r"outr[oa]s?\s+credor(?:es)?\b|"
+    r"(?:ora\s+)?exequent|respectiv|juizo|banco\s+credor|instituic)\w*)[a-z]|"
+    r"\bbanco\s+(?!credor)[a-z]|\bcooperativa\s+(?!credora)[a-z]|\bcaixa\s+economica\b|\bfazenda\s+(?:nacional|"
+    r"publica|estadual|municipal|do\s+estado)\b|"
+    r"\buniao\b(?!\s+(?:estavel|de\b))|\bmunicipio\s+d[eo]\b|\bprefeitura\b|\binss\b|\bs[./]\s?a\b|\bltda\b"
+)
+# "baixa das penhoras, arrestos e hipotecas": o cancelamento alcança a enumeração inteira
+_RE_CANCELA_ENUMERACAO = re.compile(
+    r"\b(?:cancelamento|baixa|levantamento|extincao|liberacao)\s+d[aeo]s?\s+(?:(?:outr[oa]s|demais|todos|todas|os|"
+    r"as|d[aeo]s?|e|ou|onus|gravames?|"
+    r"averbac(?:ao|oes)|registros?|hipotecas?|penhoras?|arrestos?|sequestros?|usufruto|indisponibilidades?|"
+    r"alienac(?:ao|oes)|fiduciarias?|"
+    r"eventuais)\b[\s,/]*)+$"
+)
+# "arresto convertido em penhora", "conversão em penhora do arresto", "penhora por conversão do arresto"
+_RE_ARRESTO_CONVERTIDO = re.compile(
+    r"\barrest(?:o|ad[oa])\b[^,;]{0,40}?\bem\s+penhora\b|"
+    r"\bconver(?:sao|te|teu|tid[oa]|tendo)\b[^;]{0,40}?\bem\s+penhora\s+(?:d?[oe]\s+)?(?:\w+\s+)?arresto\b|"
+    r"\bpenhora\b[^;]{0,60}?\b(?:conversao|convertid[oa]|convolacao)\s+(?:d?[oa]\s+)?(?:\w+\s+)?arresto\b"
+)
+# lista de gravames do imóvel ("ÔNUS: servidão de gasoduto", "Imóvel com servidão de passagem da CESP")
+_RE_ROTULO_DE_ONUS = re.compile(r"\b(?:onus|gravames?|restric(?:ao|oes))\b[^:]{0,40}:(?![^:]*\b(?:nao|nada|nenhum\w*|inexist\w*)\b)")
+_RE_IMOVEL_COM = re.compile(r"\b(?:com|possui|sob)\s+(?:uma?\s+|faixas?\s+de\s+)?$")
+# a ação só é gravame quando está averbada; "desde o ajuizamento da ação" é termo de juros
+_RE_ACAO_NA_MATRICULA = re.compile(r"\baverb\w+|\bpremonitoria\b|\b(?:consta\w*|registrad[oa]|anotad[oa])\s+(?:d[ao]s?|n[ao]s?|[aà])\s+(?:\w+\s+)?matricula\b")
+_RE_ACAO_COMO_MARCO = re.compile(
+    r"\b(?:desde|ate|apos|antes|contar|partir|data|dia|momento|epoca|cientes?|ciencia|cientificad\w+|"
+    r"quando)\s+(?:(?:d?[oae]s?|ao)\s+)?(?:data\s+d[oe]\s+)?$")
 # a servidão só conta quando o texto a afirma; "estradas e servidões de passagem" é item de tabela
 _RE_SERVIDAO_AFIRMADA = re.compile(
     r"\b(?:instituid|constituid|averbad|registrad|gravad|onerad|sujeit|atravessad|cortad)\w*|\bem\s+favor\b|"
@@ -1441,38 +2195,173 @@ _RE_DESTE_PROCESSO = re.compile(
     r"\(\s*(?:(?:or)?a\s+|o\s+)?exequentes?\b|\b(?:em|a)\s+favor\s+d[oa]s?\s+(?:ora\s+)?exequentes?\b|"
     r"\b(?:ora|credor[a]?)\s+exequentes?\b|\bexequentes?\s+(?:d[ae]st[ae]s?|d[ao]s?\s+presentes?|nest[ae]s?)\b|"
     r"\bpresente\s+(?:acao|execucao|feito|demanda|processo)\b|\b(?:destes|nestes|dos\s+presentes)\s+autos\b|"
-    r"\b(?:dest[ae]|nest[ae])\s+(?:processo|feito|acao|execucao)\b|\bexequenda\b"
+    r"\b(?:dest[ae]|nest[ae])\s+(?:processo|feito|acao|execucao)\b|\bexequend[oa]\b"
 )
 _DESTE_PROCESSO = ("a deste processo", "em favor do exequente")
 
 
-def _e_deste_processo(janela: str, processo: Optional[str]) -> bool:
-    """O gravame descrito na janela é o do próprio processo do leilão?
+def _marca(chave: str) -> str:
+    return _DESTE_PROCESSO[1] if chave == "hipoteca" else _DESTE_PROCESSO[0]
 
-    Havendo número de processo, ele decide; sem número, valem as fórmulas ("exequente da presente
-    ação", "destes autos"), desde que o trecho não fale de outro processo.
+
+_RE_FORMULA_DO_EXEQUENTE = re.compile(r"\bexequentes?\b")
+# a fórmula fala de outra relação com o processo: crédito que prefere, credor habilitado ou intimado, certidão juntada
+_RE_NAO_QUALIFICA = re.compile(
+    r"\b(?:nao\b|nem\b|prefer|cuj[oa]s?\b|habilit|cientific|concorr|preced|junt|certid|notici|inform|alhei|no\s+rosto\b|"
+    r"(?:pedido|requerimento)\s+de\b|reservas?\s+d[eo]|"
+    r"intimad[oa]s?\b(?!\s+[oa]s?\s+(?:executad|devedor)))"
+)
+_RE_LIGA_AO_PROCESSO = re.compile(r"\b(?:referente|relativ[oa]|expedid[oa]|oriund[oa]|extraid[oa]|decorrente|proveniente|determinad[oa]|deferid[oa])\b")
+_RE_GARANTIA_EXECUTADA = re.compile(r"\b(?:objeto|executad[oa]|exequend[oa]|cobrad[oa])\b")
+# "execução fiscal nº 789/2014", "processo 123/2018", "carta precatória nº ..."
+_RE_NUMERO_DE_PROCESSO = re.compile(
+    r"\b(?:processos?|proc\.?|autos|execuc(?:ao|oes)|ac(?:ao|oes)|feitos?|precatoria|reclamac(?:ao|oes)|"
+    r"reclamatoria|cumprimento|sentenca|demanda)"
+    r"(?:\s+(?:fisca(?:l|is)|trabalhista|hipotecaria|civil|civel|judicial|digital|principal|cautelar|monitoria|"
+    r"eletronic[oa]|extrajudicial|sob|"
+    r"de|d[oa]|titulo|sentenca|cobranca))*\s*(?:,?\s*(?:sob\s+)?(?:o\s+)?(?:n[º°.o]*s?|"
+    r"numeros?)\s*)?:?\s*(?P<num>\d[\d.\-/]*\d)"
+)
+_RE_VARA_CITADA = re.compile(
+    r"(?:(?<!\d)(?P<ord>\d{1,2})\s?\.?\s?[ºªoa°]?\.?\s*)?\bvaras?\b(?P<tipo>\s+(?:d[oae]\s+)?(?:civel|unica|"
+    r"trabalho|federal|fazenda|judicial|"
+    r"execuc\w+|familia|empresarial))?"
+)
+_RE_LUGAR_DO_JUIZO = re.compile(
+    r"\b(?:comarca|foro)\s+(?:regional\s+)?d[eoa]\s+(?!presente)[a-z]|\bvaras?(?:\s+(?:civel|unica|federal|"
+    r"judicial|criminal|do\s+trabalho))?\s+de\s+"
+    r"(?!familia|execuc|falenc|regist|fazenda|titulo)[a-z]"
+)
+
+
+# o nome do credor acaba onde a frase passa a falar do ato, do processo ou do valor
+_RE_FIM_DO_NOME = re.compile(
+    r"[,;:()]|\s-\s|\b(?:conforme|n[ao]s?|em|para|por|pel[oa]s?|sobre|que|cuj[oa]|referente|relativ[oa]|averbad\w|registrad\w|av|"
+    r"credor\w*|exequente|autos|processo|execucao|acao|com|sem|valor|inscrit\w|cnpj|cpf|sendo|ora|junto|perante|expedid\w|determinad\w|"
+    r"oriund\w|extraid\w|destes?|destas?|dest[ea]|dos\s+presentes|da\s+presente|objeto|garant\w+|e\s+outr[oa]s?|sob|ate|"
+    r"(?:r|av)\s*[.\-]?\s*\d)\b")
+# palavras que não distinguem um credor de outro: sobrando só elas, vale o nome todo
+_PALAVRAS_DE_ESPECIE = frozenset(
+    "banco cooperativa caixa economica credito investimento investimentos financiamento financiamentos financeira cia companhia "
+    "associacao condominio instituto fundo fundacao empresa brasil brasileiro brasileira nacional federal estadual municipal "
+    "estado municipio prefeitura fazenda uniao sao paulo rural agricola agropecuaria comercial industrial geral".split()
+)
+_ESPECIES_DE_CREDOR = ({"banco"}, {"cooperativa"}, {"caixa"}, {"condominio"}, {"associacao"},
+                       {"fazenda", "municipio", "prefeitura", "estado", "uniao"})
+
+
+def _palavras_do_nome(nome: str) -> set[str]:
+    n = re.sub(r"^\W*(?:(?:em|a)\s+favor\s+)?(?:d[eoa]s?\s+)?(?:ora\s+)?(?:exequentes?\s+)?", "", _txt.sem_acento(nome))
+    fecha = _RE_FIM_DO_NOME.search(n, 1)
+    palavras = re.findall(r"[a-z0-9][a-z0-9&]+", re.sub(r"\bs[./]\s?a\b\.?", " ", n[:fecha.start()] if fecha else n))
+    return set(palavras) - {"de", "do", "da", "dos", "das", "ltda", "me", "epp", "eireli", "publica"}
+
+
+def _nome_parecido(nome: str, outro: str) -> bool:
+    """Os dois textos nomeiam o mesmo credor?
+
+    Um nome pode vir abreviado ("Inventado", "Banco Inventado de Investimentos S.A."), mas a palavra em comum não
+    basta: "Banco do Brasil" e "Banco Mercantil do Brasil" são dois, e duas pessoas de mesmo sobrenome, também.
     """
-    numeros = {numero for _, _, numero in _numeros_cnj(janela)}
-    if numeros:
-        return bool(processo) and numeros == {processo}
-    if re.search(r"\boutr[oa]s?\b|\b(?:processo|autos)\s+n", janela):
+    a, b = _palavras_do_nome(nome), _palavras_do_nome(outro)
+    especies = [{i for i, grupo in enumerate(_ESPECIES_DE_CREDOR) if grupo & x} for x in (a, b)]
+    if not a or not b or all(especies) and not especies[0] & especies[1]:
         return False
-    return bool(_RE_DESTE_PROCESSO.search(janela))
+    proprias_a, proprias_b = a - _PALAVRAS_DE_ESPECIE, b - _PALAVRAS_DE_ESPECIE
+    if not proprias_a and not proprias_b:
+        return a <= b or b <= a
+    return bool(proprias_a and proprias_b) and (proprias_a <= proprias_b or proprias_b <= proprias_a)
+
+
+# credor nomeado sem que se saiba quem é o exequente: entre ele e "destes autos" só cabe o que liga o ato ao processo
+_RE_SO_LIGA_O_ATO = re.compile(
+    r"[\s,;(]*(?:(?:e|a|o|as|os|d[eoa]s?|n[oa]s?|pel[oa]s?|em|para|por|aos?|ja|conforme|referente|relativ[oa]|expedid[oa]|oriund[oa]|extraid[oa]|"
+    r"decorrente|proveniente|determinad[oa]|deferid[oa]|realizad[oa]|efetivad[oa]|lavrad[oa]|averbad[oa]|registrad[oa]|formalizad[oa]|"
+    r"garantia|garantir|satisfacao|pagamento|divida|credito|debito|execucao|autos|acao|processo|mandado|termo|auto|penhora|decisao|"
+    r"objeto|executad[oa])\b[\s,;(]*)*"
+)
+_RE_BEM_OBJETO = re.compile(rf"\b{_NOME_DO_BEM}\s+(?:\w+\s+)?objeto\b")
+
+
+def _de_outro_juizo(janela: str, fatos: dict) -> bool:
+    """A janela cita número de processo, vara ou comarca que não são os do leilão?"""
+    proprio = re.sub(r"\D", "", fatos.get("processo") or "")
+    for m in _RE_NUMERO_DE_PROCESSO.finditer(janela):
+        digitos = re.sub(r"\D", "", m.group("num"))
+        if not (proprio and len(digitos) >= 9 and proprio.startswith(digitos)):
+            return True
+    vara, comarca = (_txt._posicional(fatos.get(c) or "")[1] for c in ("vara", "comarca"))
+    if _RE_LUGAR_DO_JUIZO.search(janela) and not (comarca and comarca in janela):
+        return True
+    for m in _RE_VARA_CITADA.finditer(janela):
+        nossa = _RE_VARA_CITADA.search(vara)
+        if not nossa or any(m.group(g) and nossa.group(g) and m.group(g).split()[-1] != nossa.group(g).split()[-1]
+                            for g in ("ord", "tipo")):
+            return True
+    return False
+
+
+def _e_deste_processo(janela: str, chave: str, fatos: dict) -> str:
+    """O gravame descrito na janela é o do próprio processo do leilão? "numero", "texto" ou vazio (não).
+
+    Havendo número de processo, ele decide. Sem número, a fórmula ("exequente da presente ação",
+    "destes autos") tem de qualificar o credor ou a penhora: "crédito que prefere ao da presente
+    execução" e "credor habilitado nestes autos" são de outro. A hipoteca só é do exequente quando o
+    texto diz que o credor é ele ou que é ela que se executa.
+    """
+    processo, exequente = fatos.get("processo"), fatos.get("exequente") or ""
+    credor = re.search(r"\b(?:em|a)\s+favor\s+d[eoa]s?\s+([^,;()]{3,80})", janela)
+    de_outro = bool(credor and exequente and "exequente" not in credor.group(1) and not _nome_parecido(credor.group(1), exequente))
+    numeros = _numeros_cnj(janela)
+    if numeros:
+        antes = janela[:numeros[0][0]]
+        proprio = bool(processo) and {n for _, _, n in numeros} == {processo} and not _RE_NAO_QUALIFICA.search(antes)
+        return "numero" if proprio and not (chave == "hipoteca" and de_outro) else ""
+    if re.search(r"\boutr[oa]s?\b", janela) or _de_outro_juizo(janela, fatos):
+        return ""
+    for m in _RE_DESTE_PROCESSO.finditer(janela):
+        # a oração da fórmula e a anterior: "habilitado, com preferência, nestes autos"
+        separadores = [x.start() for x in re.finditer(r"[,;(](?!\d)", janela[:m.start() + 1])]
+        inicio = separadores[-2] if len(separadores) > 1 else 0
+        oracao = janela[inicio:m.end()] + re.match(r"[^,;).]{0,25}", janela[m.end():]).group(0)
+        if _RE_NAO_QUALIFICA.search(oracao):
+            continue
+        formula = m.group(0)
+        if _RE_FORMULA_DO_EXEQUENTE.search(formula):
+            if re.search(r"present|dest|nest", janela[m.start():m.end() + 25]):
+                return "texto"
+            nome = re.match(r"\s*,?\s*((?!(?:d[aoe]s?|n[ao]s?|em|que|e|conforme|referente|registrad|averbad|sobre|para|com|r|av)\b)[a-z][^,;()]{2,60})",
+                            janela[m.end():])
+            citado = nome.group(1) if nome else credor.group(1) if credor and "exequente" not in credor.group(1) else ""
+            if not (citado and exequente) or _nome_parecido(citado, exequente):
+                return "texto"
+            continue
+        # "sobre o imóvel objeto da presente execução" fala do imóvel, e não da garantia
+        if chave == "hipoteca" and (_RE_BEM_OBJETO.search(oracao) or not _RE_GARANTIA_EXECUTADA.search(oracao)):
+            continue
+        if credor and not exequente:
+            nomeado = credor.start(1) + len(re.split(_RE_FIM_DO_NOME, credor.group(1), maxsplit=1)[0])
+            if nomeado < m.start() and not _RE_SO_LIGA_O_ATO.fullmatch(janela[nomeado:m.start()]):
+                continue
+        if de_outro and not _RE_LIGA_AO_PROCESSO.search(oracao):
+            continue
+        return "texto"
+    return ""
 
 
 def _mencoes_de_onus(frase: str) -> list[tuple[int, int, str]]:
     return sorted((m.start(), m.end(), chave) for chave, _, padrao in _TIPOS_DE_ONUS for m in re.finditer(padrao, frase))
 
 
-def _so_gravames_deste_processo(frase: str, processo: Optional[str]) -> bool:
-    """A frase só fala da penhora ou da hipoteca do próprio processo?"""
+def _so_gravames_deste_processo(frase: str, fatos: dict) -> bool:
+    """A frase só fala da constrição ou da hipoteca do próprio processo?"""
     mencoes = _mencoes_de_onus(frase)
     proprias = 0
     for i, (_, fim, chave) in enumerate(mencoes):
-        if chave not in ("penhora", "hipoteca"):
+        if chave not in _CONSTRICOES + ("hipoteca",):
             continue
         proxima = mencoes[i + 1][0] if i + 1 < len(mencoes) else len(frase)
-        if not _e_deste_processo(frase[fim:min(proxima, fim + 140)], processo):
+        if not _e_deste_processo(frase[fim:proxima], chave, fatos):
             return False
         proprias += 1
     return proprias > 0
@@ -1488,6 +2377,11 @@ class _Onus:
     refs: tuple[str, ...]
     evidencia: Evidencia
     detalhes: list[str] = field(default_factory=list)
+    pelo_numero: bool = False  # a marca do próprio processo veio do número, e não só do texto
+    de_outro: bool = False  # o texto nomeia um credor que não é o exequente
+
+    def deste_processo(self) -> bool:
+        return any(d in _DESTE_PROCESSO for d in self.detalhes)
 
     def frase(self) -> str:
         complemento = [", ".join(self.refs)] if self.refs else []
@@ -1495,15 +2389,72 @@ class _Onus:
         return _ROTULO_DE_ONUS[self.chave] + (f" ({', '.join(complemento)})" if complemento else "")
 
 
+# "penhora destes autos e, na Av.7, arresto": o ato é do ônus que vem depois
+_RE_ATO_ADIANTE = re.compile(r"(?:\be|,|;)\s*,?\s*n[oa]\s+$")
+
+
 def _ref_junto(frase: str, ini: int, fim: int) -> Optional[str]:
     """Ato a que a menção se refere: "R.5 - hipoteca", "penhora (R.7)", "hipoteca registrada no R.3"."""
     for m in reversed(list(_RE_REF_ATO.finditer(frase, max(0, ini - 30), ini))):
-        if re.fullmatch(r"[\s.:/\-)\d]{0,14}(?:(?:de|da)\s+)?", frase[m.end():ini]):
+        vao = frase[m.end():ini]
+        if re.fullmatch(r"[\s.:/\-)\d]{0,14}(?:(?:de|da)\s+)?", vao) or (
+                re.fullmatch(r",\s*(?:[ao]\s+)?", vao) and _RE_ATO_ADIANTE.search(frase[:m.start()])):
             return _ref(m)
     m = _RE_REF_ATO.search(frase, fim, fim + 70)
-    if m and not re.search(r"\b(?:hipotec|penhor|usufruto|indisponib|alienac|servidao|arrolamento|ajuizamento)", frase[fim:m.start()]):
+    if (m and _RE_ATO_ADIANTE.search(frase[:m.start()])
+            and re.match(r",\s*(?:[ao]\s+)?(?:hipotec|penhor|arrest|sequestr|indisp|usufr)", frase[m.end():])):
+        return None
+    if m and not re.search(r"\b(?:hipotec|penhor|usufruto|indisponib|alienac|servidao|arrolamento|ajuizamento|arrest|sequestr)",
+                           frase[fim:m.start()]):
         return _ref(m)
     return None
+
+
+def _titulo_sem_onus(titulo: str, resto: str) -> bool:
+    """Título de cláusula que fala do ônus em geral ("HIPOTECA: eventual gravame extingue-se...")?
+
+    O ato (R.3) ou o credor nomeado no resto mostra que o título afirma o ônus; a praxe só vale quando
+    vem antes deles ("HIPOTECA: em favor do Banco X, R.3, credor hipotecário já intimado" afirma).
+    """
+    if _RE_REF_ATO.search(resto):
+        return False
+    if re.fullmatch(r"\W*(?:nao\s+(?:ha|consta\w*|existe\w*)|nada\s+consta|inexistentes?|nenhum[a]?)\W*", resto):
+        return True
+    praxe = _RE_ONUS_DE_PRAXE.search(resto)
+    generica = _RE_GENERICA.search(resto[:120])
+    credor = None if _RE_TITULO_DE_BAIXA.search(titulo) else _RE_CREDOR_NOMEADO.search(resto)
+    if credor:
+        # "credor hipotecário Banco X" qualifica o credor, e não é a praxe da intimação
+        return any(m and m.end() + 3 < credor.start() for m in (praxe, generica))
+    return bool(_RE_TITULO_SOBRE_ONUS.search(titulo) or praxe or generica)
+
+
+def _so_em_hipotese(frase: str, ini: int, fim: int) -> bool:
+    """O ônus só é citado dentro de "tratando-se de ..." ou no que decorre dessa hipótese?
+
+    Depois da vírgula ele vale quando a oração o afirma ("tratando-se de imóvel rural, consta usufruto").
+    """
+    tratando = list(_RE_TRATANDO_SE.finditer(frase, 0, ini))
+    if not tratando or _RE_CREDOR_NOMEADO.search(frase[fim:fim + 60]):
+        return False
+    fecha = _RE_FECHA_ORACAO.search(frase, tratando[-1].end(), ini)
+    return not fecha or not _RE_AFIRMA.search(frase[fecha.end():ini])
+
+
+def _falta_afirmar(chave: str, frase: str, ini: int, fim: int) -> bool:
+    """Tipos que também aparecem em texto comum só contam quando a frase diz que o imóvel os tem."""
+    antes = frase[:ini]
+    if chave == "servidao":
+        return not (_RE_SERVIDAO_AFIRMADA.search(frase) or _RE_ROTULO_DE_ONUS.search(antes) or _RE_IMOVEL_COM.search(antes))
+    if chave in ("arresto", "sequestro"):
+        return not (_RE_AFIRMA.search(frase) or _RE_ROTULO_DE_ONUS.search(antes) or _RE_CREDOR_NOMEADO.search(frase[fim:])
+                    or _RE_DESTE_PROCESSO.search(frase[fim:]))
+    if chave == "acao_averbada":
+        inicio = max((m.end() for m in _RE_FECHA_ORACAO.finditer(antes)), default=0)
+        fecha = _RE_FECHA_ORACAO.search(frase, fim)
+        oracao = frase[inicio:fecha.start() if fecha else len(frase)]
+        return bool(_RE_ACAO_COMO_MARCO.search(antes)) or not _RE_ACAO_NA_MATRICULA.search(oracao)
+    return False
 
 
 def _onus_do_texto(t: _Texto, ex: Extracao) -> list[_Onus]:
@@ -1529,13 +2480,22 @@ def _onus_do_texto(t: _Texto, ex: Extracao) -> list[_Onus]:
             if titulo and fim < titulo.end():
                 # a menção está no título da cláusula: só vale se o que vem depois afirma o ônus
                 resto = frase.n[titulo.end():]
-                if (_RE_TITULO_SOBRE_ONUS.search(titulo.group(0)) or _RE_GENERICA.search(resto[:120])
-                        or _RE_ONUS_DE_PRAXE.search(resto)):
+                if _titulo_sem_onus(titulo.group(0), resto):
                     continue
+                no_resto = _RE_REF_ATO.search(resto)
+                if not ref and no_resto and not _mencoes_de_onus(resto[:no_resto.start()]):
+                    ref = _ref(no_resto)
             # a hipótese vem antes do cancelamento: "caso haja penhoras, serão baixadas" não cancela nada
-            if not ref and _RE_GENERICA.search(frase.n[:ini]):
+            if not ref and (_RE_GENERICA.search(frase.n[:ini]) or _so_em_hipotese(frase.n, ini, fim)):
                 continue
-            if chave == "servidao" and not ref and not _RE_SERVIDAO_AFIRMADA.search(frase.n):
+            if not ref and _falta_afirmar(chave, frase.n, ini, fim):
+                continue
+            if chave == "arresto" and any(m.start() <= ini < m.end() for m in _RE_ARRESTO_CONVERTIDO.finditer(frase.n)):
+                if ref and {_ref(m) for m in _RE_REF_ATO.finditer(frase.n)} - {ref}:
+                    cancelados.add(ref)  # convertido por outro ato: conta a penhora, e não o ato do arresto
+                continue
+            if not ref and _RE_CANCELA_ENUMERACAO.search(frase.n[max(0, ini - 300):ini]):
+                cancelamento_solto = True
                 continue
             if _RE_CANCELA.search(antes) or re.match(r"[^,;]{0,45}?" + _RE_CANCELA.pattern, depois):
                 if ref:
@@ -1552,18 +2512,36 @@ def _onus_do_texto(t: _Texto, ex: Extracao) -> list[_Onus]:
                 continue
             ressalvado = re.search(_RE_RESSALVA.pattern + r"[^.;:]{0,30}$", frase.n[:ini])
             if not ressalvado and (_enr._negado(frase.n, ini, 70, lista=True) or _RE_GENERICA.search(frase.n[:ini])
+                                   or _enr._RE_NADA_CONSTA.search(antes)
                                    or re.search(r"\bsem\s*$|\blivres?\s+de\b[^.;:]{0,60}$", antes)):
                 continue
-            detalhes = []
-            janela = frase.n[fim:min(proxima, fim + 140)]
-            if chave in ("penhora", "hipoteca", "acao_averbada") and _e_deste_processo(janela, ex.fatos.get("processo")):
-                detalhes.append(_DESTE_PROCESSO[1] if chave == "hipoteca" else _DESTE_PROCESSO[0])
-            elif chave == "penhora" and re.match(r"\s*(?:exequenda|destes\b|deste\b|desta\b)", depois):
-                detalhes.append(_DESTE_PROCESSO[0])
-            achados.append(_Onus(chave, (ref,) if ref else (), t.evidencia_da_frase(frase, ini), detalhes))
+            janela = frase.n[fim:proxima]
+            proprio = _e_deste_processo(janela, chave, ex.fatos) if chave in _COM_MARCA else ""
+            onus = _Onus(chave, (ref,) if ref else (), t.evidencia_da_frase(frase, ini), [_marca(chave)] if proprio else [],
+                         pelo_numero=proprio == "numero")
+            credor = None if proprio or chave not in _CONSTRICOES else _RE_CREDOR_NOMEADO.search(janela)
+            if credor:
+                exequente = ex.fatos.get("exequente") or ""
+                # o exequente do leilão é outro, ou a mesma frase distingue a penhora do próprio processo
+                onus.de_outro = (bool(exequente) and not _nome_parecido(janela[credor.start():], exequente)) or any(
+                    c == chave and a != ini and _e_deste_processo(
+                        frase.n[b:mencoes[j + 1][0] if j + 1 < len(mencoes) else len(frase.n)], c, ex.fatos)
+                    for j, (a, b, c) in enumerate(mencoes))
+            achados.append(onus)
+    _tirar_marca_repetida(achados)
     if cancelamento_solto:
         ex.avisar("O documento menciona cancelamento de ônus sem indicar o ato; confira quais continuam em vigor.")
     return [o for o in achados if not (o.refs and o.refs[0] in cancelados)]
+
+
+def _tirar_marca_repetida(onus: list[_Onus]) -> None:
+    """Duas penhoras em atos diferentes, ambas "a deste processo" só pelo texto: sinal de leitura errada."""
+    for chave in _CONSTRICOES:
+        marcadas = [o for o in onus if o.chave == chave and o.refs and o.deste_processo()]
+        if len({o.refs for o in marcadas}) > 1:
+            for o in marcadas:
+                if not o.pelo_numero:
+                    o.detalhes = [d for d in o.detalhes if d not in _DESTE_PROCESSO]
 
 
 # -- atos da matrícula ------------------------------------------------------- #
@@ -1653,6 +2631,13 @@ def _onus_da_matricula(t: _Texto, ex: Extracao, atos: list[_Ato]) -> list[_Onus]
                     o.detalhes.append(f"propriedade consolidada no credor pela {ato.ref}")
                     o.evidencia = t.evidencia(ato.ini, fim_ev, ato.ini)
             continue
+        if _RE_ARRESTO_CONVERTIDO.search(ato.n) and any(c == "penhora" for _, c in tipos):
+            # a conversão substitui o arresto anterior pela penhora do mesmo credor
+            tipos = [(p, c) for p, c in tipos if c != "arresto"]
+            refs = {_ref(m) for m in _RE_REF_ATO.finditer(ato.n)}
+            arrestos = [o for o in ativos if o.chave == "arresto"]
+            for o in [o for o in arrestos if o.refs[0] in refs] or (arrestos if len(arrestos) == 1 else []):
+                ativos.remove(o)
         if not tipos:
             continue
         posicao, chave = tipos[0]
@@ -1661,20 +2646,23 @@ def _onus_da_matricula(t: _Texto, ex: Extracao, atos: list[_Ato]) -> list[_Onus]
             chaves.append("usufruto")
         detalhes = []
         numeros = _numeros_cnj(ato.n)
-        if chave in ("penhora", "indisponibilidade") and numeros:
+        if chave in _CONSTRICOES + ("indisponibilidade",) and numeros:
             detalhes.append(f"processo {numeros[0][2]}")
-        if chave == "penhora":
+        if chave in _CONSTRICOES:
             fracao = _percentuais_de_fracao(ato.n)
             if len(fracao) == 1:
                 detalhes.append(f"sobre parte ideal de {_pct(next(iter(fracao)))}")
-        # a cópia de edital que lista os atos diz qual é o gravame do próprio processo; a certidão não diz
-        if chave in ("penhora", "hipoteca", "acao_averbada") and not numeros and _e_deste_processo(ato.n[posicao:posicao + 200], None):
-            detalhes.append(_DESTE_PROCESSO[1] if chave == "hipoteca" else _DESTE_PROCESSO[0])
+        # a cópia de edital que lista os atos diz qual é o gravame do próprio processo; a certidão não diz:
+        # nela, cada penhora nomeia o exequente da sua ação
+        if (not ex.reconhecido and chave in _COM_MARCA and not numeros
+                and _e_deste_processo(ato.n[posicao:], chave, ex.fatos)):
+            detalhes.append(_marca(chave))
         inicio = ato.ini + len(t.n[ato.ini:ato.fim]) - len(ato.n)
         for c in chaves:
             ativos.append(_Onus(c, (ato.ref,), t.evidencia(ato.ini, fim_ev, inicio + posicao), list(detalhes)))
     if nao_vinculado:
         ex.avisar("Há cancelamento na matrícula que não foi possível ligar a um ato; os ônus foram mantidos na lista.")
+    _tirar_marca_repetida(ativos)
     return ativos
 
 
@@ -1684,7 +2672,7 @@ def _registrar_onus(ex: Extracao, onus: list[_Onus]) -> None:
     for o in onus:
         if not o.refs and o.chave in com_ato:
             continue  # menção genérica a um ônus já identificado pelo ato
-        atual = vistos.setdefault((o.chave, o.refs), o)
+        atual = vistos.setdefault((o.chave, o.refs, o.de_outro and not o.refs), o)
         if atual is not o:
             atual.detalhes += [d for d in o.detalhes if d not in atual.detalhes]
     ordenados = sorted(
@@ -1715,14 +2703,14 @@ def _penhoras_multiplas(t: _Texto, ex: Extracao, onus: list[_Onus]) -> None:
 
     A indisponibilidade tem sinal próprio (:func:`_indisponibilidade`) e não entra nesta conta.
     """
-    do_processo = [o for o in onus if any(d in _DESTE_PROCESSO for d in o.detalhes)]
-    gravames = {(o.chave, o.refs): o for o in onus
-                if o.chave in ("penhora", "hipoteca", "arrolamento", "acao_averbada") and o not in do_processo}
+    do_processo = [o for o in onus if o.deste_processo()]
+    gravames = {(o.chave, o.refs, o.de_outro and not o.refs): o for o in onus
+                if o.chave in _COM_MARCA + ("arrolamento",) and o not in do_processo}
     lista = list(gravames.values())
-    processo = ex.fatos.get("processo")
     frases = [f for f in t.frases
               if not (_RE_ONUS_DE_PRAXE.search(f.n) or _RE_VERIFICAR.search(f.n) or _RE_GENERICA.search(f.n)
-                      or _so_gravames_deste_processo(f.n, processo))]
+                      or _so_em_hipotese(f.n, *[_ancora("penhoras_multiplas", f.n)] * 2)
+                      or _so_gravames_deste_processo(f.n, ex.fatos))]
     declaradas = ex.tipo != "matricula" and (
         _enr._penhoras_multiplas([f.n for f in frases])
         or any(True for _ in _enr._afirmacoes([f.n for f in frases], _RE_OUTRAS_PENHORAS, lista=True)))
@@ -1737,12 +2725,14 @@ def _penhoras_multiplas(t: _Texto, ex: Extracao, onus: list[_Onus]) -> None:
     com_ato = [o for o in lista if o.refs]
     acoes = [o for o in com_ato if o.chave == "acao_averbada"]  # ação de outro credor averbada na matrícula
     # identificada a penhora do próprio processo, outra penhora com ato próprio já é de outro credor
-    de_outro = [o for o in com_ato if o.chave == "penhora"] if any(o.chave == "penhora" for o in do_processo) else []
+    com_a_propria = any(o.chave == "penhora" for o in do_processo)
+    de_outro = [o for o in lista if com_a_propria and o.chave in _CONSTRICOES and (o.refs or o.de_outro)]
     if acoes or de_outro:
         evidencias = list(dict.fromkeys([o.evidencia for o in acoes + de_outro] + evidencias))
     if declaradas or hipotecas or acoes or de_outro or len(penhoras) >= 3:
         _anotar_sinal(ex, "penhoras_multiplas", "alta", evidencias[:MAX_EVIDENCIAS])
-    elif len(com_ato) >= 2 or any(o.chave == "acao_averbada" for o in lista):
+    elif (len(com_ato) >= 2 or any(o.chave == "acao_averbada" for o in lista)
+          or com_a_propria and any(o.chave in ("arresto", "sequestro") for o in lista)):
         _anotar_sinal(ex, "penhoras_multiplas", "baixa", evidencias[:MAX_EVIDENCIAS])
 
 
@@ -1804,13 +2794,21 @@ _RE_FRACAO_EXTENSO = re.compile(
 )
 
 
+# palavra inteira: "arrematação" não é mata, "encontrada" não é entrada, "assinalada" não é sinal
+_RE_PERCENTUAL_DE_OUTRA_COISA = re.compile(
+    r"reserva|\bmatas?\b|\bpastage|\bcomiss|\bentradas?\b|\bsina(?:l|is)\b|\bmultas?\b|\bdescontos?\b|\bparcel")
+# "a parte ideal, por 60% da avaliação": o percentual é do preço
+_RE_PERCENTUAL_DO_PRECO = re.compile(
+    r"\s*(?:\([^)]*\)\s*)?(?:d[oa]|sobre\s+[oa])\s+(?:(?:respectiv|ultim|referid)[oa]\s+)?(?:valor|preco|avaliac|lance|produto)")
+
+
 def _percentuais_de_fracao(n: str) -> dict[float, int]:
     """Percentuais do imóvel ditos na frase: ``{percentual: posição}``."""
     achados: dict[float, int] = {}
     for padrao in _RE_FRACAO_PCT:
         for m in padrao.finditer(n):
-            if re.search(r"reserva|mata|pastage|comissao|entrada|sinal|avaliac|lance|multa|desconto|parcel",
-                         n[max(0, m.start() - 30):m.end()]):
+            if (_RE_PERCENTUAL_DE_OUTRA_COISA.search(n[max(0, m.start() - 30):m.end()])
+                    or re.search(r"avaliac|\blances?\b", m.group(0)) or _RE_PERCENTUAL_DO_PRECO.match(n, m.end())):
                 continue
             valor = float(m.group(1).replace(",", "."))
             if 0 < valor < 100:
@@ -1869,11 +2867,13 @@ def _reconhecer(t: _Texto, tipo: str, atos: list[_Ato]) -> bool:
     """
     cabeca = t.cabeca
     if tipo == "edital":
-        if re.search(r"\bregistro\s+geral\b|\blivro\s+(?:n\.?\s?[º.o]*\s*)?2\b", cabeca) and "edital" not in cabeca:
+        if re.search(r"\bregistro\s+geral\b|\blivro\s+(?:n\.?\s?[º.o]*\s*)?2\b", cabeca) and "edital" not in t.corpo:
             return False  # é a matrícula, ainda que mencione uma arrematação antiga
         return sum(bool(p.search(t.n)) for p in _RE_MARCAS_DE_EDITAL) >= 2
     if tipo == "matricula":
-        if re.search(r"\bedital\b|\blaudo\b|\bleiloeir", cabeca):
+        # a marca do site do leiloeiro no topo das páginas não muda o que o documento é
+        certidao = atos or re.search(r"\bregistro\s+geral\b|\blivro\s+(?:n\.?\s?[º.o]*\s*)?2\b", cabeca)
+        if re.search(r"\bedital\b|\blaudo\b", t.corpo if certidao else cabeca) or re.search(r"\bleiloeir", t.corpo):
             return False
         return bool(re.search(r"\bmatricula\b|\bm\.\s?\d", t.n)) and bool(
             atos or re.search(r"registro\s+de\s+imoveis|registro\s+geral|\blivro\s+(?:n|2)|proprietari", t.n)
@@ -2014,6 +3014,21 @@ def _juntar_recorte(ex: Extracao, proprio: Extracao, recorte: Recorte) -> None:
                   f"dos trechos que citam a {recorte.escolhido}, e os riscos lidos no restante podem ser de outro imóvel.")
 
 
+_AVISO_DE_TRECHO_DUVIDOSO = ("Parte do documento não pôde ser atribuída a um dos imóveis nem às cláusulas gerais: os "
+                             "riscos lidos nela podem ser de outro imóvel.")
+
+
+def _juntar_duvidoso(ex: Extracao, duvidoso: Extracao) -> None:
+    """Trecho sem dono certo: dele só se aproveitam os sinais que faltavam, e como "pode indicar"."""
+    novos = [sinal for sinal in sorted(duvidoso.sinais) if sinal not in ex.sinais]
+    for sinal in novos:
+        certeza = "tese" if duvidoso.certeza_sinais.get(sinal) == "tese" else "baixa"
+        _anotar_sinal(ex, sinal, certeza, list(duvidoso.evidencias_sinais.get(sinal, [])))
+    _sem_matricula_so_sem_numero(ex)
+    if any(sinal in ex.sinais for sinal in novos):
+        ex.avisar(_AVISO_DE_TRECHO_DUVIDOSO)
+
+
 def _e_matricula(doc: DocumentoLido, rotulo: str, url: Optional[str]) -> bool:
     t = _Texto(doc, rotulo, url)
     return bool(t.frases) and _reconhecer(t, "matricula", _atos(t))
@@ -2042,7 +3057,7 @@ def extrair(doc: DocumentoLido, tipo: str, *, titulo: Optional[str] = None, url:
     # a matrícula é de um imóvel só; o arquivo que não é matrícula pode ser a cópia de um edital de vários lotes
     recorte = recortar(doc, alvo) if tipo != "matricula" or not _e_matricula(doc, rotulo, url) else Recorte()
 
-    ex, varios, tem_texto = _extrair_um(recorte.geral if recorte.modo else doc, tipo, rotulo, url)
+    ex, varios, tem_texto = _extrair_um(recorte.geral if recorte.geral is not None else doc, tipo, rotulo, url)
     if not tem_texto:
         ex.avisar("O documento não tem texto para analisar.")
         return ex
@@ -2059,10 +3074,14 @@ def extrair(doc: DocumentoLido, tipo: str, *, titulo: Optional[str] = None, url:
     if recorte.modo:
         proprio, _, _ = _extrair_um(recorte.proprio, tipo, rotulo, url)
         _juntar_recorte(ex, proprio, recorte)
+        if recorte.duvidoso is not None:
+            _juntar_duvidoso(ex, _extrair_um(recorte.duvidoso, tipo, rotulo, url)[0])
     elif recorte.conjunto:
-        for campo in _CAMPOS_DE_UM_IMOVEL + _PROPRIOS_INTERNOS:
+        # vendidos juntos: o que se lê pode ser de qualquer um dos itens, e nem os ônus têm dono certo
+        for campo in _CAMPOS_DE_UM_IMOVEL + _PROPRIOS_INTERNOS + ("onus",):
             ex.fatos.pop(campo, None)
             ex.evidencias.pop(campo, None)
+        _rebaixar(ex)
         ex.itens, ex.incerto = recorte.itens, True
         ex.avisar(f"O anúncio reúne mais de um dos {recorte.itens} itens deste documento: os dados próprios de cada "
                   "imóvel não foram extraídos; confira item por item.")
@@ -2103,6 +3122,12 @@ def _sinais_da_matricula(t: _Texto, ex: Extracao, atos: list[_Ato], onus: list[_
     ex.certeza_sinais.pop("nua_propriedade", None)
     if usufrutos:
         _anotar_sinal(ex, "nua_propriedade", "alta", [o.evidencia for o in usufrutos][:MAX_EVIDENCIAS])
+    textos = {a.ref: a.n for a in atos}
     for o in onus:
-        if o.chave == "penhora" and any(d.startswith("sobre parte ideal") for d in o.detalhes):
+        if o.chave not in _CONSTRICOES:
+            continue
+        if any(d.startswith("sobre parte ideal") for d in o.detalhes):
             _anotar_sinal(ex, "fracao_ideal", "alta", [o.evidencia])
+        for sinal in _SINAIS_DA_PENHORA_DE_PARTE:
+            if _detecta(sinal, textos[o.refs[0]], ""):
+                _anotar_sinal(ex, sinal, "baixa", [o.evidencia])

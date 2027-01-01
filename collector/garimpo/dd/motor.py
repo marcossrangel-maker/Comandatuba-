@@ -32,8 +32,8 @@ from .catalogo import (RAMOS, Catalogo, checklist_do_imovel, nota_do_ramo, refer
 from .custos import estimar_custos, itens_de_custo
 from .datajud import BASE as BASE_DATAJUD
 from .datajud import CATEGORIAS_DE_ATENCAO, Consulta, descrever_movimento, nao_consultada
-from .extrair import (NOME_OMITIDO, VEGETACAO_QUE_LIMITA, Extracao, _DESTE_PROCESSO, _INSTITUICAO, _txt, extrair,
-                      mascarar_documentos)
+from .extrair import (NOME_OMITIDO, VEGETACAO_QUE_LIMITA, Extracao, _DESTE_PROCESSO, _INSTITUICAO, _RE_DESTE_PROCESSO,
+                      _RE_ONUS_DE_PRAXE, _RE_VERIFICAR, _Texto, _numeros_cnj, _txt, extrair, mascarar_documentos)
 from .pdf import DocumentoLido, ler_texto
 from .recorte import Alvo, alvo_do_anuncio
 
@@ -64,7 +64,6 @@ _PRECEDENCIA = {
     **{c: _DO_LEILAO for c in (
         "processo", "vara", "comarca", "natureza", "exequente", "executado", "avaliacao", "avaliacao_data",
         "lance_minimo_pct", "comissao_pct", "parcelamento", "debitos", "ocupacao")},
-    "vegetacao_nativa_pct": ("laudo", "edital", "outro", "matricula"),  # uso interno: não vai para "fatos"
 }
 # campos de "fatos", na ordem do contrato
 _CAMPOS_DE_FATOS = (
@@ -108,6 +107,7 @@ _EM_POUCAS_PALAVRAS = {
     "area_abaixo_fmp": "área abaixo da fração mínima",
     "sem_georreferenciamento": "georreferenciamento pendente",
     "passivo_ambiental": "passivo ambiental",
+    "vegetacao_nativa": "vegetação nativa em grande parte da área",
     "debitos_arrematante": "dívidas atribuídas ao arrematante",
     "indisponibilidade": "indisponibilidade de bens",
     "maior_area": "lote que é parte de área maior",
@@ -285,9 +285,13 @@ def _ler_documentos(documentos: Iterable[DocumentoEntrada], alvo: Optional[Alvo]
     return docs
 
 
+def _texto_do_anuncio(imovel: dict) -> str:
+    return "\n\n".join(t for t in (_texto(imovel.get("titulo")), _texto(imovel.get("descricao"))) if t)
+
+
 def _ler_anuncio(imovel: dict) -> Optional[Extracao]:
     """O anúncio passa pelos mesmos extratores só para dar trecho (sem nomes) aos sinais."""
-    texto = "\n\n".join(t for t in (_texto(imovel.get("titulo")), _texto(imovel.get("descricao"))) if t)
+    texto = _texto_do_anuncio(imovel)
     if not texto:
         return None
     try:
@@ -481,8 +485,264 @@ def _ramo(imovel: dict, j: _Juncao, modalidade: str) -> tuple[Optional[str], Opt
 # Sinais
 # --------------------------------------------------------------------------- #
 
-def _so_gravames_do_processo(extracao: Optional[Extracao]) -> bool:
-    """Os ônus lidos no texto são só os do próprio processo, e nada nele indica outros credores?"""
+# texto que parou no meio: "leia mais", pontuação de quem continua, palavra de ligação, ato sem número
+_RE_TEXTO_CORTADO = re.compile(
+    r"(?:(?i:leia|ver|veja|saiba)\s+mais\W*|[,;:(/\-\u2013\u2014]|(?<!\w)[aeo]s?|"
+    r"(?<!\w)(?i:d[aeo]s?|n[ao]s?|em|com|por|pel[ao]s?|para|que|ou|r|av|n[\u00ba\u00b0o.]*)\.?)\s*$")
+# a fonte pode cortar a descrição e emendar outra frase depois: reticências contam em qualquer lugar
+_RE_RETICENCIAS = re.compile(r"(?<!\.)\.{3}(?!\.)|\u2026")
+_RE_EMENDA_DA_FONTE = re.compile(r"\balertas?\s+da\s+fonte\s*:", re.IGNORECASE)
+
+# gravame ou constrição: cada menção precisa da prova de que é a do próprio processo
+_RE_CONSTRICAO = re.compile(
+    r"\barrest(?:os?|ad[oa]s?)\b|\bsequestr(?:os?|ad[oa]s?)\b(?!\s+de\s+carbono)|"
+    r"(?<!pena de )\bbloqueios?\b(?!\s+(?:(?:d[aeo]s?|n[ao]s?|ao)\s+)?(?:estrad|acess|via\b|rua|porteira|passage|"
+    r"cadastr|usuari|login|conta|senha|lance|participa|licitant|arrematant|sinal))|"
+    r"\bprotestos?\s+contra\s+(?:a\s+)?alienac|\bcauc(?:ao|oes)\s+(?:locatici|rea(?:l|is)\b|hipotecari|averbad|registrad)|"
+    r"\bcedulas?\s+(?:de\s+(?:credito\s+(?:rural|industrial|comercial)|produto)|rura(?:l|is)|hipotecari|pignoratici)|"
+    r"\bpenhor(?:es)?\s+(?:rura(?:l|is)|agricola|pecuario|cedular|industrial|mercantil)")
+_RE_GRAVAME = re.compile(
+    r"\bpenhor(?:as?|ad[oa]s?)\b|\bhipotec(?:as?|ad[oa]s?)\b|\baverbac(?:ao|oes)\s+premonitorias?\b|"
+    r"\baverbac(?:ao|oes)\s+d[ae]\s+(?:acao|execucao)\b|\b(?:ac(?:ao|oes)|execuc(?:ao|oes))\s+(?:\w+\s+){0,2}averbadas?\b|"
+    r"\b(?:ajuizamento|existencia)\s+d[ae]\s+(?:acao|execucao)\b")
+_RE_OUTROS_CREDORES = re.compile(
+    r"\b(?:outr[oa]s?|divers[oa]s|vari[oa]s|demais|multipl[oa]s|terceir[oa]s|inumer[oa]s)\s+credor(?:es|as?)?\b|"
+    r"\bcredor(?:es|as)\s+(?:divers[oa]s|habilitad[oa]s|concorrentes)\b|"
+    r"\b(?:pluralidade|multiplicidade|concurso)\s+(?:\w+\s+){0,3}credores\b|"
+    r"\bcreditos?\s+(?:\w+\s+){0,3}habilitad[oa]s?\b|\bhabilitac(?:ao|oes)\s+d[eo]s?\s+creditos?\b|"
+    r"\b(?:outr[oa]s?|demais|divers[oa]s|vari[oa]s)\s+(?:onus|gravames?|constric(?:ao|oes))\b")
+# "o imóvel penhorado" e "os ônus" servem para qualquer coisa: só contam com a marca de outro credor
+_RE_GENERICO = re.compile(r"\bpenhorad[oa]s?\b|\bonus\b|\bgravames?\b|\bconstric(?:ao|oes)\b")
+
+# verbo que afirma a existência; "havendo" no meio da frase afirma, e no começo dela é condição
+_AFIRMA = r"(?:ha|havia|constam?|existem?|pesam?|recaem|recai|possui|havendo|foi|foram|esta|estao)"
+_RE_AFIRMADO_ANTES = re.compile(rf"\b(?:{_AFIRMA}|averbad[oa]s?|registrad[oa]s?)\s+(?:(?!com\b)[^\s.;:,]+\s+){{0,4}}$")
+_RE_HIPOTESE_ANTES = re.compile(
+    r"(?:\b(?:eventua\w+|possive(?:l|is)|porventura|na\s+hipotese\s+de|em\s+caso\s+de|se\s+houver|se\s+existir\w*|"
+    r"quando\s+(?:houver|existir)\w*|pode(?:ra|rao|m)?\s+(?:haver|existir)|"
+    r"(?<!no )(?<!neste )(?<!nesse )(?<!todo )caso)\b|(?:^|:)\W*havendo\b)"
+    rf"(?:(?!\b{_AFIRMA}\b)[^.;:]){{0,80}}$")
+# só a negação colada: "não houve baixa do arresto" afirma o arresto
+_RE_NEGADO_JUNTO = re.compile(
+    r"\b(?:nao\s+(?:ha|consta\w*|existe\w*|possui)|sem|inexiste\w*|livres?\s+de)\s*,?\s*"
+    r"(?:(?:quaisquer|qualquer|nenhum\w*|registros?\s+de|averbac(?:ao|oes)\s+de|outr[oa]s?|demais|credores|penhoras?|"
+    r"hipotecas?|onus|gravames?|arrestos?|sequestros?|bloqueios?|n[ao]\s+(?:matricula|imovel)|sobre\s+o\s+imovel|"
+    r"ou|nem|e|de)\s*,?\s*)*$")
+# cláusula de praxe: baixa, intimação e pagamento, antes ou depois da menção
+_RE_PRAXE_ANTES = re.compile(
+    r"\b(?:baixas?|cancelamentos?|levantamentos?|desoneracao|extincao|liberacao)\s+(?:e\s+(?:[ao]s?\s+)?\w+\s+)?"
+    rf"(?:d[aeo]s?\b|(?=penhor|hipotec|onus|$))(?:(?!\b{_AFIRMA}\b)[^.;:]){{0,80}}$|"
+    r"\bser(?:a|ao)\s+(?:baixad|cancelad|levantad)[oa]s?\s+(?:[ao]s?\s+)?$|"
+    r"\b(?:intimac(?:ao|oes)|cientificac(?:ao|oes)|pagamento|rateio|ordem\s+de\s+preferencia)\s+(?:d[aeo]s?|aos?)\b"
+    rf"(?:(?!\b{_AFIRMA}\b)[^.;:,]|,\s*(?:d[aeo]s?|aos?|e)\b){{0,80}}$")
+_RE_SEM_BAIXA = re.compile(
+    r"\b(?:nao\s+\w+|sem|aguarda\w*|falta\w*|pendentes?\s+de)\s+(?:a\s+)?(?:baixa|cancelamento|levantamento)\b|"
+    r"\b(?:baixa|cancelamento|levantamento)\b[^.;:,]{0,40}\bpendente")
+_RE_PRAXE_DEPOIS = re.compile(
+    r"(?:(?!\b(?:averbad|registrad|inscrit|constante|existente))[^.;:]){0,60}?(?:\bser(?:a|ao)\s+(?:\w+\s+)?"
+    r"(?:baixad|cancelad|levantad|extint|liberad|intimad|cientificad|pag[oa]s?\b|quitad|sub-?\s?rogad)|"
+    r"\bsub-?\s?rog|\bextingu|\b(?:por\s+conta|a\s+cargo|responsabilidade)\s+d[oe]\s+(?:arrematante|adquirente|comprador))")
+
+# marca de outro credor: "em favor de", outro processo, "Exequente: X" ou a entidade logo depois do gravame
+_RE_EM_FAVOR_DE_OUTRO = re.compile(
+    r"\b(?:em|a)\s+favor\s+d[aeo]s?\s+(?!arrematant|adquirent|comprador|licitant)|\bexequentes?\s*:|"
+    r"\boutr[oa]s?\s+(?:processos?|autos|ac(?:ao|oes)|execuc(?:ao|oes)|varas?|juizos?|feitos?)\b")
+_CREDOR = (
+    r"(?:trabalhista|fiscal\b|previdenciari|(?:d[aeo]s?|pel[ao]s?|n[ao]s?|ao?s?|perante\s+[ao]|junto\s+[ao]s?)\s+(?:"
+    r"\d+\s*[a\u00aao\u00ba\u00b0]?\.?\s+vara|vara\b|justica|juizo\s+d[ae]\s+(?:\d|outr)|uniao\b|"
+    r"fazenda\s+(?:publica|nacional|estadual|municipal|federal|d[oe]\s+(?:estado|municipio))|estado\s+de|"
+    r"(?<!no )municipio|prefeitura|inss\b|receita|instituto|procuradoria|banco|caixa|cooperativa|condominio|terceir))")
+_RE_CREDOR_JUNTO = re.compile(
+    r"\s*,?\s*(?:(?:averbad|registrad|inscrit|promovid|requerid|movid|ajuizad|decretad|determinad|deferid|oriund|"
+    rf"proveniente)\w*\s+)?{_CREDOR}")
+_RE_MAIS_UM_CREDOR = re.compile(rf"(?:\be|\balem|\bcomo)\s+(?:(?:tambem|ainda|a|as)\s+)?{_CREDOR}")
+# a fórmula "destes autos" que qualifica outra coisa: crédito que prefere, credor habilitado ou intimado
+_RE_NAO_QUALIFICA = re.compile(r"\b(?:nao|nem|prefer\w+|habilitad\w+|intimad\w+|cientificad\w+|concorr\w+|alhei\w+)\b")
+_RE_LIGA_AO_PROCESSO = re.compile(
+    r"\bexeque?n[dt]|\b(?:referente|relativ[oa]|expedid[oa]|oriund[oa]|extraid[oa]|decorrente|proveniente|determinad[oa]|"
+    r"deferid[oa]|objeto|executad[oa])\b")
+_RE_PROCESSO_COM_NUMERO = re.compile(
+    r"\b(?:processos?|proc|autos|ac(?:ao|oes)|execuc(?:ao|oes)|feitos?|reclamac(?:ao|oes))\b(?:\s+[a-z]+){0,3}?\.?\s*"
+    r"(?:n[\u00ba\u00b0o.]*s?\s*)?:?\s*\d[\d.\-/]{3,}|\b(?:processo|autos)\s+n")
+
+# ato citado: "R.1", "AV-02/12.345", "averbação nº 3", "Registro 3"; "Av. 9 de Julho" é endereço
+_MES = r"(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)"
+_RE_ATO_CITADO = re.compile(
+    r"(?<![a-z0-9])(?:(?P<t>r|av)\s*(?:n[\u00bao.]*\s*)?[.\-/]?\s*0*(?P<n>\d{1,3})(?!\d)|"
+    r"(?P<t2>registros?|averbac(?:ao|oes))\s+(?:(?:de\s+|sob\s+(?:os?\s+)?)?(?:numeros?|n[\u00ba\u00b0o.]*s?\.?)\s*)?"
+    rf"0*(?P<n2>\d{{1,2}})(?!\d|\.\d|/\d{{1,2}}/|\s*[\u00ba\u00aa\u00b0]|\s+de\s+{_MES}))(?![a-z])"
+    rf"(?!\s+de\s+{_MES}\b(?!\s+de\s+\d{{4}}))")
+# "AV.2, 5 e 7": números que continuam a enumeração de atos
+_RE_MAIS_ATOS = re.compile(r"(?:\s*(?:,|\be\b|\ba\b)\s*0*\d{1,3}(?=\s*(?:[-:;)]|,(?!\d)|\.(?!\d)|e\s+\d|$)))+")
+_RE_ENTRE_ATOS = re.compile(r"\s*(?:,|/|\be\b|\ba\b|,\s*e\b)?\s*")
+# entre o número do ato e o nome do gravame (ou o contrário) só cabem a matrícula, a data e palavras de ligação
+_RE_LIGACAO = re.compile(
+    r"(?:[^a-z;]|\b(?:d[aeo]s?|n[ao]s?|em|m|mat|matricula|data|dia|averbacao|averbad[ao]s?|registro|registrad[ao]s?|"
+    rf"ato|auto|termo|sob|n|conforme|objeto|pel[ao]|foi|consta|a|o|{_MES})\b)*$")
+# "penhora destes autos (averbação 2)", "..., averbada na Av.2": o ato é o do gravame que acabou de ser citado
+_RE_LIGADO_AO_ANTERIOR = re.compile(
+    r"(?:\(|\b(?:n[ao]|pel[ao]|sob|conforme|objeto\s+d[ao]|averbad[oa]|registrad[oa])\s+(?:[ao]\s+)?)$")
+
+
+def _texto_cortado(descricao: Any) -> bool:
+    """A descrição parou no meio, ou tem o tamanho exato em que a base corta?"""
+    bruto = descricao.strip() if isinstance(descricao, str) else ""
+    if _enr.DESCRICAO_MAX - 10 <= len(bruto) <= _enr.DESCRICAO_MAX or _RE_RETICENCIAS.search(bruto):
+        return True
+    trechos = [t.strip() for t in _RE_EMENDA_DA_FONTE.split(bruto)]
+    return any(t.rfind("(") > t.rfind(")") or _RE_TEXTO_CORTADO.search(t) for t in trechos if t)
+
+
+def _do_processo(mencao: str, janela: str, processo: Optional[str]) -> bool:
+    """O texto depois da menção prova que o gravame é o do próprio processo do leilão?
+
+    O número do processo decide. Sem ele, vale a fórmula ("exequente da presente ação", "destes
+    autos"), desde que qualifique o gravame, e não outro credor citado ao lado.
+    """
+    numeros = {n for _, _, n in _numeros_cnj(janela)}
+    if numeros:
+        return bool(processo) and numeros == {processo} and not _RE_MAIS_UM_CREDOR.search(janela)
+    if re.search(r"\boutr[oa]s?\b|\bexequentes?\s*:", janela) or _RE_PROCESSO_COM_NUMERO.search(janela):
+        return False
+    m = _RE_DESTE_PROCESSO.search(janela)
+    if not m or _RE_NAO_QUALIFICA.search(janela[:m.start()]) or _RE_MAIS_UM_CREDOR.search(janela, m.end()):
+        return False
+    # "em favor do Banco X, nos presentes autos": falta dizer que o credor é o exequente ou o que liga os dois
+    if mencao.startswith("hipotec") or _RE_EM_FAVOR_DE_OUTRO.search(janela[:m.start()]):
+        return bool(_RE_LIGA_AO_PROCESSO.search(janela[:m.end()]))
+    return True
+
+
+def _ressalvado(frase: str, ini: int, fim: int) -> bool:
+    """A menção está negada ou é só hipótese?"""
+    depois = frase[fim:]
+    return bool(_RE_NEGADO_JUNTO.search(frase[:ini]) or _RE_HIPOTESE_ANTES.search(frase[:ini])
+                or _enr._RE_HIPOTESE_DEPOIS.match(depois)
+                or (_enr._RE_NEGADO_DEPOIS.match(depois)
+                    and not re.match(r"[^.;,]{0,60}\b(?:baix|cancel|levant|quita)", depois)))
+
+
+def _de_praxe(frase: str, ini: int, fim: int, mencao: str) -> bool:
+    """Cláusula que fala do gravame em geral (baixa, intimação, pagamento) e não afirma que ele existe?"""
+    antes, depois = frase[:ini], frase[fim:]
+    if _RE_AFIRMADO_ANTES.search(antes) or _RE_SEM_BAIXA.search(frase):
+        return False
+    if _RE_PRAXE_ANTES.search(antes) or _enr._RE_PENHORA_PECA.search(antes) or _RE_VERIFICAR.search(antes):
+        return True
+    # parcelamento e caução só explicam o gravame que garante o saldo
+    if any(m.start() < ini and (not re.match(r"parcel|prestac|cauc", m.group(0)) or "garant" in antes)
+           for m in _RE_ONUS_DE_PRAXE.finditer(frase)):
+        return True
+    # "o arresto será baixado" fala de um arresto que existe
+    singular = _RE_CONSTRICAO.match(mencao) and not mencao.endswith("s")
+    return not singular and bool(_RE_PRAXE_DEPOIS.match(depois))
+
+
+def _gravame_sem_dono(frase: str, processo: Optional[str]) -> Optional[int]:
+    """Posição do primeiro gravame da frase sem prova de que é o do próprio processo."""
+    mencoes = sorted((m for p in (_RE_GRAVAME, _RE_CONSTRICAO, _RE_GENERICO) for m in p.finditer(frase)),
+                     key=lambda m: (m.start(), -m.end()))
+    mencoes = [m for i, m in enumerate(mencoes) if not i or m.start() >= mencoes[i - 1].end()]
+    for i, m in enumerate(mencoes):
+        texto, generico = m.group(0), bool(_RE_GENERICO.fullmatch(m.group(0)))
+        proxima = mencoes[i + 1].start() if i + 1 < len(mencoes) else len(frase)
+        janela = frase[m.end():min(proxima, m.end() + 140)]
+        if _ressalvado(frase, m.start(), m.end()) or _do_processo(texto, janela, processo):
+            continue
+        alheio = (_RE_EM_FAVOR_DE_OUTRO.search(janela) or _RE_CREDOR_JUNTO.match(janela)
+                  or {n for _, _, n in _numeros_cnj(janela)} - {processo} or _RE_PROCESSO_COM_NUMERO.search(janela))
+        if alheio:
+            return m.start()
+        if generico:
+            if re.search(r"\b(?:tambem|ainda|igualmente)\b[\s,]*(?:\w+\s+)?$", frase[:m.start()]):
+                return m.start()
+            continue
+        if i + 1 < len(mencoes) and not _RE_GENERICO.fullmatch(mencoes[i + 1].group(0)):
+            # "penhora e hipoteca destes autos", "Penhoras: AV.2 - PENHORA ...": quem responde é a menção seguinte
+            vao = frase[m.end():proxima]
+            if re.fullmatch(r"\s*(?:,|/|e|ou|e/ou)\s*", vao) or (
+                    ":" in vao and _RE_LIGACAO.match(_RE_ATO_CITADO.sub(" ", vao))):
+                continue
+        if not _de_praxe(frase, m.start(), m.end(), texto):
+            return m.start()
+    return None
+
+
+def _ref_citada(m: re.Match[str]) -> str:
+    return ("R." if (m.group("t") or m.group("t2")).startswith("r") else "Av.") + (m.group("n") or m.group("n2"))
+
+
+def _ato_sem_dono(frase: str, lidos: set[str], processo: Optional[str]) -> Optional[str]:
+    """Primeiro ato numerado da frase que não é, com segurança, um gravame do próprio processo."""
+    grupos: list[tuple[int, int, list[str]]] = []  # "AV.2, AV.5 e 7 - PENHORA": um grupo só
+    for m in _RE_ATO_CITADO.finditer(frase):
+        mais = _RE_MAIS_ATOS.match(frase, m.end())
+        refs = [_ref_citada(m)]
+        refs += [refs[0].split(".")[0] + "." + str(int(n)) for n in re.findall(r"\d+", mais.group(0) if mais else "")]
+        fim = mais.end() if mais else m.end()
+        if grupos and _RE_ENTRE_ATOS.fullmatch(frase, grupos[-1][1], m.start()):
+            grupos[-1] = (grupos[-1][0], fim, grupos[-1][2] + refs)
+        else:
+            grupos.append((m.start(), fim, refs))
+    for i, (ini, fim, refs) in enumerate(grupos):
+        proximo = grupos[i + 1][0] if i + 1 < len(grupos) else len(frase)
+        antes = frase[grupos[i - 1][1] if i else 0:ini]
+        depois = _RE_GRAVAME.search(frase, fim, proximo)
+        if depois and not _RE_LIGACAO.match(frase[fim:depois.start()]):
+            depois = None
+        citado = None if depois else next(reversed(list(_RE_GRAVAME.finditer(antes))), None)
+        if citado and _RE_LIGADO_AO_ANTERIOR.search(antes) and _do_processo(citado.group(0), antes[citado.end():], processo):
+            continue
+        if citado and not _RE_LIGACAO.match(antes[citado.end():]):
+            citado = None
+        if depois or citado:
+            inicio = depois.end() if depois else ini - len(antes) + citado.end()
+            if _do_processo((depois or citado).group(0), frase[inicio:min(proximo, inicio + 140)], processo):
+                continue
+        # "penhora destes autos, AV.3 - protesto": o ato abre outro assunto, ainda que a leitura o ligue à penhora
+        abre = not depois and not citado and (re.match(r"\s*(?:/[\d.\s]+)?[-:]", frase[fim:])
+                                              or re.search(r"(?:[,:;]|\be)\s*$", antes))
+        fora = [ref for ref in refs if abre or ref not in lidos]
+        if fora:
+            return fora[0]
+    return None
+
+
+def _duvida_sobre_outros_credores(imovel: dict, extracao: Extracao, processo: Optional[str] = None,
+                                  documento_inteiro: bool = False) -> tuple[str, list[dict]]:
+    """O que impede concluir que o anúncio só cita gravames do próprio processo; vazio se nada impede.
+
+    Só é chamada quando todos os ônus lidos são do processo. A lista de ônus não conhece todo tipo de
+    gravame, junta a menção solta ao ato já lido, e a base pode guardar o texto cortado: por isso cada
+    menção é conferida no texto e, sem prova de que é do processo, mantém o sinal. O corte do texto deixa
+    de pesar quando o edital ou a matrícula foi lido por inteiro e só mostra gravames do processo
+    (``documento_inteiro``): o que o anúncio cortou está lá.
+    """
+    t = _Texto(ler_texto(_texto_do_anuncio(imovel)), "Anúncio", _https(imovel.get("url")))
+    processo = processo or extracao.fatos.get("processo")
+    lidos = {ref for o in extracao.fatos.get("onus") or [] for ref in re.findall(r"\b(?:R|Av)\.\d+", o)}
+    for frase in t.frases:
+        def trecho(pos: int) -> list[dict]:
+            return [{**t.evidencia_da_frase(frase, pos).para_dict(), "fonte": "Anúncio"}]
+
+        ato = _ato_sem_dono(frase.n, lidos, processo)
+        if ato:
+            return f"O anúncio cita o ato {ato}, que a leitura não identificou como gravame do próprio processo.", \
+                trecho(0)
+        posicao = _gravame_sem_dono(frase.n, processo)
+        if posicao is not None:
+            return "O anúncio cita gravame ou constrição sem deixar claro que é do próprio processo.", trecho(posicao)
+        for m in _RE_OUTROS_CREDORES.finditer(frase.n):
+            if not (_ressalvado(frase.n, m.start(), m.end()) or _de_praxe(frase.n, m.start(), m.end(), m.group(0))):
+                return "O anúncio tem trecho sobre outros credores ou outros ônus.", trecho(m.start())
+    if _texto_cortado(imovel.get("descricao")) and not documento_inteiro:
+        return ("O texto disponível do anúncio está cortado e pode não mostrar todos os gravames.",
+                _evidencias(extracao, extracao.evidencias.get("onus", []), anuncio=True))
+    return "", []
+
+
+def _so_onus_do_processo(extracao: Optional[Extracao]) -> bool:
+    """Os ônus lidos no texto são só os do próprio processo, e a leitura não viu outros credores?"""
     if extracao is None or "penhoras_multiplas" in extracao.sinais:
         return False
     onus = extracao.fatos.get("onus") or []
@@ -514,8 +774,15 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
     do_anuncio = imovel.get("sinais") if isinstance(imovel.get("sinais"), list) else []
     for sinal in SINAIS:
         if sinal in do_anuncio and sinal not in ("preco_vil_risco", "area_abaixo_fmp"):
-            if sinal == "penhoras_multiplas" and _so_gravames_do_processo(anuncio):
-                continue  # a releitura do anúncio mostra só a penhora e a hipoteca do próprio processo
+            if sinal == "penhoras_multiplas" and _so_onus_do_processo(anuncio):
+                # a releitura só mostra a penhora e a hipoteca do próprio processo; o sinal cai se o texto o prova
+                inteiro = any(d.lido and not d.parcial and not d.varios_lotes and d.base in ("edital", "matricula")
+                              and _so_onus_do_processo(d.extracao) for d in docs)
+                duvida, evs = _duvida_sobre_outros_credores(imovel, anuncio, j.fatos.get("processo"), inteiro)
+                if duvida:
+                    notas["penhoras_multiplas_duvida"] = duvida
+                    anotar(sinal, "anuncio", "baixa", evs)
+                continue
             evs = []
             if anuncio is not None:
                 evs = _evidencias(anuncio, anuncio.evidencias_sinais.get(sinal, []), anuncio=True)
@@ -523,21 +790,6 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
 
     if j.fatos.get("ocupacao") == "ocupado" and "ocupado" not in sinais:
         anotar("ocupado", j.origem["ocupacao"], "alta", j.evidencias.get("ocupacao"))
-
-    vegetacao, origem = j.fatos.get("vegetacao_nativa_pct"), j.origem.get("vegetacao_nativa_pct")
-    evidencias = j.evidencias.get("vegetacao_nativa_pct")
-    if not vegetacao and anuncio is not None and anuncio.fatos.get("vegetacao_nativa_pct"):
-        vegetacao, origem = anuncio.fatos["vegetacao_nativa_pct"], "anuncio"
-        evidencias = _evidencias(anuncio, anuncio.evidencias.get("vegetacao_nativa_pct", []), anuncio=True)
-    if vegetacao and vegetacao >= VEGETACAO_QUE_LIMITA:
-        if "passivo_ambiental" in sinais:
-            notas["vegetacao_nativa_e_mais"] = "1"  # além da vegetação, o texto cita pendência ambiental
-        sinais.setdefault("passivo_ambiental", []).insert(0, _Sinal(origem, "alta", list(evidencias or [])))
-        quanto = "em toda a área" if vegetacao >= 99.995 else f"em cerca de {_pct(vegetacao)} da área"
-        notas["vegetacao_nativa"] = (
-            f"{_maiuscula(_COM_ARTIGO[origem])} informa vegetação nativa {quanto} do imóvel. Com a área quase toda "
-            "coberta, pode sobrar pouco ou nenhum espaço sem vegetação para a casa: confira no local e no CAR onde "
-            "é possível construir antes de dar o lance.")
 
     _preco_vil(imovel, j, modalidade, sinais, anotar)
     if modalidade == "judicial" and "preco_vil_risco" in do_anuncio and "preco_vil_risco" not in sinais:
@@ -570,7 +822,8 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
         usufruto = sinais.get("nua_propriedade")
         if usufruto and not any("nua_propriedade" in d.extracao.sinais for d in matriculas):
             for s in usufruto:
-                s.certeza = "baixa"
+                if s.certeza == "alta":  # o que já era tese continua tese
+                    s.certeza = "baixa"
             notas["nua_propriedade_matricula"] = (
                 "A matrícula lida não mostra usufruto em vigor: confira a data da certidão.")
     return sinais, notas
@@ -712,17 +965,17 @@ def _achado_de_sinal(catalogo: Catalogo, sinal: str, anotacoes: list[_Sinal], j:
             pct = min(menor, pct) if pct else menor
         if pct and pct < 50:
             titulo = f"Lance mínimo em {_pct(pct)} da avaliação"
-    elif sinal == "penhoras_multiplas" and j.fatos.get("onus"):
-        frase = f"{frase} Ônus identificados: {_lista(j.fatos['onus'][:6])}.".strip()
+    elif sinal == "penhoras_multiplas":
+        if "penhoras_multiplas_duvida" in notas:
+            frase = f"{frase} {notas['penhoras_multiplas_duvida']}".strip()
+        if j.fatos.get("onus"):
+            frase = f"{frase} Ônus identificados: {_lista(j.fatos['onus'][:6])}.".strip()
     elif sinal == "indisponibilidade":
         averbadas = [o for o in j.fatos.get("onus") or [] if o.lower().startswith("indisponibilidade")]
         if averbadas:
             frase = f"{frase} Ônus identificados: {_lista(averbadas[:6])}.".strip()
     elif sinal == "sem_matricula" and not origens:
         titulo = "Matrícula não identificada"
-    elif sinal == "passivo_ambiental" and "vegetacao_nativa" in notas:
-        titulo = "Vegetação nativa em grande parte da área: confira onde é possível construir"
-        frase = notas["vegetacao_nativa"] + (f" {frase}" if "vegetacao_nativa_e_mais" in notas and frase else "")
 
     if sinal in notas:
         frase = notas[sinal]
@@ -737,8 +990,40 @@ def _achado_de_sinal(catalogo: Catalogo, sinal: str, anotacoes: list[_Sinal], j:
     return achado
 
 
+def _vegetacao_nativa(j: _Juncao, anuncio: Optional[Extracao]) -> tuple[str, list[dict]]:
+    """Frase e evidências da vegetação nativa em grande parte da área; vazias abaixo do limite.
+
+    Vale o maior percentual entre os documentos e o anúncio. As outras versões são citadas: a
+    diferença entre elas não some.
+    """
+    versoes = list(j.versoes("vegetacao_nativa_pct"))
+    if anuncio is not None and anuncio.fatos.get("vegetacao_nativa_pct"):
+        versoes.append(("anuncio", anuncio.fatos["vegetacao_nativa_pct"],
+                        _evidencias(anuncio, anuncio.evidencias.get("vegetacao_nativa_pct", []), anuncio=True)))
+    if not versoes or max(v for _, v, _ in versoes) < VEGETACAO_QUE_LIMITA:
+        return "", []
+    versoes.sort(key=lambda v: (-v[1], _REGISTRAIS.index(v[0])))
+    por_quanto: dict[str, list[str]] = {}
+    for origem, pct, _ in versoes:
+        quanto = "em toda a área" if pct >= 99.995 else f"em cerca de {_pct(pct)} da área"
+        por_quanto.setdefault(quanto, []).append(origem)
+    partes: list[str] = []
+    citadas: set[str] = set()
+    for quanto, origens in por_quanto.items():
+        origens = _sem_repetir(origens)
+        fontes = _lista([re.sub(r"^([oa]) ", r"outr\1 ", _COM_ARTIGO[o]) if o in citadas else _COM_ARTIGO[o]
+                         for o in origens])
+        citadas.update(origens)
+        if partes:
+            partes.append(f"{fontes}, {quanto.removesuffix(' da área')}")
+        else:
+            partes.append(f"{fontes} {'informam' if len(origens) > 1 else 'informa'} vegetação nativa {quanto} do imóvel")
+    evidencias = _sem_repetir([e for v in versoes for e in v[2][:1]] + [e for v in versoes for e in v[2][1:]])
+    return _maiuscula("; ".join(partes)) + ".", evidencias
+
+
 def _achados_gerais(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[_Doc],
-                    ramo: Optional[str] = None) -> list[_Achado]:
+                    ramo: Optional[str] = None, anuncio: Optional[Extracao] = None) -> list[_Achado]:
     """Regras sem sinal que um fato aciona."""
     saida: list[_Achado] = []
     aplicaveis = {r["id"] for r in regras_da_modalidade(catalogo, modalidade)}
@@ -749,6 +1034,9 @@ def _achados_gerais(catalogo: Catalogo, modalidade: str, j: _Juncao, docs: list[
             saida.append(_achado_da_regra(catalogo, regra, regra["titulo"], frase,
                                           (evidencias or [])[:MAX_EVIDENCIAS]))
 
+    frase, evidencias = _vegetacao_nativa(j, anuncio)
+    if frase:
+        incluir("vegetacao_nativa", frase, evidencias)
     matricula_lida = any(d.lido and d.base == "matricula" for d in docs)
     onus = j.fatos.get("onus") or []
     if "comissao_pct" in j.fatos:
@@ -830,9 +1118,11 @@ def _divergencias(catalogo: Catalogo, imovel: dict, j: _Juncao, docs: list[_Doc]
     ):
         versoes = por_fonte(campo)
         if campo == "avaliacao":
-            # o valor original, que o próprio edital atualizou, não diverge do atualizado
-            originais = [v for _, v, _ in j.versoes("avaliacao_original")]
-            versoes = [v for v in versoes if not any(abs(v[1] - o) <= 0.01 * o for o in originais)]
+            # a outra fonte que repete o valor original, atualizado num documento, não diverge dele; o valor
+            # escolhido fica sempre, mesmo que a correção tenha sido pequena
+            originais = j.versoes("avaliacao_original")
+            versoes = [v for v in versoes if abs(v[1] - j.fatos.get("avaliacao", 0)) <= 0.01 or not any(
+                abs(v[1] - o) <= (0.01 if origem == v[0] else 0.01 * o) for origem, o, _ in originais)]
         valores = [v for _, v, _ in versoes]
         if valores and max(valores) - min(valores) > margem * max(valores):
             incluir(ident, "info", titulo, informam(versoes, formato), versoes)
@@ -1164,8 +1454,6 @@ def _parecer(semaforo: str, achados: list[dict], docs: list[_Doc], consulta: Con
 
     def curto(a: dict) -> str:
         texto = _EM_POUCAS_PALAVRAS.get(a["id"], a["titulo"].lower())
-        if a["id"] == "passivo_ambiental" and a["titulo"].startswith("Vegetação nativa"):
-            texto = "vegetação nativa em grande parte da área"
         return f"{texto} (a confirmar)" if a["titulo"].startswith("A confirmar:") else texto
 
     sem_ler = [nome for base, nome in (("edital", "edital"), ("matricula", "matrícula"))
@@ -1350,7 +1638,7 @@ def analisar(
 
     lista = [_achado_de_sinal(catalogo, s, sinais[s], j, imovel, modalidade, notas)
              for s in SINAIS if s in sinais and s in catalogo.por_sinal]
-    lista += _achados_gerais(catalogo, modalidade, j, docs, ramo)
+    lista += _achados_gerais(catalogo, modalidade, j, docs, ramo, anuncio)
     divergencias = _divergencias(catalogo, imovel, j, docs, notas)
     matricula_divergente = any(a.dados["id"] == "divergencia_matricula" for a in divergencias)
     lista += divergencias

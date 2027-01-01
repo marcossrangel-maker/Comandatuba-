@@ -1,0 +1,841 @@
+{
+ "data": "2027-01-01",
+ "como": "Cada página do Planalto citada foi aberta por inteiro no navegador do ambiente, uma de cada vez, e o texto vigente foi separado do texto riscado. Cada dispositivo citado pelo catálogo foi relido na redação vigente e comparado com a nota. O que divergiu passou por uma segunda leitura antes de a nota ser corrigida. Resultado por referência: confere (a nota bate com o texto), corrigida (a nota ou o rótulo foi ajustado; ref e nota, quando presentes, substituem os das fichas) ou nova (referência criada a partir da leitura).",
+ "paginas": [
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2005/decreto/d5570.htm",
+   "norma": "Decreto 5.570/2005"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11428.htm",
+   "norma": "Lei 11.428/2006 (Mata Atlântica)"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "norma": "Lei 12.651/2012 (Código Florestal)"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "norma": "Código de Processo Civil (Lei 13.105/2015)"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14711.htm",
+   "norma": "Lei 14.711/2023"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/decreto/d12689.htm",
+   "norma": "Decreto 12.689/2025"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm",
+   "norma": "Constituição Federal de 1988"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del0070-66.htm",
+   "norma": "Decreto-Lei 70/1966"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+   "norma": "Consolidação das Leis do Trabalho (Decreto-Lei 5.452/1943)"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto/1930-1949/d21981.htm",
+   "norma": "Decreto 21.981/1932"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto/2002/d4382.htm",
+   "norma": "Decreto 4.382/2002 (regulamento do ITR)"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto/2002/d4449.htm",
+   "norma": "Decreto 4.449/2002"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/decreto/antigos/d59566.htm",
+   "norma": "Decreto 59.566/1966"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "norma": "Código Civil (Lei 10.406/2002), texto compilado"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l10169.htm",
+   "norma": "Lei 10.169/2000"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l4504.htm",
+   "norma": "Estatuto da Terra (Lei 4.504/1964)"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l4947.htm",
+   "norma": "Lei 4.947/1966"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm",
+   "norma": "Código Tributário Nacional (Lei 5.172/1966), texto compilado"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l5868.htm",
+   "norma": "Lei 5.868/1972"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "norma": "Lei 6.015/1973 (registros públicos), texto compilado"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6766compilado.htm",
+   "norma": "Lei 6.766/1979, texto compilado"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+   "norma": "Lei 6.830/1980 (execução fiscal)"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm",
+   "norma": "Lei 8.212/1991, texto consolidado"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l9393.htm",
+   "norma": "Lei 9.393/1996 (ITR)"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "norma": "Lei 9.514/1997 (alienação fiduciária de imóveis)"
+  },
+  {
+   "url": "https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp227.htm",
+   "norma": "Lei Complementar 227/2026"
+  }
+ ],
+ "referencias": [
+  {
+   "id": "cc-1207",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cc-1243",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cc-1314-1320",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a trazer o parágrafo único do art. 1.314 (consenso para alterar a destinação ou dar posse, uso ou gozo a estranhos) e os §§ 1º a 3º do art. 1.320 (indivisão por até cinco anos)."
+  },
+  {
+   "id": "cc-1322",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "Referência que estava a conferir: o artigo foi lido por inteiro. A nota passou a trazer a ordem de preferência entre condôminos e o parágrafo único."
+  },
+  {
+   "id": "cc-1345",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "cc-1499-1501",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cc-447",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cc-448-457",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "cc-504",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a seguir o caput (condômino a quem não se deu conhecimento da venda; prazo decadencial) e a trazer o parágrafo único (ordem de preferência entre muitos condôminos), que o rótulo já citava."
+  },
+  {
+   "id": "cc-usufruto",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cf-156-ii",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cflorestal-12",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a indicar o artigo ressalvado no caput (art. 68)."
+  },
+  {
+   "id": "cflorestal-2-par2",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cflorestal-26",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cflorestal-3-vi",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a seguir a enumeração do inciso (inclui geração e transmissão de energia e outras formas de ocupação humana)."
+  },
+  {
+   "id": "cflorestal-4",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a dizer que as faixas marginais são as de cursos d'água naturais perenes e intermitentes, excluídos os efêmeros.",
+   "observacao": "O inciso IV do art. 4º traz na página a remissão Vide ADIN Nº 4.903: o teor da decisão não foi conferido."
+  },
+  {
+   "id": "cflorestal-61a",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "nova",
+   "observacao": "A página traz, junto ao caput do art. 61-A, remissão à ADI 4.937, à ADC 42 e à ADI 4.902 do STF; o teor das decisões não foi conferido."
+  },
+  {
+   "id": "cflorestal-67-68",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "nova",
+   "observacao": "A página traz remissão à ADC 42 e às ADIs 4.901 e 4.902 do STF junto ao art. 67 e à ADC 42 e à ADI 4.901 junto ao art. 68; o teor das decisões não foi conferido."
+  },
+  {
+   "id": "cflorestal-7-17",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "clt-769",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota dizia incompatível com as normas da CLT; o artigo fala nas normas do Título X (Do Processo Judiciário do Trabalho).",
+   "nota": "Resumo: nos casos omissos, o direito processual comum é fonte subsidiária do direito processual do trabalho, exceto naquilo em que for incompatível com as normas do Título X da CLT (Do Processo Judiciário do Trabalho)."
+  },
+  {
+   "id": "clt-888",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "clt-889",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a seguir o texto (processo dos executivos fiscais; Título X) e a marcar como leitura corrente, e não texto do artigo, a remissão à Lei 6.830/1980.",
+   "nota": "Resumo: aos trâmites e incidentes do processo da execução trabalhista aplicam-se, naquilo em que não contrariarem o Título X da CLT, os preceitos que regem o processo dos executivos fiscais para a cobrança judicial da dívida ativa da Fazenda Pública Federal. A remissão é lida hoje como feita à Lei 6.830/1980 (leitura corrente, não texto do artigo)."
+  },
+  {
+   "id": "clt-897-a",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-1012",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "cpc-1019-i",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "cpc-15",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-675",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a trazer o parágrafo único (intimação pessoal do terceiro com interesse em embargar), que o rótulo já citava.",
+   "nota": "Resumo: os embargos de terceiro podem ser opostos a qualquer tempo no processo de conhecimento, enquanto não transitada em julgado a sentença, e, no cumprimento de sentença ou na execução, até 5 dias depois da adjudicação, da alienação por iniciativa particular ou da arrematação, mas sempre antes da assinatura da respectiva carta (caput); se identificar terceiro titular de interesse em embargar o ato, o juiz manda intimá-lo pessoalmente (parágrafo único)."
+  },
+  {
+   "id": "cpc-804",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota dizia que os parágrafos estendiam a regra a uma lista genérica de titulares; passou a dizer, parágrafo por parágrafo, em relação a quem a alienação é ineficaz e em que hipótese.",
+   "nota": "Resumo: a alienação de bem gravado por penhor, hipoteca ou anticrese é ineficaz em relação ao credor pignoratício, hipotecário ou anticrético não intimado (caput); os parágrafos aplicam a mesma consequência, quando não intimados, ao promitente comprador ou cessionário com promessa ou cessão registrada (§ 1º), ao concedente ou concessionário do direito de superfície (§ 2º), ao promitente vendedor, promitente cedente ou proprietário fiduciário, quando se aliena o direito aquisitivo (§ 3º), ao enfiteuta ou concessionário de uso (§ 4º), ao proprietário do imóvel, quando se alienam direitos do enfiteuta ou do concessionário (§ 5º), e ao titular de usufruto, uso ou habitação (§ 6º)."
+  },
+  {
+   "id": "cpc-826",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-843",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-879",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-880",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-881",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-882",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-884-pu",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-886",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-887",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a separar os parágrafos e a trazer o § 5º (editais de leilão de imóveis e de veículos), que o rótulo já citava.",
+   "nota": "Resumo: o leiloeiro deve dar ampla divulgação à alienação (caput); o edital é publicado pelo menos 5 dias antes da data do leilão (§ 1º), na rede mundial de computadores, em sítio designado pelo juízo, com descrição detalhada e, sempre que possível, ilustrada dos bens, informando se o leilão é eletrônico ou presencial (§ 2º); não sendo possível a publicação na rede, ou se o juiz a considerar insuficiente ou inadequada, o edital é afixado em local de costume e publicado, em resumo, pelo menos uma vez em jornal de ampla circulação local (§ 3º); os editais de leilão de imóveis e de veículos são publicados pela imprensa ou por outros meios de divulgação, de preferência na seção reservada à publicidade desses negócios (§ 5º)."
+  },
+  {
+   "id": "cpc-889",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota resumia os incisos em grupos; passou a trazer os incisos I a VIII, um a um, e o parágrafo único (executado revel intimado pelo próprio edital).",
+   "nota": "Resumo: devem ser cientificados da alienação judicial, com pelo menos 5 dias de antecedência: o executado, por seu advogado ou, se não tiver procurador nos autos, por carta registrada, mandado, edital ou outro meio idôneo (I); o coproprietário de bem indivisível do qual tenha sido penhorada fração ideal (II); o titular de usufruto, uso, habitação, enfiteuse, direito de superfície, concessão de uso especial para fins de moradia ou concessão de direito real de uso, quando a penhora recair sobre bem gravado com esses direitos (III); o proprietário do terreno submetido ao regime de direito de superfície, enfiteuse, concessão de uso especial para fins de moradia ou concessão de direito real de uso, quando a penhora recair sobre tais direitos (IV); o credor pignoratício, hipotecário, anticrético, fiduciário ou com penhora anteriormente averbada, que não seja parte na execução (V); o promitente comprador com promessa registrada (VI); o promitente vendedor, quando a penhora recair sobre direito aquisitivo de promessa registrada (VII); a União, o Estado e o Município, no caso de bem tombado (VIII). O executado revel e sem advogado, sem endereço atual nos autos ou não encontrado no endereço do processo, considera-se intimado pelo próprio edital de leilão (parágrafo único)."
+  },
+  {
+   "id": "cpc-890",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota abreviava o alcance de cada impedimento; passou a seguir a redação de cada inciso.",
+   "nota": "Resumo: pode oferecer lance quem estiver na livre administração de seus bens, com exceção: dos tutores, curadores, testamenteiros, administradores ou liquidantes, quanto aos bens confiados à sua guarda e responsabilidade (I); dos mandatários, quanto aos bens de cuja administração ou alienação estejam encarregados (II); do juiz, do membro do Ministério Público e da Defensoria Pública, do escrivão, do chefe de secretaria e dos demais servidores e auxiliares da justiça, quanto aos bens e direitos alienados na localidade em que servem ou a que se estende a sua autoridade (III); dos servidores públicos em geral, quanto aos bens ou direitos da pessoa jurídica a que servem ou que estejam sob sua administração direta ou indireta (IV); dos leiloeiros e seus prepostos, quanto aos bens de cuja venda estejam encarregados (V); e dos advogados de qualquer das partes (VI)."
+  },
+  {
+   "id": "cpc-891",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-892",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-893",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-894",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-895-caput",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-895-par1",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-895-par4-5",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-895-par7-8",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-896",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-901",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-902",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a trazer o parágrafo único (remição pela massa ou pelos credores em concurso), que o rótulo já citava.",
+   "nota": "Resumo: no leilão de bem hipotecado, o executado pode remi-lo até a assinatura do auto de arrematação, oferecendo preço igual ao do maior lance oferecido (caput); na falência ou insolvência do devedor hipotecário, o direito de remição passa à massa ou aos credores em concurso, e o exequente não pode recusar o preço da avaliação do imóvel (parágrafo único)."
+  },
+  {
+   "id": "cpc-903-caput",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-903-par1",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-903-par2-3",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-903-par4",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota dizia que a invalidação só pode ser pedida por ação autônoma; o texto diz que ela poderá ser pleiteada por ação autônoma.",
+   "nota": "Resumo: depois de expedida a carta de arrematação ou a ordem de entrega, a invalidação da arrematação pode ser pleiteada por ação autônoma, na qual o arrematante figura como litisconsorte necessário."
+  },
+  {
+   "id": "cpc-903-par5",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-903-par6",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-908-par1",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "cpc-995",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "ctn-123",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "ctn-130",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota citava só os impostos; o caput alcança também as taxas pela prestação de serviços referentes ao imóvel e as contribuições de melhoria."
+  },
+  {
+   "id": "ctn-185a",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "ctn-38",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm",
+   "resultado": "nova",
+   "observacao": "Os §§ 1º a 4º do art. 38 foram incluídos pela Lei Complementar 227/2026, que também deu nova redação aos arts. 35 e 41; a lei complementar foi lida em https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp227.htm (art. 182, III: efeitos a partir da publicação; DOU de 14/01/2026, republicado em 15/01/2026 e retificado em 23/01/2026). Não foi pesquisado como os tribunais aplicam o § 1º à arrematação."
+  },
+  {
+   "id": "ctn-42",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "dec12689-2025-prazo-unico-2029",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/decreto/d12689.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "dec21981-24-pu",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/decreto/1930-1949/d21981.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "O rótulo passou a indicar que a redação do Decreto 22.427/1933 é a do caput; a nota passou a dizer que a taxa do caput é regulada por convenção escrita com os comitentes.",
+   "ref": "Decreto 21.981/1932, art. 24, caput (redação do Decreto 22.427/1933) e parágrafo único",
+   "nota": "Resumo: os compradores pagam obrigatoriamente 5% sobre quaisquer bens arrematados (parágrafo único). O caput trata da taxa devida pelos comitentes, regulada por convenção escrita; na falta de estipulação, 5% sobre móveis e 3% sobre bens imóveis de qualquer natureza."
+  },
+  {
+   "id": "dec4449-10-calendario-anterior",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/decreto/2002/d4449.htm",
+   "resultado": "confere",
+   "observacao": "O início da contagem dos prazos em 20/11/2003 constava do § 3º do art. 10, incluído pelo Decreto 5.570/2005 e revogado pelo Decreto 12.689/2025. A página mantém os incisos antigos do caput sem o risco de texto revogado; a revogação está no art. 2º, I, do Decreto 12.689/2025."
+  },
+  {
+   "id": "dec4449-8",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/decreto/2002/d4449.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "dec59566-22-32",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/decreto/antigos/d59566.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "dec59566-26-VIII",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/decreto/antigos/d59566.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "dl70-1966-revogacao-parcial",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14711.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota atribuía à doutrina a extensão do capítulo revogado (arts. 29 a 41); a extensão foi conferida na página do decreto-lei.",
+   "observacao": "A extensão do capítulo revogado foi conferida em https://www.planalto.gov.br/ccivil_03/decreto-lei/del0070-66.htm: o Capítulo III traz a anotação de revogado pela Lei 14.711/2023, começa no art. 29 e termina antes do Capítulo IV, que começa no art. 42.",
+   "nota": "Resumo: a Lei 14.711/2023 revogou o Capítulo III do Decreto-Lei 70/1966 (arts. 29 a 41, sobre a execução das hipotecas de que trata o decreto-lei, inclusive a extrajudicial). A revogação é parcial: o restante do decreto-lei permanece. A execução extrajudicial de hipoteca passou a ser regida pelo art. 9º da Lei 14.711/2023."
+  },
+  {
+   "id": "et-65-indivisibilidade",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l4504.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "et-92-par3-4",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l4504.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "et-92-par5",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l4504.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "et-95",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l4504.htm",
+   "resultado": "nova",
+   "observacao": "O Decreto 59.566/1966, art. 22, § 1º, ressalva a desistência ou a nova proposta do arrendatário; o inciso IV do art. 95 do Estatuto da Terra, na redação da Lei 11.443/2007, ressalva a do arrendador."
+  },
+  {
+   "id": "lef-1",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lef-22-par1",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lef-23",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lef-24-II-b",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6830.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei-10169-2000",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l10169.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei12651-29",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei12651-51",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei14711-9-hipoteca",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14711.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a indicar o parágrafo de cada etapa e a trazer os §§ 6º (lance de metade da avaliação a critério do credor) e 12 (desocupação e taxa de ocupação pelas regras da alienação fiduciária). Na segunda leitura, a nota passou a trazer a menção ao teor dos §§ 1º a 10 que o § 15 exige no título, o valor mínimo da venda direta do § 9º e a data que o § 12 equipara à da consolidação.",
+   "nota": "Resumo: os créditos garantidos por hipoteca podem ser executados extrajudicialmente perante o Registro de Imóveis: intimação pessoal do devedor e, se for o caso, do terceiro hipotecante para purgar a mora em 15 dias (§ 1º); não purgada, averba-se na matrícula o início da excussão (§ 2º); leilão público em 60 dias da averbação, que pode ser eletrônico (§ 3º); segundo leilão nos 15 dias seguintes (§ 5º), no qual o credor pode aceitar, a seu exclusivo critério, lance de pelo menos metade da avaliação quando nenhum cobrir a dívida (§ 6º); remição até a alienação (§ 7º); se o lance do segundo leilão não alcançar o referencial mínimo, o credor pode apropriar-se do imóvel em pagamento da dívida ou fazer a venda direta a terceiro, em até 180 dias do último leilão, por valor não inferior a esse referencial (§ 9º); aplicam-se as regras da alienação fiduciária sobre a desocupação do imóvel e a taxa de ocupação, equiparada a data da consolidação da propriedade à da expedição da ata notarial de arrematação ou, se for o caso, à do registro da apropriação definitiva do bem pelo credor (§ 12). O procedimento não se aplica a operações de financiamento da atividade agropecuária (§ 13), e o título da hipoteca precisa prever expressamente o procedimento, com menção ao teor dos §§ 1º a 10, como requisito de validade (§ 15)."
+  },
+  {
+   "id": "lei4947-22-par1-ccir",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l4947.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei4947-22-par2-partilha",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l4947.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei4947-22-par3-itr",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l4947.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei5868-8-caput-fmp",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l5868.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a seguir o caput: a vedação é para fins de transmissão, a qualquer título, e compara a área com o módulo calculado para o imóvel ou com a fração mínima de parcelamento, prevalecendo a de menor área.",
+   "nota": "Resumo: para fins de transmissão, a qualquer título, na forma do art. 65 do Estatuto da Terra, nenhum imóvel rural pode ser desmembrado ou dividido em área de tamanho inferior à do módulo calculado para o imóvel ou à da fração mínima de parcelamento, prevalecendo a de menor área."
+  },
+  {
+   "id": "lei5868-8-par3-nulidade",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l5868.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei5868-8-par4-excecoes",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l5868.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "O inciso II passou a trazer o trecho final (incluindo-se as situadas na Amazônia Legal).",
+   "observacao": "O § 5º do art. 8º diz que o artigo se aplica também às transações celebradas até a data da lei e ainda não registradas, e não trata de desmembramentos do Decreto 62.504/1968, como constava na anotação anterior.",
+   "nota": "Resumo: a vedação não se aplica: (I) à alienação destinada comprovadamente à anexação a prédio rústico confrontante, desde que o imóvel de origem permaneça com área igual ou superior à fração mínima de parcelamento; (II) à emissão de concessão de direito real de uso ou de título de domínio em programas de regularização fundiária de interesse social em áreas rurais, incluindo-se as situadas na Amazônia Legal; (III) a imóveis cujos proprietários sejam agricultores familiares nos termos da Lei 11.326/2006; (IV) ao imóvel rural incorporado à zona urbana do município."
+  },
+  {
+   "id": "lei6766-3-53",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6766compilado.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei8212-98",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a dizer que o caput trata da dívida ativa do INSS (o § 11 estende a regra à Dívida Ativa da União) e a trazer os §§ 4º (primeira parcela no ato) e 6º (vencimento antecipado do saldo com multa de 50%).",
+   "ref": "Lei 8.212/1991, art. 98, incisos I e II e §§ 1º, 2º, 4º, 6º e 11",
+   "nota": "Resumo: nas execuções fiscais da dívida ativa do INSS, regra que o § 11 estende às execuções fiscais da Dívida Ativa da União, o primeiro leilão sai pelo maior lance, não inferior à avaliação, e o segundo por qualquer valor, exceto o vil (incisos I e II); o juiz pode autorizar, a requerimento do credor, o parcelamento do valor da arrematação, na forma prevista para os parcelamentos administrativos de débitos previdenciários (§ 1º), e as condições do parcelamento devem constar do edital do leilão (§ 2º); o arrematante deposita, no ato, a primeira parcela (§ 4º); se não pagar no vencimento qualquer das parcelas mensais, o saldo devedor vence antecipadamente e é acrescido de multa de 50% (§ 6º)."
+  },
+  {
+   "id": "lei9393-21-itr-cinco-exercicios",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9393.htm",
+   "resultado": "confere",
+   "observacao": "O caput do art. 20 traz remissões (Vide) a atos posteriores, cujo teor não foi conferido: Medidas Provisórias 958/2020, 975/2020, 1.028/2021 e 1.259/2024 e Leis 13.999/2020 e 14.179/2021."
+  },
+  {
+   "id": "lei9393-4-contribuinte",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9393.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9393-5-sucessor",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9393.htm",
+   "resultado": "confere",
+   "observacao": "O art. 6º do Decreto 4.382/2002, que repete a regra, foi lido em https://www.planalto.gov.br/ccivil_03/decreto/2002/d4382.htm."
+  },
+  {
+   "id": "lei9514-26-par1",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9514-26-par3-4",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "Referência que estava a conferir: os §§ 3º, 3º-A, 3º-B, 4º e 4º-B foram lidos por inteiro. A nota passou a seguir o texto (quem pode promover a intimação; procedimento do § 3º-A; portaria; jornal de comarca de fácil acesso). Na segunda leitura, o § 4º-B entrou no rótulo e na nota.",
+   "nota": "Resumo: a intimação é feita pessoalmente ao devedor e, se for o caso, ao terceiro fiduciante, e pode ser promovida por solicitação do oficial do Registro de Imóveis, por oficial de Registro de Títulos e Documentos da comarca da situação do imóvel ou do domicílio de quem deva recebê-la, ou pelo correio, com aviso de recebimento (§ 3º); se o intimando for procurado duas vezes em seu domicílio ou residência sem ser encontrado e houver suspeita motivada de ocultação, o oficial intima pessoa da família ou, na falta, um vizinho de que voltará no dia útil imediato, na hora que designar, para fazer a intimação, com aplicação subsidiária dos arts. 252 a 254 do CPC, que tratam da citação com hora certa (§ 3º-A); em condomínios edilícios ou conjuntos com controle de acesso, essa intimação pode ser feita ao funcionário da portaria responsável pelo recebimento de correspondência (§ 3º-B); estando o destinatário em local ignorado, incerto ou inacessível, cabe intimação por edital, publicado por pelo menos 3 dias em jornal de maior circulação local ou de comarca de fácil acesso, se o local não tiver imprensa diária, contando-se o prazo para purgar a mora da última publicação (§ 4º); presume-se que o devedor e, se for o caso, o terceiro fiduciante estão em lugar ignorado quando não são encontrados no local do imóvel dado em garantia nem no último endereço que forneceram, e, se o devedor forneceu contato eletrônico no contrato, é imprescindível o envio da intimação por essa via com pelo menos 15 dias de antecedência da intimação por edital (§ 4º-B).",
+   "ref": "Lei 9.514/1997, art. 26, §§ 3º, 3º-A, 3º-B, 4º e 4º-B (§§ 3º-A e 3º-B incluídos pela Lei 13.465/2017; §§ 3º e 4º alterados e § 4º-B incluído pela Lei 14.711/2023)"
+  },
+  {
+   "id": "lei9514-26-par7",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9514-26a-par1",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota falava em financiamentos habitacionais; o caput do art. 26-A fala em financiamentos para aquisição ou construção de imóvel residencial do devedor, exceto as operações do sistema de consórcio.",
+   "nota": "Resumo: nos financiamentos para aquisição ou construção de imóvel residencial do devedor, exceto as operações de consórcio (caput do art. 26-A), a consolidação da propriedade em nome do credor fiduciário é averbada no Registro de Imóveis 30 dias depois de expirado o prazo de purgação da mora do art. 26, § 1º."
+  },
+  {
+   "id": "lei9514-26a-par2",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9514-26a-par3-5",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota falava em financiamentos habitacionais; passou a usar os termos do caput do art. 26-A.",
+   "nota": "Resumo: nos financiamentos para aquisição ou construção de imóvel residencial do devedor, exceto as operações de consórcio (caput do art. 26-A), o segundo leilão só aceita lance igual ou superior ao valor integral da dívida garantida pela alienação fiduciária mais antiga vigente sobre o bem, somado a despesas, emolumentos, seguros, encargos legais, tributos e condomínio (§ 3º); se nenhum lance atingir esse piso, a dívida é considerada extinta, com quitação recíproca, e o credor fica com a livre disponibilidade do imóvel (§ 4º); essa extinção é condição resolutiva inerente à dívida e vale também quando o credor prefere a via judicial (§ 5º)."
+  },
+  {
+   "id": "lei9514-27-caput",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9514-27-par1",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota falava em valor fixado no contrato; passou a dizer que vale o valor indicado no contrato ou, se for maior, a base de cálculo do ITBI devido na consolidação (art. 24, parágrafo único).",
+   "nota": "Resumo: se no primeiro leilão o maior lance for inferior ao valor do imóvel, que é o indicado no contrato para a venda em leilão (art. 24, VI) ou, se for maior, o usado como base de cálculo do ITBI devido na consolidação (art. 24, parágrafo único), realiza-se o segundo leilão nos 15 dias seguintes."
+  },
+  {
+   "id": "lei9514-27-par11-12",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "lei9514-27-par2",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9514-27-par2a",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9514-27-par2b",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9514-27-par4",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota remetia aos §§ 2º e 3º e não citava a indenização de benfeitorias; passou a seguir a redação da Lei 14.711/2023.",
+   "ref": "Lei 9.514/1997, art. 27, § 4º (redação dada pela Lei 14.711/2023)",
+   "nota": "Resumo: nos 5 dias seguintes à venda do imóvel no leilão, o credor entrega ao fiduciante a importância que sobejar, nela compreendido o valor da indenização de benfeitorias, depois de deduzidos a dívida, as despesas e os encargos de que trata o § 3º, o que importa recíproca quitação, sem aplicação da parte final do art. 516 do Código Civil."
+  },
+  {
+   "id": "lei9514-27-par5",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A frase sobre a origem da venda direta e da licitação de imóveis de bancos passou a ser marcada como leitura do catálogo, e não como texto da lei.",
+   "nota": "Resumo: se no segundo leilão nenhum lance atender ao referencial mínimo do § 2º, o fiduciário fica investido na livre disponibilidade do imóvel e exonerado da obrigação do § 4º (entregar ao fiduciante o que sobejar). Leitura do catálogo, não texto da lei: é essa livre disponibilidade que abre caminho para a venda direta e a licitação de imóveis de bancos."
+  },
+  {
+   "id": "lei9514-27-par5a",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9514-27-par7-8",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "lei9514-30-caput",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lei9514-30-par-unico",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "Ajuste de grafia e dos termos da ressalva (notificação do devedor e, se for o caso, do terceiro fiduciante).",
+   "nota": "Resumo: arrematado o imóvel ou consolidada definitivamente a propriedade (leilões frustrados), as ações judiciais sobre estipulações contratuais ou requisitos procedimentais de cobrança e leilão não impedem a reintegração de posse e se resolvem em perdas e danos, exceto quando discutem a exigência de notificação do devedor e, se for o caso, do terceiro fiduciante."
+  },
+  {
+   "id": "lei9514-37a",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota dizia que o sucessor do credor inclui o arrematante; o artigo fala em credor fiduciário ou seu sucessor. A inclusão do arrematante passou a ser marcada como leitura do catálogo.",
+   "nota": "Resumo: o fiduciante paga ao credor fiduciário ou ao seu sucessor, por mês ou fração, taxa de ocupação de 1% do valor do imóvel indicado no contrato para a venda em leilão (art. 24, VI, ou parágrafo único), exigível desde a data da consolidação da propriedade até a data em que o credor ou o seu sucessor for imitido na posse. Leitura do catálogo, não texto do artigo: quem adquire o imóvel no leilão entra como sucessor do credor (o art. 30 assegura a reintegração também ao adquirente em leilão)."
+  },
+  {
+   "id": "lei9514-37b",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "lrp-176-par1-II-3a",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lrp-176-par13-confrontantes",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lrp-176-par3-memorial-georreferenciado",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota dizia só que há isenção de custos até quatro módulos fiscais; passou a dizer que a isenção alcança os valores cobrados pelo INCRA pela certificação e não a medição, que segue por conta do interessado (Decreto 4.449/2002, art. 8º).",
+   "observacao": "O art. 8º do Decreto 4.449/2002 foi lido em https://www.planalto.gov.br/ccivil_03/decreto/2002/d4449.htm.",
+   "ref": "Lei 6.015/1973, art. 176, § 3º (incluído pela Lei 10.267/2001); Decreto 4.449/2002, art. 8º",
+   "nota": "Resumo: nos casos de desmembramento, parcelamento ou remembramento de imóveis rurais, a identificação é obtida a partir de memorial descritivo assinado por profissional habilitado, com ART, contendo as coordenadas dos vértices dos limites georreferenciadas ao Sistema Geodésico Brasileiro, com precisão posicional fixada pelo INCRA, garantida a isenção de custos financeiros aos proprietários cuja soma de áreas não exceda quatro módulos fiscais (Lei 6.015/1973, art. 176, § 3º). Esses custos compreendem os valores cobrados pelo INCRA para a certificação dos trabalhos técnicos, e a isenção não dispensa o interessado de promover, a suas expensas, a medição do imóvel (Decreto 4.449/2002, art. 8º, caput e parágrafo único, na redação do Decreto 9.311/2018)."
+  },
+  {
+   "id": "lrp-176-par4-transferencia",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lrp-176-par5-certificacao-incra",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "O rótulo passou a indicar a lei que incluiu o § 5º e o parágrafo exato do decreto; a nota passou a dizer que a certificação também não implica a exatidão dos limites e confrontações.",
+   "observacao": "O art. 9º, § 2º, do Decreto 4.449/2002 foi lido em https://www.planalto.gov.br/ccivil_03/decreto/2002/d4449.htm.",
+   "ref": "Lei 6.015/1973, art. 176, § 5º (incluído pela Lei 11.952/2009); Decreto 4.449/2002, art. 9º, § 2º",
+   "nota": "Resumo: cabe ao INCRA certificar que a poligonal do memorial descritivo não se sobrepõe a nenhuma outra constante de seu cadastro georreferenciado e que o memorial atende às exigências técnicas (Lei 6.015/1973, art. 176, § 5º). A certificação não implica reconhecimento do domínio nem da exatidão dos limites e confrontações indicados pelo proprietário (Decreto 4.449/2002, art. 9º, § 2º)."
+  },
+  {
+   "id": "lrp-195",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lrp-225-par3-autos-judiciais",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a trazer o conteúdo do art. 2º do Decreto 5.570/2005, que o rótulo já citava. Na segunda leitura, a nota passou a dizer que a isenção alcança os valores cobrados pelo INCRA pela certificação e não a medição (Decreto 4.449/2002, art. 8º).",
+   "observacao": "O art. 2º do Decreto 5.570/2005 foi lido em https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2005/decreto/d5570.htm (publicado no DOU de 1º/11/2005) e continua no texto: o Decreto 12.689/2025, art. 2º, II, revogou só o art. 1º do Decreto 5.570/2005, na parte em que alterava o caput, os incisos III e IV do caput, o caput do § 2º e o § 3º do art. 10 do Decreto 4.449/2002. O art. 8º do Decreto 4.449/2002 foi lido em https://www.planalto.gov.br/ccivil_03/decreto/2002/d4449.htm.",
+   "nota": "Resumo: nos autos judiciais que versem sobre imóveis rurais, a localização, os limites e as confrontações devem ser obtidos a partir de memorial descritivo assinado por profissional habilitado, com ART, com coordenadas georreferenciadas ao Sistema Geodésico Brasileiro; garantida a isenção de custos financeiros aos proprietários cuja soma de áreas não exceda quatro módulos fiscais (Lei 6.015/1973, art. 225, § 3º). Esses custos compreendem os valores cobrados pelo INCRA para a certificação dos trabalhos técnicos, e a isenção não dispensa o interessado de promover, a suas expensas, a medição do imóvel (Decreto 4.449/2002, art. 8º, caput e parágrafo único, na redação do Decreto 9.311/2018). O Decreto 5.570/2005, art. 2º, exige essa identificação de imediato, qualquer que seja a dimensão da área, nas ações ajuizadas a partir de sua publicação e, nas ajuizadas antes, nos prazos do art. 10 do Decreto 4.449/2002.",
+   "ref": "Lei 6.015/1973, art. 225, § 3º (incluído pela Lei 10.267/2001); regulamentado pelo Decreto 5.570/2005, art. 2º, e pelo Decreto 4.449/2002, art. 8º"
+  },
+  {
+   "id": "lrp-247",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "lrp-250-251",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/leis/l6015compilada.htm",
+   "resultado": "nova",
+   "observacao": "O art. 250 tem ainda o inciso IV (requerimento da Fazenda Pública em regularização fundiária), não citado. O inciso II do art. 251 remete ao art. 698 do CPC de 1973."
+  },
+  {
+   "id": "mata-atlantica-11",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11428.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a seguir a redação do inciso I (vegetação primária ou secundária em estágio avançado nos corredores; valor paisagístico reconhecido pelos órgãos do Sisnama) e do inciso II (proprietário ou posseiro)."
+  },
+  {
+   "id": "mata-atlantica-14",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11428.htm",
+   "resultado": "confere",
+   "observacao": "Os §§ 1º e 2º do art. 14 constam na página como revogados pela Lei 15.190/2025 e não são citados."
+  },
+  {
+   "id": "mata-atlantica-17",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11428.htm",
+   "resultado": "corrigida",
+   "o_que_mudou": "A nota passou a trazer a exigência de mesmas características ecológicas, a regra dos arts. 30 e 31 e as exceções do § 2º."
+  },
+  {
+   "id": "mata-atlantica-20-21",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11428.htm",
+   "resultado": "nova"
+  },
+  {
+   "id": "mata-atlantica-23",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11428.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "mata-atlantica-25",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11428.htm",
+   "resultado": "confere"
+  },
+  {
+   "id": "mata-atlantica-30-31",
+   "pagina": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11428.htm",
+   "resultado": "nova",
+   "observacao": "Data de início de vigência da lei conferida no art. 51 e no cabeçalho da página (publicação no DOU de 26/12/2006, com retificação em 09/01/2007)."
+  }
+ ]
+}

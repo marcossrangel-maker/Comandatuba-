@@ -16,6 +16,19 @@ RAIZ = Path(__file__).resolve().parents[2]
 FICHAS = RAIZ / "docs" / "pesquisa"
 
 
+def _banco_de_referencias() -> dict:
+    return {r["id"]: r for r in json.loads(ARQUIVO_REGRAS.with_name("referencias.json").read_text(encoding="utf-8"))["referencias"]}
+
+
+def _leitura_oficial() -> dict:
+    """Registro da leitura das páginas oficiais: prevalece sobre o estado que as fichas da pesquisa guardam."""
+    return json.loads((FICHAS / "conferencia-oficial.json").read_text(encoding="utf-8"))
+
+
+def _lidas_na_fonte() -> set:
+    return {x["id"] for x in _leitura_oficial()["referencias"]}
+
+
 def test_carrega_o_catalogo_do_pacote_sem_alterar_os_textos():
     cat = carregar_catalogo()
     bruto = json.loads(ARQUIVO_REGRAS.read_text(encoding="utf-8"))
@@ -135,6 +148,8 @@ def test_regras_novas_e_penhoras_sem_indisponibilidade():
     assert "891" in trabalhista["controversia"] and "895" in trabalhista["controversia"]
     assert "agravo de petição" in cat.por_id["recurso_pendente"]["notas_ramo"]["trabalho"]
     assert "Lei 6.830/1980" in cat.por_id["pagamento_carta"]["notas_ramo"]["federal"]
+    # a execução fiscal de Estado e Município corre na Justiça Estadual e também segue a Lei 6.830/1980
+    assert 'art. 24, II, alínea "b"' in cat.por_id["pagamento_carta"]["notas_ramo"]["estadual"]
     assert cat.por_id["parcelamento_judicial"]["base"] == cat.custos["parcelamento_judicial"]["base"] == "CPC, art. 895, §§ 1º e 4º"
 
 
@@ -171,11 +186,24 @@ def test_filtros_por_modalidade_e_ramo():
     base, _ = referencias_para(recurso, "judicial", "trabalho")
     assert "clt-897-a" in ids(base) and "lef-1" not in ids(base)
     base, _ = referencias_para(recurso, "judicial", "estadual")
-    assert not any(b.get("ramos") for b in base) and "cpc-903-par1" in ids(base)
+    # a Lei 6.830/1980 vale na Justiça Estadual (dívida ativa de Estado e Município) e na Federal, nunca na do Trabalho
+    assert {"cpc-903-par1", "lef-1"} <= ids(base) and "clt-897-a" not in ids(base)
+    assert all("estadual" in b["ramos"] for b in base if b.get("ramos"))
+    for regra in cat.regras:
+        for b in regra["base_legal"]:
+            if b["id"].startswith("lef-"):
+                assert b["ramos"] == ["estadual", "federal"], (regra["id"], b["id"])
+            if b["id"] == "lei8212-98":  # dívida ativa do INSS e da União
+                assert b["ramos"] == ["federal"], regra["id"]
+    base, _ = referencias_para(cat.por_id["parcelamento_judicial"], "judicial", "estadual")
+    assert "lei8212-98" not in ids(base)
     base, juris = referencias_para(cat.por_sinal["preco_vil_risco"], "extrajudicial")
-    assert ids(base) == {"cpc-891", "lei9514-27-par2"} and ids(juris) == {"stj-resp-2096465", "stj-resp-2167979"}
+    assert ids(base) == {"cpc-891", "lei9514-27-par2", "lei9514-26a-par3-5"}
+    assert ids(juris) == {"stj-resp-2096465", "stj-resp-2167979"}
     assert nota_do_ramo(recurso, "judicial", "trabalho") == recurso["notas_ramo"]["trabalho"]
-    assert nota_do_ramo(recurso, "judicial", "estadual") == "" and nota_do_ramo(recurso, "judicial", None) == ""
+    assert "execução fiscal do Estado ou do Município" in nota_do_ramo(recurso, "judicial", "estadual")
+    assert nota_do_ramo(recurso, "judicial", None) == ""
+    assert nota_do_ramo(cat.por_id["parcelamento_judicial"], "judicial", "estadual") == ""
     assert nota_do_ramo(recurso, "extrajudicial", "trabalho") == ""
     assert vale_para({"ramos": ["trabalho"]}, "outro", "federal") is False
     assert vale_para({"ramos": ["trabalho"]}, None, None) is True
@@ -188,7 +216,11 @@ def test_custos_em_linguagem_comum():
     por_id = {i["id"]: i for i in custos["itens"]}
     assert por_id["itbi"]["confirmar"] and por_id["registro"]["confirmar"]
     assert por_id["comissao"]["regra"] == "comissao_leiloeiro"
-    assert por_id["comissao"]["nota"] == "Percentual fixado no edital. O app parte de 5%."
+    # a nota diz quem paga e que o juiz pode arbitrar, sem citar dispositivo (a base legal está na regra)
+    assert por_id["comissao"]["nota"] == ("Percentual informado no edital. A regra é de 5% sobre o lance, pagos por quem "
+                                          "arremata; no leilão judicial, a comissão pode ser arbitrada pelo juiz. O app "
+                                          "parte de 5%.")
+    assert not re.search(r"\bart\.|§|Decreto|CPC", por_id["comissao"]["nota"])
 
 
 def test_itbi_e_registro_trazem_a_base():
@@ -197,8 +229,16 @@ def test_itbi_e_registro_trazem_a_base():
     assert por_id["itbi"]["base"] == "Constituição Federal, art. 156, II, e lei do município do imóvel"
     assert "10.169/2000" in por_id["registro"]["base"] and "11.331/2002" in por_id["registro"]["base"]
     refs = {b["id"]: b for b in cat.por_id["itbi_registro"]["base_legal"]}
-    assert set(refs) == {"cf-156-ii", "lei-10169-2000", "lei-sp-11331-2002"}
-    assert all(b["verificado"] and b["conferencia"] == "busca" for b in refs.values())
+    assert set(refs) == {"cf-156-ii", "ctn-38", "ctn-42", "lei-10169-2000", "lei-sp-11331-2002"}
+    assert all(b["verificado"] for b in refs.values())
+    # só a lei estadual, que não está no Planalto, continua vista apenas por busca
+    assert {i for i, b in refs.items() if b.get("conferencia") == "busca"} == {"lei-sp-11331-2002"}
+    # a base do ITBI cita a definição de valor venal incluída no CTN em 2026 e manda confirmar a jurisprudência
+    regra = cat.por_id["itbi_registro"]
+    assert "Lei Complementar 227/2026" in regra["por_que_importa"] and "art. 38" in regra["por_que_importa"]
+    assert "Lei Complementar 227/2026" in refs["ctn-38"]["ref"]
+    assert any("Lei Complementar 227/2026" in c and "confirme a jurisprudência atual" in c for c in regra["confirmar"])
+    assert "valor venal" in por_id["itbi"]["confirmar"]
 
 
 def test_lista_car_e_prefeitura():
@@ -261,8 +301,6 @@ def test_texto_da_venda_nao_mistura_regimes():
                     continue  # resumo único: pode citar mais de um tipo de venda
                 if regra["id"] == "preco_vil_risco" and modalidade in ("venda_direta", "licitacao"):
                     continue  # sem frase própria: ver o teste seguinte
-                if regra["id"] == "penhoras_multiplas" and campo == "por_que_importa" and modalidade != "judicial":
-                    continue  # todas as frases são do leilão judicial: fora dele fica o texto inteiro
                 texto = texto_da_venda(regra, campo, modalidade)
                 assert texto and not re.search(de_outra_venda[modalidade], texto), (regra["id"], campo, modalidade)
 
@@ -319,10 +357,15 @@ def test_texto_da_venda_mostra_tudo_quando_nao_sabe_dividir():
     assert texto_da_venda(vil, "por_que_importa", "venda_direta") == vil["por_que_importa"]
     # a frase da hipoteca vem do Código Civil, art. 1.501 (arrematação em execução): é do leilão judicial
     penhoras = cat.por_sinal["penhoras_multiplas"]
-    assert all(parte["modalidades"] == ["judicial"] for parte in penhoras["por_que_partes"])
+    assert all(parte["modalidades"] for parte in penhoras["por_que_partes"]), "cada frase diz a que venda se aplica"
+    assert [parte["modalidades"] for parte in penhoras["por_que_partes"] if "art. 1.501" in parte["texto"]] == [["judicial"]]
     for modalidade in ("extrajudicial", "venda_direta", "licitacao"):
-        assert texto_da_venda(penhoras, "por_que_importa", modalidade) == penhoras["por_que_importa"]
+        texto = texto_da_venda(penhoras, "por_que_importa", modalidade)
+        assert texto and texto != penhoras["por_que_importa"] and "arts. 250 e 251" in texto
+        assert "leilão judicial" not in texto and "art. 1.501" not in texto
         assert "leilão judicial" not in texto_da_venda(penhoras, "o_que_fazer", modalidade)
+    assert "art. 27, §§ 11 e 12" in texto_da_venda(penhoras, "por_que_importa", "extrajudicial")
+    assert "art. 27" not in texto_da_venda(penhoras, "por_que_importa", "venda_direta")
     antiga = {k: v for k, v in ocupado.items() if not k.endswith("_partes")}
     assert texto_da_venda(antiga, "por_que_importa", "judicial") == ocupado["por_que_importa"]
 
@@ -365,26 +408,37 @@ def test_pendencia_em_markdown_vai_entre_colchetes():
 
 def test_referencias_novas_estao_nas_fichas_com_o_estado_da_conferencia():
     fichas = {x["id"]: x for nome in ("verificacao-ramos.json",) for x in json.loads((FICHAS / nome).read_text(encoding="utf-8"))}
-    referencias = {r["id"]: r for r in json.loads(ARQUIVO_REGRAS.with_name("referencias.json").read_text(encoding="utf-8"))["referencias"]}
+    referencias = _banco_de_referencias()
+    lidas = _lidas_na_fonte()
     assert len(fichas) == 16
     for ident, ficha in fichas.items():
-        assert referencias[ident]["verificado"] == (ficha["status"] == "confirmado"), ident
         assert ficha["fonte_url"].startswith("https://") and ficha["observacao"], ident
         # o que foi visto só em resultado de busca, sem abrir a página oficial, sai marcado como tal
         assert ficha.get("conferencia") == ("busca" if ficha["status"] == "confirmado" else None), ident
+        if ident in lidas:
+            # depois da leitura na página oficial a referência vale como conferida e perde o selo de busca
+            assert referencias[ident]["verificado"] is True and "conferencia" not in referencias[ident], ident
+            continue
+        assert referencias[ident]["verificado"] == (ficha["status"] == "confirmado"), ident
         assert referencias[ident].get("conferencia") == ficha.get("conferencia"), ident
     assert referencias["cnj-cnn-320g-indisponibilidade"]["verificado"] is False
-    assert referencias["lei8212-98"]["verificado"] is True and referencias["lei8212-98"]["conferencia"] == "busca"
+    assert "cnj-cnn-320g-indisponibilidade" not in lidas and "tst-in39-3-XX" not in lidas
+    assert referencias["tst-in39-3-XX"]["conferencia"] == "busca"
+    assert referencias["lei8212-98"]["verificado"] is True and "conferencia" not in referencias["lei8212-98"]
+    assert referencias["lei8212-98"]["oficial_em"] == "2027-01-01" and "§§ 1º, 2º, 4º, 6º e 11" in referencias["lei8212-98"]["ref"]
     cat = carregar_catalogo()
     assert "busca" in json.loads(ARQUIVO_REGRAS.read_text(encoding="utf-8"))["legenda"]["conferencia"]
     marcadas = {b["id"] for r in cat.regras for b in r["base_legal"] + r["jurisprudencia"] if b.get("conferencia") == "busca"}
     usadas = {b["id"] for r in cat.regras for b in r["base_legal"] + r["jurisprudencia"]}
     assert marcadas == {i for i in usadas if referencias[i].get("conferencia") == "busca"}
-    assert {i for i, f in fichas.items() if f.get("conferencia") == "busca"} <= marcadas
+    # das fichas vistas só por busca, as que não foram relidas na página oficial continuam marcadas nas regras
+    assert {i for i, f in fichas.items() if f.get("conferencia") == "busca" and i not in lidas} <= marcadas
+    assert not marcadas & lidas
 
 
 def test_conferencia_por_busca_vale_para_todas_as_fichas_e_para_as_referencias_do_gerador():
-    referencias = {r["id"]: r for r in json.loads(ARQUIVO_REGRAS.with_name("referencias.json").read_text(encoding="utf-8"))["referencias"]}
+    referencias = _banco_de_referencias()
+    lidas = _lidas_na_fonte()
     nas_fichas = set()
     for nome in ("verificacao-processo.json", "verificacao-fiduciaria.json", "verificacao-rural.json", "verificacao-ramos.json"):
         for ficha in json.loads((FICHAS / nome).read_text(encoding="utf-8")):
@@ -393,6 +447,8 @@ def test_conferencia_por_busca_vale_para_todas_as_fichas_e_para_as_referencias_d
             if ficha.get("conferencia") == "busca":
                 # só o que foi confirmado leva o selo, e a observação diz como foi visto
                 assert ficha["status"] == "confirmado" and "busca na internet" in ficha["observacao"], ficha["id"]
+            if ficha["id"] in lidas:
+                continue  # a leitura na página oficial prevalece (ver o teste da leitura oficial)
             assert referencias[ficha["id"]]["verificado"] == (ficha["status"] == "confirmado"), ficha["id"]
             assert referencias[ficha["id"]].get("conferencia") == ficha.get("conferencia"), ficha["id"]
     # referências escritas no gerador: o selo de busca vem com a observação padronizada
@@ -400,11 +456,12 @@ def test_conferencia_por_busca_vale_para_todas_as_fichas_e_para_as_referencias_d
         if ident in nas_fichas or ref.get("conferencia") != "busca":
             continue
         assert ref["verificado"] is True, ident
-        assert ref["obs"].startswith("Conferido em 30/12/2026 por busca na internet, sem abrir a página oficial: "), ident
+        assert re.match(r"Conferido em \d{2}/\d{2}/\d{4} por busca na internet, sem abrir a página oficial: ", ref["obs"]), ident
     # o que continua a conferir não leva selo e diz por quê
     pendentes = {i for i, r in referencias.items() if not r["verificado"]}
-    assert pendentes == {"caixa-debitos-venda-online-licitacao", "cc-1322", "cnj-cnn-320g-indisponibilidade",
-                         "cnj-prov-195-2025", "geo-carta-arrematacao", "lei9514-26-par3-4"}
+    assert pendentes == {"caixa-debitos-venda-online-licitacao", "cnj-cnn-320g-indisponibilidade",
+                         "cnj-prov-195-2025", "geo-carta-arrematacao"}
+    assert not pendentes & lidas
     for ident in pendentes:
         assert referencias[ident].get("conferencia") is None and referencias[ident]["obs"], ident
     enderecos = {x["id"]: x for x in json.loads((FICHAS / "verificacao-enderecos.json").read_text(encoding="utf-8"))}
@@ -414,6 +471,203 @@ def test_conferencia_por_busca_vale_para_todas_as_fichas_e_para_as_referencias_d
                         ("embargos", "end-ibama-embargos"), ("matricula_atualizada", "end-matricula-ridigital")):
         assert lista[item]["url"] == enderecos[ficha]["fonte_url"]
         assert lista[item]["url_confirmada"] == (enderecos[ficha]["status"] == "confirmado"), item
+
+
+def test_leitura_oficial_prevalece_e_fica_registrada():
+    oficial = _leitura_oficial()
+    referencias = _banco_de_referencias()
+    paginas = {p["url"] for p in oficial["paginas"]}
+    assert oficial["data"] == "2027-01-01" and len(paginas) == len(oficial["paginas"]) == 26
+    ids = [x["id"] for x in oficial["referencias"]]
+    assert len(ids) == len(set(ids)) == 129
+    dia = "{2}/{1}/{0}".format(*oficial["data"].split("-"))
+    for x in oficial["referencias"]:
+        ref = referencias[x["id"]]
+        assert x["resultado"] in ("confere", "corrigida", "nova"), x["id"]
+        assert x["pagina"] in paginas and x["pagina"].startswith("https://www.planalto.gov.br/ccivil_03/"), x["id"]
+        # a referência aponta para a página lida, vale como conferida e não leva mais o selo de busca
+        assert ref["url"] == x["pagina"] and ref["fonte_oficial"] is True, x["id"]
+        assert ref["verificado"] is True and "conferencia" not in ref, x["id"]
+        assert ref["oficial_em"] == oficial["data"], x["id"]
+        assert ref["tipo"] != "jurisprudencia", x["id"]
+        assert ref["obs"].startswith(f"Teor conferido em {dia} no texto oficial: "), x["id"]
+        assert ref["nota"].startswith("Resumo: "), x["id"]
+        for campo in ("ref", "nota"):
+            if campo in x:
+                assert ref[campo] == x[campo], (x["id"], campo)
+        if x["resultado"] == "corrigida":
+            assert x["o_que_mudou"] and x["o_que_mudou"] in ref["obs"], x["id"]
+        else:
+            assert "o_que_mudou" not in x, x["id"]
+    # fora do registro ninguém leva a data da leitura, e o que segue visto só por busca são normas de outros sites
+    fora = {i: r for i, r in referencias.items() if i not in set(ids)}
+    assert all("oficial_em" not in r for r in fora.values())
+    assert not any("planalto.gov.br" in r["url"] for r in fora.values() if r["tipo"] != "jurisprudencia")
+    assert {i for i, r in fora.items() if r.get("conferencia") == "busca"} == {
+        "caixa-responsabilidade-ambiental", "cnj-res65-1", "lei-sp-11331-2002", "stj-sumula-121", "stj-sumula-128",
+        "tst-in39-3-XX"}
+    # as duas que estavam a conferir e foram lidas por inteiro
+    for ident in ("cc-1322", "lei9514-26-par3-4"):
+        assert referencias[ident]["verificado"] is True and referencias[ident]["oficial_em"] == "2027-01-01", ident
+    # a data da leitura fica no banco de referências; o catálogo que vai para o app não a repete
+    cat = carregar_catalogo()
+    for regra in cat.regras:
+        for b in regra["base_legal"]:
+            assert "oficial_em" not in b, (regra["id"], b["id"])
+            if b["id"] in set(ids):
+                assert b["verificado"] is True and "conferencia" not in b, (regra["id"], b["id"])
+                assert b["url"].startswith("https://www.planalto.gov.br/ccivil_03/"), (regra["id"], b["id"])
+    legenda = json.loads(ARQUIVO_REGRAS.read_text(encoding="utf-8"))["legenda"]
+    assert "oficial_em" in legenda["verificado"] and "01/01/2027" in legenda["conferencia"]
+
+
+def test_textos_das_regras_seguem_o_que_a_lei_diz():
+    cat = carregar_catalogo()
+    ids = lambda regra: {b["id"] for b in cat.por_id[regra]["base_legal"]}
+    # fração ideal: o condômino pode usar e vender a parte; o que depende dos demais é mudar a destinação
+    texto = texto_da_venda(cat.por_id["fracao_ideal"], "por_que_importa", "judicial")
+    assert "depende de acordo" not in texto and "consenso" in texto and "arts. 504 e 1.314" in texto
+    # módulo ou fração mínima, o que for menor, para fins de transmissão, com as exceções da lei
+    for regra in ("fracao_ideal", "maior_area", "condominio_rural", "area_abaixo_fmp"):
+        assert "lei5868-8-par4-excecoes" in ids(regra), regra
+        texto = cat.por_id[regra]["por_que_importa"]
+        assert "salvo as exceções da lei" in texto and "módulo" in texto, regra
+    # CCIR e ITR: a ressalva do imposto suspenso ou em execução com penhora
+    assert "exigibilidade suspensa" in cat.por_id["ccir_itr"]["resumo"]
+    assert "arts. 20 e 21" in cat.por_id["ccir_itr"]["por_que_importa"]
+    # penhoras: ineficácia é a do art. 804; a ciência do credor com penhora averbada é a do art. 889, V
+    texto = cat.por_id["penhoras_multiplas"]["por_que_importa"]
+    assert "art. 804" in texto and "art. 889, V" in texto and "arts. 250 e 251" in texto
+    assert "lrp-250-251" in ids("penhoras_multiplas")
+    # recurso pendente: o recurso não suspende a decisão, salvo efeito suspensivo dado pelo relator
+    assert {"cpc-995", "cpc-1019-i"} <= ids("recurso_pendente")
+    assert "arts. 995 e 1.019, I" in cat.por_id["recurso_pendente"]["por_que_importa"]
+    recursos = next(i for i in cat.checklist if i["id"] == "recursos_2grau")
+    assert recursos["base"] == "CPC, arts. 903, § 1º, 995, parágrafo único, e 1.019, I"
+    # lance de metade da avaliação no extrajudicial: é faculdade do credor
+    assert "a seu exclusivo critério" in cat.por_id["preco_vil_risco"]["controversia"]
+    # financiamento habitacional: regime do art. 26-A
+    assert {"lei9514-26a-par1", "lei9514-26a-par2", "lei9514-26a-par3-5"} <= ids("extrajudicial_consolidacao")
+    assert "art. 26-A" in cat.por_id["extrajudicial_consolidacao"]["por_que_importa"]
+    # hipoteca extrajudicial: previsão expressa no título e exclusão do financiamento agropecuário
+    hipoteca = cat.por_id["hipoteca_extrajudicial"]
+    assert "preveja expressamente" in hipoteca["resumo"] and "atividade agropecuária" in hipoteca["resumo"]
+    assert "art. 9º, § 13" in hipoteca["o_que_fazer"]
+    # parcelamento em execução fiscal: vencimento antecipado com multa de 50%
+    parcelamento = cat.por_id["parcelamento_judicial"]
+    assert "multa de 50%" in parcelamento["por_que_importa"] and "multa de 50%" in parcelamento["notas_ramo"]["federal"]
+    assert "a conferir no texto oficial" not in json.dumps(cat.regras, ensure_ascii=False)
+    # antecedência do edital por ramo
+    texto = cat.por_id["intimacoes_judicial"]["por_que_importa"]
+    assert "cinco dias" in texto and "20 dias" in texto and "10 a 30 dias" in texto
+    # ocupação: a taxa é devida por quem deu o imóvel em garantia, e o regime vale para a hipoteca executada fora do juízo
+    texto = texto_da_venda(cat.por_id["ocupado"], "por_que_importa", "extrajudicial")
+    assert "60 dias" in texto and "art. 37-A" in texto and "art. 9º, § 12" in texto
+    assert "quem deu o imóvel em garantia" in texto and "antigo devedor" not in texto
+    assert "lei14711-9-hipoteca" in {b["id"] for b in referencias_para(cat.por_id["ocupado"], "extrajudicial")[0]}
+    assert "lei14711-9-hipoteca" not in {b["id"] for b in referencias_para(cat.por_id["ocupado"], "judicial")[0]}
+    # débitos fora do leilão judicial: o que o edital diz não vale contra o Fisco
+    texto = texto_da_venda(cat.por_id["debitos_arrematante"], "por_que_importa", "extrajudicial")
+    assert "arts. 123 e 130" in texto and "ctn-123" in ids("debitos_arrematante")
+    # vegetação nativa: o que não foi lido fica dito, e a recomposição de APP e reserva está na base
+    vegetacao = cat.por_id["vegetacao_nativa"]
+    assert "cflorestal-7-17" in ids("vegetacao_nativa") and "cflorestal-7-17" in ids("passivo_ambiental")
+    assert {"mata-atlantica-20-21", "mata-atlantica-30-31"} <= ids("vegetacao_nativa")
+    assert any("arts. 30 e 31" in c and "região metropolitana" in c for c in vegetacao["confirmar"])
+    assert not any("não conferidas no texto oficial" in c for c in vegetacao["confirmar"])
+    assert any("ADI 4.903" in c for c in cat.por_id["passivo_ambiental"]["confirmar"])
+    # glossário
+    termos = {t["id"]: t for t in cat.glossario}
+    assert "hipoteca" in termos["leilao_extrajudicial"]["texto"] and "10 dias" in termos["carta_arrematacao"]["texto"]
+    assert "município que tenha optado" in termos["itr"]["texto"] and "módulo" in termos["fmp"]["texto"]
+
+
+def test_correcoes_da_conferencia_independente_dos_textos():
+    """O que a conferência independente dos textos contra a página oficial apontou, regra a regra."""
+    cat = carregar_catalogo()
+    referencias = _banco_de_referencias()
+    ids = lambda regra: {b["id"] for b in cat.por_id[regra]["base_legal"]}  # noqa: E731
+    venda = lambda regra, campo, m: texto_da_venda(cat.por_id[regra], campo, m)  # noqa: E731
+    # evicção: a dúvida sobre de quem cobrar é do leilão judicial; fora dele, a cláusula pode reduzir a garantia
+    assert "cc-448-457" in ids("eviccao") and cat.por_id["eviccao"]["controversia"].startswith("No leilão judicial")
+    assert "exequente" in venda("eviccao", "por_que_importa", "judicial")
+    for m in ("extrajudicial", "venda_direta", "licitacao"):
+        texto = venda("eviccao", "por_que_importa", m)
+        assert "arts. 447 e 448" in texto and "art. 449" in texto and "exequente" not in texto, m
+        assert "cláusula" in venda("eviccao", "o_que_fazer", m) and "intimações do processo" not in venda("eviccao", "o_que_fazer", m)
+    assert all("art. 457" in venda("eviccao", "por_que_importa", m) for m in VENDAS)
+    assert "hasta pública" not in venda("eviccao", "resumo", "extrajudicial")
+    # constrições sobre o direito do devedor não impedem o leilão da alienação fiduciária
+    for regra in ("indisponibilidade", "penhoras_multiplas"):
+        assert "lei9514-27-par11-12" in ids(regra), regra
+        assert "art. 27, §§ 11 e 12" in venda(regra, "por_que_importa", "extrajudicial"), regra
+        assert "art. 27, §§ 11 e 12" not in venda(regra, "por_que_importa", "judicial"), regra
+    assert any("art. 27, §§ 11 e 12" in c and "cancelamento" in c for c in cat.por_id["indisponibilidade"]["confirmar"])
+    # recurso: a apelação suspende por regra, salvo a da sentença que rejeita os embargos do executado
+    assert "cpc-1012" in ids("recurso_pendente")
+    assert "art. 1.012, caput, § 1º, III, e §§ 3º e 4º" in cat.por_id["recurso_pendente"]["por_que_importa"]
+    # débitos fora do leilão judicial: taxas, contribuição de melhoria e condomínio
+    texto = venda("debitos_arrematante", "por_que_importa", "extrajudicial")
+    assert "taxas de serviços" in texto and "contribuições de melhoria" in texto
+    assert "arts. 1.345 e 1.358-A, § 2º, I" in texto and "cc-1345" in ids("debitos_arrematante")
+    assert "1.345" not in venda("debitos_arrematante", "por_que_importa", "judicial")
+    # a carta de arrematação traz a prova do pagamento do imposto de transmissão
+    assert "art. 901, § 2º" in cat.por_id["pagamento_carta"]["o_que_fazer"]
+    termos = {t["id"]: t for t in cat.glossario}
+    assert "imposto de transmissão" in termos["carta_arrematacao"]["texto"]
+    assert "para cada tipo de garantia" in termos["venda_direta"]["texto"]
+    # preço mínimo do segundo leilão: o lance de metade da avaliação não existe no financiamento habitacional
+    assert "art. 26-A, § 3º" in cat.por_id["preco_vil_risco"]["controversia"]
+    consolidacao = cat.por_id["extrajudicial_consolidacao"]
+    assert "art. 26-A, § 3º" in consolidacao["o_que_fazer"] and "art. 27, § 2º" in consolidacao["o_que_fazer"]
+    # depois da arrematação, só a falta de notificação segura a reintegração de posse
+    assert "lei9514-30-par-unico" in ids("extrajudicial_consolidacao")
+    assert "art. 30, parágrafo único" in consolidacao["por_que_importa"] and "perdas e danos" in consolidacao["por_que_importa"]
+    assert "vícios formais" not in consolidacao["por_que_importa"]
+    # o terceiro que deu o imóvel em garantia também é intimado e tem a preferência
+    assert "terceiro" in consolidacao["resumo"] and "terceiro" in consolidacao["por_que_importa"]
+    assert "quem deu o imóvel em garantia tem preferência" in consolidacao["por_que_importa"]
+    item = next(i for i in cat.checklist if i["id"] == "consolidacao")
+    assert "terceiro que deu o imóvel em garantia" in item["por_que"]
+    # venda direta: livre disponibilidade é da alienação fiduciária; a hipoteca tem prazo e valor mínimo
+    texto = cat.por_id["venda_direta_banco"]["por_que_importa"]
+    assert "art. 27, § 5º" in texto and "180 dias" in texto and "art. 9º, §§ 6º e 9º" in texto
+    assert "lei14711-9-hipoteca" in ids("venda_direta_banco")
+    # imóvel ocupado: locação denunciável, locação longa ineficaz e a data que vale na hipoteca
+    texto = venda("ocupado", "por_que_importa", "extrajudicial")
+    assert "art. 27, § 7º" in texto and "art. 37-B" in texto and "ata notarial de arrematação" in texto
+    assert "art. 92, § 5º" in texto and {"lei9514-27-par7-8", "lei9514-37b", "et-92-par5"} <= ids("ocupado")
+    assert "locação" in venda("ocupado", "o_que_fazer", "extrajudicial")
+    assert "locação" not in venda("ocupado", "o_que_fazer", "judicial")
+    # hipoteca extrajudicial: o título precisa mencionar o teor dos §§ 1º a 10
+    assert "§§ 1º a 10" in cat.por_id["hipoteca_extrajudicial"]["o_que_fazer"]
+    assert "§§ 1º a 10" in referencias["lei14711-9-hipoteca"]["nota"]
+    assert "4º-B" in referencias["lei9514-26-par3-4"]["ref"] and "(§ 4º-B)" in referencias["lei9514-26-par3-4"]["nota"]
+    # arrendamento: renovação sem notificação, retomada, colheita, benfeitorias e o direito de haver o imóvel
+    arrendamento = cat.por_id["arrendamento"]
+    assert "et-95" in ids("arrendamento") and "art. 95, I, IV, V e VIII" in arrendamento["o_que_fazer"]
+    assert "pode ser renovado" in arrendamento["em_resumo"]
+    assert "seis meses" in arrendamento["por_que_importa"] and "art. 92, §§ 3º e 4º" in arrendamento["por_que_importa"]
+    assert "§§ 1º a 3º" in referencias["dec59566-22-32"]["ref"] and "automaticamente renovado" in referencias["dec59566-22-32"]["nota"]
+    # ITR: a prova de quitação no título afasta a sucessão
+    assert "salvo quando a prova de quitação consta do título" in cat.por_id["ccir_itr"]["por_que_importa"]
+    assert "escritura" in venda("ccir_itr", "o_que_fazer", "extrajudicial")
+    assert "escritura" not in venda("ccir_itr", "o_que_fazer", "judicial")
+    # passivo ambiental: as atenuações das áreas consolidadas até 22/07/2008
+    passivo = cat.por_id["passivo_ambiental"]
+    assert {"cflorestal-61a", "cflorestal-67-68"} <= ids("passivo_ambiental")
+    assert "arts. 67 e 68" in passivo["por_que_importa"] and "art. 61-A" in passivo["por_que_importa"]
+    assert any("ADC 42" in c for c in passivo["confirmar"])
+    # georreferenciamento: a regra do imóvel que é objeto de ação judicial só aparece no leilão judicial
+    assert "Decreto 5.570/2005, art. 2º, I" in venda("sem_georreferenciamento", "por_que_importa", "judicial")
+    assert "5.570" not in venda("sem_georreferenciamento", "por_que_importa", "extrajudicial")
+    assert "dec4449-8" in ids("sem_georreferenciamento")
+    for ident in ("lrp-176-par3-memorial-georreferenciado", "lrp-225-par3-autos-judiciais"):
+        assert "certificação" in referencias[ident]["nota"] and "medição" in referencias[ident]["nota"], ident
+    # fração ideal: o aviso aos demais condôminos, por tipo de venda
+    assert "art. 504" in venda("fracao_ideal", "o_que_fazer", "extrajudicial")
+    assert "arts. 843, § 1º, e 889, II" in venda("fracao_ideal", "o_que_fazer", "judicial")
+    assert "180 dias" not in venda("fracao_ideal", "o_que_fazer", "judicial")
 
 
 def test_copia_do_app_e_identica():

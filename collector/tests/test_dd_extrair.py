@@ -130,7 +130,9 @@ def test_judicial_com_fracao_ideal_e_ocupacao():
     assert f["ccir"] == "638.012.004.561-8" and f["cib"] == "1.234.567-8"
     assert f["area_ha"] == pytest.approx(12.1) and f["area_origem"] == "edital"
     assert f["area_texto"] == "5 alqueires paulistas" and f["area_unidade"] == "alqueire"
-    assert f["avaliacao"] == 845300.0 and f["avaliacao_data"] == "2027-01-10"
+    # 10/01/2027 é a data da atualização do valor; a avaliação original só diz "maio de 2025", que não vira data
+    assert f["avaliacao"] == 845300.0 and f["avaliacao_original"] == 800000.0 and "avaliacao_data" not in f
+    assert any("só informa mês e ano" in aviso for aviso in ex.avisos)
     assert f["ocupacao"] == "ocupado" and f["fracao_pct"] == 50.0
     assert f["lance_minimo_pct"] == 60.0 and f["comissao_pct"] == 5.0
     assert f["parcelamento"] == "Admitido: entrada de 25%; saldo em até 30 parcelas."
@@ -601,3 +603,626 @@ def test_tipos_de_documento_cobrem_os_sinais_novos():
         assert {"indisponibilidade", "maior_area"} <= set(_SINAIS_POR_TIPO[tipo])
     assert "maior_area" in _SINAIS_POR_TIPO["laudo"] and "indisponibilidade" not in _SINAIS_POR_TIPO["laudo"]
     assert all(set(sinais) <= set(SINAIS) for sinais in _SINAIS_POR_TIPO.values())
+
+
+# --------------------------------------------------------------------------- #
+# O que o documento afirma não some, e o que é de outro não entra
+# --------------------------------------------------------------------------- #
+
+CABECA_CURTA = ("EDITAL DE LEILÃO. O leilão será eletrônico e os lances serão feitos no site do leiloeiro. "
+                "Imóvel da matrícula nº 22.222. ")
+CABECA_COM_JUIZO = (f"EDITAL DE LEILÃO. 2ª Vara Cível da Comarca de Atibaia. Processo nº {PROCESSO}. Exequente: Banco Fictício S.A. "
+                    "O leilão será eletrônico e os lances serão feitos no site do leiloeiro. Imóvel da matrícula nº 22.222. ")
+COM_EXEQUENTE = CABECA_CURTA + "Exequente: Banco Fictício S.A. "
+CERTIDAO = ("REGISTRO DE IMÓVEIS DE ITU. LIVRO 2 - REGISTRO GERAL. MATRÍCULA Nº 22.222.\n"
+            "Imóvel: Sítio Inventado, com área de 4,84 hectares.\n"
+            "R.1 - COMPRA E VENDA. Adquirido por Fulano de Tal Inventado.\n")
+CABECA_DE_LAUDO = ("Laudo de avaliação do sítio, com área de 6,27 ha, matrícula nº 22.222. "
+                   "O imóvel foi vistoriado pelo perito, que percorreu as divisas e as benfeitorias. ")
+
+
+def ler_edital(texto):
+    return ler(texto, "edital")
+
+
+@pytest.mark.parametrize("frase, pct", [
+    ("Será leiloada a parte ideal do executado no imóvel, nos termos do art. 843 do CPC.", None),
+    ("O leilão recai sobre a parte ideal de 1/2 do imóvel, observado o art. 843 do CPC.", 50.0),
+    ("Será alienada, nos termos do art. 843 do CPC, a quota-parte do executado.", None),
+    ("A fração ideal do executado vai a hasta pública, devendo o coproprietário ser intimado (art. 843 do CPC).", None),
+    ("BEM: Parte ideal correspondente a 1/2 (metade) do Sítio Santa Luzia, matrícula nº 12.345, resguardada a quota do "
+     "coproprietário, nos termos do art. 843 do CPC.", 50.0),
+    ("O bem penhorado consiste na metade ideal do sítio, e o condômino terá preferência nos termos do art. 843 do CPC.", 50.0),
+    ("Lote 1: metade ideal do Sítio Inventado, matrícula 22.222, e o coproprietário terá preferência, art. 843 do CPC.", 50.0),
+    ("O leilão tem por objeto a parte ideal de 50% do imóvel, e o coproprietário terá preferência na arrematação, "
+     "nos termos do art. 843, § 1º, do CPC.", 50.0),
+    ("Será leiloada a parte ideal de 50% do imóvel pertencente ao executado, sendo assegurada aos coproprietários a "
+     "preferência na arrematação (art. 843, § 1º, do CPC).", 50.0),
+    ("O que vai a leilão é a parte ideal de 50% do imóvel, e o coproprietário terá preferência (art. 843 do CPC).", 50.0),
+    ("Vai a leilão a parte ideal de 50% do imóvel, cujo arrematante deverá observar o art. 504 do Código Civil.", 50.0),
+    ("A parte ideal de 25% do imóvel, pertencente ao executado, será levada a leilão, resguardada a preferência do "
+     "art. 843, § 1º, do CPC, que poderá ser exercida.", 25.0),
+    ("Penhora de 50% do imóvel, cabendo ao coproprietário a preferência do art. 843, que poderá ser exercida no leilão.", 50.0),
+    ("Foi penhorada a parte ideal de 50% do imóvel, e o cônjuge terá sua meação reservada no produto (art. 843 do CPC).", 50.0),
+])
+def test_parte_ideal_que_vai_a_leilao_e_afirmada_mesmo_com_a_lei_na_frase(frase, pct):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert e.certeza_sinais.get("fracao_ideal") == "alta"
+    assert e.fatos.get("fracao_pct") == pct
+
+
+def test_objeto_da_venda_sem_a_fracao_sai_a_confirmar():
+    e = ler_edital(CABECA_CURTA + "O que se leiloa é a parte ideal do imóvel, observado o art. 843 do CPC.")
+    assert e.certeza_sinais.get("fracao_ideal") == "baixa"
+
+
+@pytest.mark.parametrize("sinal, frase", [
+    ("direitos_possessorios", "São leiloados os direitos possessórios do executado sobre o sítio, e o arrematante deverá buscar a "
+                              "regularização pela usucapião (art. 1.238 do Código Civil)."),
+    ("direitos_possessorios", "Os direitos possessórios sobre o sítio serão levados a leilão, e o arrematante deverá propor "
+                              "usucapião (art. 1.238 do Código Civil)."),
+    ("direitos_possessorios", "Trata-se de imóvel sem matrícula, e o que se vende são os direitos possessórios do executado."),
+    ("nua_propriedade", "Leiloa-se a nua-propriedade do imóvel, e o usufrutuário poderá permanecer nele (art. 1.394 do Código Civil)."),
+])
+def test_posse_e_nua_propriedade_leiloadas_sao_afirmadas_mesmo_com_a_lei_na_frase(sinal, frase):
+    assert ler_edital(CABECA_CURTA + frase).certeza_sinais.get(sinal) == "alta"
+
+
+@pytest.mark.parametrize("frase, esperado", [
+    ("O coproprietário de 50% do imóvel terá direito à quota-parte sobre o produto, art. 843.", "tese"),
+    ("O imóvel será leiloado por inteiro, e a quota-parte do coproprietário recairá sobre o produto da alienação (art. 843 do CPC).", None),
+    ("Será leiloado o imóvel todo, resguardada a quota-parte do coproprietário, nos termos do art. 843 do CPC.", None),
+    ("Nos termos do art. 843 do CPC, tratando-se de penhora de bem indivisível, o equivalente à quota-parte do coproprietário "
+     "recairá sobre o produto da alienação do bem.", None),
+    ("Penhora de 100% do imóvel, resguardada a quota-parte de 50% do cônjuge no produto da alienação.", None),
+])
+def test_quota_do_coproprietario_sobre_o_produto_continua_regra_em_tese(frase, esperado):
+    assert ler_edital(CABECA_CURTA + frase).certeza_sinais.get("fracao_ideal") == esperado
+
+
+@pytest.mark.parametrize("frase", [
+    "Na alienação de quota-parte de bem indivisível, o coproprietário terá preferência na arrematação (art. 843, § 1º, do CPC).",
+    "Se for leiloada parte ideal do imóvel, o coproprietário terá preferência, art. 843 do CPC.",
+    "Caso a penhora recaia sobre parte ideal, o coproprietário terá preferência, art. 843 do CPC.",
+    "Quando o objeto do leilão for parte ideal, o condômino terá preferência (art. 504 do Código Civil).",
+    "Respeitada a quota-parte de 50% do imóvel do cônjuge, o bem será leiloado, art. 843 do CPC.",
+])
+def test_regra_sobre_parte_ideal_em_tese_nao_vira_venda_de_parte_ideal(frase):
+    assert ler_edital(CABECA_CURTA + frase).certeza_sinais.get("fracao_ideal") in (None, "tese")
+
+
+@pytest.mark.parametrize("ato, sinal", [
+    ("Av.2 - PENHORA da parte ideal pertencente ao executado, processo nº 5.", "fracao_ideal"),
+    ("Av.2 - PENHORA. Recai sobre a fração ideal do devedor.", "fracao_ideal"),
+    ("Av.2 - PENHORA dos direitos possessórios do executado.", "direitos_possessorios"),
+    ("Av.2 - ARRESTO da parte ideal do executado.", "fracao_ideal"),
+])
+def test_penhora_de_parte_ideal_na_matricula_nao_e_historia(ato, sinal):
+    assert ler(CERTIDAO + ato, "matricula").certeza_sinais.get(sinal) in ("baixa", "alta")
+
+
+@pytest.mark.parametrize("atos", [
+    "R.2 - VENDA da parte ideal de Fulano a Beltrano.",
+    "Av.2 - PENHORA da parte ideal pertencente ao executado.\nAv.3 - Cancelamento da penhora Av.2.",
+])
+def test_transmissao_e_penhora_cancelada_de_parte_ideal_sao_historia(atos):
+    assert ler(CERTIDAO + atos, "matricula").certeza_sinais.get("fracao_ideal") == "tese"
+
+
+# -- de quem é o gravame ------------------------------------------------------ #
+
+@pytest.mark.parametrize("frase, onus", [
+    ("Consta hipoteca em favor do Banco Inventado S.A., cujo crédito prefere ao da presente execução.", "Hipoteca"),
+    ("R.3 hipoteca em favor do Banco Inventado S.A., que não é o exequente da presente ação.", "Hipoteca (R.3)"),
+    ("Consta hipoteca em favor do Banco Inventado S.A., habilitado nestes autos.", "Hipoteca"),
+    ("Consta hipoteca em favor do Banco Inventado S.A., credor hipotecário intimado nos presentes autos.", "Hipoteca"),
+])
+def test_hipoteca_de_outro_credor_nao_vira_a_do_exequente(frase, onus):
+    e = ler_edital(COM_EXEQUENTE + frase)
+    assert e.fatos["onus"] == [onus]
+    assert e.certeza_sinais.get("penhoras_multiplas") == "alta"
+
+
+@pytest.mark.parametrize("frase", [
+    "Av.5 penhora em favor do exequente Cooperativa Imaginária, na execução nº 456/2012 da 2ª Vara de Salto. "
+    "Av.6 penhora em favor da exequente União, execução fiscal nº 789/2014.",
+    "Av.5 penhora destes autos. Av.6 penhora destes autos.",  # duas "a deste processo": não dá para afirmar
+])
+def test_penhoras_de_outras_execucoes_nao_sao_deste_processo(frase):
+    e = ler_edital(COM_EXEQUENTE + frase)
+    assert e.fatos["onus"] == ["Penhora (Av.5)", "Penhora (Av.6)"]
+    assert e.certeza_sinais.get("penhoras_multiplas") == "baixa"
+
+
+def test_numero_de_outro_processo_longe_da_mencao_ainda_conta():
+    credor = ("Cooperativa Imaginária de Crédito, Investimento e Desenvolvimento dos Produtores Rurais e Empresários da Região "
+              "Inventada do Interior Paulista e Adjacências, credora com sede em Itu")
+    e = ler_edital(CABECA_COM_JUIZO + f"Av.4 - penhora destes autos. Av.5 - penhora em favor do exequente {credor}, autos nº {cnj(1005678)}.")
+    assert e.fatos["onus"] == ["Penhora (Av.4, a deste processo)", "Penhora (Av.5)"]
+    assert e.certeza_sinais.get("penhoras_multiplas") == "alta"
+
+
+@pytest.mark.parametrize("frase", [
+    "Av.4 - penhora em favor do exequente, pela 1ª Vara Cível da Comarca de Atibaia.",
+    "Av.4 - penhora em favor do exequente, pela Comarca de Salto.",
+    "Av.4 - penhora em favor do exequente Cooperativa Imaginária.",
+    "Av.4 - penhora em favor do exequente, na execução fiscal nº 789/2014.",
+])
+def test_outra_vara_comarca_execucao_ou_exequente_e_de_outro_processo(frase):
+    assert ler_edital(CABECA_COM_JUIZO + frase).fatos["onus"] == ["Penhora (Av.4)"]
+
+
+@pytest.mark.parametrize("frase", [
+    "Av.4 - penhora determinada nestes autos pela 2ª Vara Cível da Comarca de Atibaia.",
+    f"Av.4 - penhora expedida nos autos nº {PROCESSO} da 2ª Vara Cível de Atibaia.",
+    "Av.4 - penhora em favor do exequente Banco Fictício S.A.",
+    "Av.4 - penhora, destes autos, tendo como depositário o executado intimado.",
+])
+def test_penhora_do_proprio_processo_continua_marcada(frase):
+    e = ler_edital(CABECA_COM_JUIZO + frase)
+    assert e.fatos["onus"] == ["Penhora (Av.4, a deste processo)"]
+    assert "penhoras_multiplas" not in e.certeza_sinais
+
+
+def test_na_matricula_o_exequente_e_o_da_acao_de_cada_penhora():
+    atos = ("Av.2 - PENHORA em favor do exequente Cooperativa Imaginária, nos autos da execução nº 456/2012 da 1ª Vara de Salto.\n"
+            "Av.3 - PENHORA em favor da exequente União, execução fiscal nº 789/2014.")
+    e = ler(CERTIDAO + atos, "matricula")
+    assert e.fatos["onus"] == ["Penhora (Av.2)", "Penhora (Av.3)"]
+    assert e.certeza_sinais.get("penhoras_multiplas") == "baixa"
+    so_uma = ler(CERTIDAO + "Av.2 - PENHORA em favor do exequente, referente a estes autos.", "matricula")
+    assert so_uma.fatos["onus"] == ["Penhora (Av.2)"]
+
+
+def test_penhoras_de_outros_credores_na_mesma_frase_da_penhora_propria():
+    e = ler_edital(CABECA_CURTA + "Constam penhoras em favor da Fazenda Nacional e da Prefeitura, além da penhora destes autos.")
+    assert e.fatos["onus"] == ["Penhora", "Penhora (a deste processo)"]
+    assert e.certeza_sinais.get("penhoras_multiplas") == "alta"
+
+
+# -- arresto e sequestro ------------------------------------------------------ #
+
+def test_arresto_e_sequestro_de_outro_credor_entram_na_lista():
+    e = ler_edital(CABECA_COM_JUIZO + "R.1 - HIPOTECA em favor do Banco Fictício S.A. (exequente da presente Ação); AV.2 - PENHORA referente aos "
+            "autos da presente Ação; AV.3 - ARRESTO em favor de Outro Credor Ltda.; Av.9 - SEQUESTRO expedido pela 1ª Vara Criminal.")
+    assert e.fatos["onus"] == ["Hipoteca (R.1, em favor do exequente)", "Penhora (Av.2, a deste processo)", "Arresto (Av.3)",
+                               "Sequestro (Av.9)"]
+    assert e.certeza_sinais.get("penhoras_multiplas") == "alta"
+
+
+def test_ato_citado_antes_do_arresto_nao_e_da_penhora():
+    e = ler_edital(CABECA_COM_JUIZO + "Consta penhora destes autos e, na Av.7, arresto expedido pela 3ª Vara Cível de Salto.")
+    assert e.fatos["onus"] == ["Penhora (a deste processo)", "Arresto (Av.7)"]
+    assert e.certeza_sinais.get("penhoras_multiplas") == "alta"
+
+
+def test_arresto_do_proprio_processo_recebe_a_marca():
+    e = ler_edital(CABECA_COM_JUIZO + "AV.2 - ARRESTO referente aos autos da presente Ação.")
+    assert e.fatos["onus"] == ["Arresto (Av.2, a deste processo)"]
+    assert "penhoras_multiplas" not in e.certeza_sinais
+
+
+def test_arresto_na_matricula_cancelado_ou_convertido_em_penhora():
+    cancelado = ler(CERTIDAO + "Av.2 - ARRESTO.\nAv.3 - ARRESTO.\nAv.4 - Cancelamento do arresto Av.2.", "matricula")
+    assert cancelado.fatos["onus"] == ["Arresto (Av.3)"]
+    convertido = ler(CERTIDAO + "Av.2 - ARRESTO em favor de Cooperativa Imaginária.\nAv.3 - Conversão do arresto Av.2 em penhora.", "matricula")
+    assert convertido.fatos["onus"] == ["Penhora (Av.3)"]
+
+
+@pytest.mark.parametrize("frase", [
+    "O imóvel será entregue livre de hipotecas, penhoras, arrestos e sequestros anteriores.",
+    "Não constam penhoras, arrestos ou sequestros sobre o imóvel.",
+    "O arrematante providenciará o cancelamento das penhoras, arrestos e hipotecas.",
+    "O arresto de bens do executado poderá ser requerido.",
+    "O projeto prevê sequestro de carbono no solo.",
+])
+def test_arresto_e_sequestro_negados_ou_em_praxe_ficam_fora(frase):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert "onus" not in e.fatos and "penhoras_multiplas" not in e.certeza_sinais
+
+
+# -- "tratando-se de" --------------------------------------------------------- #
+
+def test_tratando_se_de_com_dado_do_objeto_nao_some():
+    fracao = ler_edital(CABECA_CURTA + "Tratando-se de fração ideal de 50% do imóvel, o arrematante passará a ser condômino.")
+    assert fracao.certeza_sinais.get("fracao_ideal") == "baixa" and fracao.fatos["fracao_pct"] == 50.0
+    posse = ler_edital(CABECA_CURTA + "Tratando-se de direitos possessórios sobre o sítio, o arrematante não receberá registro.")
+    assert posse.certeza_sinais.get("direitos_possessorios") == "baixa"
+    parte = ler_edital(CABECA_CURTA + "Em se tratando da parte ideal do executado, o arrematante será condômino.")
+    assert parte.certeza_sinais.get("fracao_ideal") == "baixa"
+
+
+@pytest.mark.parametrize("frase, sinal, onus", [
+    ("Tratando-se de imóvel rural, consta usufruto em favor de Maria Inventada.", "nua_propriedade", ["Usufruto"]),
+    ("Tratando-se de imóvel rural, o bem encontra-se arrendado a terceiros até 2030.", "arrendamento", None),
+    ("Tratando-se de imóvel rural, constam três penhoras averbadas na matrícula.", "penhoras_multiplas", ["Penhora"]),
+    ("Tratando-se de imóvel rural, o bem encontra-se ocupado por posseiros.", "ocupado", None),
+    ("Tratando-se de bem indivisível, será leiloada a parte ideal de 50% do imóvel.", "fracao_ideal", None),
+])
+def test_oracao_principal_depois_de_tratando_se_e_afirmacao(frase, sinal, onus):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert e.certeza_sinais.get(sinal) == "alta"
+    assert e.fatos.get("onus") == onus
+
+
+@pytest.mark.parametrize("frase", [
+    "Além disso, tratando-se de direitos sobre imóvel alienado fiduciariamente, os débitos decorrentes da baixa da hipoteca e da "
+    "alienação fiduciária são de responsabilidade do arrematante.",
+    "Tratando-se de imóvel com hipoteca, o credor será intimado.",
+    "Tratando-se de imóvel arrendado, o arrendatário terá preferência.",
+    "Tratando-se de fração ideal, o coproprietário terá preferência na arrematação.",
+    "Tratando-se de imóvel ocupado, a desocupação caberá ao arrematante.",
+])
+def test_tratando_se_de_em_clausula_geral_continua_sem_alerta(frase):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert not {s for s, c in e.certeza_sinais.items() if c != "tese"} - {"debitos_arrematante"}
+    assert "onus" not in e.fatos and "ocupacao" not in e.fatos
+
+
+# -- ocupação ----------------------------------------------------------------- #
+
+@pytest.mark.parametrize("frase", [
+    "O imóvel situado no município de Itu está ocupado por terceiros.",
+    "Sítio Inventado, Bairro dos Pires, Itu/SP, ocupado pelo executado.",
+    "O imóvel, localizado no Bairro dos Pires, encontra-se ocupado.",
+    "O imóvel localizado na região de Itu encontra-se ocupado.",
+    "IMÓVEL OCUPADO: residem no local o executado e sua família.",
+    "IMÓVEL OCUPADO: família do caseiro, conforme auto de constatação.",
+    "IMÓVEL OCUPADO:\n\nResidem no local o executado e sua família.",
+    "O imóvel encontra-se ocupado por residência do executado.",
+    "O imóvel está ocupado por lavoura de cana explorada por terceiros, sem contrato.",
+    "O imóvel está ocupado por indústria de cerâmica, locatária do executado.",
+    "O imóvel está ocupado por Chácara Recanto Eventos Ltda.",
+    "Quando da vistoria o imóvel estava ocupado pelo executado.",
+    "Quando da vistoria do imóvel, este se encontrava ocupado por posseiros.",
+])
+def test_ocupacao_por_pessoa_nao_some_pelo_endereco_rotulo_ou_uso_do_solo(frase):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert e.fatos.get("ocupacao") == "ocupado"
+    assert e.certeza_sinais.get("ocupado") == "alta"
+
+
+@pytest.mark.parametrize("frase", [
+    "A região é ocupada por chácaras de recreio.",
+    "O entorno é ocupado por sítios e chácaras.",
+    "O município é ocupado em grande parte por mata atlântica.",
+    "O imóvel está localizado em bairro residencial, ocupado por casas de alto padrão.",
+    "O imóvel vizinho está ocupado por terceiros.",
+    "A área é ocupada por pastagem, sem presença de terceiros.",
+    "A área é ocupada por pastagem, conforme informou o executado.",
+    "IMÓVEL OCUPADO: desocupação por conta do arrematante.",
+    "IMÓVEL OCUPADO: as providências para imissão na posse serão do comprador.",
+    "IMÓVEL OCUPADO: não.",
+    "IMÓVEL OCUPADO: a responsabilidade pela desocupação é do comprador, inclusive se ocupado por terceiros.",
+    "O laudo aponta que a região do entorno é ocupada por pequenas propriedades de famílias locais.",
+    "O imóvel faz divisa com sítio vizinho ocupado por posseiros.",
+    "Quando o imóvel estiver ocupado, a desocupação caberá ao arrematante.",
+])
+def test_regiao_vizinho_uso_do_solo_e_titulo_de_clausula_nao_sao_ocupacao(frase):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert "ocupacao" not in e.fatos and "ocupado" not in e.certeza_sinais
+
+
+def test_ocupacao_dentro_de_tratando_se_sai_a_confirmar():
+    e = ler_edital(CABECA_CURTA + "Tratando-se de imóvel ocupado pelo executado, a desocupação caberá ao arrematante.")
+    assert e.certeza_sinais.get("ocupado") == "baixa" and "ocupacao" not in e.fatos
+
+
+# -- avaliação ---------------------------------------------------------------- #
+
+@pytest.mark.parametrize("frase", [
+    "Valor atualizado da dívida: R$ 1.200.000,00.",
+    "Valor atualizado do débito de IPTU: R$ 12.000,00.",
+    "Atualizado o débito exequendo para R$ 90.000,00.",
+    "Valor atualizado da execução: R$ 700.000,00 em 01/02/2026.",
+    "Valor atualizado da causa: R$ 800.000,00.",
+    "Valor atualizado da quota-parte: R$ 550.000,00.",
+    "Valor atualizado: R$ 300.000,00.",  # correção monetária não reduz
+])
+def test_valor_atualizado_de_outra_coisa_nao_e_a_avaliacao(frase):
+    e = ler_edital(CABECA_CURTA + "O imóvel foi avaliado em R$ 500.000,00 em 10/01/2024. " + frase)
+    assert e.fatos["avaliacao"] == 500000.0
+    assert "avaliacao_original" not in e.fatos
+    assert e.fatos["avaliacao_data"] == "2024-01-10"
+
+
+def test_divida_atualizada_na_mesma_frase_da_avaliacao():
+    e = ler_edital(CABECA_CURTA + "O imóvel foi avaliado em R$ 500.000,00, em 10/01/2024, sendo o valor atualizado da dívida de R$ 1.200.000,00.")
+    assert e.fatos["avaliacao"] == 500000.0 and "avaliacao_original" not in e.fatos
+
+
+@pytest.mark.parametrize("frase, data", [
+    ("O imóvel foi avaliado em R$ 500.000,00 em 10/01/2024. Atualizado para R$ 550.000,00, em 05/06/2026.", "2024-01-10"),
+    ("O imóvel foi avaliado em R$ 500.000,00. Atualizado para R$ 550.000,00, em 05/06/2026.", None),
+    ("O imóvel foi avaliado em R$ 500.000,00, atualizado para R$ 550.000,00 em 05/06/2026.", None),
+    ("O imóvel foi avaliado em R$ 500.000,00, em janeiro/2020. Atualizado para R$ 550.000,00, em 05/06/2026.", None),
+])
+def test_data_da_atualizacao_nao_e_a_da_avaliacao(frase, data):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert (e.fatos["avaliacao"], e.fatos["avaliacao_original"]) == (550000.0, 500000.0)
+    assert e.fatos.get("avaliacao_data") == data
+
+
+# -- desmatamento ------------------------------------------------------------- #
+
+@pytest.mark.parametrize("frase", [
+    "Constatou-se desmatamento de mata nativa sem autorização do órgão competente.",
+    "Foi verificado desmatamento sem licença ambiental no imóvel.",
+    "Há desmatamento na área, com necessidade de recuperação.",
+    "A área sofreu desmatamento com falta de licença.",
+    "Ausência de autorização para o desmatamento realizado.",
+    "Não foi apresentada autorização para o desmatamento constatado.",
+    "O custo de regularização do desmatamento foi considerado.",
+])
+def test_desmatamento_afirmado_e_passivo(frase):
+    assert ler(CABECA_DE_LAUDO + frase, "laudo").certeza_sinais.get("passivo_ambiental") == "alta"
+
+
+@pytest.mark.parametrize("frase", [
+    "O custo de desmatamento da gleba foi estimado.",
+    "Aplicou-se fator de depreciação para desmatamento da área.",
+    "A construção depende de licença para desmatamento.",
+    "Será necessária autorização do órgão ambiental para o desmatamento.",
+    "O desmatamento depende de prévia autorização do órgão ambiental.",
+    "Não houve desmatamento sem autorização.",
+])
+def test_custo_ou_licenca_para_desmatar_nao_e_passivo(frase):
+    assert "passivo_ambiental" not in ler(CABECA_DE_LAUDO + frase, "laudo").certeza_sinais
+
+
+# -- ônus em forma de rótulo --------------------------------------------------- #
+
+@pytest.mark.parametrize("frase, onus, certeza", [
+    ("HIPOTECA: em favor do Banco Inventado S.A., R.3, credor hipotecário já intimado.", ["Hipoteca (R.3)"], "alta"),
+    ("Hipoteca: Banco Inventado S.A. (art. 889, V, do CPC).", ["Hipoteca"], "alta"),
+    ("HIPOTECA: credor hipotecário Banco Inventado S.A., intimado.", ["Hipoteca"], "alta"),
+    ("HIPOTECA: registrada sob o nº R.4, em benefício do credor hipotecário, art. 889 do CPC.", ["Hipoteca (R.4)"], "alta"),
+    ("PENHORAS E DEMAIS ÔNUS: Cooperativa Imaginária, 2ª Vara de Salto; Fazenda Nacional, execução fiscal.", ["Penhora"], None),
+])
+def test_onus_em_rotulo_com_credor_ou_ato_nao_some(frase, onus, certeza):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert e.fatos.get("onus") == onus
+    assert e.certeza_sinais.get("penhoras_multiplas") == certeza
+
+
+@pytest.mark.parametrize("frase", [
+    "BAIXA PENHORAS, DEMAIS ÔNUS E TRIBUTOS: caso haja penhoras em favor da Fazenda Nacional, o Juízo determinará a baixa.",
+    "HIPOTECA: não há.",
+    "HIPOTECA: Eventual hipoteca em favor de banco credor extingue-se com a arrematação.",
+    "HIPOTECA: o saldo do parcelamento será garantido por hipoteca do próprio imóvel em favor do exequente.",
+    "RESPONSABILIDADE PELA BAIXA DAS PENHORAS: o arrematante requererá ao Município de Itu e à União.",
+])
+def test_rotulo_de_clausula_de_praxe_continua_fora(frase):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert "onus" not in e.fatos and "penhoras_multiplas" not in e.certeza_sinais
+
+
+# -- ação averbada e servidão ------------------------------------------------- #
+
+@pytest.mark.parametrize("frase", [
+    "O débito será corrigido desde o ajuizamento da ação.",
+    "Juros de mora de 1% ao mês a contar do ajuizamento da ação.",
+    "O valor foi apurado até a data do ajuizamento da ação.",
+    "Os executados ficam cientes da existência da ação e do leilão.",
+    "O ajuizamento da ação não impede o leilão.",
+])
+def test_ajuizamento_sem_averbacao_nao_e_onus(frase):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert "onus" not in e.fatos and not e.certeza_sinais
+
+
+@pytest.mark.parametrize("frase", [
+    "Consta da matrícula a existência da ação movida por Cooperativa Imaginária.",
+    "Foi averbado o ajuizamento da execução movida pela Cooperativa Imaginária.",
+    "Há averbação premonitória na matrícula.",
+])
+def test_acao_averbada_continua_na_lista(frase):
+    e = ler_edital(CABECA_CURTA + frase)
+    assert e.fatos["onus"] == ["Averbação de ação"] and e.certeza_sinais.get("penhoras_multiplas") == "baixa"
+
+
+@pytest.mark.parametrize("frase", [
+    "ÔNUS: servidão de passagem de gasoduto (faixa de 20 m).",
+    "Imóvel com servidão de passagem da CESP.",
+    "Gravames: servidão de passagem de linha de transmissão.",
+])
+def test_servidao_em_lista_sem_verbo_e_onus(frase):
+    assert ler_edital(CABECA_CURTA + frase).fatos.get("onus") == ["Servidão"]
+
+
+@pytest.mark.parametrize("frase", [
+    "ÔNUS: nada consta, inclusive servidão.",
+    "Uso do solo: pastagem, estradas internas e servidões de passagem usuais na região.",
+    "Imóvel sem servidão de passagem.",
+    "Acesso por servidão de passagem.",
+])
+def test_servidao_negada_ou_de_uso_comum_fica_fora(frase):
+    assert "onus" not in ler_edital(CABECA_CURTA + frase).fatos
+
+
+# -- vegetação nativa --------------------------------------------------------- #
+
+@pytest.mark.parametrize("frase", [
+    "O imóvel vizinho tem 70% de sua área coberta por vegetação nativa.",
+    "O município possui 60% de vegetação nativa.",
+    "No município, 60% da área é de vegetação nativa.",
+    "A vegetação nativa ocupa 65% do município.",
+    "Da reserva legal, 90% está coberta por vegetação nativa.",
+    "Da área de preservação permanente do imóvel, 90% é de vegetação nativa.",
+    "Toda a área de preservação permanente é composta por vegetação nativa.",
+    "O paradigma possui 75% de mata nativa.",
+    "Amostra 2: Fazenda Inventada, com 50 ha. Possui 90% de mata nativa.",
+])
+def test_vegetacao_de_outra_coisa_ou_de_uma_parte_nao_e_do_imovel(frase):
+    assert "vegetacao_nativa_pct" not in ler(CABECA_DE_LAUDO + frase, "laudo").fatos
+
+
+@pytest.mark.parametrize("frase, pct", [
+    ("O imóvel, situado no município de Itu, tem 80% de vegetação nativa.", 80.0),
+    ("Além da reserva legal, o imóvel tem 80% de vegetação nativa.", 80.0),
+    ("A região tem 90% de vegetação nativa e o imóvel, 60% de vegetação nativa.", 60.0),
+    ("O imóvel tem 12% de vegetação nativa. Amostra da região: fazenda com 90% de mata nativa.", 12.0),
+    ("Toda a área é coberta por vegetação nativa.", 100.0),
+])
+def test_vegetacao_do_proprio_imovel_continua_lida(frase, pct):
+    assert ler(CABECA_DE_LAUDO + frase, "laudo").fatos.get("vegetacao_nativa_pct") == pct
+
+
+# -- reconhecimento do tipo --------------------------------------------------- #
+
+def test_cabecalho_repetido_em_todas_as_paginas_conta_para_reconhecer_o_tipo():
+    edital = ("EDITAL DE LEILÃO JUDICIAL ELETRÔNICO\nLivro 2 - Registro Geral\nCláusulas do leilão e lances do arrematante na forma da lei.\f"
+              "EDITAL DE LEILÃO JUDICIAL ELETRÔNICO\nOutras cláusulas do leilão, com a comissão do leiloeiro.")
+    assert ler_edital(edital).reconhecido is True
+    assert ler(edital, "matricula").reconhecido is False
+    # o endereço do leiloeiro carimbado nas páginas não faz da certidão um edital
+    certidao = ("www.leiloeiroficticio.com.br\nREGISTRO DE IMÓVEIS DE ITU\nMATRÍCULA Nº 22.222 - LIVRO 2\nImóvel: sítio.\n"
+                "R.1 - COMPRA E VENDA.\fwww.leiloeiroficticio.com.br\nAv.2 - Retificação da área do sítio.")
+    assert ler(certidao, "matricula").reconhecido is True
+
+
+# --------------------------------------------------------------------------- #
+# De quem é o dado: fração, vegetação, ocupação, credor, valor e data
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("frase, certeza", [
+    ("Arrematação de 50% do imóvel, parte do executado, art. 843 do CPC.", "alta"),
+    ("Parte ideal de 1/2 do Sítio Inventado, matrícula nº 22.222, art. 843 do CPC.", "alta"),
+    ("A penhora recaiu sobre a parte ideal de 50% do executado, mas o imóvel será alienado por inteiro (art. 843 do CPC).", "tese"),
+    ("O coproprietário poderá adquirir a parte ideal penhorada, em igualdade de condições (art. 843, § 1º, do CPC).", None),
+    ("O coproprietário de 50% do imóvel terá direito à quota-parte sobre o produto da alienação, art. 843 do CPC.", "tese"),
+    ("O bem será leiloado por inteiro, e a parte ideal do coproprietário será paga com o produto da venda.", None),
+    ("A parte ideal de 50% será leiloada por inteiro, art. 843 do CPC.", "alta"),
+    ("Será alienada a integralidade da fração ideal de 1/3 pertencente ao executado.", "alta"),
+    ("O imóvel não será leiloado por inteiro, mas apenas a parte ideal de 50% do executado, art. 843 do CPC.", "alta"),
+])
+def test_fracao_ideal_objeto_da_venda_ou_regra(frase, certeza):
+    assert ler_edital(frase).certeza_sinais.get("fracao_ideal") == certeza
+
+
+def test_lance_em_percentual_da_avaliacao_nao_e_a_fracao_a_venda():
+    ex = ler_edital("Será leiloada a parte ideal do executado por 60% da avaliação.")
+    assert "fracao_ideal" in ex.certeza_sinais and "fracao_pct" not in ex.fatos
+
+
+@pytest.mark.parametrize("frase, pct", [
+    ("O imóvel possui APP e 85% de vegetação nativa.", 85),
+    ("Incluída a reserva legal, 80% da área é de mata nativa.", 80),
+    ("O imóvel, cortado por faixa de servidão, tem 80% de vegetação nativa.", 80),
+    ("O imóvel, inserido no bioma Mata Atlântica, tem 80% de mata nativa.", 80),
+    ("O imóvel, vizinho ao Parque Estadual, tem 80% de mata nativa.", 80),
+    ("Cerca de 80% da área do imóvel é coberta por vegetação nativa.", 80),
+    ("Reserva legal averbada na matrícula, e 85% de mata nativa.", 85),
+    ("O sítio lindeiro, ao sul, tem 90% de mata nativa.", None),
+    ("A reserva legal do imóvel tem 90% de vegetação nativa.", None),
+    ("O imóvel possui reserva legal com 90% de vegetação nativa.", None),
+    ("O imóvel é plano, e a reserva legal tem 90% de vegetação nativa.", None),
+    ("A faixa de servidão tem 90% de vegetação nativa.", None),
+    ("Cerca de 70% da área do imóvel vizinho é coberta por vegetação nativa.", None),
+    ("O Estado de São Paulo tem 60% de vegetação nativa em certas regiões.", None),
+])
+def test_percentual_de_vegetacao_e_do_imovel_ou_de_outra_coisa(frase, pct):
+    assert ler(CABECA_DE_LAUDO + frase, "laudo").fatos.get("vegetacao_nativa_pct") == pct
+
+
+@pytest.mark.parametrize("frase, ocupacao", [
+    ("O imóvel vizinho está vazio, mas o imóvel avaliando está ocupado por posseiros.", "ocupado"),
+    ("A região é residencial e o imóvel está ocupado por terceiros.", "ocupado"),
+    ("Informa-se que o imóvel está ocupado pelo executado.", "ocupado"),
+    ("O imóvel vizinho, assim como o avaliando, está ocupado por posseiros.", "ocupado"),
+    ("O imóvel e a área vizinha estão ocupados por posseiros.", "ocupado"),
+    ("O sítio vizinho à Fazenda Inventada está ocupado por posseiros.", "ocupado"),
+    ("O imóvel avaliando é vizinho de sítio ocupado por posseiros.", None),
+    ("O imóvel confrontante está ocupado por posseiros.", None),
+    ("A propriedade vizinha, ao norte, está ocupada por posseiros.", None),
+    ("O terreno limítrofe está ocupado por terceiros.", None),
+    ("A região do imóvel é ocupada por famílias de baixa renda.", None),
+])
+def test_ocupacao_e_do_imovel_ou_da_vizinhanca(frase, ocupacao):
+    assert ler_edital(frase).fatos.get("ocupacao") == ocupacao
+
+
+@pytest.mark.parametrize("exequente, ato, onus, outros_credores", [
+    ("Banco Mercantil do Brasil S.A.", "R.4 - Hipoteca em favor do exequente Banco do Brasil S.A.", "Hipoteca (R.4)", "alta"),
+    ("Fazenda Nacional", "Av.4 - Penhora em favor da exequente Fazenda do Estado de São Paulo.", "Penhora (Av.4)", None),
+    ("João da Silva Inventado", "Av.4 - Penhora em favor da exequente Maria da Silva Fictícia.", "Penhora (Av.4)", None),
+    (None, "Av.4 - Penhora em favor da União, com pedido de reserva de valores nestes autos.", "Penhora (Av.4)", None),
+    (None, "R.4 - Hipoteca em favor do Banco Inventado S.A., sobre o imóvel objeto da presente execução.", "Hipoteca (R.4)", "alta"),
+    (None, "Av.4 - Penhora em favor da União, que participa do concurso de credores nestes autos.", "Penhora (Av.4)", None),
+    (None, "R.4 - Hipoteca sobre o imóvel objeto da presente execução.", "Hipoteca (R.4)", "alta"),
+    ("Banco do Brasil S.A.", "R.4 - Hipoteca em favor do exequente Banco do Brasil S.A.", "Hipoteca (R.4, em favor do exequente)", None),
+    ("Banco Inventado de Investimentos S.A.", "R.4 - Hipoteca em favor do exequente Banco Inventado S.A., conforme cédula.",
+     "Hipoteca (R.4, em favor do exequente)", None),
+    (None, "Av.4 - Penhora em favor do Banco Inventado S.A. para garantia da presente execução.",
+     "Penhora (Av.4, a deste processo)", None),
+])
+def test_marca_deste_processo_exige_o_mesmo_credor(exequente, ato, onus, outros_credores):
+    ex = ler_edital((f"Exequente: {exequente}\n\n" if exequente else "") + ato)
+    assert ex.fatos["onus"] == [onus]
+    assert ex.certeza_sinais.get("penhoras_multiplas") == outros_credores
+
+
+@pytest.mark.parametrize("frase, passivo", [
+    ("O desmatamento exigia licença, nunca apresentada.", True),
+    ("O pedido de licença para o desmatamento foi indeferido.", True),
+    ("A licença para o desmatamento expirou em 2019.", True),
+    ("O custo do desmatamento ocorrido em 2019 será do arrematante.", True),
+    ("O desmatamento foi realizado com autorização do órgão ambiental.", False),
+    ("O desmatamento dependerá de licença do órgão competente.", False),
+    ("O custo do desmatamento a ser realizado foi somado.", False),
+])
+def test_licenca_que_vale_e_licenca_que_nao_cobre_o_desmatamento(frase, passivo):
+    assert ("passivo_ambiental" in ler(CABECA_DE_LAUDO + frase, "laudo").certeza_sinais) is passivo
+
+
+@pytest.mark.parametrize("frase, valor", [
+    ("Valor atualizado do financiamento: R$ 750.000,00.", 500000.0),
+    ("Valor atualizado do contrato: R$ 750.000,00.", 500000.0),
+    ("Valor atualizado devido ao banco: R$ 750.000,00.", 500000.0),
+    ("Valor atualizado das obrigações: R$ 750.000,00.", 500000.0),
+    ("Valor atualizado do imóvel: R$ 750.000,00.", 750000.0),
+    ("Valor atualizado pelo índice do tribunal até a data do edital: R$ 750.000,00.", 750000.0),
+    ("Valor atualizado pela Tabela Prática do TJSP até 05/2026: R$ 750.000,00.", 750000.0),
+    ("Atualizado para R$ 750.000,00, em 05/06/2026.", 750000.0),
+])
+def test_valor_atualizado_so_vale_se_for_o_da_avaliacao(frase, valor):
+    ex = ler_edital("O imóvel foi avaliado em R$ 500.000,00 em 10/01/2024. " + frase)
+    assert ex.fatos["avaliacao"] == valor and ex.fatos["avaliacao_data"] == "2024-01-10"
+
+
+def test_valor_atualizado_menor_na_mesma_frase_nao_substitui_a_avaliacao():
+    ex = ler_edital("O imóvel foi avaliado em R$ 500.000,00 (10/01/2024), atualizado para R$ 400.000,00 em 05/06/2026.")
+    assert ex.fatos["avaliacao"] == 500000.0 and "avaliacao_original" not in ex.fatos
+
+
+@pytest.mark.parametrize("frase, valor, data", [
+    ("Avaliação: R$ 560.000,00, atualizado até 05/05/2026.", 560000.0, None),
+    ("Avaliação: R$ 560.000,00 - corrigida até 05/05/2026.", 560000.0, None),
+    ("Avaliado em R$ 560.000,00, valor atualizado em 05/05/2026 pelo TJSP.", 560000.0, None),
+    ("Imóvel avaliado em R$ 1.400.000,00 em janeiro/2020, atualizado para R$ 1.500.000,00 em 05/06/2026.", 1500000.0, None),
+    ("Avaliado em R$ 560.000,00 em 10/03/2024, atualizado até 05/05/2026.", 560000.0, "2024-03-10"),
+])
+def test_data_da_atualizacao_nao_e_a_da_avaliacao(frase, valor, data):
+    ex = ler_edital(frase)
+    assert ex.fatos["avaliacao"] == valor and ex.fatos.get("avaliacao_data") == data
+
+
+@pytest.mark.parametrize("topo", ["Documento anexo ao Edital de Leilão", "Edital 123/2026 - Leiloeiro Oficial Fictício"])
+def test_certidao_com_edital_carimbado_no_topo_das_paginas_e_matricula(topo):
+    folhas = [CERTIDAO + "R.1 - COMPRA E VENDA. Adquirido por Fulano Inventado.", "Av.2 - Averbado o CCIR do imóvel da matrícula."]
+    doc = DocumentoLido(paginas=[f"{topo}\n{folha}" for folha in folhas])
+    assert extrair(doc, "matricula").reconhecido
+    assert not extrair(doc, "edital").reconhecido
+
+
+@pytest.mark.parametrize("ato", [
+    "Conversão em penhora do arresto objeto da Av.2.",
+    "PENHORA. Por conversão do arresto da Av.2.",
+    "Fica convertido em penhora o arresto averbado sob Av.2.",
+])
+def test_arresto_convertido_em_penhora_conta_uma_vez(ato):
+    ex = ler(CERTIDAO + "Av.2 - ARRESTO em favor de Cooperativa Imaginária.\nAv.3 - " + ato, "matricula")
+    assert ex.fatos["onus"] == ["Penhora (Av.3)"] and "penhoras_multiplas" not in ex.certeza_sinais
+
+
+def test_marco_de_correcao_com_acao_averbada_nao_e_onus():
+    assert not ler_edital("O débito será corrigido desde o ajuizamento da ação averbada na matrícula.").fatos.get("onus")

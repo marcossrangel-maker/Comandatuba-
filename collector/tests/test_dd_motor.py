@@ -735,8 +735,13 @@ def test_leilao_trabalhista_so_aparece_na_justica_do_trabalho():
 
     estadual = por_id(rodar(imovel(sinais=["recurso_pendente"])))
     assert "leilao_trabalhista" not in estadual
-    assert estadual["recurso_pendente"]["por_que_importa"] == CATALOGO.por_id["recurso_pendente"]["por_que_importa"]
-    assert not any(b.get("ramos") for b in estadual["recurso_pendente"]["base_legal"])
+    # na Justiça Estadual corre a execução fiscal de Estado e Município: a nota e a Lei 6.830/1980 aparecem
+    do_catalogo = CATALOGO.por_id["recurso_pendente"]
+    assert estadual["recurso_pendente"]["por_que_importa"] == (
+        f"{do_catalogo['por_que_importa']} {do_catalogo['notas_ramo']['estadual']}")
+    ids = {b["id"] for b in estadual["recurso_pendente"]["base_legal"]}
+    assert "lef-1" in ids and "clt-897-a" not in ids
+    assert all("estadual" in b["ramos"] for b in estadual["recurso_pendente"]["base_legal"] if b.get("ramos"))
 
     federal = por_id(rodar(imovel(ramo="federal", sinais=["recurso_pendente"]), docs=[], consulta=None))
     assert "leilao_trabalhista" not in federal
@@ -835,8 +840,10 @@ def test_indisponibilidade_e_lote_em_area_maior_viram_achados_proprios():
 
 def test_custos_trazem_o_que_falta_confirmar_sem_colchetes():
     itens = {i["id"]: i for i in rodar()["custos"]["itens"]}
-    assert itens["itbi"]["confirmar"] == "A alíquota e a base de cálculo na lei do município do imóvel."
-    assert itens["comissao"]["nota"] == "Percentual fixado no edital. O app parte de 5%."
+    # os textos vêm do catálogo, sem reescrita: aqui só se confere que chegam inteiros ao resultado
+    do_catalogo = {i["id"]: i for i in CATALOGO.custos["itens"]}
+    assert itens["itbi"]["confirmar"] == do_catalogo["itbi"]["confirmar"] and "valor venal" in itens["itbi"]["confirmar"]
+    assert itens["comissao"]["nota"] == do_catalogo["comissao"]["nota"] and itens["comissao"]["nota"].endswith("O app parte de 5%.")
     assert "confirmar" not in itens["outros"]
     sem_lance = rodar(imovel(pracas=[], lance_min=None), docs=[], consulta=None)["custos"]["itens"]
     assert any(i.get("confirmar") for i in sem_lance) and all("[" not in i["nota"] for i in sem_lance)
@@ -909,23 +916,26 @@ def test_laudo_de_dois_imoveis_sem_itens_fica_marcado():
     assert laudo["lido"] and "Trata de 2 imóveis" in laudo["obs"] and "matrícula 22.222" in laudo["obs"]
     achados = por_id(r)
     assert not {"ocupado", "arrendamento", "divergencia_area", "divergencia_avaliacao"} & set(achados)
-    # "toda a área é coberta por vegetação nativa" vira ponto de atenção com título próprio
-    ambiental = achados["passivo_ambiental"]
-    assert ambiental["gravidade"] == "atencao"
-    assert ambiental["titulo"] == "Vegetação nativa em grande parte da área: confira onde é possível construir"
-    assert ambiental["o_que_vimos"].startswith("O laudo informa vegetação nativa em toda a área do imóvel.")
-    assert ambiental["evidencias"] and "vegetação nativa" in ambiental["evidencias"][0]["trecho"]
+    # "toda a área é coberta por vegetação nativa" vira ponto de atenção pela regra própria
+    vegetacao = achados["vegetacao_nativa"]
+    assert vegetacao["gravidade"] == "atencao" and vegetacao["titulo"] == CATALOGO.por_id["vegetacao_nativa"]["titulo"]
+    assert vegetacao["o_que_vimos"] == "O laudo informa vegetação nativa em toda a área do imóvel."
+    assert vegetacao["evidencias"] and "vegetação nativa" in vegetacao["evidencias"][0]["trecho"]
+    assert "passivo_ambiental" not in achados
 
 
 def test_vegetacao_nativa_so_vira_achado_quando_cobre_boa_parte_da_area():
     base = EDITAL_LIMPO + "Conforme o laudo, o imóvel tem aproximadamente {} de área de vegetação nativa.\n"
     muito = rodar(docs=[documento("edital", base.format("99,54%")), documento("matricula", MATRICULA_LIMPA)])
     conferir_contrato(muito)
-    achado = por_id(muito)["passivo_ambiental"]
-    assert "em cerca de 99,54% da área" in achado["o_que_vimos"] and achado["titulo"].startswith("Vegetação nativa")
+    achado = por_id(muito)["vegetacao_nativa"]
+    assert achado["o_que_vimos"] == "O edital informa vegetação nativa em cerca de 99,54% da área do imóvel."
+    assert achado["por_que_importa"] == CATALOGO.por_id["vegetacao_nativa"]["por_que_importa"]
+    assert "99,54%" in achado["evidencias"][0]["trecho"] and "passivo_ambiental" not in por_id(muito)
     assert semaforo(muito) == "amarelo"
+    assert muito["parecer"]["titulo"] == "Atenção: vegetação nativa em grande parte da área"
     pouco = rodar(docs=[documento("edital", base.format("30%")), documento("matricula", MATRICULA_LIMPA)])
-    assert "passivo_ambiental" not in por_id(pouco) and semaforo(pouco) == "verde"
+    assert not {"passivo_ambiental", "vegetacao_nativa"} & set(por_id(pouco)) and semaforo(pouco) == "verde"
 
 
 def test_gravames_do_proprio_processo_nao_viram_outros_credores():
@@ -936,11 +946,13 @@ def test_gravames_do_proprio_processo_nao_viram_outros_credores():
     conferir_contrato(r)
     assert "penhoras_multiplas" not in por_id(r)
     assert r["fatos"]["onus"] == ["Hipoteca (R.1, em favor do exequente)", "Penhora (Av.2, a deste processo)"]
-    # havendo outro credor no texto, o sinal do anúncio continua valendo
+    # havendo outro credor no texto, o sinal do anúncio continua valendo (o edital não cita ônus nenhum)
     outro = onus + "AV.3 - PENHORA em favor de Outro Credor Ltda.\n"
-    r = rodar(imovel(sinais=["penhoras_multiplas"], descricao="Sítio de 12 hectares em Atibaia. " + outro),
-              docs=[documento("edital", EDITAL_LIMPO + outro)], consulta=None)
-    assert por_id(r)["penhoras_multiplas"]["titulo"].startswith("Há indicação")
+    r = rodar(imovel(sinais=["penhoras_multiplas"], descricao="Sítio de 12 hectares em Atibaia. " + outro))
+    conferir_contrato(r)
+    achado = por_id(r)["penhoras_multiplas"]
+    assert achado["titulo"].startswith("Há indicação") and achado["o_que_vimos"].startswith("O anúncio menciona")
+    assert {e["fonte"] for e in achado["evidencias"]} == {"Anúncio"} and semaforo(r) == "amarelo"
 
 
 def test_valor_original_que_o_edital_atualizou_nao_diverge_do_laudo():
@@ -966,3 +978,448 @@ def test_historia_da_matricula_pede_conferencia_sem_acender_o_vermelho():
     assert semaforo(r) == "amarelo" and not [a for a in r["achados"] if a["gravidade"] == "critico"]
     # o edital que afirma a venda de fração ideal continua crítico
     assert por_id(rodar(docs=[documento("edital", EDITAL_FRACAO)]))["fracao_ideal"]["gravidade"] == "critico"
+
+
+ONUS_DO_PROCESSO = ("Ônus: R.1 - HIPOTECA em favor do Banco Exemplo S.A. (exequente da presente Ação); "
+                    "AV.2 - PENHORA referente aos autos da presente Ação")
+
+
+def com_sinal_de_credores(descricao):
+    return imovel(sinais=["penhoras_multiplas"], descricao=descricao)
+
+
+@pytest.mark.parametrize("resto", [
+    "; AV.3 - ARRESTO em favor de Outro Credor Ltda.",
+    "; AV.3/12.345 - SEQUESTRO do imóvel.",
+    ". O imóvel foi arrestado em outro feito.",
+    ". Não houve baixa do arresto do Banco Inventado S.A.",
+    ", havendo diversos credores com crédito habilitado.",
+    ". Há concurso singular de credores.",
+    ". Crédito trabalhista habilitado nos autos.",
+    ". Constam outros ônus na matrícula.",
+    "; e penhora em favor de Outro Credor Ltda.",
+    "; AV.3 - PROTESTO CONTRA ALIENAÇÃO DE BENS.",
+    "; AV-3/12.345 - caução locatícia.",
+    ". Averbação nº 4: caução locatícia.",
+    ". AV.4, AV.5 e 7 - ações averbadas.",
+])
+def test_sinal_de_outros_credores_do_anuncio_fica_quando_o_texto_cita_mais_que_o_processo(resto):
+    descricao = "Sítio de 12 hectares em Atibaia. " + ONUS_DO_PROCESSO + resto
+    r = rodar(com_sinal_de_credores(descricao))
+    conferir_contrato(r)
+    achado = por_id(r)["penhoras_multiplas"]
+    assert semaforo(r) == "amarelo" and achado["o_que_vimos"].startswith("O anúncio ")
+    assert achado["evidencias"] and {e["fonte"] for e in achado["evidencias"]} == {"Anúncio"}
+
+
+@pytest.mark.parametrize("onus", [
+    "PENHORA destes autos, AV.3 - PROTESTO CONTRA ALIENAÇÃO.",
+    "PENHORA destes autos e Av.3 protesto contra alienação.",
+])
+def test_ato_de_outro_assunto_ao_lado_da_penhora_do_processo_nao_e_tomado_por_ela(onus):
+    r = rodar(com_sinal_de_credores("Sítio de 12 hectares em Atibaia. " + onus))
+    assert "Av.3" in por_id(r)["penhoras_multiplas"]["o_que_vimos"] and semaforo(r) == "amarelo"
+
+
+@pytest.mark.parametrize("descricao", [
+    f"Sítio em Atibaia. {ONUS_DO_PROCESSO}; AV.3 - P",
+    f"Sítio em Atibaia. {ONUS_DO_PROCESSO}; AV",
+    f"Sítio em Atibaia. {ONUS_DO_PROCESSO}...",
+    f"Sítio em Atibaia. {ONUS_DO_PROCESSO}\u2026",
+    f"Sítio em Atibaia. {ONUS_DO_PROCESSO};",
+    f"Sítio em Atibaia. {ONUS_DO_PROCESSO} e",
+    f"Sítio em Atibaia. {ONUS_DO_PROCESSO}. Imóvel com (casa sede",
+    (f"Sítio em Atibaia. {ONUS_DO_PROCESSO}. " + "Casa sede, poço e pomar perto do centro. " * 60)[:enriquecer.DESCRICAO_MAX],
+])
+def test_texto_cortado_do_anuncio_nao_prova_que_so_ha_gravames_do_processo(descricao):
+    r = rodar(com_sinal_de_credores(descricao))
+    conferir_contrato(r)
+    achado = por_id(r)["penhoras_multiplas"]
+    assert semaforo(r) == "amarelo" and achado["titulo"].startswith("A confirmar:")
+    assert "cortado" in achado["o_que_vimos"] or "Av.3" in achado["o_que_vimos"]
+    assert achado["evidencias"]
+
+
+def test_texto_cortado_do_anuncio_nao_pesa_quando_o_edital_inteiro_so_tem_gravames_do_processo():
+    cortado = com_sinal_de_credores(f"Sítio em Atibaia. {ONUS_DO_PROCESSO}...")
+    edital = EDITAL_LIMPO + ONUS_DO_PROCESSO + ".\n"
+    # o edital lido por inteiro traz o que o anúncio cortou: só a hipoteca e a penhora do próprio processo
+    r = rodar(cortado, docs=[documento("edital", edital), documento("matricula", MATRICULA_LIMPA)])
+    conferir_contrato(r)
+    assert "penhoras_multiplas" not in por_id(r)
+    # o edital que mostra outro credor continua a gerar o alerta, agora afirmado
+    outro = edital + "AV.3 - PENHORA em favor de Outro Credor Ltda., processo nº 0001234-56.2020.8.26.0048.\n"
+    r = rodar(cortado, docs=[documento("edital", outro), documento("matricula", MATRICULA_LIMPA)])
+    assert not por_id(r)["penhoras_multiplas"]["titulo"].startswith("A confirmar:")
+    # edital com página sem texto não foi lido por inteiro: a dúvida do anúncio cortado continua
+    falho = edital + "\f \f" + "Condições gerais de venda: o pagamento é à vista.\n"
+    r = rodar(cortado, docs=[documento("edital", falho), documento("matricula", MATRICULA_LIMPA)])
+    achado = por_id(r)["penhoras_multiplas"]
+    assert achado["titulo"].startswith("A confirmar:") and "cortado" in achado["o_que_vimos"]
+    # sem edital que liste os gravames, o anúncio cortado também mantém a dúvida
+    r = rodar(cortado)
+    assert "cortado" in por_id(r)["penhoras_multiplas"]["o_que_vimos"]
+
+
+def test_texto_cortado_pelo_proprio_coletor_mantem_o_sinal():
+    inteiro = (f"{ONUS_DO_PROCESSO}. " + "Casa sede, poço e pomar perto do centro. " * 40
+               + "AV.3 - PENHORA em favor de Outro Credor Ltda.")
+    guardado = enriquecer.limpar(inteiro, enriquecer.DESCRICAO_MAX)
+    assert "AV.3" not in guardado
+    assert "penhoras_multiplas" in por_id(rodar(com_sinal_de_credores(guardado)))
+    # a página relida por inteiro passa do tamanho guardado na base e vale como texto completo
+    completo = inteiro.replace("AV.3 - PENHORA em favor de Outro Credor Ltda.", "Visitas com agendamento.")
+    assert len(completo) > enriquecer.DESCRICAO_MAX
+    assert "penhoras_multiplas" not in por_id(rodar(com_sinal_de_credores(completo)))
+
+
+@pytest.mark.parametrize("texto", [
+    ONUS_DO_PROCESSO,
+    ONUS_DO_PROCESSO + ". Imóvel desocupado, na Av. 9 de Julho, 100.",
+    ONUS_DO_PROCESSO + ". Eventuais outros ônus devem ser verificados pelo interessado.",
+    ONUS_DO_PROCESSO + ". Não há outros credores nem arresto.",
+    "R.01/12.345 - HIPOTECA em favor do exequente; AV.02/12.345 - PENHORA destes autos.",
+    "AV.2/12.345, de 10 de março de 2021 - PENHORA dos presentes autos.",
+    "Penhora dos presentes autos (Av.3).",
+    "Consta penhora exequenda averbada na Av.5 da matrícula.",
+])
+def test_so_gravames_do_processo_dispensam_o_sinal_do_anuncio(texto):
+    r = rodar(com_sinal_de_credores("Sítio de 12 hectares em Atibaia. " + texto))
+    assert "penhoras_multiplas" not in por_id(r) and semaforo(r) == "verde"
+
+
+OUTRO_PROCESSO = cnj("7654321")
+
+
+@pytest.mark.parametrize("resto", [
+    # gravame sem número de ato e sem "em favor de"
+    ". Há ainda penhora trabalhista sobre o imóvel.",
+    ". Consta penhora da Fazenda do Estado de São Paulo.",
+    ". Há mais duas penhoras na matrícula.",
+    ". Consta mais de uma penhora.",
+    ". Há penhora e gravames sobre o imóvel.",
+    f". Penhoras no processo nº {PROCESSO} e da Fazenda Nacional.",
+    ". Penhora da 2ª Vara do Trabalho de Atibaia.",
+    ". Penhora: Justiça do Trabalho.",
+    ". PENHORA - Exequente: Fazenda Nacional.",
+    ". PENHORA (Exequente: Fazenda Nacional).",
+    f". Penhora, processo nº {OUTRO_PROCESSO}.",
+    ". Penhora na execução fiscal nº 1234/2015.",
+    ". Há hipoteca em segundo grau.",
+    ". Hipoteca cedular ao Banco Inventado S.A.",
+    ". Há execução fiscal averbada na matrícula.",
+    ". Imóvel penhorado pelo Município de Atibaia.",
+    ". O imóvel também foi penhorado em ação de cobrança.",
+    ". Constrição determinada pela 2ª Vara do Trabalho.",
+    f". Imóvel penhorado no processo nº {OUTRO_PROCESSO}.",
+    ". Imóvel penhorado nos autos nº 1234/2015.",
+    # credor de nome neutro
+    "; e penhora em favor de Banco Inventado S.A.",
+    "; e penhora em favor da Fazenda Nacional.",
+    ". Ônus em favor da Fazenda Nacional.",
+    # a fórmula do processo está na frase, mas qualifica outra coisa
+    ". Penhora em favor de Banco Inventado S.A., intimado nestes autos.",
+    ". Hipoteca em favor do Banco Inventado S.A., com ciência nestes autos.",
+    ". Penhora com preferência à destes autos.",
+    ". Penhoras destes autos e da 2ª Vara do Trabalho.",
+    # praxe ou hipótese ao lado não desfaz o que a frase afirma
+    ". O arrematante requererá a baixa da penhora da Fazenda Nacional.",
+    ". Não houve baixa da penhora.",
+    ". Baixa da penhora pendente.",
+    ". Eventuais débitos correm por conta do arrematante, há penhora da Fazenda Nacional.",
+    ". Parcelamento em 30 vezes, penhora na matrícula.",
+    ". Pagamento à vista, penhora na matrícula.",
+    ". PENHORA destes autos, havendo também penhora da Fazenda Nacional.",
+    # constrição de outro tipo, sem número de ato
+    ". Arresto.",
+    ". O arresto averbado será baixado.",
+    ". Bloqueio judicial na matrícula.",
+    ". Cédula de crédito rural em favor do Banco Inventado S.A.",
+    ". Consta protesto contra alienação de bens.",
+    ". Há outros credores, que serão intimados.",
+])
+def test_gravame_sem_prova_de_ser_do_processo_mantem_o_sinal(resto):
+    r = rodar(com_sinal_de_credores("Sítio de 12 hectares em Atibaia. " + ONUS_DO_PROCESSO + resto))
+    conferir_contrato(r)
+    achado = por_id(r)["penhoras_multiplas"]
+    assert semaforo(r) == "amarelo" and achado["gravidade"] == "atencao"
+    assert achado["evidencias"] and {e["fonte"] for e in achado["evidencias"]} == {"Anúncio"}
+
+
+def test_numero_do_processo_do_leilao_decide_de_quem_e_a_penhora():
+    # o único número do texto é o de outro processo: a leitura solta do anúncio o tomaria pelo do leilão
+    def do_anuncio(numero):
+        return por_id(rodar(com_sinal_de_credores(f"Sítio de 12 hectares em Atibaia. AV.2 - PENHORA, processo nº {numero}.")))
+    assert "penhoras_multiplas" in do_anuncio(OUTRO_PROCESSO)
+    assert "penhoras_multiplas" not in do_anuncio(PROCESSO)
+
+
+@pytest.mark.parametrize("resto, ato", [
+    (". Averbação nº 4: caução locatícia.", "Av.4"),
+    ("; Registro 3 - caução.", "R.3"),
+    ("; Averbação 3 - protesto contra alienação.", "Av.3"),
+    (". Averbações nºs 5 e 6: bloqueios.", "Av.5"),
+    (". Averbações 5 e 6 - bloqueios.", "Av.5"),
+    (". Averbação 05: bloqueio judicial.", "Av.5"),
+    (". Averbação de nº 7: restrição.", "Av.7"),
+    (". Averbação número 7 - restrição.", "Av.7"),
+    (". Registros n. 3 e 4: cauções.", "R.3"),
+])
+def test_ato_escrito_por_extenso_conta_como_ato_citado(resto, ato):
+    r = rodar(com_sinal_de_credores("Sítio de 12 hectares em Atibaia. " + ONUS_DO_PROCESSO + resto))
+    assert f"cita o ato {ato}," in por_id(r)["penhoras_multiplas"]["o_que_vimos"] and semaforo(r) == "amarelo"
+
+
+@pytest.mark.parametrize("fim", [
+    "\u2026",
+    "\u2026 Alertas da fonte: Venda de direitos sobre o imóvel.",
+    "; AV\u2026 Alertas da fonte: Descrição cita algo.",
+    ". Consta também pen\u2026 Alertas da fonte: Descrição cita algo.",
+    ". Consta também pen... Alertas da fonte: Descrição cita algo.",
+    ", Alertas da fonte: Descrição cita algo.",
+    ". Casa sede (com Alertas da fonte: Descrição cita algo (confira).",
+    " [...] Visitas com agendamento.",
+])
+def test_texto_cortado_antes_da_emenda_da_fonte_mantem_o_sinal(fim):
+    r = rodar(com_sinal_de_credores("Sítio de 12 hectares em Atibaia. " + ONUS_DO_PROCESSO + fim))
+    conferir_contrato(r)
+    assert semaforo(r) == "amarelo" and "cortado" in por_id(r)["penhoras_multiplas"]["o_que_vimos"]
+
+
+@pytest.mark.parametrize("resto", [
+    # praxe sobre credores e pagamento
+    ". Os demais credores serão intimados na forma do art. 889 do CPC.",
+    ". Ficam intimados os demais credores.",
+    ". Intimação do executado, dos credores hipotecários e dos credores com penhora averbada.",
+    ". Os créditos habilitados serão pagos conforme a ordem de preferência.",
+    ". O pagamento dos credores habilitados seguirá a ordem de preferência.",
+    ". Havendo pluralidade de credores, o dinheiro será distribuído conforme o art. 908 do CPC.",
+    # praxe sobre a baixa
+    ". Caberá ao arrematante requerer o cancelamento das penhoras e demais gravames.",
+    ". As penhoras e hipotecas serão canceladas após a arrematação.",
+    ". Serão baixadas as penhoras após a expedição da carta.",
+    ". Demais ônus por conta do arrematante.",
+    ". Saldo garantido por hipoteca judicial do próprio imóvel.",
+    ". Cabe ao interessado verificar a existência de penhoras, arrestos e outros ônus.",
+    # hipótese e negação
+    ". Eventual arresto será baixado pelo juízo.",
+    ". Caso existam outras penhoras, serão baixadas.",
+    ". Penhoras, se houver, serão sub-rogadas no preço.",
+    ". Não há outras penhoras na matrícula.",
+    ". Não constam, na matrícula, outros ônus.",
+    ". Outros ônus: nada consta.",
+    # a penhora do próprio processo, citada de novo
+    ". Auto de penhora e avaliação às fls. 120.",
+    ". O imóvel penhorado será vendido no estado em que se encontra.",
+    f". Penhora referente ao processo nº {PROCESSO}.",
+    # o que não é constrição nem ato de matrícula
+    ". Bloqueio do cadastro em caso de inadimplência.",
+    ". Averbação 10/03/2021. Registro 12.345 do 2º Ofício. Alertas da fonte: Venda judicial.",
+])
+def test_praxe_hipotese_e_negacao_nao_afirmam_outros_credores(resto):
+    r = rodar(com_sinal_de_credores("Sítio de 12 hectares em Atibaia. " + ONUS_DO_PROCESSO + resto))
+    assert "penhoras_multiplas" not in por_id(r) and semaforo(r) == "verde"
+
+
+@pytest.mark.parametrize("texto", [
+    "Penhoras: AV.2 - PENHORA destes autos.",
+    "AVERBAÇÃO 02 - PENHORA destes autos.",
+    "Penhora dos presentes autos (averbação 2).",
+    "Penhora dos presentes autos, averbada na averbação nº 2.",
+    "Consta hipoteca objeto da presente execução (R.1).",
+    "AV.2 - PENHORA em favor de Banco Inventado S.A., extraída dos presentes autos.",
+])
+def test_outras_redacoes_do_gravame_do_processo_dispensam_o_sinal(texto):
+    r = rodar(com_sinal_de_credores("Sítio de 12 hectares em Atibaia. " + texto))
+    assert "penhoras_multiplas" not in por_id(r) and semaforo(r) == "verde"
+
+
+# --------------------------------------------------------------------------- #
+# Vegetação nativa e pendência ambiental: um achado para cada coisa
+# --------------------------------------------------------------------------- #
+
+LAUDO_DO_SITIO = ("LAUDO DE AVALIAÇÃO\nImóvel: Sítio Santa Luzia, matrícula nº 12.345, com 12 hectares.\n"
+                  "Valor total de avaliação: R$ 1.500.000,00.\n")
+EM_VEGETACAO = "O imóvel tem aproximadamente {} de área de vegetação nativa.\n"
+
+
+def com_vegetacao(edital="", laudo="", anuncio="", mais=""):
+    def frase(pct):
+        return EM_VEGETACAO.format(pct) if pct else ""
+    im = imovel(descricao=imovel()["descricao"] + " " + frase(anuncio))
+    return rodar(im, docs=[documento("edital", EDITAL_LIMPO + frase(edital) + mais),
+                           documento("laudo", LAUDO_DO_SITIO + frase(laudo)),
+                           documento("matricula", MATRICULA_LIMPA)])
+
+
+@pytest.mark.parametrize("fontes, esperado", [
+    ({"edital": "99%"}, "O edital informa vegetação nativa em cerca de 99% da área do imóvel."),
+    ({"edital": "99%", "laudo": "30%"},
+     "O edital informa vegetação nativa em cerca de 99% da área do imóvel; o laudo, em cerca de 30%."),
+    ({"edital": "30%", "laudo": "99%"},
+     "O laudo informa vegetação nativa em cerca de 99% da área do imóvel; o edital, em cerca de 30%."),
+    ({"edital": "20%", "laudo": "30%", "anuncio": "80%"},
+     "O anúncio informa vegetação nativa em cerca de 80% da área do imóvel; o laudo, em cerca de 30%; "
+     "o edital, em cerca de 20%."),
+    ({"edital": "70%", "laudo": "70%", "anuncio": "60%"},
+     "O edital e o laudo informam vegetação nativa em cerca de 70% da área do imóvel; o anúncio, em cerca de 60%."),
+    ({"laudo": "50%"}, "O laudo informa vegetação nativa em cerca de 50% da área do imóvel."),
+    ({"anuncio": "100%"}, "O anúncio informa vegetação nativa em toda a área do imóvel."),
+])
+def test_vegetacao_nativa_usa_o_maior_percentual_e_cita_as_outras_fontes(fontes, esperado):
+    r = com_vegetacao(**fontes)
+    conferir_contrato(r)
+    achado = por_id(r)["vegetacao_nativa"]
+    assert achado["o_que_vimos"] == esperado and semaforo(r) == "amarelo"
+    maior = max(fontes, key=lambda f: int(fontes[f][:-1]))
+    assert fontes[maior] in achado["evidencias"][0]["trecho"] and len(achado["evidencias"]) == len(fontes)
+    # vegetação não é pendência ambiental: nem achado, nem problema na lista
+    assert "passivo_ambiental" not in por_id(r)
+    embargos = next(i for i in r["checklist"] if i["id"] == "embargos")
+    assert embargos["estado"] == "pendente" and "Há menção" not in embargos["nota"]
+
+
+def test_dois_laudos_com_percentuais_diferentes_sao_citados_em_separado():
+    docs = [documento("edital", EDITAL_LIMPO), documento("matricula", MATRICULA_LIMPA),
+            documento("laudo", LAUDO_DO_SITIO + EM_VEGETACAO.format("30%")),
+            documento("laudo", LAUDO_DO_SITIO + EM_VEGETACAO.format("80%"))]
+    assert por_id(rodar(docs=docs))["vegetacao_nativa"]["o_que_vimos"] == (
+        "O laudo informa vegetação nativa em cerca de 80% da área do imóvel; outro laudo, em cerca de 30%.")
+
+
+def test_vegetacao_abaixo_da_metade_em_todas_as_fontes_nao_vira_achado():
+    r = com_vegetacao(edital="49%", laudo="30%", anuncio="20%")
+    assert "vegetacao_nativa" not in por_id(r) and semaforo(r) == "verde"
+
+
+@pytest.mark.parametrize("modalidade", ["judicial", "extrajudicial", "venda_direta", "licitacao", "outro"])
+def test_vegetacao_nativa_aparece_em_qualquer_modalidade(modalidade):
+    im = imovel(modalidade=modalidade, descricao="Sítio de 12 hectares. " + EM_VEGETACAO.format("90%"))
+    r = rodar(im, docs=[], consulta=None)
+    conferir_contrato(r)
+    assert "vegetacao_nativa" in por_id(r)
+
+
+def test_embargo_e_vegetacao_nativa_saem_em_achados_separados():
+    r = com_vegetacao(laudo="90%", mais="O imóvel está embargado pelo IBAMA, com auto de infração por desmatamento.\n")
+    conferir_contrato(r)
+    embargo, vegetacao = por_id(r)["passivo_ambiental"], por_id(r)["vegetacao_nativa"]
+    assert embargo["titulo"] == CATALOGO.por_id["passivo_ambiental"]["titulo"]
+    assert embargo["o_que_vimos"] == "O edital menciona embargo, autuação ou outra pendência ambiental."
+    assert {e["fonte"] for e in embargo["evidencias"]} == {"Edital, p. 1"}
+    assert vegetacao["o_que_vimos"].startswith("O laudo informa") and "IBAMA" not in str(vegetacao["evidencias"])
+    assert r["parecer"]["titulo"] == "Atenção: passivo ambiental e vegetação nativa em grande parte da área"
+    assert next(i for i in r["checklist"] if i["id"] == "embargos")["estado"] == "problema"
+
+
+def test_clausula_ambiental_incerta_continua_incerta_ao_lado_da_vegetacao():
+    r = com_vegetacao(laudo="90%", mais="O arrematante assume o passivo ambiental do imóvel.\n")
+    pendencia = por_id(r)["passivo_ambiental"]
+    assert pendencia["titulo"].startswith("A confirmar:")
+    assert pendencia["o_que_vimos"].startswith("O edital tem trecho que pode indicar")
+    assert next(i for i in r["checklist"] if i["id"] == "embargos")["estado"] == "pendente"
+
+
+# --------------------------------------------------------------------------- #
+# Certeza somada entre as fontes e documento conjunto
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("com_matricula", [False, True])
+def test_regra_geral_sobre_usufruto_nao_se_agrava_com_a_matricula_limpa(com_matricula):
+    edital = EDITAL_LIMPO + ("Nos imóveis gravados com usufruto, o usufrutuário poderá permanecer no imóvel, nos termos "
+                             "do art. 1.394 do Código Civil.\n")
+    docs = [documento("edital", edital)] + ([documento("matricula", MATRICULA_LIMPA)] if com_matricula else [])
+    r = rodar(docs=docs)
+    conferir_contrato(r)
+    assert semaforo(r) == "amarelo" and por_id(r)["nua_propriedade"]["gravidade"] == "atencao"
+
+
+@pytest.mark.parametrize("certezas, gravidade", [
+    (("tese",), "atencao"), (("tese", "tese"), "atencao"), (("tese", "baixa"), "critico"), (("baixa",), "critico"),
+    (("tese", "alta"), "critico"),
+])
+def test_so_a_leitura_toda_em_tese_limita_a_gravidade(certezas, gravidade):
+    anotacoes = [motor._Sinal(origem, certeza, []) for origem, certeza in zip(("edital", "matricula"), certezas)]
+    achado = motor._achado_de_sinal(CATALOGO, "fracao_ideal", anotacoes, motor._Juncao(), imovel(), "judicial", {})
+    assert achado.dados["gravidade"] == gravidade
+    assert achado.dados["titulo"].startswith("A confirmar:") == ("alta" not in certezas)
+
+
+def test_tese_de_um_documento_com_duvida_de_outro_continua_critico():
+    matricula = MATRICULA_LIMPA + "R.2 - VENDA da fração ideal de 50% do imóvel a Beltrano Ficticio, em 1998.\n"
+    solto = ("Anotações soltas sobre uma conversa com o corretor, sem data e sem assinatura de ninguém. "
+             "O sítio é vendido como fração ideal de 25% do imóvel, segundo foi dito por telefone.")
+    r = rodar(docs=[documento("edital", EDITAL_LIMPO), documento("matricula", matricula), documento("edital", solto)])
+    assert por_id(r)["fracao_ideal"]["titulo"].startswith("A confirmar:")
+    assert por_id(r)["fracao_ideal"]["gravidade"] == "critico" and semaforo(r) == "vermelho"
+
+
+def test_laudo_conjunto_impede_o_verde_mesmo_sem_outro_apontamento():
+    edital = EDITAL_LIMPO.replace("12.345", "22.222").replace("12 hectares", "4,84 hectares").replace(
+        "R$ 1.500.000,00", "R$ 400.000,00")
+    matricula = MATRICULA_LIMPA.replace("12.345 -", "22.222 -").replace("12 hectares", "4,84 hectares")
+    laudo = LAUDO_CONJUNTO.replace("Toda a área é coberta por vegetação nativa.\n", "")
+    im = do_lote_2(avaliacao=400000.0, lance_min=None, pracas=[])
+    docs = [documento("edital", edital), documento("matricula", matricula)]
+    assert semaforo(rodar(im, docs=docs)) == "verde"
+    r = rodar(im, docs=docs + [documento("laudo", laudo)])
+    conferir_contrato(r)
+    assert not [a for a in r["achados"] if a["gravidade"] in ("critico", "atencao")]
+    assert "Trata de 2 imóveis" in r["documentos"][2]["obs"] and semaforo(r) == "amarelo"
+
+
+def test_numero_do_processo_e_o_do_lote_do_anuncio():
+    um, dois = cnj("1000111"), cnj("1000222")
+    edital = DOIS_LOTES.replace(f"Processo nº {PROCESSO_DOS_LOTES}\n", "").replace(
+        "Lote 1 - Imóvel", f"Lote 1 - Processo nº {um}. Imóvel").replace(
+        "Lote 2 - Imóvel", f"Lote 2 - Processo nº {dois}. Imóvel")
+    docs = [documento("edital", edital)]
+    assert motor.numero_do_processo(do_lote_2(), docs) == dois
+    outro = do_lote_2(matricula="11.111", area_ha=12.1, avaliacao=950000.0, lance_min=807500.0, pracas=[])
+    assert motor.numero_do_processo(outro, docs) == um
+
+
+# --------------------------------------------------------------------------- #
+# Avaliação atualizada
+# --------------------------------------------------------------------------- #
+
+def com_avaliacao_atualizada(original, laudo, **extra):
+    edital = EDITAL_LIMPO.replace("Avaliação: R$ 1.500.000,00 em 10/03/2026.",
+                                  f"Imóvel avaliado em R$ {original}, em 10/03/2026. Atualizado para R$ 1.500.000,00, "
+                                  "em 05/11/2026.")
+    return rodar(imovel(**extra), docs=[documento("edital", edital),
+                                        documento("laudo", LAUDO_DO_SITIO.replace("1.500.000,00", laudo)),
+                                        documento("matricula", MATRICULA_LIMPA)])
+
+
+@pytest.mark.parametrize("original", ["1.400.000,00", "1.490.000,00", "1.499.000,00"])
+def test_divergencia_com_o_laudo_aparece_mesmo_com_correcao_pequena(original):
+    r = com_avaliacao_atualizada(original, "900.000,00")
+    conferir_contrato(r)
+    frase = por_id(r)["divergencia_avaliacao"]["o_que_vimos"].lower()
+    assert r["fatos"]["avaliacao"] == 1500000.0
+    assert "o edital informa r$ 1.500.000,00" in frase and "o laudo informa r$ 900.000,00" in frase
+    assert por_id(com_avaliacao_atualizada(original, "900.000,00", avaliacao=None))["divergencia_avaliacao"]
+
+
+@pytest.mark.parametrize("original", ["1.400.000,00", "1.490.000,00"])
+def test_laudo_ou_anuncio_com_o_valor_original_nao_diverge(original):
+    valor = float(original.replace(".", "").replace(",", "."))
+    assert "divergencia_avaliacao" not in por_id(com_avaliacao_atualizada(original, original, avaliacao=valor))
+
+
+def test_valor_escolhido_continua_citado_quando_a_correcao_foi_pequena():
+    # o anúncio repete o valor atualizado, que está a menos de 1% do original
+    frase = por_id(com_avaliacao_atualizada("1.490.000,00", "900.000,00", avaliacao=1500000.0))["divergencia_avaliacao"]["o_que_vimos"]
+    assert "o anúncio informa R$ 1.500.000,00" in frase
+
+
+def test_fonte_que_declara_o_original_nao_perde_o_proprio_valor_atualizado():
+    # quem atualizou foi o laudo, e o valor escolhido é o do edital
+    edital = EDITAL_LIMPO.replace("R$ 1.500.000,00", "R$ 900.000,00")
+    laudo = LAUDO_DO_SITIO.replace("Valor total de avaliação: R$ 1.500.000,00.",
+                                   "Imóvel avaliado em R$ 1.490.000,00, em 10/03/2026. Atualizado para R$ 1.500.000,00, em 05/11/2026.")
+    r = rodar(imovel(avaliacao=900000.0), docs=[documento("edital", edital), documento("laudo", laudo),
+                                                documento("matricula", MATRICULA_LIMPA)])
+    assert r["fatos"]["avaliacao"] == 900000.0
+    assert "o laudo informa R$ 1.500.000,00" in por_id(r)["divergencia_avaliacao"]["o_que_vimos"]

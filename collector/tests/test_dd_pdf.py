@@ -137,3 +137,24 @@ def test_linha_de_carimbo():
     assert e_carimbo("Este documento é cópia do original, assinado digitalmente por FULANO FICTICIO.")
     assert e_carimbo("Solicitado por: Cartório Fictício - 01/02/2026")
     assert not e_carimbo("MATRÍCULA Nº 12.345 - LIVRO 2 - REGISTRO GERAL")
+
+
+def test_carimbo_do_tribunal_sai_do_texto_lido():
+    carimbo = ("Para conferir o original, acesse o site https://tribunal.test/pastadigital/abrirConferenciaDocumento.do, "
+               "informe o processo 0001234-56.2020.8.26.0048 e código AbCdEf12.\n"
+               "Este documento é cópia do original, assinado digitalmente por FULANO FICTICIO e Tribunal de Justica do "
+               "Estado de Sao Paulo, protocolado em 01/02/2026 às 10:20 , sob o número WABC26700000001     .\n")
+    lido = ler_texto("EDITAL DE LEILÃO\nR.1 - HIPOTECA em favor do Banco Exemplo S.A.\n" + carimbo + "fls. 10\n\f"
+                     "Segunda página do edital.\n" + carimbo + "Solicitado por: Cartório Fictício - 01/02/2026\n")
+    texto = "\n".join(lido.paginas)
+    assert "conferir o original" not in texto and "cópia do original" not in texto and "Solicitado por" not in texto
+    assert "0001234-56.2020.8.26.0048" not in texto  # o processo do carimbo não é dado do documento
+    assert "R.1 - HIPOTECA" in lido.paginas[0] and "fls. 10" in lido.paginas[0] and "Segunda página" in lido.paginas[1]
+    # carimbo colado no fim de uma linha de texto: sai só o carimbo
+    colado = ler_texto("AV.2 - PENHORA referente aos autos da presente Ação. Para conferir o original, acesse o site "
+                       "https://tribunal.test/x, informe o processo 0001234-56.2020.8.26.0048 e código Ab12.")
+    assert colado.paginas == ["AV.2 - PENHORA referente aos autos da presente Ação."]
+    # a linha de ato que fala em protocolo ou em assinatura não tem a forma do carimbo e fica
+    for ato in ("Av.5 - PENHORA. Conforme certidão protocolado em 12/03/2024 sob nº 123.456, procede-se à averbação.",
+                "R.6 - A escritura foi assinado digitalmente por Fulano Ficticio, tabelião, e levada a registro."):
+        assert ler_texto(ato).paginas == [ato]

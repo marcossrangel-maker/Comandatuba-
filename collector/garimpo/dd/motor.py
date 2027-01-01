@@ -32,7 +32,7 @@ from .catalogo import (RAMOS, Catalogo, checklist_do_imovel, nota_do_ramo, refer
 from .custos import estimar_custos, itens_de_custo
 from .datajud import BASE as BASE_DATAJUD
 from .datajud import CATEGORIAS_DE_ATENCAO, Consulta, descrever_movimento, nao_consultada
-from .extrair import (NOME_OMITIDO, VEGETACAO_QUE_LIMITA, Extracao, _DESTE_PROCESSO, _INSTITUICAO, _RE_DESTE_PROCESSO,
+from .extrair import (NOME_OMITIDO, VEGETACAO_QUE_LIMITA, Extracao, Leilao, _DESTE_PROCESSO, _INSTITUICAO, _RE_DESTE_PROCESSO,
                       _RE_ONUS_DE_PRAXE, _RE_VERIFICAR, _Texto, _numeros_cnj, _txt, extrair, mascarar_documentos)
 from .pdf import DocumentoLido, ler_texto
 from .recorte import Alvo, alvo_do_anuncio
@@ -243,10 +243,36 @@ def _sem_repetir(itens: Iterable) -> list:
 # Documentos e anúncio
 # --------------------------------------------------------------------------- #
 
-def _ler_documentos(documentos: Iterable[DocumentoEntrada], alvo: Optional[Alvo] = None) -> list[_Doc]:
-    """Lê os documentos; ``alvo`` é o imóvel do anúncio, para separar o lote certo num edital de vários."""
+def _leilao(imovel: dict, pedido: Optional[dict] = None, docs: Iterable[_Doc] = (),
+            base: Optional[Leilao] = None) -> Leilao:
+    """O processo e o exequente do leilão: pelo anúncio, pelo pedido (se o anúncio não traz número) e pelos
+    editais e laudos já lidos. É o que permite dizer, na matrícula, de quem é cada penhora."""
+    processos = set(base.processos) if base else set()
+    exequente = base.exequente if base else ""
+    do_anuncio = imovel.get("processo") if isinstance(imovel, dict) and isinstance(imovel.get("processo"), str) else None
+    informado = _texto(pedido.get("processo_informado")) if isinstance(pedido, dict) else ""
+    for bruto in (do_anuncio, None if do_anuncio and cnj_valido(do_anuncio) else informado):
+        if bruto and cnj_valido(bruto):
+            processos.add(formatar_cnj(bruto))
+    for d in docs:
+        if d.lido and d.base in ("edital", "laudo"):
+            if d.extracao.fatos.get("processo"):
+                processos.add(d.extracao.fatos["processo"])
+            if d.base == "edital":
+                exequente = exequente or d.extracao.fatos.get("exequente") or ""
+    return Leilao(frozenset(processos), exequente)
+
+
+def _ler_documentos(documentos: Iterable[DocumentoEntrada], alvo: Optional[Alvo] = None,
+                    leilao: Optional[Leilao] = None) -> list[_Doc]:
+    """Lê os documentos; ``alvo`` é o imóvel do anúncio, para separar o lote certo num edital de vários.
+
+    O edital é lido antes do laudo, e os dois antes da matrícula e dos demais: o processo e o exequente que
+    eles informam entram em ``leilao`` para a leitura dos seguintes. A lista sai na ordem de entrada.
+    """
     docs: list[_Doc] = []
     quantos: dict[str, int] = {}
+    fila: list[tuple[_Doc, Any]] = []
     for entrada in documentos or []:
         tipo = str(entrada.get("tipo") or "").strip().lower()
         tipo = tipo if tipo in _TIPOS_DE_ENTRADA else "outro"
@@ -269,19 +295,26 @@ def _ler_documentos(documentos: Iterable[DocumentoEntrada], alvo: Optional[Alvo]
         if lido.digitalizado:
             d.motivo = "sem texto suficiente para a leitura automática (provável documento digitalizado)"
             continue
-        try:
-            d.extracao = extrair(lido, d.base, titulo=rotulo, url=url, alvo=alvo)
-        except Exception as erro:  # documento estranho não derruba a análise
-            d.motivo = f"falha na leitura automática ({type(erro).__name__})"
-            continue
-        d.avisos += d.extracao.avisos
-        if not d.extracao.reconhecido:
-            d.motivo = (f"o texto não parece ser um documento do tipo informado "
-                        f"({_ROTULOS[d.base].lower()}); os dados dele não foram usados")
-            continue
-        d.lido = True
-        d.parcial = lido.parcial
-        d.varios_lotes = d.extracao.incerto
+        fila.append((d, lido))
+    leilao = leilao or Leilao()
+    for bases in (("edital",), ("laudo",), ("matricula", "outro")):
+        for d, lido in fila:
+            if d.base not in bases:
+                continue
+            try:
+                d.extracao = extrair(lido, d.base, titulo=d.rotulo, url=d.url, alvo=alvo, leilao=leilao)
+            except Exception as erro:  # documento estranho não derruba a análise
+                d.motivo = f"falha na leitura automática ({type(erro).__name__})"
+                continue
+            d.avisos += d.extracao.avisos
+            if not d.extracao.reconhecido:
+                d.motivo = (f"o texto não parece ser um documento do tipo informado "
+                            f"({_ROTULOS[d.base].lower()}); os dados dele não foram usados")
+                continue
+            d.lido = True
+            d.parcial = lido.parcial
+            d.varios_lotes = d.extracao.incerto
+        leilao = _leilao({}, None, [d for d, _ in fila if d.base in bases], leilao)
     return docs
 
 
@@ -289,13 +322,13 @@ def _texto_do_anuncio(imovel: dict) -> str:
     return "\n\n".join(t for t in (_texto(imovel.get("titulo")), _texto(imovel.get("descricao"))) if t)
 
 
-def _ler_anuncio(imovel: dict) -> Optional[Extracao]:
-    """O anúncio passa pelos mesmos extratores só para dar trecho (sem nomes) aos sinais."""
+def _ler_anuncio(imovel: dict, leilao: Optional[Leilao] = None) -> Optional[Extracao]:
+    """O anúncio passa pelos mesmos extratores: dá trecho (sem nomes) aos sinais e diz de quem é cada gravame."""
     texto = _texto_do_anuncio(imovel)
     if not texto:
         return None
     try:
-        return extrair(ler_texto(texto), "outro", titulo="Anúncio", url=_https(imovel.get("url")))
+        return extrair(ler_texto(texto), "outro", titulo="Anúncio", url=_https(imovel.get("url")), leilao=leilao)
     except Exception:
         return None
 
@@ -787,6 +820,11 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
             if anuncio is not None:
                 evs = _evidencias(anuncio, anuncio.evidencias_sinais.get(sinal, []), anuncio=True)
             anotar(sinal, "anuncio", "alta", evs)
+    # o coletor só marca três ou mais penhoras, hipoteca ou outros credores declarados; a releitura do texto do
+    # anúncio vê também a constrição de outro processo ou de outro credor, o arresto e o sequestro
+    if anuncio is not None and "penhoras_multiplas" in anuncio.sinais and "penhoras_multiplas" not in do_anuncio:
+        anotar("penhoras_multiplas", "anuncio", anuncio.certeza_sinais.get("penhoras_multiplas", "baixa"),
+               _evidencias(anuncio, anuncio.evidencias_sinais.get("penhoras_multiplas", []), anuncio=True))
 
     if j.fatos.get("ocupacao") == "ocupado" and "ocupado" not in sinais:
         anotar("ocupado", j.origem["ocupacao"], "alta", j.evidencias.get("ocupacao"))
@@ -1621,8 +1659,8 @@ def analisar(
     if agora.tzinfo is None:
         agora = agora.replace(tzinfo=BRT)
     consulta = consulta or nao_consultada("consulta não realizada")
-    docs = _ler_documentos(documentos, alvo_do_anuncio(imovel))
-    anuncio = _ler_anuncio(imovel)
+    docs = _ler_documentos(documentos, alvo_do_anuncio(imovel), _leilao(imovel, pedido))
+    anuncio = _ler_anuncio(imovel, _leilao(imovel, pedido, docs))
     do_anuncio = _fatos_do_anuncio(imovel)
     j = _juntar(do_anuncio, docs)
     _onus(docs, j)

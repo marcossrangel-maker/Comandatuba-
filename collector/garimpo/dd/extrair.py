@@ -75,6 +75,18 @@ class Evidencia:
         return d
 
 
+@dataclass(frozen=True)
+class Leilao:
+    """O que já se sabe do leilão para o qual o documento é lido (pelo anúncio, pelo pedido e pelo edital).
+
+    Serve para dizer de quem é cada gravame quando o próprio documento não diz: a matrícula não cita o
+    processo do leilão. O nome do exequente só é comparado; não sai em trecho nem em fato.
+    """
+
+    processos: frozenset = frozenset()  # números no formato CNJ
+    exequente: str = ""
+
+
 @dataclass
 class Extracao:
     """O que um documento permitiu afirmar.
@@ -100,6 +112,7 @@ class Extracao:
     itens: int = 0
     trecho: str = ""
     incerto: bool = False
+    leilao: Leilao = field(default_factory=Leilao, repr=False, compare=False)  # contexto da leitura, não resultado
 
     def avisar(self, mensagem: str) -> None:
         if mensagem not in self.avisos:
@@ -2127,8 +2140,10 @@ _TIPOS_DE_ONUS = (
      r"\balienacao\s+fiduciaria\b|\bpropriedade\s+fiduciaria\b|\balienad[oa]\s+fiduciariamente\b|\balienou\s+fiduciariamente\b"),
     ("servidao", "Servidão", r"\bservidao\b|\bservidoes\b"),
     ("arrolamento", "Arrolamento", r"\barrolamento\b(?!\s+sumario)(?!\s+d[eo]\s+(?:inventario|espolio))"),
+    ("protesto", "Protesto contra alienação de bens", r"\bprotestos?\s+contra\s+(?:a\s+)?alienac(?:ao|oes)\s+de\s+bens\b"),
     ("acao_averbada", "Averbação de ação",
-     r"\bajuizamento\s+d[ae]\s+(?:acao|execucao)\b|\baverbacao\s+premonitoria\b|\bexistencia\s+d[ae]\s+acao\b"),
+     r"\bajuizamento\s+d[ae]\s+(?:acao|execucao)\b|\baverbacao\s+premonitoria\b|\bexistencia\s+d[ae]\s+(?:acao|execucao)\b|"
+     r"\b(?:distribuicao|admissao|averbacao)\s+d[ae]\s+(?:acao\s+de\s+)?execucao\b"),
 )
 _CONSTRICOES = ("penhora", "arresto", "sequestro")  # atos de credor no processo dele
 _COM_MARCA = _CONSTRICOES + ("hipoteca", "acao_averbada")  # os que podem ser do próprio processo do leilão
@@ -2283,12 +2298,81 @@ _RE_SO_LIGA_O_ATO = re.compile(
 _RE_BEM_OBJETO = re.compile(rf"\b{_NOME_DO_BEM}\s+(?:\w+\s+)?objeto\b")
 
 
+def _do_leilao(ex: Extracao) -> dict:
+    """Os fatos do documento mais o que se sabe do leilão por fora: a visão usada para dizer de quem é o gravame."""
+    fatos = dict(ex.fatos)
+    fatos["processos"] = frozenset(filter(None, [ex.fatos.get("processo"), *ex.leilao.processos]))
+    if not fatos.get("exequente") and ex.leilao.exequente:
+        fatos["exequente"] = ex.leilao.exequente
+    return fatos
+
+
+def _processos_de(fatos: dict) -> frozenset:
+    return fatos.get("processos") or frozenset(filter(None, [fatos.get("processo")]))
+
+
+# o número da carta precatória, do recurso, dos embargos e do incidente é desdobramento de um processo
+_RE_DESDOBRAMENTO = re.compile(r"\b(?:precatoria|agravo|apelacao|recurso|embargos|incidente)\b[^.;]{0,40}$")
+
+
+def _numeros_citados(texto: str) -> set[str]:
+    """Números de processo de primeiro grau que o texto dá ao gravame, sem os de desdobramento, que não dizem de quem ele é."""
+    return {n for ini, _, n in _numeros_cnj(texto)
+            if not n.endswith(".0000") and not _RE_DESDOBRAMENTO.search(texto[max(0, ini - 60):ini])}
+
+
+def _de_outro_processo(janela: str, fatos: dict) -> bool:
+    """A janela dá ao gravame um número de processo que não é o do leilão?
+
+    Só afirma com o número do leilão conhecido. Não contam o número de segundo grau, o da carta precatória, o dos
+    embargos e o do incidente, nem a janela que também traz o número ou a fórmula do próprio processo.
+    """
+    proprios = _processos_de(fatos)
+    todos = {n for _, _, n in _numeros_cnj(janela)}
+    return bool(proprios and _numeros_citados(janela)) and not (todos & proprios) and not _RE_DESTE_PROCESSO.search(janela)
+
+
+# "penhorado em outro processo", "penhora de outro juízo", "arresto em favor de outro credor"
+_RE_EM_OUTRO_PROCESSO = re.compile(
+    r"\b(?:em|n[oa]s?|por|pel[oa]s?|de|d[oa]s?)\s+outr[oa]s?\s+(?:processos?|acoes|acao|execuc(?:ao|oes)|juizos?|autos|feitos?|"
+    r"credor(?:es|as?)?|varas?|demandas?)\b")
+_RE_SO_CITA_OUTROS = re.compile(r"\b(?:prejuizo|prefer\w*|cienc\w*|cientific\w*|intim\w*|habilit\w*|concorr\w*|concurso)\b")
+
+
+def _em_outro_processo(perto: str) -> bool:
+    """A oração diz que a constrição vem de outro processo, juízo ou credor?"""
+    m = _RE_EM_OUTRO_PROCESSO.search(perto[:90])
+    return bool(m) and not _RE_SO_CITA_OUTROS.search(perto[:m.start()])
+
+
+# o ramo do gravame, dito junto dele: "penhora trabalhista", "penhora em execução fiscal"
+_RE_GRAVAME_TRABALHISTA = re.compile(r"\btrabalhistas?\b|\bjustica\s+do\s+trabalho\b|\bvaras?\s+do\s+trabalho\b|\breclamatoria\b")
+_RE_GRAVAME_FISCAL = re.compile(r"\bexecuc(?:ao|oes)\s+fisca(?:l|is)\b|\bexecutivos?\s+fisca(?:l|is)\b|^\s*fisca(?:l|is)\b|\bdivida\s+ativa\b")
+_RE_CREDOR_PUBLICO = re.compile(r"\b(?:fazenda|uniao|municipio|prefeitura|estado|inss|procuradoria|instituto\s+nacional)\b")
+
+
+def _de_outro_ramo(janela: str, fatos: dict) -> bool:
+    """O gravame é dito trabalhista ou fiscal, e o processo do leilão não é? Só afirma com o dado do leilão conhecido."""
+    perto = re.split(r"[.;]", janela[:80], maxsplit=1)[0]
+    proprios = _processos_de(fatos)
+    vara = _txt.sem_acento(fatos.get("vara") or "").lower()
+    if _RE_GRAVAME_TRABALHISTA.search(perto) and proprios:
+        return not (any(n.split(".")[2:3] == ["5"] for n in proprios) or "trabalho" in vara)
+    if _RE_GRAVAME_FISCAL.search(perto):
+        natureza = _txt.sem_acento(fatos.get("natureza") or "").lower()
+        exequente = _txt.sem_acento(fatos.get("exequente") or "").lower()
+        if not (natureza or exequente):
+            return False
+        return not ("fiscal" in natureza or "fazenda" in vara or _RE_CREDOR_PUBLICO.search(exequente))
+    return False
+
+
 def _de_outro_juizo(janela: str, fatos: dict) -> bool:
     """A janela cita número de processo, vara ou comarca que não são os do leilão?"""
-    proprio = re.sub(r"\D", "", fatos.get("processo") or "")
+    proprios = [re.sub(r"\D", "", n) for n in _processos_de(fatos)]
     for m in _RE_NUMERO_DE_PROCESSO.finditer(janela):
         digitos = re.sub(r"\D", "", m.group("num"))
-        if not (proprio and len(digitos) >= 9 and proprio.startswith(digitos)):
+        if not any(len(digitos) >= 9 and p.startswith(digitos) for p in proprios):
             return True
     vara, comarca = (_txt._posicional(fatos.get(c) or "")[1] for c in ("vara", "comarca"))
     if _RE_LUGAR_DO_JUIZO.search(janela) and not (comarca and comarca in janela):
@@ -2309,13 +2393,13 @@ def _e_deste_processo(janela: str, chave: str, fatos: dict) -> str:
     execução" e "credor habilitado nestes autos" são de outro. A hipoteca só é do exequente quando o
     texto diz que o credor é ele ou que é ela que se executa.
     """
-    processo, exequente = fatos.get("processo"), fatos.get("exequente") or ""
+    proprios, exequente = _processos_de(fatos), fatos.get("exequente") or ""
     credor = re.search(r"\b(?:em|a)\s+favor\s+d[eoa]s?\s+([^,;()]{3,80})", janela)
     de_outro = bool(credor and exequente and "exequente" not in credor.group(1) and not _nome_parecido(credor.group(1), exequente))
     numeros = _numeros_cnj(janela)
     if numeros:
         antes = janela[:numeros[0][0]]
-        proprio = bool(processo) and {n for _, _, n in numeros} == {processo} and not _RE_NAO_QUALIFICA.search(antes)
+        proprio = bool(proprios) and {n for _, _, n in numeros} <= proprios and not _RE_NAO_QUALIFICA.search(antes)
         return "numero" if proprio and not (chave == "hipoteca" and de_outro) else ""
     if re.search(r"\boutr[oa]s?\b", janela) or _de_outro_juizo(janela, fatos):
         return ""
@@ -2378,7 +2462,8 @@ class _Onus:
     evidencia: Evidencia
     detalhes: list[str] = field(default_factory=list)
     pelo_numero: bool = False  # a marca do próprio processo veio do número, e não só do texto
-    de_outro: bool = False  # o texto nomeia um credor que não é o exequente
+    de_outro: bool = False  # o texto nomeia um credor que não é o exequente, ou diz que o gravame é mais um
+    outro_processo: bool = False  # o texto dá ao gravame o número ou o ramo de outro processo
 
     def deste_processo(self) -> bool:
         return any(d in _DESTE_PROCESSO for d in self.detalhes)
@@ -2393,6 +2478,11 @@ class _Onus:
 _RE_ATO_ADIANTE = re.compile(r"(?:\be|,|;)\s*,?\s*n[oa]\s+$")
 
 
+_RE_TITULO_DE_OUTRO_ATO = re.compile(
+    r"\s*[-\u2013:.]\s*(?:hipotec|penhor|arrest|sequestr|indisp|usufr|alienac|servid|arrolam|protest|cancel|baixa|levant|"
+    r"ajuizament|averbacao\s+premonit|existencia\s+d)")
+
+
 def _ref_junto(frase: str, ini: int, fim: int) -> Optional[str]:
     """Ato a que a menção se refere: "R.5 - hipoteca", "penhora (R.7)", "hipoteca registrada no R.3"."""
     for m in reversed(list(_RE_REF_ATO.finditer(frase, max(0, ini - 30), ini))):
@@ -2404,6 +2494,8 @@ def _ref_junto(frase: str, ini: int, fim: int) -> Optional[str]:
     if (m and _RE_ATO_ADIANTE.search(frase[:m.start()])
             and re.match(r",\s*(?:[ao]\s+)?(?:hipotec|penhor|arrest|sequestr|indisp|usufr)", frase[m.end():])):
         return None
+    if m and _RE_TITULO_DE_OUTRO_ATO.match(frase, m.end()):
+        return None  # "penhora em favor de X, Av.7 - penhora destes autos": a Av.7 abre o ato seguinte
     if m and not re.search(r"\b(?:hipotec|penhor|usufruto|indisponib|alienac|servidao|arrolamento|ajuizamento|arrest|sequestr)",
                            frase[fim:m.start()]):
         return _ref(m)
@@ -2457,9 +2549,54 @@ def _falta_afirmar(chave: str, frase: str, ini: int, fim: int) -> bool:
     return False
 
 
+# "há ainda penhora", "consta também o arresto", "outra penhora": o gravame é mais um, além do já dito
+_RE_MAIS_UM_GRAVAME = re.compile(
+    r"\b(?:ainda|tambem|igualmente|outr[oa]|mais\s+uma?|nov[oa]|segund[oa]|terceir[oa])\b[\s,]*"
+    r"(?:(?:a|o|uma?|de|sobre\s+o\s+imovel|na\s+matricula)\s+)*$")
+
+
+# quem pede ou aproveita a constrição, como o ato da matrícula o nomeia
+_RE_CREDOR_DO_ATO = re.compile(
+    r"\b(?:(?:em|a)\s+favor\s+d[eoa]s?|(?:movid[oa]|promovid[oa]|requerid[oa]|ajuizad[oa]|propost[oa])\s+p(?:or|el[oa]s?)|"
+    r"a\s+requerimento\s+d[eoa]s?|(?:como\s+)?(?:exequentes?|credor[a]?|requerentes?|autor[a]?)(?:\s*:|\s+(?:o|a)\b)?)\s+"
+    r"(?!(?:d[eoa]s?|e|o|a|como|que|executad\w*|devedor\w*|requerid\w*|reu|interessad\w*|parte|mesm[oa]|referid[oa]|"
+    r"juizo|mm|dr[a]?|meritissim\w*)\b)([^,;()]{3,80})")
+
+
+# "penhorado" repete o que o edital já diz do bem do leilão: só vira gravame quando a oração o dá a outro credor
+_RE_PENHORADO = re.compile(r"\bpenhorad[oa]s?\b")
+
+
+def _credor_do_ato(texto: str) -> str:
+    """Quem pede ou aproveita a constrição, como o texto o nomeia logo depois dela; vazio se não nomeia."""
+    m = _RE_CREDOR_DO_ATO.search(texto)
+    return re.split(r"\b(?:contra|em\s+face|em\s+desfavor|e\s+como|tendo|figurando|executad\w*|devedor\w*|requerid\w*|reu)\b",
+                    m.group(1), maxsplit=1)[0].strip() if m else ""
+
+
+def _penhorado_por_outro(t: _Texto, frase: _Frase, m: re.Match[str], mencoes: list, fatos: dict) -> Optional[_Onus]:
+    """A penhora dita pelo verbo ("também penhorado em outro processo"), quando a oração a dá a outro credor."""
+    n, (ini, fim) = frase.n, m.span()
+    if (_depois_de(_RE_ONUS_DE_PRAXE, n, ini) or _depois_de(_RE_VERIFICAR, n, ini) or _RE_GENERICA.search(n[:ini])
+            or _so_em_hipotese(n, ini, fim) or _enr._negado(n, ini, 70, lista=True)):
+        return None
+    janela = n[fim:min([a for a, _, _ in mencoes if a >= fim] + [len(n)])]
+    if _e_deste_processo(janela, "penhora", fatos):
+        return None
+    perto = janela.split(";", 1)[0][:300]
+    credor, exequente = _credor_do_ato(perto[:160]), fatos.get("exequente") or ""
+    do_exequente = bool(credor and exequente) and _nome_parecido(credor, exequente)
+    if _em_outro_processo(perto) or _de_outro_ramo(perto, fatos) or (not do_exequente and _de_outro_processo(perto, fatos)):
+        return _Onus("penhora", (), t.evidencia_da_frase(frase, ini), [], de_outro=True, outro_processo=True)
+    if credor and exequente and not do_exequente:
+        return _Onus("penhora", (), t.evidencia_da_frase(frase, ini), [], de_outro=True)
+    return None
+
+
 def _onus_do_texto(t: _Texto, ex: Extracao) -> list[_Onus]:
     """Ônus afirmados nas frases (edital, laudo e, na falta dos atos, matrícula)."""
     achados: list[_Onus] = []
+    fatos = _do_leilao(ex)
     cancelados: set[str] = set()
     cancelamento_solto = False
     for frase in t.frases:
@@ -2516,18 +2653,32 @@ def _onus_do_texto(t: _Texto, ex: Extracao) -> list[_Onus]:
                                    or re.search(r"\bsem\s*$|\blivres?\s+de\b[^.;:]{0,60}$", antes)):
                 continue
             janela = frase.n[fim:proxima]
-            proprio = _e_deste_processo(janela, chave, ex.fatos) if chave in _COM_MARCA else ""
+            proprio = _e_deste_processo(janela, chave, fatos) if chave in _COM_MARCA else ""
             onus = _Onus(chave, (ref,) if ref else (), t.evidencia_da_frase(frase, ini), [_marca(chave)] if proprio else [],
                          pelo_numero=proprio == "numero")
             credor = None if proprio or chave not in _CONSTRICOES else _RE_CREDOR_NOMEADO.search(janela)
+            do_exequente = False
             if credor:
-                exequente = ex.fatos.get("exequente") or ""
+                exequente = fatos.get("exequente") or ""
+                do_exequente = bool(exequente) and _nome_parecido(janela[credor.start():], exequente)
                 # o exequente do leilão é outro, ou a mesma frase distingue a penhora do próprio processo
-                onus.de_outro = (bool(exequente) and not _nome_parecido(janela[credor.start():], exequente)) or any(
+                onus.de_outro = (bool(exequente) and not do_exequente) or any(
                     c == chave and a != ini and _e_deste_processo(
-                        frase.n[b:mencoes[j + 1][0] if j + 1 < len(mencoes) else len(frase.n)], c, ex.fatos)
+                        frase.n[b:mencoes[j + 1][0] if j + 1 < len(mencoes) else len(frase.n)], c, fatos)
                     for j, (a, b, c) in enumerate(mencoes))
+            if not proprio and chave in _CONSTRICOES + ("acao_averbada",):
+                perto = janela.split(";", 1)[0][:300]  # o que a oração diz do próprio gravame
+                # o mesmo credor com outro número pode ser o processo de origem ou o cumprimento: o número não decide
+                if (not do_exequente and _de_outro_processo(perto, fatos)) or (
+                        chave in _CONSTRICOES and (_de_outro_ramo(perto, fatos) or _em_outro_processo(perto))):
+                    onus.de_outro = onus.outro_processo = True
+                elif chave in _CONSTRICOES and _RE_MAIS_UM_GRAVAME.search(frase.n[max(anterior, ini - 40):ini]):
+                    onus.de_outro = True
             achados.append(onus)
+        for m in _RE_PENHORADO.finditer(frase.n):
+            outro = _penhorado_por_outro(t, frase, m, mencoes, fatos)
+            if outro:
+                achados.append(outro)
     _tirar_marca_repetida(achados)
     if cancelamento_solto:
         ex.avisar("O documento menciona cancelamento de ônus sem indicar o ato; confira quais continuam em vigor.")
@@ -2597,6 +2748,8 @@ def _onus_da_matricula(t: _Texto, ex: Extracao, atos: list[_Ato]) -> list[_Onus]
     """Ônus em vigor: os atos que os criam menos os que os cancelam."""
     ativos: list[_Onus] = []
     nao_vinculado = False
+    fatos = _do_leilao(ex)
+    proprios = _processos_de(fatos)
     for ato in atos:
         cabeca = ato.n[:160]
         tipos = _tipos_no_ato(ato.n)
@@ -2652,14 +2805,34 @@ def _onus_da_matricula(t: _Texto, ex: Extracao, atos: list[_Ato]) -> list[_Onus]
             fracao = _percentuais_de_fracao(ato.n)
             if len(fracao) == 1:
                 detalhes.append(f"sobre parte ideal de {_pct(next(iter(fracao)))}")
+        # a certidão não diz qual é o gravame do leilão, mas cada constrição cita o processo dela: com o número do
+        # leilão conhecido (pelo anúncio ou pelo edital), ele decide
+        do_ato = ato.n[posicao:posicao + 1500]
+        todos = {n for _, _, n in _numeros_cnj(do_ato)}
+        credor, exequente = _credor_do_ato(do_ato), fatos.get("exequente") or ""
+        do_exequente = bool(credor and exequente) and _nome_parecido(credor, exequente)
+        pelo_numero = de_outro = outro_processo = False
+        if chave in _COM_MARCA and proprios:
+            if todos & proprios:
+                detalhes.append(_marca(chave))
+                pelo_numero = True
+            elif chave != "hipoteca" and _numeros_citados(do_ato) and not do_exequente:
+                # o mesmo credor com outro número pode ser o processo de origem ou o cumprimento: o número não decide
+                de_outro = outro_processo = True
         # a cópia de edital que lista os atos diz qual é o gravame do próprio processo; a certidão não diz:
         # nela, cada penhora nomeia o exequente da sua ação
         if (not ex.reconhecido and chave in _COM_MARCA and not numeros
-                and _e_deste_processo(ato.n[posicao:], chave, ex.fatos)):
+                and _e_deste_processo(ato.n[posicao:], chave, fatos)):
             detalhes.append(_marca(chave))
+        if chave in _CONSTRICOES and not de_outro and not any(d in _DESTE_PROCESSO for d in detalhes):
+            de_outro = bool(credor and exequente) and not do_exequente
         inicio = ato.ini + len(t.n[ato.ini:ato.fim]) - len(ato.n)
         for c in chaves:
-            ativos.append(_Onus(c, (ato.ref,), t.evidencia(ato.ini, fim_ev, inicio + posicao), list(detalhes)))
+            principal = c == chave
+            ativos.append(_Onus(c, (ato.ref,), t.evidencia(ato.ini, fim_ev, inicio + posicao),
+                                list(detalhes) if principal else [d for d in detalhes if d not in _DESTE_PROCESSO],
+                                pelo_numero=pelo_numero and principal, de_outro=de_outro and principal,
+                                outro_processo=outro_processo and principal))
     if nao_vinculado:
         ex.avisar("Há cancelamento na matrícula que não foi possível ligar a um ato; os ônus foram mantidos na lista.")
     _tirar_marca_repetida(ativos)
@@ -2670,8 +2843,8 @@ def _registrar_onus(ex: Extracao, onus: list[_Onus]) -> None:
     com_ato = {o.chave for o in onus if o.refs}
     vistos: dict[tuple, _Onus] = {}
     for o in onus:
-        if not o.refs and o.chave in com_ato:
-            continue  # menção genérica a um ônus já identificado pelo ato
+        if not o.refs and o.chave in com_ato and not o.de_outro:
+            continue  # menção genérica a um ônus já identificado pelo ato; a que o texto dá a outro credor fica
         atual = vistos.setdefault((o.chave, o.refs, o.de_outro and not o.refs), o)
         if atual is not o:
             atual.detalhes += [d for d in o.detalhes if d not in atual.detalhes]
@@ -2689,6 +2862,12 @@ _RE_OUTRAS_PENHORAS = re.compile(
     r"\boutras\s+penhoras\b|\bpenhoras\s+(?:(?:de|em|oriundas?\s+de|decorrentes?\s+de|provenientes?\s+de)\s+)"
     r"outr[oa]s\s+(?:processos|acoes|execucoes|juizos|credores|feitos)\b"
 )
+# mais de uma penhora afirmada sobre o imóvel: "pesam duas penhoras", "constam penhoras sobre o imóvel"
+_RE_PENHORAS_AFIRMADAS = re.compile(
+    r"\b(?:consta\w*|ha|existem?|pesam|recaem|incidem|possui|tem|com)\s+"
+    r"(?:(?:as|ainda|tambem|sobre\s+o\s+imovel|sobre\s+ele|na\s+matricula|averbadas|registradas)\s+)*"
+    r"(?:(?P<n>duas|2|02)\s+)?penhoras\b")
+_RE_VARIOS_BENS = re.compile(r"\b(?:imoveis|bens|lotes|matriculas|glebas)\b")
 
 
 def _indisponibilidade(ex: Extracao, onus: list[_Onus]) -> None:
@@ -2704,35 +2883,49 @@ def _penhoras_multiplas(t: _Texto, ex: Extracao, onus: list[_Onus]) -> None:
     A indisponibilidade tem sinal próprio (:func:`_indisponibilidade`) e não entra nesta conta.
     """
     do_processo = [o for o in onus if o.deste_processo()]
-    gravames = {(o.chave, o.refs, o.de_outro and not o.refs): o for o in onus
-                if o.chave in _COM_MARCA + ("arrolamento",) and o not in do_processo}
+    gravames: dict[tuple, _Onus] = {}
+    for o in onus:
+        if o.chave in _COM_MARCA + ("arrolamento", "protesto") and o not in do_processo:
+            atual = gravames.setdefault((o.chave, o.refs, o.de_outro and not o.refs), o)
+            atual.outro_processo = atual.outro_processo or o.outro_processo
     lista = list(gravames.values())
+    fatos = _do_leilao(ex)
     frases = [f for f in t.frases
               if not (_RE_ONUS_DE_PRAXE.search(f.n) or _RE_VERIFICAR.search(f.n) or _RE_GENERICA.search(f.n)
                       or _so_em_hipotese(f.n, *[_ancora("penhoras_multiplas", f.n)] * 2)
-                      or _so_gravames_deste_processo(f.n, ex.fatos))]
-    declaradas = ex.tipo != "matricula" and (
-        _enr._penhoras_multiplas([f.n for f in frases])
+                      or _so_gravames_deste_processo(f.n, fatos))]
+    # a negação se mede do substantivo: em "não constam penhoras", o verbo faz parte do achado
+    no_plural = [(f.n, m) for f in frases if ex.tipo != "matricula" for m in _RE_PENHORAS_AFIRMADAS.finditer(f.n)
+                 if not (_enr._negado(f.n, m.end() - len("penhoras"), lista=True) or _enr._hipotetico(f.n, m.start()))]
+    # "duas penhoras" sobre um imóvel só: ao menos uma não é a do leilão; com vários bens na frase, pode ser uma de cada
+    contadas = [m for frase, m in no_plural if m.group("n") and not _RE_VARIOS_BENS.search(frase)]
+    no_plural = [m for frase, m in no_plural if m.group("n") or not _RE_VARIOS_BENS.search(frase)]
+    declaradas = ex.tipo != "matricula" and bool(
+        contadas or _enr._penhoras_multiplas([f.n for f in frases])
         or any(True for _ in _enr._afirmacoes([f.n for f in frases], _RE_OUTRAS_PENHORAS, lista=True)))
     penhoras = [o for o in lista if o.chave == "penhora"]
     hipotecas = [o for o in lista if o.chave == "hipoteca"]
     evidencias = list(dict.fromkeys(o.evidencia for o in hipotecas + lista))
-    if not evidencias and declaradas:
+    if not evidencias and (declaradas or no_plural):
         padroes = _padroes_do_sinal("penhoras_multiplas")
         citam = [f for f in frases if any(p.search(f.n) for p in padroes)]
         afirmam = [f for f in citam if _enr._penhoras_multiplas([f.n])]
         evidencias = [t.evidencia_da_frase(f, _ancora("penhoras_multiplas", f.n)) for f in afirmam or citam]
     com_ato = [o for o in lista if o.refs]
     acoes = [o for o in com_ato if o.chave == "acao_averbada"]  # ação de outro credor averbada na matrícula
-    # identificada a penhora do próprio processo, outra penhora com ato próprio já é de outro credor
+    # o gravame com o número ou o ramo de outro processo é de outro credor; identificada a penhora do próprio
+    # processo, também o é a outra constrição com ato próprio ou com outro credor nomeado
     com_a_propria = any(o.chave == "penhora" for o in do_processo)
-    de_outro = [o for o in lista if com_a_propria and o.chave in _CONSTRICOES and (o.refs or o.de_outro)]
-    if acoes or de_outro:
-        evidencias = list(dict.fromkeys([o.evidencia for o in acoes + de_outro] + evidencias))
+    constricoes = [o for o in lista if o.chave in _CONSTRICOES]
+    de_outro = [o for o in constricoes if o.outro_processo or (com_a_propria and (o.refs or o.de_outro))]
+    # sem a penhora do processo identificada, o credor de outro nome pode ser o mesmo crédito (cessão), e o arresto e
+    # o sequestro podem ser os do próprio processo: fica a confirmar
+    a_confirmar = [o for o in constricoes if o not in de_outro and (o.de_outro or o.chave in ("arresto", "sequestro"))]
+    if acoes or de_outro or a_confirmar:
+        evidencias = list(dict.fromkeys([o.evidencia for o in acoes + de_outro + a_confirmar] + evidencias))
     if declaradas or hipotecas or acoes or de_outro or len(penhoras) >= 3:
         _anotar_sinal(ex, "penhoras_multiplas", "alta", evidencias[:MAX_EVIDENCIAS])
-    elif (len(com_ato) >= 2 or any(o.chave == "acao_averbada" for o in lista)
-          or com_a_propria and any(o.chave in ("arresto", "sequestro") for o in lista)):
+    elif a_confirmar or no_plural or len(com_ato) >= 2 or any(o.chave in ("acao_averbada", "protesto") for o in lista):
         _anotar_sinal(ex, "penhoras_multiplas", "baixa", evidencias[:MAX_EVIDENCIAS])
 
 
@@ -2893,12 +3086,13 @@ _AVISO_DE_VARIOS = ("O documento traz vários lotes: os dados próprios de cada 
 _AVISO_DE_OCUPACAO_DIVERGENTE = "O documento afirma ocupação e desocupação em pontos diferentes; confirme no local."
 
 
-def _extrair_um(doc: DocumentoLido, tipo: str, rotulo: str, url: Optional[str]) -> tuple[Extracao, bool, bool]:
+def _extrair_um(doc: DocumentoLido, tipo: str, rotulo: str, url: Optional[str],
+                leilao: Optional[Leilao] = None) -> tuple[Extracao, bool, bool]:
     """Lê o texto como se tratasse de um só imóvel.
 
     Devolve a extração, se o texto parece reunir vários imóveis e se havia texto para analisar.
     """
-    ex = Extracao(tipo=tipo)
+    ex = Extracao(tipo=tipo, leilao=leilao or Leilao())
     t = _Texto(doc, rotulo, url)
     if not t.frases:
         return ex, False, False
@@ -3035,13 +3229,15 @@ def _e_matricula(doc: DocumentoLido, rotulo: str, url: Optional[str]) -> bool:
 
 
 def extrair(doc: DocumentoLido, tipo: str, *, titulo: Optional[str] = None, url: Optional[str] = None,
-            alvo: Optional[Alvo] = None) -> Extracao:
+            alvo: Optional[Alvo] = None, leilao: Optional[Leilao] = None) -> Extracao:
     """Extrai fatos e sinais de um documento lido.
 
     ``tipo``: "edital", "matricula", "laudo" ou "outro" (qualquer outro valor vira "outro").
     ``titulo`` substitui o rótulo da fonte nas evidências; ``url`` é copiada nelas.
     ``alvo`` é o imóvel do anúncio (:func:`garimpo.dd.recorte.alvo_do_anuncio`): num documento de
     vários imóveis, só o trecho dele e as cláusulas gerais são lidos.
+    ``leilao`` é o que já se sabe do leilão (processo e exequente): com ele, a penhora que cita outro
+    processo ou outro credor deixa de passar pela do próprio leilão, também na matrícula.
     Nunca lança exceção por causa do conteúdo.
     """
     tipo = tipo if tipo in TIPOS_DE_DOCUMENTO else "outro"
@@ -3057,7 +3253,7 @@ def extrair(doc: DocumentoLido, tipo: str, *, titulo: Optional[str] = None, url:
     # a matrícula é de um imóvel só; o arquivo que não é matrícula pode ser a cópia de um edital de vários lotes
     recorte = recortar(doc, alvo) if tipo != "matricula" or not _e_matricula(doc, rotulo, url) else Recorte()
 
-    ex, varios, tem_texto = _extrair_um(recorte.geral if recorte.geral is not None else doc, tipo, rotulo, url)
+    ex, varios, tem_texto = _extrair_um(recorte.geral if recorte.geral is not None else doc, tipo, rotulo, url, leilao)
     if not tem_texto:
         ex.avisar("O documento não tem texto para analisar.")
         return ex
@@ -3072,10 +3268,10 @@ def extrair(doc: DocumentoLido, tipo: str, *, titulo: Optional[str] = None, url:
         ex.avisar(aviso)
 
     if recorte.modo:
-        proprio, _, _ = _extrair_um(recorte.proprio, tipo, rotulo, url)
+        proprio, _, _ = _extrair_um(recorte.proprio, tipo, rotulo, url, leilao)
         _juntar_recorte(ex, proprio, recorte)
         if recorte.duvidoso is not None:
-            _juntar_duvidoso(ex, _extrair_um(recorte.duvidoso, tipo, rotulo, url)[0])
+            _juntar_duvidoso(ex, _extrair_um(recorte.duvidoso, tipo, rotulo, url, leilao)[0])
     elif recorte.conjunto:
         # vendidos juntos: o que se lê pode ser de qualquer um dos itens, e nem os ônus têm dono certo
         for campo in _CAMPOS_DE_UM_IMOVEL + _PROPRIOS_INTERNOS + ("onus",):

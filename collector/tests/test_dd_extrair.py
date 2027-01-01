@@ -1143,7 +1143,8 @@ def test_ocupacao_e_do_imovel_ou_da_vizinhanca(frase, ocupacao):
 
 @pytest.mark.parametrize("exequente, ato, onus, outros_credores", [
     ("Banco Mercantil do Brasil S.A.", "R.4 - Hipoteca em favor do exequente Banco do Brasil S.A.", "Hipoteca (R.4)", "alta"),
-    ("Fazenda Nacional", "Av.4 - Penhora em favor da exequente Fazenda do Estado de São Paulo.", "Penhora (Av.4)", None),
+    # a única penhora nomeia credor que não é o exequente do leilão: pode ser outro crédito, e fica a confirmar
+    ("Fazenda Nacional", "Av.4 - Penhora em favor da exequente Fazenda do Estado de São Paulo.", "Penhora (Av.4)", "baixa"),
     ("João da Silva Inventado", "Av.4 - Penhora em favor da exequente Maria da Silva Fictícia.", "Penhora (Av.4)", None),
     (None, "Av.4 - Penhora em favor da União, com pedido de reserva de valores nestes autos.", "Penhora (Av.4)", None),
     (None, "R.4 - Hipoteca em favor do Banco Inventado S.A., sobre o imóvel objeto da presente execução.", "Hipoteca (R.4)", "alta"),

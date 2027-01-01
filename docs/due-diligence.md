@@ -203,6 +203,39 @@ Regras:
   "fazenda") ou que a fórmula qualifique o gravame: a hipoteca descrita só pelo nome de outro credor aparece sem
   a marca e gera `penhoras_multiplas`. "Conversão em penhora do arresto" conta como a penhora, não como arresto
   de outro credor.
+- **De quem é cada gravame.** A matrícula não diz qual penhora é a do leilão. Por isso o motor entrega a cada
+  leitura o que já sabe do leilão: o número do processo (o do anúncio; na falta dele, o informado no pedido; e os
+  que o edital e o laudo trazem) e o nome do exequente lido no edital. O edital é lido antes do laudo, e os dois
+  antes da matrícula e dos demais documentos; a lista de documentos sai na ordem de entrada. O nome do exequente
+  só serve para comparação: não entra em fato, trecho ou aviso. Com esse contexto:
+  - o ato da matrícula (penhora, arresto, sequestro, ação averbada) que cita o número do leilão sai marcado
+    ("Penhora (Av.5, processo N, a deste processo)") e não conta como outro credor;
+  - o ato que só cita outro número de primeiro grau gera `penhoras_multiplas` com certeza alta. Não decidem o
+    número de segundo grau, o da carta precatória, o dos embargos e o do incidente (são desdobramentos), nem o
+    número diferente quando o credor nomeado no ato é o próprio exequente (pode ser o processo de origem ou o
+    cumprimento de sentença);
+  - sem número, o credor nomeado no ato ("em favor de", "movida por", "requerida por", "a requerimento de",
+    "exequente:") que não é o exequente do leilão gera o achado como "A confirmar:", porque o crédito pode ter
+    sido cedido; se a penhora do próprio processo está identificada em outro ato, a certeza é alta;
+  - arresto e sequestro sem marca do processo geram "A confirmar:"; com número de outro processo, certeza alta;
+  - no edital, no laudo e no texto do anúncio valem as mesmas regras, e também: o ramo dito junto do gravame
+    ("penhora trabalhista", "penhora em execução fiscal") quando o processo do leilão não é daquele ramo (o ramo
+    só decide com o processo, a vara, a natureza ou o exequente do leilão conhecidos); "outro processo", "outro
+    juízo" e "outro credor" junto da constrição; "há ainda penhora" e "consta também penhora" (a confirmar, ou
+    alta com a penhora do processo identificada); "duas penhoras" ou "2 penhoras" afirmadas sobre um imóvel só
+    (alta) e "constam penhoras" sem quantidade (a confirmar), salvo quando a frase trata de vários bens;
+  - a penhora dita pelo verbo ("o imóvel foi também penhorado em outro processo") só entra na conta quando a
+    oração a dá a outro processo, ramo ou credor: "imóvel penhorado" sozinho repete o que o edital já diz do bem;
+  - o protesto contra alienação de bens entra em `fatos.onus` ("Protesto contra alienação de bens (Av.3)") e gera
+    o achado como "A confirmar:";
+  - o ato que abre o item seguinte de uma lista ("penhora em favor de X, Av.7 - penhora destes autos") não é
+    atribuído à menção anterior; a penhora que o texto dá a outro credor fica em `fatos.onus` ainda que sem ato;
+  - a releitura do texto do anúncio com esse contexto gera `penhoras_multiplas` mesmo quando o coletor não marcou
+    o sinal (o coletor só marca três ou mais penhoras, hipoteca ou outros credores declarados).
+
+  Limites: sem o número do processo do leilão (nem no anúncio, nem no pedido, nem no edital), a única penhora da
+  matrícula continua presumida a do leilão; o nome de pessoa física só é comparado quando vem depois de uma das
+  fórmulas acima; "penhorado nestes autos e também nos autos nº X", na mesma oração, não é separado.
 - **Avaliação atualizada.** Quando o documento traz o valor original e o atualizado, `fatos.avaliacao` é o
   atualizado e `fatos.avaliacao_data` é a data da avaliação original, se o documento a informa. A data da
   atualização nunca é gravada como data da avaliação ("R$ X, atualizado até DD/MM/AAAA" não grava data); quando

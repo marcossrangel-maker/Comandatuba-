@@ -96,8 +96,18 @@ python -m garimpo relatorio --dados ../data --dias 4
 python -m garimpo dd ID --dados ../data --doc edital=edital.pdf --doc matricula=matricula.pdf
 ```
 
-O resultado da due diligence (`data/dd/ID.json`) é privado. A consulta ao DataJud precisa da chave em
-`GARIMPO_DATAJUD_CHAVE` e do site liberado na rede; `--sem-rede` não baixa documentos nem consulta nada.
+O resultado da due diligence (`data/dd/ID.json`) é privado. A consulta ao DataJud precisa do site liberado
+na rede e da chave pública do CNJ, que nunca fica no código. Há dois jeitos de entregá-la, ambos nas
+configurações do ambiente de nuvem:
+
+- segredo de rede para o site `api-publica.datajud.cnj.jus.br`, cabeçalho `Authorization`, valor
+  `APIKey <chave>`, com a variável `GARIMPO_DATAJUD_CHAVE` valendo `segredo-de-rede` (um marcador, não
+  uma chave): o pedido sai com o marcador e a rede do ambiente põe a chave no lugar;
+- ou a própria chave na variável de ambiente `GARIMPO_DATAJUD_CHAVE`.
+
+Sem nenhum dos dois, a análise diz "chave do DataJud não configurada" e segue sem a consulta. Com o
+marcador e sem o segredo salvo, diz que o DataJud recusou o acesso. `--sem-rede` não baixa documentos nem
+consulta nada.
 
 Para levar uma coleta local ao banco sem a rotina: `tools/plano_banco.py` (`restaurar`, `folhas`, `plano`).
 Para o resumo do widget a partir de um relatório: `tools/dados_widget.py --documento`.

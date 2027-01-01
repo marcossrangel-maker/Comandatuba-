@@ -147,6 +147,18 @@ def test_chave_vem_do_parametro_ou_do_ambiente_e_nunca_do_codigo(monkeypatch):
     assert c.feita and cliente.chamadas[0]["headers"]["Authorization"] == "APIKey do-ambiente"
 
 
+@pytest.mark.parametrize("status", [401, 403])
+def test_chave_guardada_como_segredo_de_rede_sai_so_o_marcador(monkeypatch, status):
+    monkeypatch.setenv(datajud.VARIAVEL_DA_CHAVE, datajud.CHAVE_PELA_REDE)
+    c, cliente = consultar(resposta(fonte()), chave=None)
+    assert c.feita and c.localizado
+    assert cliente.chamadas[0]["headers"]["Authorization"] == f"APIKey {datajud.CHAVE_PELA_REDE}"
+    # Sem o segredo salvo no ambiente, o marcador chega ao DataJud e é recusado: o motivo diz o que falta.
+    c, cliente = consultar(ErroDeRede("u", status, "http"), chave=None)
+    assert not c.feita and "segredo de rede" in c.motivo and str(status) in c.motivo
+    assert len(cliente.chamadas) == 1
+
+
 @pytest.mark.parametrize("numero, motivo", [
     (None, "sem número"),
     ("", "sem número"),

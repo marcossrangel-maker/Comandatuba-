@@ -1748,7 +1748,7 @@ CHECKLIST = [
 # municipal, que muda de cidade para cidade. "nota" é texto simples para a tela; "confirmar" diz o que o usuário precisa conferir (a tela põe o rótulo).
 CUSTOS = {
     "aviso": "Estimativa para apoiar a decisão. Os percentuais dependem do edital, da lei municipal e da tabela "
-             "de emolumentos: confira cada um antes do lance.",
+             "de emolumentos: confira cada um antes do lance ou da proposta.",
     "itens": [
         {"id": "comissao", "titulo": "Comissão do leiloeiro", "tipo": "pct_lance", "padrao": 5.0, "regra": "comissao_leiloeiro",
          "nota": "Percentual informado no edital. A regra é de 5% sobre o lance, pagos por quem arremata; no leilão "

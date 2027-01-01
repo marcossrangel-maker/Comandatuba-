@@ -448,6 +448,16 @@ export function rotuloDoEvento(imovel, praca) {
 }
 
 /**
+ * Como o app chama o teto que a pessoa se impõe: na venda direta não há lance, há proposta.
+ * @param {{modalidade?: string} | string | null | undefined} imovelOuModalidade
+ * @returns {{rotulo: string, nome: string}} "Meu lance máximo" e "lance máximo"; na venda direta, "Meu valor máximo" e "valor máximo"
+ */
+export function nomeDoLimite(imovelOuModalidade) {
+  const modalidade = typeof imovelOuModalidade === "string" ? imovelOuModalidade : imovelOuModalidade?.modalidade;
+  return modalidade === "venda_direta" ? { rotulo: "Meu valor máximo", nome: "valor máximo" } : { rotulo: "Meu lance máximo", nome: "lance máximo" };
+}
+
+/**
  * O que a data do evento significa: na venda direta é um prazo informado no anúncio, não um leilão marcado.
  * @returns {string} "Prazo informado no anúncio", "Data da licitação" ou "Data do leilão"
  */

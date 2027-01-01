@@ -6,7 +6,7 @@ import { html, useRef, useState } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { basePara, notaDoCusto, notaDoRamo, textoParaVenda, usarRegras } from "../../nucleo/regras.js";
 import { ramoDe, situacao } from "../../dominio/imovel.js";
-import { juntarValores, moeda, ORIGEM_INFORMADA, plural, precoPorArea, rotuloRamo } from "../../dominio/formato.js";
+import { juntarValores, moeda, nomeDoLimite, ORIGEM_INFORMADA, plural, precoPorArea, rotuloRamo } from "../../dominio/formato.js";
 import { calcularCustos, lanceParaTotal, simularParcelamento } from "../../dominio/custos.js";
 import { EtiquetaConfirmar } from "../../ui/Referencias.js";
 import { Botao, BotaoIcone } from "../../ui/Botao.js";
@@ -220,7 +220,7 @@ function LimiteGuardado({ imovel, item, existe, definirPreencher, ajuda }) {
   });
   definirPreencher.current = limite.mudar;
   const dizer = { salvando: "Salvando", salvo: "Salvo no catálogo", erro: "Não foi salvo. Saia do campo para tentar de novo." };
-  return html`<${CampoDoLimite} valor=${limite.valor} aoMudar=${limite.mudar} onBlur=${limite.salvar} ajuda=${ajuda(limite.valor)} />
+  return html`<${CampoDoLimite} imovel=${imovel} valor=${limite.valor} aoMudar=${limite.mudar} onBlur=${limite.salvar} ajuda=${ajuda(limite.valor)} />
     <p class="texto-apoio detalhe-custos-salvo" role="status" data-teste="limite-situacao">${dizer[estado] ?? ""}</p>`;
 }
 
@@ -229,7 +229,7 @@ function LimiteSolto({ imovel, definirPreencher, ajuda }) {
   const estado = usarEstado();
   const limite = usarRascunho(chaveDoLimite(imovel.id), null);
   definirPreencher.current = limite.mudar;
-  return html`<${CampoDoLimite} valor=${limite.valor} aoMudar=${limite.mudar} ajuda=${ajuda(limite.valor)} />
+  return html`<${CampoDoLimite} imovel=${imovel} valor=${limite.valor} aoMudar=${limite.mudar} ajuda=${ajuda(limite.valor)} />
     ${limite.valor !== null
       ? html`<${Botao} variante="secundario" icone="coracao" onClick=${() => alternarAcompanhamento(estado, imovel)} data-teste="limite-acompanhar">
           Acompanhar e guardar o limite
@@ -237,8 +237,8 @@ function LimiteSolto({ imovel, definirPreencher, ajuda }) {
       : html`<p class="texto-apoio">Para guardar o limite, o imóvel passa a ser acompanhado no catálogo.</p>`}`;
 }
 
-function CampoDoLimite({ valor, aoMudar, onBlur, ajuda }) {
-  return html`<${Campo} id=${ID_DO_LIMITE} rotulo="Meu lance máximo" tipo="dinheiro" valor=${valor} aoMudar=${aoMudar} onBlur=${onBlur} ajuda=${ajuda} data-teste="limite" />`;
+function CampoDoLimite({ imovel, valor, aoMudar, onBlur, ajuda }) {
+  return html`<${Campo} id=${ID_DO_LIMITE} rotulo=${nomeDoLimite(imovel).rotulo} tipo="dinheiro" valor=${valor} aoMudar=${aoMudar} onBlur=${onBlur} ajuda=${ajuda} data-teste="limite" />`;
 }
 
 function Limite({ imovel, minimo, conta, parcial }) {
@@ -273,12 +273,12 @@ function Limite({ imovel, minimo, conta, parcial }) {
       ? html`<div class="detalhe-custos-resposta" role="status" data-teste="lance-para-total">
           ${maximo
             ? html`<p>
-                  Para pagar no máximo ${moeda(desejado.valor)} no total, o lance máximo é <strong>${moeda(maximo)}</strong>.${minimo !== null && maximo < minimo
+                  Para pagar no máximo ${moeda(desejado.valor)} no total, o ${nomeDoLimite(imovel).nome} é <strong>${moeda(maximo)}</strong>.${minimo !== null && maximo < minimo
                     ? ` Fica abaixo do ${rotuloDoLance(imovel).toLowerCase()}, de ${moeda(minimo)}.`
                     : ""}
                 </p>
                 <${Botao} variante="secundario" tamanho="pequeno" onClick=${() => preencher.current?.(maximo)} data-teste="usar-calculado">Usar como meu limite<//>`
-            : html`<p>Os custos com valor fixo já passam desse total. Não sobra nada para o lance.</p>`}
+            : html`<p>Os custos com valor fixo já passam desse total. Não sobra nada para ${imovel.modalidade === "venda_direta" ? "a proposta" : "o lance"}.</p>`}
         </div>`
       : null}
     ${item

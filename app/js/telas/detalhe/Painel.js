@@ -4,7 +4,7 @@
  */
 import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
-import { dataCurta, moeda, rotuloEtapa } from "../../dominio/formato.js";
+import { dataCurta, moeda, nomeDoLimite, rotuloEtapa } from "../../dominio/formato.js";
 import { datasDivergentes } from "../../ui/cartao-etiquetas.js";
 import { Icone } from "../../ui/icones.js";
 import { usarId } from "../../ui/util.js";
@@ -56,7 +56,7 @@ export function Painel({ imovel, situacao: s, prazo, agora }) {
     <ul>
       <${Linha} rotulo="Etapa" valor=${rotuloEtapa(item.etapa)} aria-haspopup="dialog" onClick=${abrir("etapa")} data-teste="painel-etapa" />
       <${Linha}
-        rotulo="Meu lance máximo"
+        rotulo=${nomeDoLimite(imovel).rotulo}
         valor=${item.lanceMax === null ? "Definir" : moeda(item.lanceMax)}
         vazio=${item.lanceMax === null}
         aria-haspopup="dialog"

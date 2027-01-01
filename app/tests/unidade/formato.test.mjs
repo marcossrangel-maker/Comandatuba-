@@ -39,6 +39,7 @@ import {
   textoConfirmar,
   separarConfirmar,
   rotuloDoEvento,
+  nomeDoLimite,
   rotuloDaData,
   rotuloRamo,
   rotuloTribunal,
@@ -297,6 +298,11 @@ test("rótulo do evento: venda direta não tem praça, e a data é um prazo", ()
   assert.equal(rotuloDaData({ modalidade: "venda_direta" }), "Prazo informado no anúncio");
   assert.equal(rotuloDaData({ modalidade: "licitacao" }), "Data da licitação");
   assert.equal(rotuloDaData({ modalidade: "judicial" }), "Data do leilão");
+  assert.deepEqual(nomeDoLimite({ modalidade: "venda_direta" }), { rotulo: "Meu valor máximo", nome: "valor máximo" });
+  assert.deepEqual(nomeDoLimite("venda_direta"), { rotulo: "Meu valor máximo", nome: "valor máximo" });
+  for (const m of [{ modalidade: "judicial" }, { modalidade: "licitacao" }, "extrajudicial", null, undefined, {}]) {
+    assert.deepEqual(nomeDoLimite(m), { rotulo: "Meu lance máximo", nome: "lance máximo" });
+  }
 });
 
 test("rótulos de ramo e tribunal", () => {

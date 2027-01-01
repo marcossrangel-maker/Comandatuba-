@@ -2,7 +2,7 @@
 import { html } from "../../lib/preact-htm.js";
 import { usarEstado } from "../../nucleo/estado.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
-import { area, dataCurta, moeda, rotuloEtapa } from "../../dominio/formato.js";
+import { area, dataCurta, moeda, nomeDoLimite, rotuloDaData, rotuloEtapa } from "../../dominio/formato.js";
 import { hrefDe } from "../../nucleo/rotas.js";
 import { Botao } from "../../ui/Botao.js";
 import { EstadoVazio } from "../../ui/EstadoVazio.js";
@@ -16,9 +16,9 @@ function ResumoGuardado({ item }) {
   const linhas = [
     ["Município", r.municipio],
     ["Área", area(r.area_ha)],
-    ["Lance mínimo", moeda(r.lance_min)],
-    ["Data do leilão", dataCurta(r.proxima_data, { comAno: true })],
-    ["Seu lance máximo", moeda(item.lance_max)],
+    [r.modalidade === "venda_direta" ? "Preço de venda" : "Lance mínimo", moeda(r.lance_min)],
+    [rotuloDaData(r), dataCurta(r.proxima_data, { comAno: true })],
+    [`Seu ${nomeDoLimite(r).nome}`, moeda(item.lance_max)],
   ].filter(([, valor]) => valor);
   const site = atributosLinkExterno(r.url);
   return html`<${Secao} titulo=${r.titulo || "Imóvel do seu catálogo"} nome="resumo-guardado">

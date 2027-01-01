@@ -8,7 +8,7 @@ import { usarEstado } from "../../nucleo/estado.js";
 import { documentoDoImovel } from "../../nucleo/reunidos.js";
 import { hrefDe } from "../../nucleo/rotas.js";
 import { atributosLinkExterno } from "../../nucleo/plataforma.js";
-import { ETAPAS, juntarValores, moeda, rotuloEtapa, rotuloModalidade, rotuloPraca, rotuloSinal } from "../../dominio/formato.js";
+import { ETAPAS, juntarValores, moeda, nomeDoLimite, rotuloEtapa, rotuloModalidade, rotuloPraca, rotuloSinal } from "../../dominio/formato.js";
 import { Botao } from "../../ui/Botao.js";
 import { Campo } from "../../ui/Campo.js";
 import { Chip } from "../../ui/Chip.js";
@@ -72,7 +72,7 @@ export function FolhaItem({ dados, aoFechar, inerte }) {
 
   const gravar = (parcial) => (existe.current ? acoes.atualizarCatalogo(item.id, parcial) : Promise.resolve({ ok: true }));
   const remover = () => {
-    if (temConteudo(item.doc)) acoes.abrirFolha("catalogo-remover", { id: item.id, titulo: item.titulo });
+    if (temConteudo(item.doc)) acoes.abrirFolha("catalogo-remover", { id: item.id, titulo: item.titulo, modalidade: item.modalidade });
     else {
       acoes.alternarCatalogo({ id: item.id });
       aoFechar();
@@ -195,7 +195,7 @@ function Formulario({ item, foco, gravar, aoMudarSituacao, regras, analise }) {
       <h3 class="titulo-secao">Limite</h3>
       <${Campo}
         id="catalogo-lance-max"
-        rotulo="Meu lance máximo"
+        rotulo=${nomeDoLimite(item).rotulo}
         tipo="dinheiro"
         valor=${lance.valor}
         aoMudar=${lance.mudar}
@@ -362,6 +362,6 @@ export function FolhaRemover({ dados, aoFechar, inerte }) {
     rodape=${html`<${Botao} variante="secundario" onClick=${aoFechar}>Cancelar<//>
       <${Botao} variante="perigo" classe="catalogo-confirmar" onClick=${confirmar} data-teste="catalogo-confirmar-remocao">Remover<//>`}
   >
-    <p>${dados?.titulo ?? "O imóvel"} sai da sua lista, com a etapa, o lance máximo, as anotações e o checklist.</p>
+    <p>${dados?.titulo ?? "O imóvel"} sai da sua lista, com a etapa, o ${nomeDoLimite(dados?.modalidade).nome}, as anotações e o checklist.</p>
   <//>`;
 }

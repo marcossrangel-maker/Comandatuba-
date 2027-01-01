@@ -7,7 +7,9 @@ segredo de justiça. Por isso "não localizado" nunca é tratado como "não exis
 
 Nada aqui lança exceção por causa de rede ou de resposta: tudo volta como :class:`Consulta`.
 A chave de acesso NÃO fica no código: vem do parâmetro ou da variável de ambiente
-``GARIMPO_DATAJUD_CHAVE``.
+``GARIMPO_DATAJUD_CHAVE``. Quando a chave está guardada como segredo de rede do ambiente, a variável
+traz só o marcador :data:`CHAVE_PELA_REDE`: o pedido sai com ele e é a rede do ambiente que põe a chave
+verdadeira no cabeçalho, sem que ela passe por este programa.
 """
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ from .extrair import mascarar_documentos
 __all__ = [
     "BASE",
     "VARIAVEL_DA_CHAVE",
+    "CHAVE_PELA_REDE",
     "Consulta",
     "consultar_processo",
     "nao_consultada",
@@ -36,6 +39,8 @@ __all__ = [
 
 BASE = "DataJud (CNJ)"
 VARIAVEL_DA_CHAVE = "GARIMPO_DATAJUD_CHAVE"
+#: Valor da variável quando a chave verdadeira é um segredo de rede do ambiente (não é chave, é só um marcador).
+CHAVE_PELA_REDE = "segredo-de-rede"
 ENDERECO = "https://api-publica.datajud.cnj.jus.br/api_publica_{alias}/_search"
 MAX_MOVIMENTOS = 12
 
@@ -332,7 +337,7 @@ def consultar_processo(
             headers={"Authorization": f"APIKey {chave}", "Content-Type": "application/json"},
         )
     except ErroDeRede as erro:
-        base.motivo = _motivo_da_falha(erro)
+        base.motivo = _motivo_da_falha(erro, pela_rede=chave == CHAVE_PELA_REDE)
         return base
     except Exception as erro:  # a consulta é acessória: nada daqui pode derrubar a análise
         base.motivo = f"falha na consulta ({type(erro).__name__})"
@@ -344,10 +349,13 @@ def consultar_processo(
                         motivo=f"resposta do DataJud em formato inesperado ({type(erro).__name__})")
 
 
-def _motivo_da_falha(erro: ErroDeRede) -> str:
+def _motivo_da_falha(erro: ErroDeRede, *, pela_rede: bool = False) -> str:
     """Motivo curto, sem endereço nem chave."""
     if erro.motivo == "bloqueio_antibot":
         return "o DataJud bloqueou o acesso automatizado"
+    if erro.status in (401, 403) and pela_rede:
+        return (f"o DataJud recusou o acesso (HTTP {erro.status}): a chave ainda não foi salva como segredo de rede "
+                "do ambiente, ou a chave salva não é mais a vigente")
     if erro.status in (401, 403):
         return f"o DataJud recusou a chave (HTTP {erro.status}): confira a chave vigente na wiki do CNJ"
     if erro.status == 429:

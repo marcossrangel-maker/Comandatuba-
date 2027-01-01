@@ -3,7 +3,7 @@
  * pelo Catálogo e por Novidades, para as duas telas dizerem a mesma coisa.
  */
 import { lanceDivergente, prazoDe } from "../../dominio/imovel.js";
-import { maiuscula, moeda, plural, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
+import { maiuscula, moeda, nomeDoLimite, plural, rotuloSinal, sinaisOrdenados } from "../../dominio/formato.js";
 import { datasDivergentes } from "../../ui/cartao-etiquetas.js";
 
 /** Leilões em até tantos dias entram no bloco "Precisa de decisão". */
@@ -42,14 +42,16 @@ export function textoDoOutroLance(outro) {
  * Pendências de um imóvel acompanhado, na ordem em que pedem decisão. Vazio quando o leilão não está aberto,
  * quando a etapa já saiu da disputa ou quando está tudo resolvido.
  * @param {{aberto: boolean, etapa?: string, lanceMax: number | null, lance: number | null,
- *          checklist: {feitos: number, total: number | null}, sinais: string[]}} dados
- * @returns {{tipo: "sem_lance" | "abaixo" | "checklist" | "alerta", texto: string}[]}
+ *          checklist: {feitos: number, total: number | null}, sinais: string[], modalidade?: string}} dados
+ * @returns {{tipo: "sem_lance" | "abaixo" | "checklist" | "alerta", texto: string, venda?: boolean}[]}
  */
-export function pendenciasDe({ aberto, etapa, lanceMax, lance, checklist, sinais }) {
+export function pendenciasDe({ aberto, etapa, lanceMax, lance, checklist, sinais, modalidade }) {
   if (!aberto || ETAPAS_FORA.includes(etapa)) return [];
   const saida = [];
-  if (lanceMax === null) saida.push({ tipo: "sem_lance", texto: "sem lance máximo" });
-  else if (lance !== null && lanceMax < lance) saida.push({ tipo: "abaixo", texto: "máximo abaixo do mínimo" });
+  // Na venda direta não há lance nem mínimo: há o valor da proposta e o preço de venda.
+  const venda = modalidade === "venda_direta" ? { venda: true } : {};
+  if (lanceMax === null) saida.push({ tipo: "sem_lance", texto: `sem ${nomeDoLimite(modalidade).nome}`, ...venda });
+  else if (lance !== null && lanceMax < lance) saida.push({ tipo: "abaixo", texto: venda.venda ? "máximo abaixo do preço" : "máximo abaixo do mínimo", ...venda });
   // Sem a lista de conferência carregada não se sabe quanto falta: nada a dizer.
   if (checklist.total !== null && checklist.feitos < checklist.total) {
     saida.push({ tipo: "checklist", texto: `checklist ${checklist.feitos} de ${checklist.total}` });
@@ -75,9 +77,9 @@ export function textoDasPendencias(pendencias, sinais = [], quantos = 2) {
  * @returns {{fazer: string, riscos: string}} "" na parte que não tem nada
  */
 export function partesDaDecisao(pendencias, sinais = [], quantos = 3) {
-  const fazer = pendencias.flatMap(({ tipo, texto }) => {
-    if (tipo === "sem_lance") return ["definir o lance máximo"];
-    if (tipo === "abaixo") return ["rever o lance máximo, abaixo do mínimo"];
+  const fazer = pendencias.flatMap(({ tipo, texto, venda }) => {
+    if (tipo === "sem_lance") return [venda ? "definir o valor máximo" : "definir o lance máximo"];
+    if (tipo === "abaixo") return [venda ? "rever o valor máximo, abaixo do preço" : "rever o lance máximo, abaixo do mínimo"];
     return tipo === "checklist" ? [`conferir o checklist (${texto.replace("checklist ", "")})`] : [];
   });
   const nomes = sinaisOrdenados(sinais).map((s) => rotuloSinal(s).curto.toLowerCase());

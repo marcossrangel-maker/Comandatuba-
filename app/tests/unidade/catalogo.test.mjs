@@ -325,6 +325,19 @@ test("pendências: o que falta, em palavras", () => {
   assert.equal(textoDasPendencias(semRegras.pendencias), "Sem lance máximo", "sem a lista não se sabe quanto falta");
 });
 
+test("pendências na venda direta: valor máximo e preço de venda, sem falar em lance", () => {
+  const venda = { modalidade: "venda_direta" };
+  const sem = um(doc("v"), imovel("v", "2027-01-02", venda), { regras: null });
+  assert.equal(textoDasPendencias(sem.pendencias), "Sem valor máximo");
+  assert.equal(partesDaDecisao(sem.pendencias).fazer, "definir o valor máximo");
+  const abaixo = um(doc("v", { lance_max: 100 }), imovel("v", "2027-01-02", venda), { regras: null });
+  assert.equal(textoDasPendencias(abaixo.pendencias), "Máximo abaixo do preço");
+  assert.equal(partesDaDecisao(abaixo.pendencias).fazer, "rever o valor máximo, abaixo do preço");
+  // No leilão nada muda, e o formato das pendências continua o mesmo.
+  const leilao = um(doc("l"), imovel("l", "2027-01-02"), { regras: null });
+  assert.deepEqual(leilao.pendencias, [{ tipo: "sem_lance", texto: "sem lance máximo" }]);
+});
+
 test("precisa de decisão: até 7 dias, do mais urgente para o menos", () => {
   const itens = montar([
     [doc("oito"), imovel("oito", "2027-01-06T09:00:00-03:00")],

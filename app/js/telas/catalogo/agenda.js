@@ -140,7 +140,7 @@ export function montarItens({ documentos, porId, dadosOk, pedidos = [], resultad
         geradoEm: resultado?.parecer ? (resultado.gerado_em ?? "sem data") : null,
       },
       checklist,
-      pendencias: pendenciasDe({ aberto: sit.status === "aberto", etapa, lanceMax, lance: sit.lance, checklist, sinais }),
+      pendencias: pendenciasDe({ aberto: sit.status === "aberto", etapa, lanceMax, lance: sit.lance, checklist, sinais, modalidade }),
     };
   });
 }

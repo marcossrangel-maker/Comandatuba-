@@ -433,7 +433,7 @@ def test_onus_da_matricula_prevalecem_e_o_resto_vira_aviso():
     edital = EDITAL_LIMPO + "Sobre o imóvel pesa usufruto vitalício em favor de terceiro, registrado na matrícula.\n"
     r = rodar(docs=[documento("edital", edital), documento("matricula", matricula)])
     conferir_contrato(r)
-    assert r["fatos"]["onus"] == ["Hipoteca (R.2)"]
+    assert r["fatos"]["onus"] == ["Hipoteca (R.2, em favor do exequente)"]  # o credor tem o nome do exequente do edital
     assert "Usufruto" in por_id(r)["divergencia_onus"]["o_que_vimos"]
     nua = por_id(r)["nua_propriedade"]
     assert nua["titulo"].startswith("A confirmar:") and "não mostra usufruto" in nua["o_que_vimos"]

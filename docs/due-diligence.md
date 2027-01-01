@@ -218,6 +218,10 @@ Regras:
     "exequente:") que não é o exequente do leilão gera o achado como "A confirmar:", porque o crédito pode ter
     sido cedido; se a penhora do próprio processo está identificada em outro ato, a certeza é alta;
   - arresto e sequestro sem marca do processo geram "A confirmar:"; com número de outro processo, certeza alta;
+  - a hipoteca cujo credor tem o nome do exequente do leilão sai marcada ("Hipoteca (R.3, em favor do exequente)")
+    e não conta como outro credor, no edital e na matrícula: é o caso do banco que executa a própria garantia. A
+    comparação é pelo nome inteiro ("Banco do Brasil" e "Banco Mercantil do Brasil" são dois); sem o exequente
+    conhecido, ou com o credor dito fora das fórmulas, a hipoteca continua gerando o achado;
   - no edital, no laudo e no texto do anúncio valem as mesmas regras, e também: o ramo dito junto do gravame
     ("penhora trabalhista", "penhora em execução fiscal") quando o processo do leilão não é daquele ramo (o ramo
     só decide com o processo, a vara, a natureza ou o exequente do leilão conhecidos); "outro processo", "outro

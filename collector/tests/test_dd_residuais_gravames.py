@@ -177,6 +177,33 @@ def test_gravame_de_outro_credor_no_edital(trecho, esperado):
     assert semaforo(r) == ("verde" if esperado is None else "amarelo")
 
 
+@pytest.mark.parametrize("onde, texto, onus, esperado", [
+    # o banco que executa a própria hipoteca não é outro credor
+    ("edital", "Ônus: R.3 - HIPOTECA em favor do Banco Exemplo S.A.", ["Hipoteca (R.3, em favor do exequente)"], None),
+    ("edital", "Ônus: R.3 - HIPOTECA em favor do Banco Exemplo S.A.; Av.5 - PENHORA exequenda.",
+     ["Hipoteca (R.3, em favor do exequente)", "Penhora (Av.5, a deste processo)"], None),
+    ("matricula", "R.3 - HIPOTECA em favor de Banco Exemplo S.A., para garantia de cédula rural.",
+     ["Hipoteca (R.3, em favor do exequente)"], None),
+    ("matricula", "R.3 - HIPOTECA CEDULAR de primeiro grau. Credor: BANCO EXEMPLO S/A. Devedor: Fulano Ficticio Pereira.",
+     ["Hipoteca (R.3, em favor do exequente)"], None),
+    # a de outro banco continua sendo de outro credor
+    ("edital", "Ônus: R.3 - HIPOTECA em favor de Banco Outro S.A.", ["Hipoteca (R.3)"], "alta"),
+    ("matricula", "R.3 - HIPOTECA em favor de Banco Outro S.A.", ["Hipoteca (R.3)"], "alta"),
+    ("matricula", "R.3 - HIPOTECA CEDULAR. Credor: Banco Exemplar do Interior S.A. Devedor: Fulano Ficticio Pereira.", ["Hipoteca (R.3)"], "alta"),
+    # sem o credor dito por uma das fórmulas, a hipoteca continua sem dono
+    ("matricula", "R.3 - HIPOTECA do imóvel, conforme cédula rural.", ["Hipoteca (R.3)"], "alta"),
+])
+def test_hipoteca_do_proprio_exequente_nao_e_outro_credor(onde, texto, onus, esperado):
+    r = analise(**{onde: texto})
+    assert r["fatos"]["onus"] == onus
+    assert outros_credores(r) == esperado and semaforo(r) == ("verde" if esperado is None else "amarelo")
+
+
+def test_hipoteca_sem_exequente_conhecido_continua_sendo_de_outro_credor():
+    r = analise(matricula="R.3 - HIPOTECA em favor de Banco Exemplo S.A.", so_matricula=True, im=imovel(processo=PROCESSO))
+    assert r["fatos"]["onus"] == ["Hipoteca (R.3)"] and outros_credores(r) == "alta"
+
+
 def test_o_ato_seguinte_nao_e_tomado_como_o_da_penhora_anterior():
     r = analise(edital="Ônus: penhora destes autos, Av.3 - protesto contra alienação de bens.")
     assert r["fatos"]["onus"] == ["Penhora (a deste processo)", "Protesto contra alienação de bens (Av.3)"]

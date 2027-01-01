@@ -140,10 +140,11 @@ def test_judicial_com_fracao_ideal_e_ocupacao():
         {"n": 1, "inicio": "2027-03-01T14:00:00-03:00", "data": "2027-03-04T14:00:00-03:00"},
         {"n": 2, "data": "2027-03-25T14:00:00-03:00"},
     ]
-    assert f["onus"] == ["Hipoteca (R.5)", "Penhora (R.7, a deste processo)", "Indisponibilidade (Av.8)"]
+    # a hipoteca é do banco que executa: o nome do credor é o do exequente
+    assert f["onus"] == ["Hipoteca (R.5, em favor do exequente)", "Penhora (R.7, a deste processo)", "Indisponibilidade (Av.8)"]
     assert "sub-rogam" in f["debitos"]
-    # a hipoteca acende "outros credores"; a indisponibilidade tem sinal próprio
-    assert ex.sinais == {"fracao_ideal", "ocupado", "penhoras_multiplas", "indisponibilidade"}
+    # hipoteca e penhora são do próprio exequente: não há "outros credores"; a indisponibilidade tem sinal próprio
+    assert ex.sinais == {"fracao_ideal", "ocupado", "indisponibilidade"}
     assert set(ex.certeza_sinais.values()) == {"alta"}
     assert "indisponibilidade" in ex.evidencias_sinais["indisponibilidade"][0].trecho.lower()
     assert "Parte ideal correspondente a 50%" in ex.evidencias_sinais["fracao_ideal"][0].trecho

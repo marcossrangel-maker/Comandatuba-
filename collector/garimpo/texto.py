@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable, Optional
 
+from . import piso as _piso
 from .modelo import BRT
 
 __all__ = [
@@ -2780,10 +2781,10 @@ _RE_MENCAO_REPETIDA = re.compile(rf"\s*(?:[,;|]|\s[-\u2013]\s)\s*(?=(?:[oa]s?\s+
 # está ocupado?", "Posso visitar imóvel ocupado?"
 _RE_PEDE_INFORMACAO = re.compile(r"\b(?:informe[m]?|informar|diga[m]?|dizer|esclare[cs]\w+|respond\w+|queira[m]?|verifique[m]?|verificar|constatar|apur(?:ar|e)|indi(?:que|car)|saber|descrev\w+|favor|quesitos?)\b")
 _RE_PODE_INFORMAR = re.compile(r"\b(?:sabe[m]?|pode[m]?|poderia[m]?|consegue[m]?|tem\s+como|ha\s+como|da\s+para|(?:e|foi)\s+possivel|consegui\w+|pude|pudemos|entrou)\b")
-_RE_SOB_SE = re.compile(r"(?<![-\w])(?:se(?!\s+(?:encontra|acha|mante|mant)\w*(?![-\w]))|caso|quando|enquanto|sempre\s+que|ainda\s+que|mesmo\s+que|mesmo|na\s+hipotese|em\s+caso|havendo|(?<!vem )(?<!vinha )(?<!esta )(?<!estava )sendo|estando)\b")
+_RE_SOB_SE = re.compile(r"(?<![-\w])(?:se(?!\s+(?:encontra|acha|mante|mant)\w*(?![-\w]))|caso|quando(?!\s+d[aeo]s?\b)|enquanto|sempre\s+que|ainda\s+que|mesmo\s+que|mesmo(?!\s+(?:apos|depois|antes|durante|diante|com|sem)\b)|na\s+hipotese|em\s+caso|havendo|(?<!vem )(?<!vinha )(?<!esta )(?<!estava )sendo|estando)\b")
 _RE_SUPOE = re.compile(r"\b(?:estiver(?:em)?|houver(?:em)?|for(?:em)?|encontrar(?:em)?(?:-se)?|achar(?:em)?(?:-se)?)\b")
 _RE_PERGUNTA_QUE = re.compile(r"(?P<principal>[^,;]*?)(?<!\w)(?<!\bem\s)(?<!\bdesde\s)(?<!\bpor\s)(?<!\bpara\s)que\s+[^,;]*$")
-_RE_PERGUNTA_ALHEIA = re.compile(r"^\W*(?:\w+\s*[.):-]+\s*)?(?:e\s+)?(?:eu\s+)?(?:posso|podemos|pode(?:-se|m)?|poder(?:ei|ia|emos)|consigo|devo|preciso|quero|e\s+(?:possivel|permitid[oa]|seguro|melhor)|vale|compensa|da\s+para|aceita[m]?|permite[m]?|financia[m]?|por\s+que|quanto|como\s+(?:faco|faz|posso|podemos|funciona|proced\w+))\b")
+_RE_PERGUNTA_ALHEIA = re.compile(r"^\W*(?:\w+\s*[.):-]+\s*)?(?:e\s+)?(?:eu\s+)?(?:posso|podemos|pode(?:-se|m)?|poder(?:ei|ia|emos)|consigo|devo|preciso|quero|e\s+(?:possivel|permitid[oa]|seguro|melhor)|vale|compensa|da\s+para|aceita[m]?|permite[m]?|financia[m]?|por\s+que|quanto(?!\s+a[os]?\b)|como\s+(?:faco|faz|posso|podemos|funciona|proced\w+))\b")
 _ESTADO_NA_PERGUNTA = (r"(?:esta|estao|estava[m]?|encontra[m]?-se|encontrava[m]?-se|se\s+encontra\w*|acha[m]?-se|achava[m]?-se|e|sao|ha|havia|existe[m]?|foi|foram|permanec\w+|continu\w+|segue[m]?|ficou|ficaram|"
                        r"trata(?:-se)?(?:\s+d[eo])?)")
 # "Recebo desconto em imóvel ocupado?", "O leiloeiro desocupa imóvel ocupado?": "imóvel ocupado" é o complemento de outra pergunta
@@ -3654,6 +3655,10 @@ _RE_NAO_FICOU_VAZIO = re.compile(
     r"(?:permanec|encontr|ach(?:ou|amos|aram|ei|ad)|entreg(?:ou|ue|aram|amos|uei|a\b|am\b)|devolv|deix(?:ou|aram|amos|ad)|mant[eié]|continu|restitu|constat|verific|receb|segu(?:e|iu)|conserv|localiz|viu|vimos|vist[oa]|torn|comprov|confirm|atest|certific|apresent)\w*(?:-se)?"
     rf"(?:\s+(?:[oa]s?|uma?|est[ea]s?|ess[ea]s?|seu|sua|mais|ainda|como|estar|ser|estando|sendo|que|esta|estava|estivesse|esteja|encontra|encontrava|se|inteiramente|\w+mente|{_REFERIDO_BEM}{_BENS}|{_CASA}))*\s+$")
 
+_RE_SO_UM_TRECHO = re.compile(
+    rf"\b(?:(?:parte|porcao|metade|trecho|ala)\s+(?:frontal|superior|inferior|lateral|central|maior|menor|restante|d[aeo]s?\s+(?:frente|fundos?|tras|cima|baixo|{_REFERIDO_BEM}{_BENS}))|"
+    rf"(?:pavimento|andar|piso)\s+(?:superior|inferior|terreo|de\s+(?:cima|baixo)))\s+(?:(?!\b(?:e|mas)\b)[^.,;:]){{0,30}}$")
+
 
 def _vazio_que_nao_vale(termo: str, antes: str, depois: str) -> Optional[str]:
     """O "desocupado" que não é a situação de hoje: o estado que a frase dá, "" se não diz nada, ``None`` se afirma que está vazio."""
@@ -3713,6 +3718,11 @@ def _vazio_que_nao_vale(termo: str, antes: str, depois: str) -> Optional[str]:
     entrega = re.search(rf"\bentrega\s+d[oa]s?\s+{_BENS}\s+$", antes)
     if entrega:  # "não há entrega do imóvel desocupado"
         return "a confirmar" if re.search(r"\b(?:nao|sem)\b[^,;:]{0,40}$", antes[:entrega.start()]) and not _sob_condicao(antes) else ""
+    geral = _RE_IMOVEIS_EM_GERAL.search(antes)
+    if geral and geral.group("de") and not _RE_ESTES_IMOVEIS.search(antes) and not re.search(r"\btratam?-se\s+$", antes[:geral.start("de")]):
+        return ""  # "Visitas somente em imóveis desocupados": o plural regido é a regra, não o estado deste imóvel
+    if _RE_SO_UM_TRECHO.search(antes):
+        return ""  # "A parte frontal está desocupada", "Parte do imóvel está desocupada": vazio está só o trecho
     parte = _RE_PARTE_COMO_SUJEITO.match(antes)
     if parte and not re.search(rf"\b{_BENS}\b[^.;]{{0,40}}\be\s+(?:[oa]s?\s+)?$", parte.group("antes")):
         return ""
@@ -3745,6 +3755,12 @@ _RE_O_MORADOR_A_SEGUIR = re.compile(
     r"\b(?:[oa]|uma?|seu|sua)\s+(?:atual\s+)?(?:morador[a]?|ocupante|inquilin[oa]|caseir[oa]|arrendatari[oa]|posseir[oa])\b(?!\s+(?:devera|tera|sera|vizinh|anterior))|"
     r"\b(?:[oa]s|seus|suas|dois|duas|tres)\s+(?:moradores|ocupantes|inquilin[oa]s|posseir[oa]s|famili[a]s)\s+(?:nao\s+|ali\s+)?(?:sao\b|estao\b|estavam\b|aleg|inform|resid|mora|vive|pagam|\w+ram\b)")
 
+# o uso em curso dito na frase seguinte: "ocupado por um galpão. Ali funciona uma oficina", "A empresa funciona no local"
+_LA = r"(?:ali|la|no\s+local|nel[ea]s?|nest[ea]s?|ness[ea]s?|n[oa]\s+mesm[oa]|(?:em\s+uma|numa|em\s+um|num)\s+del[ea]s|n[oa]s?\s+(?:imovel|galpao|galpoes|casas?|predio|terreno|area|barracao))"
+_USA = r"(?:funciona[m]?|opera[m]?|atua[m]?|trabalha[m]?|explora[m]?|exerce[m]?|mante[m]?|esta[o]?\s+instalad\w+|encontra[m]?-se\s+instalad\w+|instalou-se|instalaram-se)"
+_RE_O_USO_A_SEGUIR = re.compile(
+    rf"\b{_LA}\b[^.;!?]{{0,60}}?\b{_USA}\b|\b{_USA}\s+(?:\w+\s+){{0,3}}?{_LA}\b|\bpaga[m]?\s+(?:o\s+)?alugu\w+|\balugu\w+\s+(?:e\s+)?pag[oa]\b")
+
 
 def _ocupado_que_nao_vale(termo: str, antes: str, depois: str, original: str = "", seguinte: str = "") -> Optional[str]:
     """O "ocupado" que não é a situação de hoje deste imóvel: "a confirmar", "" se não diz nada, ``None`` se afirma.
@@ -3756,7 +3772,8 @@ def _ocupado_que_nao_vale(termo: str, antes: str, depois: str, original: str = "
         if re.search(r"\bareas?\s+(?:(?:total|util|efetivamente|atualmente|construida\s+e)\s+)?$", antes) and _RE_MEDIDA_DA_AREA.match(depois) and not _diz_quem_ocupa_a_area(depois, original):
             return ""  # "Área ocupada: 12 ha"
         if _por_construcao(depois, original):
-            return "duvidoso" if _RE_O_MORADOR_A_SEGUIR.search(seguinte) else ""  # "ocupado por uma casa. O morador não quis se identificar"
+            # "ocupado por uma casa. O morador não quis se identificar", "ocupado por um galpão. Ali funciona uma oficina"
+            return "duvidoso" if _RE_O_MORADOR_A_SEGUIR.search(seguinte) or _RE_O_USO_A_SEGUIR.search(seguinte[:240]) else ""
         if re.search(r"\bnao\s+(?:se\s+)?(?:esta|estava|encontra(?:-se)?|encontrava(?:-se)?|acha(?:-se)?)\s+(?:\w+mente\s+)?$", antes):
             # "não está ocupado irregularmente", "não está ocupado pelo executado": nega-se o modo ou a pessoa
             if _RE_NEGA_O_MODO.match(depois) and not re.match(r"\s+(?:desde|ha|apenas|somente|so|exclusivamente|unicamente|(?:por|pel[oa]s?)\s+(?:ninguem|qualquer|quem))\b", depois):
@@ -3892,6 +3909,10 @@ def _apagar_trechos(n: str, trechos: Iterable[tuple[int, int]]) -> str:
 
 # "O atual ocupante é o caseiro"
 _RE_ATUAL_OCUPANTE_E = re.compile(rf"\b(?:atua(?:l|is)\s+(?:ocupante|morador)\w*|(?:ocupante|morador)\w*\s+atua(?:l|is))\s+(?:d[oa]s?\s+{_REFERIDO_BEM}{_BENS}\s+)?(?:e|sao)\s+(?:[oa]s?\s+|uma?\s+)?(?:\w+\s+)?{_ALGUEM}(?![^.;]{{0,20}}\?)")
+# "O ocupante é o executado.", "Os ocupantes são parentes do executado.": sem o acento, "e" também é a conjunção; por isso a frase tem de acabar ali
+_RE_O_OCUPANTE_E = re.compile(
+    rf"(?:^|(?<=[.;:!?\n]))\s*(?:[oa]\s+(?:ocupante|morador[a]?)\s+(?:d[oa]s?\s+{_REFERIDO_BEM}{_BENS}\s+)?e\s+(?:[oa]s?\s+|uma?\s+)?(?:\w+\s+)?{_ALGUEM}(?:\s+d[oa]s?\s+{_ALGUEM})?"
+    rf"(?:\s+e\s+(?:su?[ae]s?|seus?)\s+\w+)?\s*(?:[.;!]|$)|[oa]s\s+(?:ocupantes|morador[ae]s)\s+(?:d[oa]s?\s+{_REFERIDO_BEM}{_BENS}\s+)?sao\s+(?:[oa]s?\s+|uma?\s+)?(?:\w+\s+)?{_ALGUEM})")
 _RE_DESOCUPOU_PERGUNTADO = re.compile(rf"\b(?:{_TERCEIRO}|{_DO_DONO})\b[^.;?!]{{0,60}}?\s{_SAIU}[^.;?!]{{0,40}}\?")
 
 
@@ -3936,7 +3957,7 @@ def _afirmacoes_avulsas(n: str) -> list[tuple[int, str]]:
     for m in re.finditer(rf"\b{_BENS}\s+(?:se\s+)?(?:esta|encontra(?:-se)?|acha(?:-se)?)\s+(?:\w+mente\s+)?livre(?:\s+e\s+desimpedid[oa])?\s*\?", n):
         if not _sob_condicao(antes(m.start())) and resposta_da_pergunta(n, m.end() - 1) == "nao" and not _nao_abre_outra_oracao_simples(n, m.end()):
             achados.append((m.start(), "a confirmar"))  # "O imóvel está livre? Não": de gente ou de ônus, não se sabe
-    for m in _RE_ATUAL_OCUPANTE_E.finditer(n):
+    for m in (*_RE_ATUAL_OCUPANTE_E.finditer(n), *_RE_O_OCUPANTE_E.finditer(n)):
         if not _sob_condicao(antes(m.start())) and not _sujeito_ao_lado(antes(m.start())):
             achados.append((m.start(), "ocupado"))
     for m in _RE_E_O_CASO_DESTE.finditer(n):
@@ -4148,6 +4169,15 @@ TIRA_A_BASE_DO_VAZIO = ("entrega negada", "em duvida")
 
 def detectar_ocupacao(texto: Any) -> Optional[str]:
     """Diz se o texto declara o imóvel "ocupado" ou "desocupado" (``None`` se não declara).
+
+    É a leitura de :func:`ocupacao_lida` depois do piso de segurança (``garimpo.piso``): "ocupado" vale se esta
+    leitura ou a anterior o afirmam; "desocupado", só se as duas concordam.
+    """
+    return _piso.ocupacao_do_anuncio(ocupacao_lida(texto), texto)
+
+
+def ocupacao_lida(texto: Any) -> Optional[str]:
+    """A leitura deste módulo, sem o piso: "ocupado", "desocupado" ou ``None``.
 
     Entende negações ("não se encontra ocupado" é desocupado) e ignora frases condicionais
     ("caso o imóvel esteja ocupado...") e o que fala do vizinho, do bairro ou do uso do solo. Quando há

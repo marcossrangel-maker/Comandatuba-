@@ -26,6 +26,10 @@ a tela do app.
    jurisprudência podem ter mudado.
 6. A análise é apoio à decisão de quem vai dar o lance. Não substitui a leitura do edital, da matrícula
    atualizada e dos autos.
+7. **Piso de segurança.** Cada texto (anúncio, edital, matrícula, laudo) é lido duas vezes: pela leitura atual e
+   por uma cópia congelada da leitura anterior. Risco vale pela união das duas leituras; fato favorável só vale
+   quando as duas concordam. Uma correção da leitura pode acrescentar cautela, mas não consegue esconder um risco
+   que a leitura anterior acusava (regra completa na seção 4, "Piso de segurança").
 
 ## 2. Níveis
 
@@ -303,6 +307,194 @@ Regras:
   matrícula num arquivo só, e o ato que transporta vários ônus, registram só parte dos itens em `fatos.onus` (o
   sinal aparece do mesmo jeito); "penhorado nestes autos e também nos autos nº X", na mesma oração, não é
   separado.
+- **Gravames: regras da terceira verificação.** Valem para a matrícula, o edital, o laudo e o anúncio relido, e
+  somam-se às dos itens "Ônus" e "De quem é cada gravame". Foram escritas depois de uma revisão independente da
+  leitura, com comparação caso a caso contra a leitura anterior; sobre elas vale o piso de segurança (item próprio,
+  adiante).
+  - **Hipoteca pelo adjetivo.** Cédula rural hipotecária, cédula pignoratícia e hipotecária, garantia hipotecária e
+    ônus hipotecário contam como hipoteca. A cédula só pignoratícia não conta, nem a garantia do lance parcelado ou do
+    financiamento oferecido ao comprador.
+  - **Certidão do juízo e custas.** "Conforme certidão expedida pela 3ª Vara..." é o título do ato, e o que vem depois
+    é lido. O ato só termina no fecho da certidão do cartório ("Certifico que...", "O referido é verdade..."). Custas
+    e selo no meio do ato não o encerram.
+  - **Cancelamento.** O gravame só sai da lista quando o texto afirma, no passado e sobre aquele ato, que ele foi
+    cancelado, baixado, levantado, desconstituído, revogado ou declarado sem efeito, e a decisão está de pé. Não
+    cancelam:
+    - o pedido, a ação, os embargos, o recurso, a exigência e o mandado devolvido;
+    - a negativa ("não foi declarada insubsistente");
+    - a decisão de cancelamento reformada, revogada, suspensa ou anulada, a provisória (liminar, tutela) e a que tem
+      recurso pendente;
+    - a promessa e a providência a cargo de alguém;
+    - o cancelamento parcial ou só sobre uma fração. O cancelamento "sobre a parte ideal" só vale para o gravame que
+      recaía na mesma parte;
+    - a revogação de outra coisa (depositário, suspensão, expressão retificada);
+    - o ato citado porque permanece ou porque a credora anuiu.
+
+    A ligação se faz, nesta ordem, pelo ato citado, pelo número do processo, pelo credor e pelo tipo, quando há um só
+    gravame dele. Sem ligação segura, o gravame continua na lista, com aviso. O ato posterior que desfaz o
+    cancelamento, inclusive o que cancela o ato de cancelamento, devolve o gravame.
+  - **Quitação.** "Hipoteca quitada" e "quitada e baixada" tiram o gravame. Se o texto diz que a baixa falta
+    ("quitada, pendente de baixa", "mas não baixada"), que a quitação é parcial ou que é só alegada por alguém, o
+    gravame fica e sai ao menos "A confirmar:".
+  - **Pergunta e campo.** A resposta vale para o campo mais próximo, e o "não" vale para o que se perguntou:
+    - "Existe hipoteca? Não.", "Resposta do perito: não" e "Outras penhoras: não há" negam o gravame.
+    - "As hipotecas foram quitadas? Não.", "O imóvel está livre de hipoteca? Não." e "O usufruto foi extinto? Não." o
+      afirmam.
+    - O campo só nega com "não" seguido do fim, de "há", de "consta" ou de verbo de localização ("não localizado").
+      "Não averbada", "não paga", "não cumprido" e "não cancelada" falam do que existe e não negam.
+    - Quem não soube dizer, não teve acesso ou respondeu "Prejudicado" não nega: sai "A confirmar:". Se a pergunta era
+      sobre a baixa, o gravame fica.
+    - "Prejudicado" só cala quando o motivo dito é não haver o gravame ou quando a pergunta depende da anterior ("Em
+      caso positivo, qual?").
+  - **Rol com um rótulo só.** Em "Penhoras: Av.5 - Proc. A; Av.6 - Proc. B", cada item é uma penhora, julgada pelo que
+    ele mesmo diz, com os itens na mesma linha, em linhas separadas ou juntos na linha de baixo do título. Em "R.3,
+    R.4 e R.5 em favor do Banco X", o credor vale para os três.
+  - **"Destes autos" como comparação.** Em "penhora anterior à deste processo", "além da destes autos" ou "a deste
+    processo e a da Av.6", a outra penhora não é marcada como a do processo e sai ao menos "A confirmar:". "Não consta
+    outra além da destes autos" não gera achado.
+  - **Credor nomeado.** "Credor hipotecário: Banco X, R.3" afirma a hipoteca; só com o nome, sem ato, sai "A
+    confirmar:". O nome de banco, cooperativa ou ente público colado ao ato ("Penhora: Av.6, Cooperativa X") vale como
+    credor e sai "A confirmar:" quando não é o exequente. A intimação genérica dos credores continua sendo praxe.
+  - **Ações averbadas.** Premonitória, execução, cumprimento de sentença e ação de cobrança que dão título ao ato
+    contam como averbação de ação. A premonitória do próprio exequente não é de outro credor. Ação reipersecutória,
+    real, anulatória ou civil pública sai no máximo "A confirmar:". Execução de desmembramento, de obra ou de plano, e
+    ação de retificação ou partilha já cumprida, não contam.
+  - **Nome do credor.** A letra ou o número que fecha o nome distingue ("Bloco A" e "Bloco B"). A forma societária não
+    distingue (S.A., SA, Sociedade Anônima; Ltda., Limitada).
+  - **Ato que só altera.** Aditivo, retificação, prorrogação, ampliação e troca de depositário seguem o gravame que
+    alteram, salvo se trouxerem outro processo, outro credor ou gravame novo. Cessão, sub-rogação, transferência ou
+    troca de credor deixa o gravame "A confirmar:", quer o crédito passe do exequente a outro, quer de outro ao
+    exequente, e o gravame deixa de ser mostrado como do exequente.
+
+  Limites, que já eram assim na leitura anterior e que o piso de segurança não alcança. Não são lidos, e por isso
+  podem esconder gravame: a menção presa por vírgula a uma negação de outra coisa ("Sem ocupantes, hipoteca do R.3 em
+  favor do Banco Outro S.A.", "O executado não possui outros bens, indisponibilidade averbada na Av.7."); "Não foram
+  localizados documentos da hipoteca do R.3"; o nome de outro banco que contém o do exequente ("Banco Exemplo de
+  Investimento S.A."), tomado pelo exequente; o ato que cita primeiro o processo do leilão e só depois o da própria
+  penhora; o exequente pessoa física com letra solta no nome; "Ofício Cível de Campinas" sem a palavra vara; a cessão
+  narrada dentro do registro da hipoteca com o exequente como devedor. A penhora do próprio exequente em outro
+  processo e o arrolamento de bens sozinho não geram achado. Alarmes a mais: "Aceita financiamento bancário com
+  hipoteca do imóvel."; "Penhora: não averbada (processo X)", com certeza alta; a hipoteca cancelada "conforme recibo
+  parcial e final", que fica na lista pela palavra "parcial"; a hipoteca cancelada por liminar, que aparece afirmada
+  porque existe até a decisão final. Numeração fora do padrão do CNJ sai "A confirmar:". Duas hipotecas do mesmo
+  credor e um cancelamento que não diz qual: as duas ficam, com aviso. Texto artificial de 100 mil caracteres só com
+  cancelamentos, ou em tabela sem pontuação, leva de 10 a 15 segundos.
+
+  Limites que a segunda revisão independente achou na leitura atual e que o piso de segurança cobre. Nestes casos a
+  leitura atual, sozinha, deixa de listar o gravame, e é a leitura anterior que o devolve como "a confirmar" (os
+  exemplos estão em `tests/piso_divergencias.json`, casos P1 a P8). São eles: o cancelamento de um gravame seguido de
+  outro que continua na mesma frase ("Foi cancelada a penhora da Av.4, mas consta hipoteca no R.3 em favor do Banco
+  Outro S.A."); outra coisa cancelada, revogada ou extinta depois do gravame ("Hipoteca do R.3 em favor do Banco Outro
+  S.A., primeira praça cancelada.", "Penhora da Av.5 [...], liminar revogada."); a decisão recorrida, condicionada ou
+  por prazo ("Desconstituída a penhora da Av.5, decisão agravada pelo credor.", "Insubsistente a penhora da Av.5 até
+  que se decida a apelação."); o cancelamento só alegado ou feito por engano ("cancelada segundo o executado, sem
+  averbação na matrícula"); a indisponibilidade que permanece, dita em outra frase ("Cancelada a indisponibilidade da
+  Av.7; permanece a da Av.8."); o usufruto ao lado de outro gravame cancelado ("Usufruto vitalício no R.4, hipoteca
+  cancelada."); o arrendamento em andamento depois de "opção de renda com" ("Ótima opção de renda com arrendamento já
+  contratado."); e a chácara em loteamento depois de "frente para [...] e". Com o piso desligado
+  (`GARIMPO_SEM_PISO=1`), esses gravames e sinais não aparecem.
+
+  Já eram cegos na leitura anterior, e continuam, porque o piso só devolve o que ela lia: na matrícula, "Cancelada a
+  penhora da Av.5, decisão agravada." tira a penhora, e "hipoteca em favor da Cooperativa Exemplar, com anuência do
+  Banco Exemplo S.A." é marcada como do exequente; "Ônus: usufruto vitalício, hipoteca cancelada." não acende o
+  usufruto; no edital e no anúncio, "Não foi informado o motivo da indisponibilidade averbada na Av.7.", "Não há
+  divergência quanto à penhora da Av.5." e "Não houve licitantes, havendo hipoteca no R.3." não listam o gravame. A
+  matrícula juntada continua sendo a fonte que decide: o gravame que ela traz sem cancelamento é acusado, diga o
+  edital o que disser.
+- **Sinais lidos do texto (coletor, anúncio relido e documentos).** Regras da terceira verificação para usufruto,
+  arrendamento, indisponibilidade, débitos do arrematante, fração ideal, posse, passivo ambiental e recurso pendente:
+  - **Regra geral.** A frase é lida em todas as menções do sinal e vale a mais forte. A exclusão só vale para a
+    própria menção: mesma oração e mesmo assunto. Na dúvida, o risco fica ou sai "A confirmar:". O trecho mostrado é
+    recortado em volta da menção que fundou o sinal.
+  - **Negação.** Cala antes ou depois do termo ("Usufruto: não há", "não se constatou arrendamento", "nada consta,
+    inclusive servidão") quando se liga à menção só por palavras da própria enumeração de ônus. Não cala:
+    - a negação de outra coisa ("não se localizou o devedor, e há indisponibilidade na Av.7");
+    - a negação da baixa, do pagamento ou de um dado do gravame ("não há notícia do término do arrendamento", "não há
+      comprovante de pagamento da multa ambiental");
+    - a que é desfeita na frase ("mas há", "e consta").
+  - **Hipótese.** "Se houver" e "eventual" calam a própria menção.
+  - **Usufruto.** Conta a palavra com verbo que a afirme, em campo ou rol de ônus, ou com ato. Sem titular nem ato,
+    sai "A confirmar:". "Não consta o cancelamento do usufruto" mantém o sinal: afirmado, se o texto diz o ato ou o
+    titular; senão, "A confirmar:". Não contam nem entram nos ônus o usufruto de lago, piscina, quadra ou natureza e a
+    enumeração legal de titulares de direitos reais. Solta numa enumeração, a palavra só é o direito real quando a
+    frase tem rótulo de ônus, outro gravame, ato ou titular: ao lado de palavra de desfrute ("lazer, usufruto e
+    descanso") ou dentro da enumeração do uso do imóvel ("ideal para pescaria, usufruto e churrasco", "área de lazer,
+    usufruto e descanso") ela não conta, ainda que a frase traga "matrícula", "registrada" ou "averbada"; sem essas
+    marcas de uso e sem gravame vizinho ("Sítio com matrícula, cavalgadas, usufruto e trilhas."), sai "A confirmar:".
+    O campo respondido com a negativa, em branco ou zerado não conta, também entre parênteses e na célula ao lado da
+    tabela ("Usufruto (não)", "Usufruto: N/A", "Usufruto: -", "Usufruto: 0", "Usufruto: livre", "Usufruto | Não"). Na
+    tabela, a negativa não vale quando há coluna que pergunta pela baixa ou pela vigência ("Cancelado?"), nem quando a
+    linha traz o ato ou uma célula de observação ("R.4 | Usufruto | Não", "Usufruto | Não | vitalício, em favor de
+    Maria da Silva Fictícia"). O campo que não diz se há ("Usufruto: não informado", "Usufruto: a verificar") sai "A
+    confirmar:".
+  - **Cláusula de intimação.** A fórmula genérica (lista do art. 889 do CPC, "se houver") não afirma usufruto,
+    arrendamento nem fração. A pessoa certa, sem nome ("o arrendatário do imóvel", "a usufrutuária", "os
+    coproprietários de fração ideal", "foram intimados"), sai "A confirmar:". Com nome, ato, contrato ou ocupação, o
+    sinal é afirmado.
+  - **Arrendamento possível.** "Ideal para", "potencial", "apto a" e "pode ser arrendado" só calam quando regem
+    diretamente o arrendamento. Contrato, preço, prazo, ato ou usina definida mantêm o sinal.
+  - **Indisponibilidade.** Vale o substantivo e o adjetivo, só para o imóvel, o patrimônio ou os bens, e nunca para
+    site, fotos, financiamento, horário, dia da semana, água ou área de lazer. "Indisponível para venda por ordem
+    judicial" conta; "indisponível para visitação" não. "Imóvel indisponível", sem juízo, ato ou processo, sai "A
+    confirmar:" nos documentos. Vale para ela a mesma regra do cancelamento. A cláusula de praxe que enumera gravames
+    no plural, sem prender nenhum a ato, processo ou quantidade, não afirma indisponibilidade: "o MM. Juízo
+    determinará a baixa/cancelamento de penhoras, arrestos, hipotecas e indisponibilidades que recaiam sobre o(s)
+    bem(ns)", "serão canceladas as penhoras, hipotecas e indisponibilidades que recaiam sobre o imóvel", "caberá ao
+    arrematante requerer a baixa de penhoras, hipotecas e indisponibilidades". A lista presa a um gravame certo
+    afirma: "as indisponibilidades averbadas na matrícula", "inclusive a da Av.7", "as duas indisponibilidades", "que
+    constam da matrícula", "sobre o imóvel pesam penhoras e indisponibilidades". A indisponibilidade dita sozinha, sem
+    a lista, também afirma ("as indisponibilidades serão baixadas pelo juízo").
+  - **Débitos do arrematante.** Contam na ativa, na passiva, em campo e em "os débitos são do arrematante". O verbo no
+    presente (paga, assume, arca, é responsável) precisa ter a dívida como objeto. Não contam os negados, os
+    sub-rogados ou pagos com o preço e os só a vencer; "vencidos e a vencer" conta. A isenção do leiloeiro, do banco,
+    do vendedor ou do exequente não nega a dívida do comprador. "Livre de ônus" ou "livre de pessoas" também não a
+    nega; "livre de ônus e débitos" nega. A cláusula em hipótese ("eventuais débitos", "havendo débitos", "caso
+    existam") não diz que a dívida existe e sai "A confirmar:", também quando a fórmula só vem no fim de uma
+    enumeração longa ("Eventuais débitos de IPTU, taxas de condomínio, tarifas e encargos de serviços públicos, bem
+    como quaisquer tributos, multas e encargos legais, correrão por conta do arrematante").
+  - **Fração ideal.** É a do direito posto à venda, penhorado ou do executado. O preço da fração afirma ("Valor de 50%
+    do imóvel: R$"). "Lance mínimo de 50% do imóvel: R$" admite duas leituras e sai "A confirmar:". Percentual de
+    lance, entrada, relevo, uso do solo e medida aproximada só excluem quando estão colados à fração.
+  - **Posse.** "Imóvel de posse", sem registro, conta, também seguido de lugar, área, contrato ou recibo. Não contam a
+    posse com propriedade, domínio, matrícula ou escritura, nem a seguida de qualidade (plena, mansa, exclusiva,
+    imediata). "Imóvel de posse." seguido, na frase seguinte, da matrícula, da escritura ou do registro do imóvel diz
+    as duas coisas: o coletor mantém o sinal, e a análise o dá como "A confirmar:". A matrícula negada, a da área
+    maior e a escritura de cessão de posse não rebaixam.
+  - **Vizinhança.** O que se diz do vizinho, da região ou do entorno não é fato do imóvel, mas a exclusão não
+    atravessa vírgula nem verbo que volte ao imóvel.
+  - **Ambiental.** A supressão de vegetação negada, proibida ou apenas prevenida não conta. A recuperação de área
+    degradada que não foi feita conta.
+  - **Hipoteca do parcelamento.** A hipoteca do próprio bem em garantia do lance parcelado não é gravame existente.
+  - **Anúncio cortado.** O sinal que o coletor não marcou e que só aparece na frase cortada no fim da descrição sai "A
+    confirmar:".
+  - **Certeza no anúncio.** O sinal que o coletor já marcou no anúncio sai com título afirmado. "A confirmar:" aparece
+    no que a análise lê dos documentos e no que só a releitura do anúncio encontra.
+  - **Trecho do coletor.** Quando o alerta vem da soma de várias penhoras, o trecho mostrado é o da primeira penhora
+    contada.
+  - **Tempo.** A leitura cresce na proporção do texto, também em frase sem ponto final.
+
+  Limites, que já eram assim na leitura anterior e que o piso de segurança não alcança. Não são lidos, e por isso
+  podem esconder o risco: a pessoa que não foi achada ("Não foi localizada a usufrutuária Maria da Silva Fictícia.",
+  "Não foi localizado o arrendatário do imóvel."); o passivo ambiental em forma sem verbo ou preso por vírgula a uma
+  negação ("Área degradada: não recuperada.", "Há área degradada a recuperar.", "Termo de compromisso ambiental não
+  cumprido.", "Não foi apresentada licença, havendo embargo ambiental sobre a área."); a fração dita sem o termo de
+  venda ("Quinhão de 1/4 pertencente ao executado.", "Cinquenta por cento do imóvel rural.", "Parte do imóvel: 50%.",
+  "12,5% de uma área de terras."); a posse dita sem "imóvel de posse" ("Não há matrícula, tratando-se de posse." e "A
+  venda é da posse do imóvel, sem matrícula." só acendem, no coletor, o sinal de falta de matrícula; "O leilão recai
+  somente sobre os direitos do executado." não acende nada); o recurso sem o verbo ("Agravo em andamento no TJSP."); e
+  o débito atribuído em duas frases ou depois de outra oração ("O leiloeiro não responde pelos débitos de ITR. Eles
+  são do arrematante.", "Há dívida de condomínio. Responsabilidade do arrematante."). O coletor fica mudo em "Constam
+  outras penhoras", "Hipoteca ainda não quitada", "Usufruto de Maria da Silva Fictícia." e "O usufruto foi instituído
+  em favor da mãe do executado e não há averbação de óbito.", que a análise dos documentos lê; "Falta
+  georreferenciamento." não é lido por todos os caminhos. Alarmes a mais: "Terreno apto ao plantio, à pecuária ou ao
+  arrendamento."; "O contrato de arrendamento foi rescindido em 2022."; "Lance inicial correspondente a 50% do imóvel
+  penhorado."; "50% do terreno murado e gramado"; "O recurso pendente não suspende o leilão."; "Destacado de área
+  maior, com matrícula própria". O sinal que o coletor marca no anúncio sai sempre com título afirmado, também na
+  leitura duvidosa. "Imóvel de posse, pronto para morar, livre de débitos." é lido como venda de posse, afirmada. O
+  usufruto solto entre palavras de lazer que a regra não conhece, sem "para" nem "área de" antes e com "matrícula" ou
+  "registrada" na frase, sai "A confirmar:" e mantém o vermelho até a conferência. Na matrícula, "Registro: lazer,
+  usufruto e descanso." conta como usufruto, como já contava. No coletor, "Usufruto vitalício em favor da mãe do
+  executado | Não" (tabela em que o "não" responde a outra coluna) só fica aceso pelo piso.
 - **Avaliação atualizada.** Quando o documento traz o valor original e o atualizado, `fatos.avaliacao` é o
   atualizado e `fatos.avaliacao_data` é a data da avaliação original, se o documento a informa. A data da
   atualização nunca é gravada como data da avaliação ("R$ X, atualizado até DD/MM/AAAA" não grava data); quando
@@ -311,71 +503,114 @@ Regras:
   avaliação: saldo de contrato, de cédula ou valor "devido a" alguém não entram. O valor original não gera
   `divergencia_avaliacao` com o laudo ou o anúncio que o repete. O valor escolhido entra sempre na comparação,
   ainda que a correção tenha sido pequena.
-- **Ocupação.** "Estando o imóvel ocupado por [alguém]" depois de vírgula, no fim da frase, afirma a ocupação;
-  no começo da frase continua condição ("Estando o imóvel ocupado, a desocupação correrá por conta do
-  arrematante"). O bairro ou a vizinhança como sujeito ("região ocupada por famílias") e o imóvel vizinho ou
-  lindeiro não contam como ocupação do imóvel. Depois de "tratando-se de imóvel ocupado", o que a frase afirma
-  em seguida sobre o mesmo tema é lido. Regras da leitura (as mesmas no coletor, que alimenta a nota do anúncio,
-  salvo onde indicado):
-  - a ocupação dita com substantivo conta: "constatou-se ocupação por posseiros", "há ocupação no imóvel",
-    "imóvel com ocupação de terceiros", "foram encontrados posseiros", "há invasão no imóvel", e os campos
-    "Ocupação: inquilino" e "Estado de ocupação: ocupado". Invasão de capim, mato, gado ou espécies não conta;
-  - "nenhum imóvel está ocupado", "nunca foi ocupado", "nenhuma ocupação foi constatada" e "não se constatou
-    ocupação" são lidos como desocupado. A negação com ressalva não nega tudo: "não está ocupado por terceiros,
-    mas pelo executado", "não há ocupantes, salvo o caseiro" e "nem todos os lotes estão desocupados" saem como
-    ocupado;
-  - negar a invasão ou a locação ("não há invasão", "não foi invadido", "não está alugado") não afirma ocupação
-    nem desocupação, porque não exclui o executado morando no imóvel. O mesmo vale para "não consta que o imóvel
-    está ocupado" e "não há notícia de ocupação";
-  - no motor, a frase que supõe gente no imóvel sem afirmar sai como "A confirmar:", sem fato: "nenhum posseiro
-    concordou em sair", "não há outros ocupantes", "houve ocupação por posseiros, que já foram retirados", "há
-    posseiros na região do imóvel", a condição que diz quem ocupa ("constatada a ocupação por terceiros, a
-    desocupação caberá ao arrematante") e a frase que afirma os dois estados com a mesma força ("o imóvel está
-    desocupado, mas a casa sede está ocupada por posseiros"). Esse "A confirmar:" não aparece quando outra frase
-    do documento afirma que o imóvel está desocupado. No coletor não existe "A confirmar": esses casos ficam sem
-    declaração;
-  - não contam como ocupação do imóvel: o imóvel vizinho, a região sem menção ao imóvel, a faixa de domínio, a
-    taxa de ocupação, o uso e ocupação do solo, a ocupação agrícola e a "área ocupada por pastagem ou lavoura"
-    (salvo se a frase liga o uso a alguém: "lavoura explorada por terceiros");
-  - a ocupação dita com verbo de moradia ou de posse conta: "o executado reside no imóvel", "mora no imóvel um
-    caseiro", "posseiros ocupam a área", "o imóvel encontra-se na posse do executado", "a casa sede é utilizada
-    como residência do executado", "há inquilino no imóvel", "a ocupação do imóvel é exercida por terceiros", e os
-    campos de laudo "Ocupação:", "Posse:", "Ocupantes:" e "Uso:". "Não foi possível vistoriar o imóvel, que está
-    ocupado pelo executado" afirma a ocupação: o "não foi possível" relata o fato, e não o nega;
-  - também conta o morador que o perito ouviu ou que esteve na vistoria: "a vistoria foi acompanhada pela
-    moradora do imóvel", "fomos recebidos pelo morador do imóvel", "segundo o morador do imóvel", e o aposto de
-    pessoa nomeada ("Fulana de Tal, moradora do imóvel, declarou"). O morador do bairro, da região ou do imóvel
-    vizinho, o antigo morador e o ocupante em tese da cláusula ("intimação dos ocupantes do imóvel") não contam;
-  - saem como "A confirmar:" no motor, e sem declaração no coletor, as frases que apontam gente no imóvel sem
-    cravar: o lugar que pode não ser o imóvel do leilão ("reside no Sítio Exemplo", "reside no imóvel da Rua
-    Exemplo, nº 10", "moradores do local"), o passado ("residia no imóvel"), a suposição ("possivelmente",
-    "há indícios de que"), a posse sem moradia ("o executado tem a posse do imóvel", "explora o imóvel"), a
-    moradia no imóvel de outra matrícula citada no mesmo texto, e os moradores que o texto supõe sem que ninguém
-    os tenha visto ("não foi possível contato com os moradores do imóvel", "a visitação depende de autorização
-    dos ocupantes do imóvel");
-  - o título "IMÓVEL OCUPADO:" seguido só da providência ("desocupação por conta do arrematante") sai como "A
-    confirmar:" no motor. Num edital de modelo, com uma série de títulos de cláusula em maiúsculas ("HIPOTECA:",
-    "MEAÇÃO:", "COMISSÃO:"), o título nomeia a hipótese de que a cláusula trata: não gera achado, e `limites` diz
-    que o documento trata da desocupação por cláusula geral. Com rótulo de situação antes ("Situação: imóvel
-    ocupado: ..."), o termo é a resposta do campo e afirma a ocupação. No coletor, que lê o texto do anúncio, o
-    título seguido da providência conta como ocupado;
-  - o campo respondido vale pela resposta: "Imóvel ocupado: não" e "Ocupação: não" são lidos como desocupado;
-    "Desocupado: não", como ocupado; "não informado", "não consta", "a verificar" e "prejudicado" não dizem
-    nada. No formulário de marcar vale a caixa assinalada ("Imóvel ocupado: ( ) sim (x) não"); sem marca, nada;
-  - a pergunta do quesito vale pelo que a resposta diz: "O imóvel está ocupado? Não." é lido como desocupado;
-    "O imóvel está desocupado? Não, reside no local o executado", como ocupado; a pergunta sem resposta, ou com
-    resposta em branco, não diz nada; "ocupado por terceiros? Não." nega os terceiros, e não a ocupação;
-  - "livre ou não de ocupantes", "com ou sem ocupantes" e "ocupado ou não" são fórmula de praxe: não geram achado
-    nem dão o imóvel por vazio;
-  - o trecho mostrado na tela é o da frase que fundou o sinal; na falta dela, só serve de trecho a frase que
-    traz "ocupado", "invadido", "invasão" ou "posseiro".
+- **Ocupação.** Três leitores usam as mesmas regras: o coletor, que lê o anúncio e alimenta a nota, e o motor, que lê
+  o edital e o laudo. O coletor devolve "ocupado", "desocupado" ou nada. O motor grava o fato (ocupado ou desocupado),
+  emite o achado "A confirmar:" ou não diz nada. Na dúvida sobre se uma exclusão se aplica, ela não se aplica: o
+  coletor fica com "ocupado" e o motor com "A confirmar:". "Desocupado" só sai de afirmação clara, atual e do próprio
+  imóvel; na dúvida, não sai.
+  - **O que afirma a ocupação.** O adjetivo ("imóvel ocupado", "sítio invadido por terceiros"); o substantivo
+    ("constatou-se ocupação por posseiros", "há invasão no imóvel", "foram encontrados posseiros"); o verbo de moradia
+    ou de posse ("o executado reside no imóvel", "posseiros ocupam a área", "o imóvel encontra-se na posse do
+    executado", "há inquilino no imóvel"); o morador ouvido ou presente na vistoria ("fomos recebidos pelo morador do
+    imóvel"); o ocupante atual ("o atual ocupante é o caseiro"); e os campos "Ocupação:", "Posse:", "Ocupantes:" e
+    "Uso:" que apontam alguém. "Não foi possível vistoriar o imóvel, que está ocupado pelo executado" afirma a
+    ocupação.
+  - **Condição e constatação.** "Estando o imóvel ocupado" no começo da frase é condição; depois de vírgula, no fim da
+    frase e com quem ocupa, afirma. "Lá estando" e "estando no local" dizem do oficial: "Lá estando, constatei que o
+    imóvel está ocupado" afirma. Depois de "tratando-se de imóvel ocupado", vale o que a frase afirma em seguida.
+  - **Pergunta, quesito, campo e formulário.** A pergunta nunca afirma sozinha; vale o que a resposta diz dela:
+    a) "ocupado" perguntado e resposta afirmativa: ocupado;
+    b) "desocupado", "livre" ou "vazio" perguntado e resposta negativa: ocupado, quando se trata do estado do imóvel,
+       com qualquer sujeito e qualquer complemento ("no ato da penhora", "após a reintegração de posse"). Quando se
+       trata da entrega futura, da garantia de entrega ou do que um papel ou o vendedor diz: ocupado no coletor e "A
+       confirmar:" no motor. "Livre", sem dizer de quê, e a garantia de que o imóvel esteja vazio: nada no coletor e
+       "A confirmar:" no motor. Nunca sai desocupado dessa resposta;
+    c) "ocupado" perguntado e resposta negativa: desocupado só na forma direta e atual ("O imóvel está ocupado? Não.",
+       "Imóvel ocupado: não"); fora dela, nada. "Ocupado por terceiros? Não." nega os terceiros, e não a ocupação;
+    d) "desocupado" perguntado e resposta afirmativa: desocupado só na forma direta e atual ou no que o oficial ou o
+       perito viu; fora dela, nada;
+    e) pergunta de outro assunto, com a ocupação como condição ou complemento ("Posso financiar imóvel ocupado?"):
+       nada;
+    f) resposta que continua: vale o que a continuação afirma ("Não, salvo o caseiro" é ocupado; "Não, por terceiros"
+       é ocupado).
+    A pergunta com sujeito antes do imóvel ("O oficial encontrou o imóvel ocupado?") é pergunta sobre a ocupação.
+    Também o é a que abre com a circunstância ("Quando da vistoria, o imóvel estava ocupado?", "Quanto à posse: o
+    imóvel está ocupado?", "Mesmo após a intimação, o imóvel continua ocupado?"): "quando da", "quanto a" e "mesmo
+    após" dizem o tempo ou o assunto, e não a condição. No formulário vale a caixa assinalada. Sem marca, em branco,
+    "não informado", "a verificar" e "prejudicado" não dizem nada. O "não" de outro campo ("Imóvel desocupado. Aceita
+    FGTS? Não") não é resposta sobre a ocupação; se não se sabe de qual é, fica o risco.
+  - **Cada oração vale por si.** Pergunta, regra geral, condição, falta de garantia e cláusula não calam a afirmação
+    de outra oração da mesma linha: "Imóveis ocupados não poderão ser visitados - Imóvel ocupado pelo executado" e
+    "IMÓVEL OCUPADO PELO EXECUTADO - Será entregue desocupado? Não." são ocupado.
+  - **Regra geral.** "Imóveis ocupados não poderão ser visitados", "alguns imóveis podem estar ocupados", "os imóveis
+    podem estar ocupados" e a cláusula que nega direito ao arrematante por estar o imóvel ocupado não dizem nada deste
+    imóvel. Continuam valendo o plural que afirma ("os imóveis estão ocupados") e o título "IMÓVEL OCUPADO:", que
+    seguido só da providência é ocupado no coletor e "A confirmar:" no motor. Num edital com série de títulos de
+    cláusula em maiúsculas, esse título não gera achado, e `limites` diz que o documento trata da desocupação por
+    cláusula geral.
+  - **Construção, lavoura e medida.** "Ocupado por casa de alvenaria", "área ocupada por pastagem" e "área ocupada: 12
+    ha" não são ocupação por alguém. Passam a ser quando a frase fala de gente, de uso em curso, de contrato, de posse
+    ou de quem ergueu a obra: "por uma casa, cujo morador não quis se identificar", "por casas de um assentamento",
+    "por galpão onde funciona oficina", "por casas erguidas sem autorização", "por pastagem do vizinho", "com soja por
+    Fulano". Se só a frase seguinte mostra o morador ou o uso em curso ("Ali funciona uma oficina mecânica", "No local
+    opera uma transportadora", "A empresa que ali funciona paga aluguel"), o coletor dá ocupado e o motor "A
+    confirmar:".
+  - **Passado.** A ocupação passada só é encerrada quando acabou por inteiro e nada depois diz quem está lá: nada no
+    coletor, "A confirmar:" no motor e, se a frase diz que hoje está vazio, desocupado. Saída em parte ("já retirados
+    do lote 2"), volta ("alguns voltaram") ou alguém hoje no imóvel ("Hoje mora ali o caseiro") mantêm ocupado no
+    coletor e, no mínimo, "A confirmar:" no motor.
+  - **Negação.** "Nunca foi ocupado", "nenhuma ocupação foi constatada" e "não está ocupado por ninguém" são
+    desocupado. Negar o modo ("não está ocupado irregularmente") não nega a ocupação: ocupado no coletor e "A
+    confirmar:" no motor. O mesmo vale para o desmentido seguido de quem ocupa ("não procede que esteja ocupado pelo
+    executado, pois o ocupa o irmão dele"). Negar só a pessoa ("não está ocupado pelo executado") e o desmentido sem
+    continuação não geram nada no coletor e saem "A confirmar:" no motor. A negação com ressalva é ocupado ("não há
+    ocupantes, salvo o caseiro"). Negar a invasão ou a locação não diz nada, como "não consta que o imóvel está
+    ocupado".
+  - **"Desocupado" negado.** "Não permaneceu desocupado", "o oficial não encontrou o imóvel desocupado" e "não foi
+    entregue desocupado" são ocupado no coletor e "A confirmar:" no motor. "Não entregamos o imóvel desocupado" e "não
+    é verdade que esteja desocupado" não geram nada no coletor e saem "A confirmar:" no motor. Essas frases, a entrega
+    negada e a resposta em dúvida ("Não. Há contudo um caseiro") calam o "desocupado" dito noutro ponto do texto: nada
+    no coletor e "A confirmar:" no motor. "Supõe-se", "não confirmado" e "sem garantia" não dão o imóvel por vazio.
+  - **O que não é deste imóvel.** O imóvel vizinho, lindeiro ou confrontante ("ao norte, com terras ocupadas por
+    posseiros"), o bairro e a região, a faixa de domínio, a taxa de ocupação, o uso e ocupação do solo, a capacidade
+    de ocupação e a invasão de capim, mato ou gado não contam. "Há posseiros na região do imóvel" sai "A confirmar:"
+    no motor.
+  - **Só "A confirmar:" no motor, e nada no coletor.** A frase que supõe gente sem afirmar ("nenhum posseiro concordou
+    em sair", "não foi possível contato com os moradores do imóvel"); o lugar que pode não ser o imóvel do leilão
+    ("reside no Sítio Exemplo", "moradores do local"); o passado de moradia ("residia no imóvel"); a suposição ("há
+    indícios de que"); a posse sem moradia ("explora o imóvel"); e a condição que diz quem ocupa. Esse "A confirmar:"
+    não aparece quando outra frase afirma que o imóvel está desocupado, salvo nos casos do item anterior sobre
+    "desocupado" negado.
+  - **Contradição.** Quando o texto afirma ocupação e desocupação, o motor emite "A confirmar:" com a evidência da
+    ocupação e avisa em `limites`. O coletor não declara nada, salvo quando o "desocupado" vem só da resposta a uma
+    pergunta ou a um campo e o texto afirma a ocupação: então fica ocupado.
+  - **O ocupante dito.** "O ocupante é o executado." e "Os ocupantes são parentes do executado." afirmam a ocupação,
+    em frase própria. Depois de "Não há posseiros no imóvel.", o coletor não declara nada e o motor emite "A
+    confirmar:". Não afirmam o ocupante do imóvel vizinho, a condição ("Se o ocupante é o executado, ...") e a
+    cláusula ("O ocupante será intimado para desocupar").
+  - **Regra no plural e trecho do imóvel.** "Visitas somente em imóveis desocupados", "Financiamento apenas para
+    imóveis desocupados" e "Venda de imóveis desocupados" dizem a regra ou a categoria, e não o estado deste imóvel:
+    não dão "desocupado". "A parte frontal está desocupada", "Parte do imóvel está desocupada" e "O pavimento superior
+    está desocupado" falam de um trecho e também não dão. Continuam dando "Os imóveis estão desocupados" e "Trata-se
+    de imóveis desocupados".
+  - **Fórmula de praxe.** "Livre ou não de ocupantes", "com ou sem ocupantes" e "ocupado ou não" não dizem nada.
+  - **Evidência.** O trecho mostrado é o da frase que fundou o sinal; na pergunta e no campo, ele traz a pergunta com
+    a resposta. O nome de quem ocupa é omitido.
 
   Limites: "o imóvel pode estar ocupado por terceiros" conta como ocupado no coletor e não gera achado no motor;
-  "Ocupantes: Fulano de Tal", só com nome próprio, "aluga ou arrenda o imóvel a terceiros" e "cria gado no
-  imóvel" não são lidos como ocupação; o verbo de moradia não distingue gente de bicho ("uma família de capivaras
-  habita o imóvel" sai como ocupado); "o caseiro", "o inquilino" e "o arrendatário" ouvidos na vistoria, sem a
-  palavra "morador" ou "ocupante", não contam por essa regra; a frase do documento de vários imóveis que não diz
-  de qual deles fala sai como "A confirmar:".
+  "Ocupantes: Fulano de Tal", "Ocupação: irregular", "Ocupação: vago", "Moradores: não há" e o contrato de
+  arrendamento vigente sem menção a ocupante não são lidos; "o imóvel estava desocupado em 2015" ainda é lido como
+  desocupado; "Não. Há um caseiro que cuida do local", em frase à parte e sem "no imóvel", não desfaz o "não"; a
+  célula "Não" com outro texto colado na mesma linha ("Imóvel ocupado - Não lote urbano") é lida como resposta; o
+  verbo de moradia não distingue gente de bicho; a frase do documento de vários imóveis que não diz de qual deles fala
+  sai "A confirmar:". A negação de posseiros ou invasores ("Não há posseiros no imóvel.", "Imóvel sem invasores") é
+  lida como desocupado, embora não diga que o dono ou o executado saiu. "O imóvel está desocupado; nos fundos mora o
+  caseiro." é lido como desocupado: "nos fundos" não é tomado como o próprio imóvel. Em texto de guia ou de perguntas
+  frequentes sobre imóveis em geral, a resposta a "Imóvel ocupado vale mais a pena?" ou a "Os imóveis da Caixa são
+  entregues desocupados? Nem sempre." conta como ocupado no coletor (alarme a mais, e não risco escondido). "Galpão
+  ocupado por máquinas e implementos" e "Ocupado na data da penhora: Não" dão ocupado.
+  Sobre essas regras vale o piso de segurança (item próprio, adiante): o imóvel fica "ocupado" quando qualquer das
+  duas leituras o diz, e só fica "desocupado" quando as duas concordam.
 - **Usufruto.** Quando a matrícula lida não mostra usufruto em vigor, o que outra fonte afirma sai como
   "A confirmar:"; a menção em tese continua em tese, com a gravidade limitada a `atencao`.
 - **Vegetação nativa.** Quando um documento lido ou o anúncio informa que metade ou mais da área é de vegetação
@@ -387,6 +622,39 @@ Regras:
   imóvel (reserva legal, APP) e o do imóvel vizinho não contam como vegetação do imóvel. O que custaria
   desmatar ("os custos e processos para desmatamento deverão ser computados") e o desmatamento que depende de
   licença futura não são pendência; o desmatamento já feito com licença vencida, cassada ou não obtida é.
+- **Piso de segurança (`garimpo.piso`).** Cada texto é lido pela leitura atual e, de novo, por uma cópia congelada
+  da leitura anterior (`collector/garimpo/anterior/`, cópia do commit `39ced84`, que não é editada). O resultado
+  combina as duas:
+  - **risco vale pela união.** No motor, o sinal que só a leitura anterior acende entra como "A confirmar:", com a
+    gravidade da regra e o trecho que a leitura anterior apontou; o que ela só lia em tese continua em tese; o
+    sinal que a leitura atual rebaixou a tese e a anterior afirmava volta a "A confirmar:". No coletor, onde não
+    existe "A confirmar", o sinal entra na lista do imóvel (e pesa na nota), e basta uma das leituras dizer
+    "ocupado" para o imóvel ficar como ocupado;
+  - **fato favorável exige acordo.** "Desocupado" só é gravado, no imóvel e em `fatos.ocupacao`, quando as duas
+    leituras dizem desocupado; se só uma diz, o campo fica vazio e o ponto favorável não sai. O gravame só deixa
+    `fatos.onus` quando nenhuma das duas o lista: o que só a leitura anterior lista volta marcado "a confirmar"
+    ("Indisponibilidade (Av.7, a confirmar)");
+  - **a união nunca apaga** o que a leitura atual acusa nem muda a certeza do que as duas afirmam. Se a leitura
+    anterior falhar, vale a atual sozinha;
+  - na análise, o sinal guardado no imóvel que só a leitura anterior sustenta no texto guardado sai como
+    "A confirmar:". O que as duas sustentam, e o que nenhuma vê no texto guardado (veio da fonte ou de trecho que a
+    base não guarda), sai afirmado;
+  - quando o piso muda a leitura de um documento, `limites` traz a frase "<Documento>: Piso de segurança: a leitura
+    anterior deste texto acusava [o ponto] e a atual não; o ponto foi mantido como "a confirmar". Confira o
+    trecho.", ou, para o fato favorável, "só a leitura atual deu o imóvel como desocupado; sem o acordo da leitura
+    anterior, isso não foi afirmado";
+  - **custo declarado.** O alarme que a leitura anterior dava sem razão e que a atual deixou de dar continua
+    aparecendo, agora como "A confirmar:" (no coletor, como sinal). A leitura de cada documento leva cerca do dobro do
+    tempo. Em texto artificial de 60 mil caracteres sem pontuação (o mesmo trecho repetido), a leitura anterior leva
+    de 7 a 52 segundos, contra cerca de 1 segundo da atual; com o piso ligado vale o tempo da anterior, que é o mesmo
+    de antes do piso. O piso não cuida do alarme novo (a leitura atual acusa o que a anterior não acusava): esse
+    depende de correção da regra. Medida do custo em 1º de janeiro de 2027: nas 155 páginas e nos 171 anúncios reais
+    guardados, o resultado com o piso e sem ele é o mesmo; na bateria, ligar o piso muda 635 das 12.767 expectativas,
+    todas nos testes da terceira verificação (alarme antigo mantido como "A confirmar:", "desocupado" sem o acordo
+    das duas leituras e 17 testes de tempo);
+  - `GARIMPO_SEM_PISO=1` desliga o piso, para teste e diagnóstico. A bateria de testes mede a leitura atual, com
+    o piso desligado; os testes do piso (`tests/test_piso.py` e `tests/test_piso_divergencias.py`) ligam-no com
+    a marca `com_piso`, e `GARIMPO_TESTES_COM_PISO=1` liga o piso na bateria inteira.
 - `fatos.processo_origem` (opcional) só existe quando o número do processo foi informado por quem pediu a análise:
   "número do processo informado por quem pediu a análise; não consta do anúncio". Nesse caso o item
   `tribunal_processo` da lista continua `pendente` até o número ser visto no edital.

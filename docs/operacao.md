@@ -109,6 +109,12 @@ Sem nenhum dos dois, a análise diz "chave do DataJud não configurada" e segue 
 marcador e sem o segredo salvo, diz que o DataJud recusou o acesso. `--sem-rede` não baixa documentos nem
 consulta nada.
 
+A leitura do anúncio e dos documentos passa pelo piso de segurança (`collector/garimpo/piso.py`): cada texto é
+lido pela leitura atual e por uma cópia congelada da leitura anterior (`collector/garimpo/anterior/`, que não
+é editada), e o risco que qualquer das duas acusa aparece; o que só a anterior acusa sai como "a confirmar".
+"Desocupado" só vale quando as duas concordam. As regras estão na seção 4 de `docs/due-diligence.md`. Para
+diagnóstico, `GARIMPO_SEM_PISO=1` desliga o piso; não use na rotina.
+
 Para levar uma coleta local ao banco sem a rotina: `tools/plano_banco.py` (`restaurar`, `folhas`, `plano`).
 Para o resumo do widget a partir de um relatório: `tools/dados_widget.py --documento`.
 

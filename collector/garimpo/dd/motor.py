@@ -25,6 +25,7 @@ from datetime import datetime
 from typing import Any, Iterable, Optional, TypedDict
 
 from .. import enriquecer as _enr
+from .. import piso as _piso
 from ..modelo import BRT, SINAIS, Praca, de_iso, formatar_cnj, iso
 from ..texto import cnj_valido
 from .catalogo import (RAMOS, Catalogo, checklist_do_imovel, nota_do_ramo, referencias_para, regras_da_modalidade,
@@ -830,6 +831,8 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
                        _evidencias(ex, ex.evidencias_sinais.get(sinal, [])))
 
     do_anuncio = imovel.get("sinais") if isinstance(imovel.get("sinais"), list) else []
+    # piso de segurança: o sinal que só a leitura anterior sustenta no texto guardado sai "A confirmar:"
+    so_anterior = _piso.so_da_leitura_anterior(do_anuncio, imovel.get("titulo"), imovel.get("descricao"), imovel.get("tipo"))
     for sinal in SINAIS:
         if sinal in do_anuncio and sinal not in ("preco_vil_risco", "area_abaixo_fmp"):
             if sinal == "penhoras_multiplas" and _so_onus_do_processo(anuncio):
@@ -844,7 +847,7 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
             evs = []
             if anuncio is not None:
                 evs = _evidencias(anuncio, anuncio.evidencias_sinais.get(sinal, []), anuncio=True)
-            anotar(sinal, "anuncio", "alta", evs)
+            anotar(sinal, "anuncio", "baixa" if sinal in so_anterior else "alta", evs)
     # o que a releitura do texto do anúncio acha e o coletor não marcou: o coletor só marca três ou mais penhoras,
     # hipoteca ou outros credores declarados, e a releitura vê também a constrição de outro processo ou de outro
     # credor, o arresto e o sequestro; vê ainda a indisponibilidade dita como ato da matrícula. A ocupação segue

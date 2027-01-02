@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping, Optional
 
 from . import municipios
+from . import piso as _piso
 from .classificar import classificar
 from .deduplicar import nome_do_site
 from .filtros import data_divergente
@@ -365,6 +366,18 @@ _RE_POSSE = _re(
     rf"\bposse\s+(?:d[eo]|sobre)\s+(?:o\s+|um\s+)?{_BEM}\s+(?:rural\s+)?sem\s+(?:titulo|escritura|matricula|registro)\b"
 )
 
+_RE_TITULO_A_SEGUIR = _re(
+    r"\s*(?:(?:com|possui|tem|sob\s+a|objeto\s+da)\s+)?(?:matricula(?!\s+(?:mae|maior|da\s+area\s+maior))|matriculad[oa]|escritura(?!\s+(?:publica\s+)?d[eao]\s+(?:posse|cess|direit))|registrad[oa]|transcricao|dominio)\b"
+    r"(?![^.;]{0,80}?\b(?:nao|sem|nem|inexist\w*|pend\w*|falta\w*|ausencia|aguard\w*|gaveta|regularizar|futur[oa]|usucap\w*)\b)")
+
+
+def posse_com_titulo_a_seguir(frase: str, pos: int, seguinte: str) -> bool:
+    """"Imóvel de posse. Matrícula nº 12.345 ...": a frase acaba em "de posse" e a seguinte abre com o título do imóvel. O texto
+    diz as duas coisas, e a análise dá a venda de posse como "A confirmar:"."""
+    m = _RE_POSSE.match(frase, pos)
+    return bool(m) and m.group(0).endswith("de posse") and not frase[m.end():].strip(" .") and bool(_RE_TITULO_A_SEGUIR.match(seguinte))
+
+
 # nua-propriedade ou nu-proprietário
 _RE_NUA = _re(r"\bnua?[\s-]+propriedade\b|\bnu[\s-]+proprietari[oa]s?\b")
 # usufruto reservado ou instituído em favor de alguém (não o uso comum da palavra)
@@ -411,6 +424,11 @@ _RE_USUFRUTO_SECO = _re(
     r"(?:(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}\s*[\-:]?\s*)?|[:;,]\s*(?:r|av)\s*[.\-]?\s*\d{1,3}\s*[\-:]?\s*)usufruto\b"
     rf"{_USUFRUTO_DE_LAZER}"
 )
+# "lazer, usufruto e descanso", "moradia, usufruto e investimento": ao lado de outra palavra de desfrute, é o uso comum da palavra
+_DESFRUTE = (r"(?:lazer|descanso|recreio|veraneio|moradia|investimento|diversao|entretenimento|convivio|contemplacao|ferias|passeio|sossego|tranquilidade|"
+             r"bem[\s-]estar|fi(?:m|ns)\s+de\s+semana|turismo|eventos?|festas?|temporada)")
+_RE_DESFRUTE_ANTES = _re(rf"(?<!\bdireito\s)(?<!\bdireito\sde\s)(?<!\bdireito\sreal\sde\s)\b{_DESFRUTE}\s*(?:,|\be\b|/)\s*(?:(?:de|o|para|ao)\s+)?$")
+_RE_DESFRUTE_DEPOIS = _re(rf"\s*(?:,|\be\b|/)?\s*(?:(?:de|o|para|ao)\s+)?{_DESFRUTE}\b")
 _RE_ROL_DE_ONUS = _re(
     r"\b(?:onus|gravames?|restric(?:ao|oes)|penhoras?|hipotec\w+|arrestos?|sequestros?|servid(?:ao|oes)|indisponibilidades?|alienacao\s+fiduciaria|clausulas?|averb\w+|registr\w+|matricula|"
     r"inalienab\w+|impenhorab\w+|incomunicab\w+|nua[\s-]propriedade|doac\w+|doador\w*|habitacao|vitalici\w+)\b|(?<![a-z0-9])(?:r|av)\s*[.\-]\s*\d")
@@ -438,8 +456,10 @@ _FECHA_O_CAMPO = (r"(?:\s+(?:nenhum\w*|qualquer|registrad\w+|averbad\w+|vigente|
 _RESPONDE_QUE_NAO_HA = (
     r"(?:\(\s*\)\s*sim\s*\(\s*x\s*\)\s*nao|nao(?!\s+(?:averbad|registrad|vigente|em\s+vigor))(?:\s+(?:ha|havia|houve|consta\w*|existe\w*|possui\w*|tem|ocorre\w*|se\s+aplica|aplicavel|(?:(?:foi|foram|se)\s+)?(?:identific|localiz|encontr|constat|detect)\w+))?|"
     r"nada(?:\s+(?:consta|ha|a\s+(?:declarar|constar|registrar)))?|nenhum\w*|inexist\w+|negativ\w+)" + _FECHA_O_CAMPO)
+# também o parêntese ("Usufruto (não)") e o campo em branco ou zerado ("Usufruto: N/A", "Usufruto: -", "Usufruto: 0", "Usufruto: livre")
+_CAMPO_EM_BRANCO = r"(?:n\s*/\s*a|n\.\s*a\.?|-{1,3}|_{2,}|0(?![.,]?\d)|zero|livre|isent[oa])\s*(?:$|[.;,)])"
 _RE_CAMPO_DO_SINAL_NEGADO = _re(
-    r"(?:\s+(?:rural|agricola|registrad[oa]|averbad[oa]|(?:sobre|d[eo]|n[oa])\s+(?:[oa]\s+)?\w+)){0,2}\s*[:\-]\s*(?:resposta\s*:\s*)?" + _RESPONDE_QUE_NAO_HA
+    r"(?:\s+(?:rural|agricola|registrad[oa]|averbad[oa]|(?:sobre|d[eo]|n[oa])\s+(?:[oa]\s+)?\w+)){0,2}\s*[:\-(]\s*(?:resposta\s*:\s*)?(?:" + _RESPONDE_QUE_NAO_HA + "|" + _CAMPO_EM_BRANCO + ")"
 )
 # usufruto já extinto, cancelado ou renunciado
 _RE_USUFRUTO_EXTINTO = _re(
@@ -844,6 +864,25 @@ _RE_DESFAZIMENTO_NEGADO = _re(
 # "serão canceladas as penhoras e indisponibilidades averbadas na matrícula": cláusula de limpeza, sem dizer de que ato
 _RE_LIMPEZA_ANTES = _re(r"\b(?:sera|serao)\s+(?:\w+\s+){0,2}?(?:cancelad|baixad|levantad)[oa]s\s+(?:(?:[oa]s|tod[oa]s|eventuais|demais|penhoras|arrestos|hipotecas|onus|gravames|e)\s+|,\s*)*$")
 _RE_ATO_OU_PROCESSO = _re(r"(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}\b|\d{7}-\d{2}")
+# Cláusula de praxe do edital: manda cancelar o que houver na matrícula e não diz que há indisponibilidade.
+# "o juízo determinará a baixa de penhoras, arrestos, hipotecas e indisponibilidades que recaiam sobre o bem"
+_RE_LIMPEZA_DE_PRAXE = _re(
+    r"\b(?:(?:cancelad|baixad|levantad)[oa]s|(?:cancelamento|baixa|levantamento)(?:\s*/\s*(?:cancelamento|baixa|levantamento))?)\s+"
+    r"(?:(?:d?[aeo]s?|de|tod[oa]s|eventuais|demais|quaisquer|outr[oa]s|penhoras|arrestos|sequestros|hipotecas|onus|gravames|constricoes|restricoes|e|ou)"
+    r"(?:\s*,\s*|\s+))*$")
+# "as penhoras, hipotecas e indisponibilidades serão canceladas com a expedição da carta"
+_RE_LISTA_DE_GRAVAMES_ANTES = _re(
+    r"\b(?:penhoras|arrestos|sequestros|hipotecas|onus|gravames|constricoes|restricoes)(?:\s*,\s*|\s+)"
+    r"(?:(?:d?[aeo]s?|de|tod[oa]s|eventuais|demais|quaisquer|outr[oa]s|penhoras|arrestos|sequestros|hipotecas|onus|gravames|constricoes|restricoes|e|ou)(?:\s*,\s*|\s+))*$")
+_RE_LIMPEZA_FUTURA_DEPOIS = _re(
+    r"(?:\s+(?:que\s+)?(?:(?:eventualmente|porventura)\s+)?(?:recai\w*|exist\w*|incid\w*|grav\w*|pes\w*|houver)(?:\s+sobre\s+(?:\S+\s+){1,3}?)?)?"
+    r"\s*,?\s*(?:sera|serao|deverao\s+ser|hao\s+de\s+ser)\s+(?:\w+\s+){0,2}?(?:cancelad|baixad|levantad)[oa]s\b")
+_RE_GRAVAMES_NO_PLURAL = _re(r"\b(?:penhoras|arrestos|sequestros|hipotecas|onus|gravames|constricoes|restricoes)\b")
+# o que prende a lista a um gravame certo: o ato, o processo, o registro feito, a contagem
+_RE_GRAVAME_CERTO_DEPOIS = _re(
+    r"\s+(?:ja\s+)?(?:averbad|registrad|inscrit|anotad|decretad|lancad|constantes?\s+d[ao]\s+(?:matricula|certidao)|"
+    r"(?:que\s+)?const(?:a|am)\s+d[ao]\s+(?:matricula|certidao)|acima|abaixo|supra|retro|mencionad|referid|citad|descrit)")
+_RE_GRAVAME_CONTADO_ANTES = _re(r"\b(?:\d+|duas|tres|quatro|cinco|seis|varias|diversas|ambas)\s+$")
 _RE_PARTICIPACAO_VEDADA = _re(
     r"\b(?:nao\s+(?:podera\w*|sera\w*\s+(?:admitid|aceit)\w*)|impedid\w+|vedad\w+|proibid\w+)\b[^.;]{0,80}?\b(?:particip|arremat|ofert|habilit|lance)\w*|"
     r"\b(?:particip|arremat|ofert|habilit)\w*[^.;]{0,80}?\b(?:nao\s+podera\w*|vedad\w+|proibid\w+)\b"
@@ -1485,6 +1524,11 @@ _RE_NOME_SOLTO = _re(rf"\s+(?!{_PESSOA_GENERICA}\b|(?:rural|agricol|vitalici|leg
 _RE_FRACAO_QUE_EXISTE = _re(r"(?:\s+(?:remanescentes?|restantes?|pertencentes?|penhorad[oa]s?))|" + _RE_DO_IMOVEL_DEPOIS.pattern)
 
 
+# lidos uma vez por frase (``na_frase``): o texto sem ponto final traz milhares de intimados na mesma frase
+_RE_NU_PROPRIETARIO = _re(r"\bnu[\s-]+proprietari")
+_RE_OUTRO_DIREITO_DA_LISTA = _re(r"\bproprietario\s+de\s+terreno|\benfiteu|\bsuperfici")
+
+
 def _pessoa_que_existe(frase: str, inicio: int, fim: int) -> bool:
     """A cláusula de intimação trata a pessoa como certa? "Os credores, usufrutuários e demais interessados" é fórmula."""
     if na_frase(_RE_SE_HOUVER, frase):
@@ -1502,8 +1546,8 @@ def _pessoa_que_existe(frase: str, inicio: int, fim: int) -> bool:
     if (re.search(r"\bna\s+qualidade\s+de\s+$", antes) or com_artigo and (palavra.endswith("a") or passado or _RE_DO_IMOVEL_DEPOIS.match(depois))
             or _RE_PARENTE_DEPOIS.match(depois) or com_artigo and not palavra.endswith("s") and _RE_NOME_SOLTO.match(depois)):
         return True
-    if (com_artigo and not palavra.endswith("s") and re.search(r"\bnu[\s-]+proprietari", frase) and "usufrutuari" in frase
-            and not re.search(r"\bproprietario\s+de\s+terreno|\benfiteu|\bsuperfici", frase)):
+    if (com_artigo and not palavra.endswith("s") and na_frase(_RE_NU_PROPRIETARIO, frase) and "usufrutuari" in frase
+            and not na_frase(_RE_OUTRO_DIREITO_DA_LISTA, frase)):
         return True  # "o nu-proprietário e o usufrutuário": a fórmula da lei não traz o par
     # "o executado, seu cônjuge e o arrendatário": sem credor, condômino ou terceiro na lista, não é a enumeração da lei
     return not (_RE_OUTRO_PAPEL_DE_TERCEIRO.search(antes) or _RE_OUTRO_PAPEL_DE_TERCEIRO.search(depois))
@@ -1691,14 +1735,49 @@ def _le_nua_propriedade(frases: list[str]) -> Mencoes:
         for m in _RE_USUFRUTO_SECO.finditer(frase):
             if m.group("solto") and not re.match(r"\s*usufruto\s*(?:$|[:|(\-])", m.group(0)) and not na_frase(_RE_ROL_DE_ONUS, frase):
                 continue
+            if m.group("solto") and _usufruto_de_desfrute(frase, frase.index("usufruto", m.start())):
+                continue  # "para lazer, usufruto e descanso, com matrícula própria"
             palavra = frase.index("usufruto", m.start())
             fim = palavra + len("usufruto")
             # a negação se mede da palavra: em "não consta usufruto", o verbo faz parte do achado
             if (_desmentida(frase, palavra, fim) or _RE_CAMPO_DO_SINAL_NEGADO.match(frase, fim)
                     or _intimacao_de_praxe(frase, palavra, fim) or _usufruto_na_lista_da_lei(frase, palavra, fim)):
                 continue
-            if _sem_resposta_negativa(frases, i):
+            if _sem_resposta_negativa(frases, i) and not (m.group("solto") and _rotulo_em_branco(frases, i)):
                 yield i, palavra
+
+
+# a célula ao lado do rótulo que só nega ou está em branco: "Usufruto | Inexistente", "Usufruto | N/A", "Usufruto | -"
+_RE_CELULA_EM_BRANCO = _re(r"\W*(?:inexistente|negativ[oa]|nenhum[a]?|nada(?:\s+consta)?|n\s*/\s*a|-{1,3})\W*")
+_RE_COLUNA_DA_BAIXA = _re(r"\b(?:cancel|baix|extin|quit|levant|liber|revog|vigen|vigor|ativ[oa]s?\b)\w*|(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d")
+
+
+def _rotulo_em_branco(frases: list[str], i: int) -> bool:
+    """O rótulo está sozinho na célula, e a célula ao lado só nega ou está em branco? A coluna que pergunta pela baixa
+    ("Cancelado?") e o ato na mesma linha ("R.4 | Usufruto | -") fazem da resposta outra coisa, e o sinal fica."""
+    if frases[i].strip() != "usufruto" or i + 1 >= len(frases) or not _RE_CELULA_EM_BRANCO.fullmatch(frases[i + 1]):
+        return False
+    return not any(_RE_COLUNA_DA_BAIXA.search(f) for f in frases[max(0, i - 3):i])
+
+
+# a enumeração que diz para que serve o imóvel: "para X, Y e", "área de X,", "destinado a X e"
+_RE_ENUMERA_O_USO = _re(
+    r"\b(?:para|(?:areas?|espacos?|loca(?:l|is)|opc(?:ao|oes)|ambientes?)\s+de|destinad[oa]s?\s+a[o]?)\s+(?:(?:[oa]|seu|sua)\s+)?"
+    r"(?:[a-z]+(?:\s+[a-z]+)?\s*(?:,|\be\b)\s*){1,4}$")
+_RE_GRAVAME_NA_LISTA = _re(r"\b(?:penhor|hipotec|arrest|sequestr|servid|indisponib|fiduci|clausul|onus|gravame|restric|garantia|constar|averb|registr)")
+
+
+def _usufruto_de_desfrute(frase: str, palavra: int) -> bool:
+    """"Lazer, usufruto e descanso": na enumeração ao lado de outra palavra de desfrute, é o uso comum da palavra. Depois do
+    rótulo ("Ônus: usufruto e moradia") ou na célula da tabela, a palavra seguinte não a desfaz."""
+    antes = frase[:palavra]
+    if _RE_DESFRUTE_ANTES.search(antes):
+        return True
+    uso = _RE_ENUMERA_O_USO.search(antes[max(antes.rfind(":"), antes.rfind(";")) + 1:])
+    if uso and not _RE_GRAVAME_NA_LISTA.search(uso.group(0)):
+        return True  # "ideal para pescaria, usufruto e churrasco": a enumeração é a do que se faz no imóvel
+    corrida = not antes.strip() or antes.rstrip().endswith(",")
+    return corrida and bool(_RE_DESFRUTE_DEPOIS.match(frase, palavra + len("usufruto")))
 
 
 def _arrendamento_possivel(frase: str, m: re.Match[str]) -> bool:
@@ -1902,6 +1981,24 @@ def _desmentida(frase: str, inicio: int, fim: int) -> bool:
     return bool(_RE_NEGADO_DEPOIS.match(frase, fim) or _RE_HIPOTESE_DEPOIS.match(frase, fim))
 
 
+def _limpeza_de_praxe(frase: str, palavra: int, fim: int) -> bool:
+    """A palavra, no plural, fecha a lista genérica de gravames que o edital manda cancelar?
+
+    Vale para a lista regida pela baixa ("a baixa de penhoras, hipotecas e indisponibilidades") e para a lista
+    que será cancelada ("as penhoras, hipotecas e indisponibilidades serão canceladas"). Não vale quando a frase
+    prende a lista a um gravame certo: ato, processo, registro feito ("averbadas na matrícula") ou contagem.
+    """
+    if not frase[palavra:fim].endswith("s") or _RE_ATO_OU_PROCESSO.search(frase, fim) or _RE_GRAVAME_CERTO_DEPOIS.match(frase, fim):
+        return False
+    antes = frase[max(0, palavra - 160):palavra]
+    if _RE_GRAVAME_CONTADO_ANTES.search(antes):
+        return False
+    m = _RE_LIMPEZA_DE_PRAXE.search(antes)
+    if m and _RE_GRAVAMES_NO_PLURAL.search(m.group()):
+        return True
+    return bool(_RE_LISTA_DE_GRAVAMES_ANTES.search(antes)) and bool(_RE_LIMPEZA_FUTURA_DEPOIS.match(frase, fim))
+
+
 def _indisponibilidade_desfeita(frase: str, palavra: int, fim: int) -> bool:
     """O texto dá a indisponibilidade por cancelada, antes ou depois da palavra? O que está por fazer não conta."""
     if _RE_INDISP_QUE_FICA.search(frase, fim, fim + 200):
@@ -1953,6 +2050,8 @@ def indisponibilidade_afirmada(frase: str, palavra: int, fim: int) -> bool:
         return False  # "indisponibilidade de transporte público": nada a liga a um juízo ou à matrícula
     if _RE_DESFAZIMENTO_NEGADO.search(antes):
         return True  # "não consta o cancelamento da indisponibilidade"
+    if _limpeza_de_praxe(frase, palavra, fim):
+        return False
     return not (_indisponibilidade_desfeita(frase, palavra, fim) or _desmentida(frase, palavra, fim))
 
 
@@ -2152,10 +2251,29 @@ def a_confirmar(sinal: str, frase: str, pos: int) -> bool:
         for m in _RE_USUFRUTO_POR_CANCELAR.finditer(frase, max(0, pos - 160)):
             if m.end() == pos + len("usufruto") and not _RE_USUFRUTO_CONCRETO.match(frase, m.end()):
                 return True
+        if _RE_CAMPO_SEM_RESPOSTA.match(frase, pos + len("usufruto")) or _usufruto_em_rol_fraco(frase, pos):
+            return True
     if sinal in ("arrendamento", "nua_propriedade"):
         papel = _RE_PAPEL_INTIMADO.match(frase, pos)
         return bool(papel) and intimado_sem_nome(frase, pos, papel.end())
     return False
+
+
+# "Usufruto: não informado", "Usufruto: a verificar": o campo não diz se há
+_RE_CAMPO_SEM_RESPOSTA = _re(
+    r"(?:\s+(?:sobre|d[eo]|n[oa])\s+(?:[oa]\s+)?\w+){0,2}\s*[:\-(]\s*(?:resposta\s*:\s*)?(?:nao\s+(?:(?:foi|consta|ha)\s+)?(?:informad|informac|declarad|verificad|consultad|apurad|pesquisad|possivel)|"
+    r"sem\s+informac|a\s+(?:verificar|apurar|confirmar|conferir|consultar)|desconhecid|ignorad|nao\s+(?:se\s+)?sabe|\?)")
+# o que faz do rol um rol de ônus: o rótulo, outro gravame, o ato, o titular. "Matrícula", "registrada" e "averbada" todo anúncio traz
+_RE_ROL_FORTE = _re(
+    r"\b(?:onus|gravames?|restric(?:ao|oes)|penhoras?|hipotec\w+|arrestos?|sequestros?|servid(?:ao|oes)|indisponibilidades?|alienacao\s+fiduciaria|clausulas?|"
+    r"inalienab\w+|impenhorab\w+|incomunicab\w+|nua[\s-]propriedade|doac\w+|doador\w*|vitalici\w+|usufrutuari\w+|em\s+favor)\b|(?<![a-z0-9])(?:r|av)\s*[.\-]\s*\d")
+
+
+def _usufruto_em_rol_fraco(frase: str, pos: int) -> bool:
+    """"Sítio com matrícula, cavalgadas, usufruto e trilhas": solto no meio da enumeração, sem rótulo de ônus, gravame vizinho,
+    ato nem titular na frase. Pode ser o direito real ou o uso comum da palavra."""
+    return (frase[:pos].rstrip().endswith(",") and bool(re.match(r"\s*(?:,|e\b)", frase[pos + len("usufruto"):]))
+            and not na_frase(_RE_ROL_FORTE, frase))
 
 
 _RE_PAPEL_INTIMADO = _re(r"(?:nu[\s-]+proprietari|usufrutuari|arrendatari|comodatari)[oa]s?\b")
@@ -2185,6 +2303,14 @@ _SINAIS_DERIVADOS = frozenset({"ocupado", "preco_vil_risco", "area_abaixo_fmp"})
 
 def detectar_sinais(titulo: str, descricao: str = "", tipo: Optional[str] = None) -> list[str]:
     """Sinais de atenção que saem só do texto (na ordem de ``modelo.SINAIS``).
+
+    São os de :func:`sinais_lidos` mais os que só a leitura anterior acende (piso de segurança, ``garimpo.piso``).
+    """
+    return _piso.sinais_do_anuncio(sinais_lidos(titulo, descricao, tipo), titulo, descricao, tipo)
+
+
+def sinais_lidos(titulo: str, descricao: str = "", tipo: Optional[str] = None) -> list[str]:
+    """A leitura deste módulo, sem o piso (na ordem de ``modelo.SINAIS``).
 
     Não inclui ``ocupado``, ``preco_vil_risco`` nem ``area_abaixo_fmp``, que dependem de
     campos do imóvel. ``sem_matricula`` aqui só diz que o texto declara a falta.
@@ -2350,10 +2476,14 @@ def _trecho_do_texto(sinal: str, frases: list[tuple[str, str]], tipo: Optional[s
 
 def trechos_dos_sinais(sinais: list[str], titulo: str, descricao: str = "",
                        tipo: Optional[str] = None) -> dict[str, str]:
-    """``{sinal: trecho do anúncio}`` para os sinais que o título ou a descrição explicam."""
+    """``{sinal: trecho do anúncio}`` para os sinais que o título ou a descrição explicam.
+
+    O sinal que só a leitura anterior acende (piso de segurança) fica com o trecho que ela aponta.
+    """
     frases = _frases_com_original(titulo, descricao)
     achados = ((s, _trecho_do_texto(s, frases, tipo)) for s in sinais)
-    return {s: trecho for s, trecho in achados if trecho}
+    trechos = {s: trecho for s, trecho in achados if trecho}
+    return _piso.trechos_do_anuncio(trechos, sinais, titulo, descricao, tipo)
 
 
 def _reais(valor: float) -> str:

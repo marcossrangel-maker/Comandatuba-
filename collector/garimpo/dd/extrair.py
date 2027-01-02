@@ -24,6 +24,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from .. import enriquecer as _enr
 from .. import municipios
+from .. import piso as _piso
 from .. import texto as _txt
 from ..modelo import iso
 from .pdf import DocumentoLido, chave_de_linha, e_carimbo, linhas_repetidas
@@ -2356,7 +2357,9 @@ def _julgar_mencoes(sinal: str, frase: str, posicoes: list[int], tipo: str) -> t
     for pos in posicoes:
         if _enr.negado_em_lista(frase, pos):
             continue
-        if suposta and pos > primeira and not _RE_VOLTA_A_AFIRMAR.search(frase, primeira, pos + 60):
+        # nos débitos a hipótese não apaga a cláusula ("eventuais débitos de IPTU, ..., bem como quaisquer tributos, correrão
+        # por conta do arrematante"): `_julgar` a rebaixa para "A confirmar:", em qualquer ponto da enumeração
+        if suposta and pos > primeira and sinal != "debitos_arrematante" and not _RE_VOLTA_A_AFIRMAR.search(frase, primeira, pos + 60):
             continue
         certeza = _julgar(sinal, frase, pos, tipo)
         if certeza == "alta" and _enr.a_confirmar(sinal, frase, pos):
@@ -2455,6 +2458,34 @@ _SINAIS_COM_FIM_PERGUNTADO = {"nua_propriedade": re.compile(r"\busufruto\b"), "i
 _SINAIS_DA_PENHORA_DE_PARTE = ("fracao_ideal", "direitos_possessorios")
 
 
+# a célula que só nega ou está em branco: "Não", "Não há", "Nada consta", "Inexistente", "N/A", "-"
+_RE_CELULA_QUE_NEGA = re.compile(
+    r"(?:nao(?:\s+(?:ha|consta|existe|possui|tem|se\s+aplica))?|nada(?:\s+consta)?|nenhum[a]?|inexistente|negativ[oa]|n\s*/\s*a|-{1,3})")
+# o que faz do "não" outra resposta: a coluna que pergunta pela baixa ("Cancelado?"), o ato na mesma linha ("R.4 | Usufruto | Não")
+_RE_COLUNA_DA_BAIXA = re.compile(r"\b(?:cancel|baix|extin|quit|levant|liber|revog|vigen|vigor|ativ[oa]s?\b)\w*")
+
+
+def _celula_negada(t: _Texto, frase: _Frase) -> bool:
+    """"Usufruto | Não": o rótulo sozinho na célula, e a célula ao lado, que fecha a linha ou antecede outro rótulo, só nega.
+
+    Não vale quando a tabela tem coluna que pergunta pela baixa ou pela vigência, nem quando a linha traz o ato do gravame:
+    em "R.4 | Usufruto | Não" o "não" pode responder a "Cancelado?".
+    """
+    if len(frase.n) > 40 or not re.match(r"\s*\|", t.n[frase.fim:frase.fim + 3]) or _RE_REF_ATO.search(frase.n):
+        return False
+    i = bisect_right(t._inicios_de_frase, frase.ini) - 1
+    if i + 1 >= len(t.frases) or not _RE_CELULA_QUE_NEGA.fullmatch(t.frases[i + 1].n):
+        return False
+    antes = t.n[max(0, frase.ini - 300):frase.ini]
+    if _RE_COLUNA_DA_BAIXA.search(antes) or (i > 0 and "|" in t.n[t.frases[i - 1].fim:frase.ini] and _RE_REF_ATO.search(t.frases[i - 1].n)):
+        return False
+    depois = t.frases[i + 2] if i + 2 < len(t.frases) else None
+    # depois do "não" a linha acaba, ou vem outra dupla de rótulo e resposta; a célula de observação ("vitalício, em favor de ...") desfaz
+    if depois is None or "|" not in t.n[t.frases[i + 1].fim:depois.ini]:
+        return True
+    return len(depois.n) <= 40 and not _RE_REF_ATO.search(depois.n) and bool(re.match(r"\s*\|", t.n[depois.fim:depois.fim + 3]))
+
+
 def _sem_usufruto_cancelado(frases: list[_Frase]) -> list[_Frase]:
     """As frases sem o item de rol do usufruto que outro item dá por cancelado ("R.4 - usufruto; Av.5 - cancelamento do usufruto").
 
@@ -2492,9 +2523,13 @@ def _sinais(t: _Texto, ex: Extracao, sinais: Iterable[str]) -> None:
             resposta = _resposta_da_pergunta(t, frase) if posicoes and sinal in _SINAIS_COM_RESPOSTA else ""
             if not posicoes or resposta == "nao":
                 continue
+            if sinal in _SINAIS_COM_RESPOSTA and _celula_negada(t, frase):
+                continue  # "Usufruto | Não": na tabela, a célula ao lado responde pelo rótulo
             pos, certeza = _julgar_mencoes(sinal, frase.n, posicoes, ex.tipo)
             if certeza == "alta" and resposta == "?":
                 certeza = "baixa"  # "Há arrendamento? Não consultado."
+            if sinal == "direitos_possessorios" and certeza == "alta" and _enr.posse_com_titulo_a_seguir(frase.n, pos, _frase_seguinte(t, frase.fim)):
+                certeza = "baixa"  # "Imóvel de posse. Matrícula nº 12.345 ...": o título dito a seguir pede conferência
             if com_atos and certeza == "baixa" and sinal in _SINAIS_DA_PENHORA_DE_PARTE:
                 certeza = "tese"  # a penhora pode estar cancelada: vale a lista dos atos em vigor
             if certeza:
@@ -5384,6 +5419,18 @@ def _e_matricula(doc: DocumentoLido, rotulo: str, url: Optional[str]) -> bool:
 
 def extrair(doc: DocumentoLido, tipo: str, *, titulo: Optional[str] = None, url: Optional[str] = None,
             alvo: Optional[Alvo] = None, leilao: Optional[Leilao] = None) -> Extracao:
+    """Extrai fatos e sinais de um documento lido, com o piso de segurança (``garimpo.piso``).
+
+    É a leitura de :func:`extrair_sem_piso` mais o risco que só a leitura anterior afirma, que entra como
+    "a confirmar"; o imóvel só sai "desocupado" se as duas leituras concordam. Mesmos argumentos.
+    """
+    ex = extrair_sem_piso(doc, tipo, titulo=titulo, url=url, alvo=alvo, leilao=leilao)
+    _piso.completar_extracao(ex, doc, tipo, titulo=titulo, url=url, alvo=alvo, leilao=leilao)
+    return ex
+
+
+def extrair_sem_piso(doc: DocumentoLido, tipo: str, *, titulo: Optional[str] = None, url: Optional[str] = None,
+                     alvo: Optional[Alvo] = None, leilao: Optional[Leilao] = None) -> Extracao:
     """Extrai fatos e sinais de um documento lido.
 
     ``tipo``: "edital", "matricula", "laudo" ou "outro" (qualquer outro valor vira "outro").

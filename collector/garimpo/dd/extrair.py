@@ -1348,9 +1348,9 @@ _RE_TERMO_DE_OCUPACAO = re.compile(
     r"\bvazi[oa]\b|livres?\s+de\s+pessoas"
 )
 _RE_OCUPACAO_GENERICA = re.compile(
-    r"eventua|porventura|ocupad[oa]s?\s+ou\b|ou\s+desocupad|"
+    r"eventua|porventura|ocupad[oa]s?\s+ou\b|\bou\s+desocupad|"
     r"estado\s+(?:de\s+)?(?:ocupacao|conservacao)(?!\s*:\s*(?:des)?ocupad)|"
-    r"preferencia|ocupante\s+nao\s+esta\s+dispensado|habilitacao|independentemente"
+    r"(?<!direito\sde\s)preferencia|direito\s+de\s+preferencia(?!\s*(?:[:?(-]|nao\b|$)|\s+e\s+(?:[oa]\s+)?(?:imovel|sitio|fazenda|chacara))|ocupante\s+nao\s+esta\s+dispensado|habilitacao|independentemente"
 )
 _RE_DESOCUPACAO_DE_PRAXE = re.compile(r"\bdesocupacao\b")
 
@@ -1528,7 +1528,7 @@ def _termo_de_ocupacao(n: str, seguinte: str = "", nomes: Iterable[tuple[int, in
         fora = (
             bool(dois_pontos) and not _RE_CAMPO_NEGADO.match(depois, dois_pontos.end()) and not _RE_ROTULO_DE_SITUACAO.search(antes)
             and _titulo_de_clausula(depois[dois_pontos.end():].strip() or seguinte)
-            or bool(_RE_OCUPADO_POR_USO.match(depois)) and not _nomeia_pessoa(depois, [(a - m.end(), b) for a, b in nomes])
+            or bool(_RE_OCUPADO_POR_USO.match(depois)) and not _nomeia_pessoa(depois, [(a - m.end(), b) for a, b in nomes]) and not _txt.obra_de_alguem(depois)
             or bool(_RE_BAIRRO_ANTES.search(antes) and _RE_POR_CONSTRUCOES.match(depois)) and not _nomeia_pessoa(depois)
             or _e_do_vizinho(antes)
             or m.group(0).startswith(("ocupad", "habitad")) and _e_da_regiao(antes, re.match(r"\w+", n[m.start():]).group(0), por_pessoa)
@@ -1563,14 +1563,33 @@ _RE_GENTE_NA_REGIAO = re.compile(
     rf"{_REGIAO}\s+d[oa]s?\s+{_BENS}\b")
 
 
+def _so_hipotese(n: str, desde: int, pos: int) -> bool:
+    """O termo em ``pos`` só é suposto pela oração que começa em ``desde``: "caso esteja", "eventual", "poderá"?"""
+    generica = _RE_OCUPACAO_GENERICA.search(n, desde)
+    return bool((generica and generica.start() < pos + 20) or _RE_GENERICA.search(n[max(desde, pos - 60):pos]) or _enr._RE_HIPOTESE.search(n[max(desde, pos - 100):pos]))
+
+
 def _ocupacao(t: _Texto, ex: Extracao) -> None:
     achados: dict[str, list[tuple[_Frase, int]]] = {}
     em_hipotese: list[tuple[_Frase, int]] = []  # "tratando-se de imóvel ocupado pelo executado"
     praxe = False
-    for i, frase in enumerate(t.frases):
+    # pergunta, campo, formulário de marcar, passado e cláusula geral são lidos no documento inteiro, e saem do texto das frases
+    linhas = list(t.n)
+    for p in t.linhas:
+        if p and linhas[p - 1] == " ":
+            linhas[p - 1] = "\n"
+    respondidos, limpo = _txt.ocupacao_respondida("".join(linhas), t.orig)
+    # a linha nova que é outra frase, sem ponto na de cima, e a oração que afirma por si ("não há direito de preferência e o imóvel está ocupado")
+    novas = [p + 1 for p, c in enumerate(limpo) if c == ";" and t.n[p] in " -\u2013\u2014"]
+    frases = [f if limpo[f.ini:f.fim] == t.n[f.ini:f.fim] else _Frase(f.ini, f.fim, _RE_SE_REFLEXIVO.sub(_apagar, limpo[f.ini:f.fim])) for f in t.frases]
+    for ini, fim, estado in respondidos:
+        frase = t.frase_em(ini)
+        achado = (_Frase(ini, fim, ""), 0) if fim - ini > 20 or not t.frases else (frase, ini - frase.ini)
+        (em_hipotese if estado in ("a confirmar", "duvidoso", *_txt.TIRA_A_BASE_DO_VAZIO) else achados.setdefault(estado, [])).append(achado)
+    for i, frase in enumerate(frases):
         nomes = [(a - frase.ini, b - frase.ini) for a, b in t.nomes if frase.ini <= a < frase.fim]
         lida = _txt.sem_formulas(frase.n)
-        m, n = _termo_de_ocupacao(lida, t.frases[i + 1].n if i + 1 < len(t.frases) else "", nomes)
+        m, n = _termo_de_ocupacao(lida, frases[i + 1].n if i + 1 < len(frases) else "", nomes)
         if not m:
             praxe = praxe or bool(_RE_DESOCUPACAO_DE_PRAXE.search(frase.n))
             titulo = _titulo_que_da_por_ocupado(lida)
@@ -1585,8 +1604,14 @@ def _ocupacao(t: _Texto, ex: Extracao) -> None:
                 em_hipotese.append((frase, m.start()))
             continue
         n = _RE_SE_CONSTATOU.sub(_apagar, n)
-        generica = _RE_OCUPACAO_GENERICA.search(n)
-        if (generica and generica.start() < m.start() + 20) or _RE_GENERICA.search(n[max(0, m.start() - 60):m.start()]) or _enr._RE_HIPOTESE.search(n[max(0, m.start() - 100):m.start()]):
+        nova = bisect_right(novas, frase.ini + m.start())
+        desde = max(0, novas[nova - 1] - frase.ini) if nova else 0  # "Não poderá ser visitado<linha>Imóvel ocupado": o "poderá" é da linha de cima
+        while m and _so_hipotese(n, desde, m.start()):
+            # "não poderão ser visitados os imóveis ocupados, e este está ocupado pelo executado": a oração seguinte afirma por si
+            nova = bisect_right(novas, frase.ini + m.start())
+            desde = novas[nova] - frase.ini if nova < len(novas) and novas[nova] < frase.fim else len(n)
+            m = _RE_TERMO_DE_OCUPACAO.search(n, desde)
+        if not m:
             continue
         while m and _oracao_do_tratando_se(n, m.start()):
             if m.group(0).startswith("ocupad") and _RE_POR_PESSOA.match(n, m.end()):
@@ -1604,7 +1629,7 @@ def _ocupacao(t: _Texto, ex: Extracao) -> None:
         presente = re.sub(r"\b(?:se\s+)?(?:estava|achava(?:-se)?)\b", "esta", presente)
         presente = _RE_ESTANDO_OCUPADO.sub("esta", presente)
         # "O imóvel está ocupado? Não.": a frase acaba na interrogação, e a resposta vem na seguinte
-        pergunta = "? " + (_txt.resposta_da_pergunta(t.n, frase.fim) or "") if t.n[frase.fim:frase.fim + 1] == "?" else ""
+        pergunta = "? " + (_txt.resposta_da_pergunta(limpo, frase.fim) or "") if limpo[frase.fim:frase.fim + 1] == "?" else ""
         forca = _txt.forcas_da_ocupacao(presente + pergunta, sujeito_conferido=True)
         if forca.pop("a confirmar") and not any(forca.values()):  # "nenhum posseiro concordou em sair"
             em_hipotese.append((frase, m.start()))
@@ -1612,8 +1637,8 @@ def _ocupacao(t: _Texto, ex: Extracao) -> None:
         for estado in forca:
             if forca[estado] and forca[estado] == max(forca.values()):
                 achados.setdefault(estado, []).append((frase, m.start()))
-    for frase in t.frases:  # "o executado reside no imóvel", "posseiros ocupam a área"
-        pergunta = t.n[frase.fim:frase.fim + 16] if t.n[frase.fim:frase.fim + 1] == "?" else ""  # "... reside no imóvel? Sim."
+    for frase in frases:  # "o executado reside no imóvel", "posseiros ocupam a área"
+        pergunta = " ".join(limpo[frase.fim:frase.fim + 200].split())[:16] if limpo[frase.fim:frase.fim + 1] == "?" else ""  # "... reside no imóvel? Sim."
         for pos, estado in _txt.moradia_declarada(frase.n + pergunta, t.n):
             lista = achados.setdefault("ocupado", []) if estado == "ocupado" else em_hipotese
             if pos < len(frase.n) and all(f is not frase for f, _ in lista):
@@ -1625,6 +1650,8 @@ def _ocupacao(t: _Texto, ex: Extracao) -> None:
         ex.evidencias_sinais["ocupado"] = evs
         ex.certeza_sinais["ocupado"] = "baixa"
         return
+    if list(achados) == ["desocupado"] and any(estado in _txt.TIRA_A_BASE_DO_VAZIO for _, _, estado in respondidos):
+        achados.clear()  # "O imóvel está desocupado. Será entregue desocupado? Não."
     if not achados and em_hipotese:
         _anotar_sinal(ex, "ocupado", "baixa", [t.evidencia_da_frase(f, p) for f, p in em_hipotese[:MAX_EVIDENCIAS]])
         return

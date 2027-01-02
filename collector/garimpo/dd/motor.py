@@ -643,6 +643,14 @@ def _texto_cortado(descricao: Any) -> bool:
     return any(t.rfind("(") > t.rfind(")") or _RE_TEXTO_CORTADO.search(t) for t in trechos if t)
 
 
+def _na_ponta_do_corte(descricao: Any, evidencias: list[dict]) -> bool:
+    """O anúncio foi cortado bem na frase das evidências? A ressalva que viria depois ("salvo os anteriores") sumiu."""
+    if not evidencias or not _texto_cortado(descricao):
+        return False
+    ponta = re.sub(r"\W+", "", descricao)[-20:]
+    return all(re.sub(r"\W+", "", str(e.get("trecho") or "")).endswith(ponta) for e in evidencias)
+
+
 def _do_processo(mencao: str, janela: str, processo: Optional[str]) -> bool:
     """O texto depois da menção prova que o gravame é o do próprio processo do leilão?
 
@@ -844,8 +852,10 @@ def _sinais(imovel: dict, docs: list[_Doc], anuncio: Optional[Extracao], j: _Jun
     for sinal in SINAIS:
         if (anuncio is not None and sinal in anuncio.sinais and sinal not in do_anuncio and sinal != "ocupado"
                 and not any(s.origem == "anuncio" for s in sinais.get(sinal, []))):
-            anotar(sinal, "anuncio", anuncio.certeza_sinais.get(sinal, "baixa"),
-                   _evidencias(anuncio, anuncio.evidencias_sinais.get(sinal, []), anuncio=True))
+            evs = _evidencias(anuncio, anuncio.evidencias_sinais.get(sinal, []), anuncio=True)
+            certeza = anuncio.certeza_sinais.get(sinal, "baixa")
+            # o coletor leu o texto inteiro e não marcou: o que só aparece na frase cortada fica a confirmar
+            anotar(sinal, "anuncio", "baixa" if certeza == "alta" and _na_ponta_do_corte(imovel.get("descricao"), evs) else certeza, evs)
 
     if j.fatos.get("ocupacao") == "ocupado" and "ocupado" not in sinais:
         anotar("ocupado", j.origem["ocupacao"], "alta", j.evidencias.get("ocupacao"))

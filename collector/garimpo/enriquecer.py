@@ -16,6 +16,7 @@ import re
 from dataclasses import replace
 from datetime import datetime
 from functools import lru_cache
+from itertools import islice
 from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping, Optional
 
@@ -189,13 +190,33 @@ _RE_NEGACAO = _re(
     r"incide\w*|recai\w*)|sem(?!\s+prejuizo)\b|livres?(?:\s+e\s+desembaracad\w+)?\s+de\b|desembaracad\w+\s+de\b|"
     r"isent\w+\s+de\b|inexist\w+|nenhum\w*|ausencia\s+de\b)"
 )
+# "não se identificou contrato de arrendamento": só até a vírgula; as enumerações de ônus têm regra própria (`nada_consta`)
+_RE_NAO_SE_ACHOU = _re(r"\bnao\s+se\s+(?:constat|identific|localiz|encontr|apur|detect)(?:ou|aram)\b")
+# o que se nega é o fim, o pagamento ou um dado do gravame, que por isso mesmo existe: "não há notícia do término do arrendamento",
+# "não há comprovante de pagamento da multa ambiental", "não foi cumprido o termo", "não consta a data da hipoteca"
+_FIM_OU_DADO = (r"(?:baixa|cancelamento|levantamento|extincao|termino|encerramento|rescisao|quitacao|pagamento|cumprimento|data|prazo|valor|saldo)")
+_RE_NEGA_O_FIM = _re(
+    r"\b(?:nao\s+(?:ha|havendo|houve|consta\w*|existe\w*|(?:foi|foram)\s+(?:apresentad|localizad|encontrad|juntad|identificad|informad|comprovad)[oa]s?|se\s+\w+)|sem)\s+"
+    rf"(?:(?:[oa]s?|qualquer|nenhum\w*|noticias?|informac(?:ao|oes)|comprovantes?|comprovacao|prova|certidao|averbacao|documentos?|registro|d[aeo]s?)\s+){{0,4}}?{_FIM_OU_DADO}\s+d[aeo]s?\b|"
+    r"\bnao\s+(?:foi|foram)\s+(?:pag|quitad|cumprid|cancelad|baixad|extint|rescindid|encerrad|levantad|sanad|regularizad)[oa]s?\s+[oa]s?\b"
+)
 # ponto em que a negação anterior deixa de valer
-_RE_FIM_NEGACAO = _re(r"\b(?:mas|porem|contudo|entretanto|todavia)\b|,\s*(?:com|possui\w*|tem|conta|apresenta|ha)\b")
+_RE_FIM_NEGACAO = _re(
+    # "o devedor não foi encontrado, motivo pelo qual se averbou ...": começa outra oração, com verbo próprio
+    r",\s*(?:(?:motivo|razao)\s+pel[oa]|pel[oa]\s+(?:que|qual)|de\s+modo\s+que|(?:sendo|tendo\s+sido|foi|foram|houve)\s+(?:entao\s+|assim\s+)?(?:[oa]s?\s+)?(?:averbad|registrad|decretad|determinad|deferid|penhorad|constitu|penhor|arrest|indispon)|"
+    r"(?:averb|registr|decret|determin|penhor)(?:ou|aram)\b|(?:teve|tiveram|sofreu|sofreram)\b)|"
+    r"\b(?:mas|porem|contudo|entretanto|todavia)\b|,\s*(?:com|possui\w*|tem|conta|apresenta|ha)\b|"
+    # "não há hipoteca e o imóvel está arrendado": sujeito e verbo novos abrem outra afirmação
+    r"\be\s+[oa]\s+(?:imovel|bem|sitio|fazenda|chacara|gleba|area|propriedade)\s+(?:(?:se\s+)?(?:esta|encontra|acha)\b(?:-se)?|foi|e|possui|tem)\b"
+)
 # hipótese ou fórmula genérica ("eventuais", "caso haja"), que não afirma nada sobre o imóvel
 _RE_HIPOTESE = _re(
     r"(?<![-\w])(?:caso|se(?!\s+trata)|quando|eventual\w*|eventuais|possive(?:l|is)|porventura|acaso|"
     r"na\s+hipotese|havendo|ainda\s+que|mesmo\s+que|(?<!ou )seja\w*|esteja\w*|estiver\w*)(?![-\w])"
 )
+
+# ponto em que a hipótese deixa de valer ("em caso de X o leilão prossegue, e consta Y", "eventuais X, mas há Y")
+_RE_FIM_HIPOTESE = _re(r"\b(?:mas|porem|contudo|entretanto|todavia|e)\s+(?:ainda\s+|tambem\s+)?(?:consta[m]?|existem?|ha|pesa[m]?|recai|recaem)\b")
 
 # "fração ideal", "parte ideal", "metade ideal" e "quota-parte"
 _RE_FRACAO_TERMO = _re(
@@ -204,7 +225,7 @@ _RE_FRACAO_TERMO = _re(
 # percentual menor que 100 do próprio bem ("50% (cinquenta por cento) do imóvel")
 _RE_FRACAO_PERCENTUAL = _re(
     rf"(?<![\d,.])\d{{1,2}}(?:[.,]\d+)?\s*(?:%|por\s+cento)\s*(?:\([^)]*\)\s*)?(?:d[oa]|sobre\s+[oa])\s+{_REFERIDO}"
-    rf"(?:{_BEM}|nua[\s-]+propriedade)\b"
+    rf"(?:{_BEM}|area\s+de\s+terras?|nua[\s-]+propriedade)\b"
 )
 # "fração de 5%" e percentual que abre o título ("(25%) Imóvel Rural")
 _RE_FRACAO_DECLARADA = _re(
@@ -245,6 +266,70 @@ _RE_PERCENTUAL_DEPOIS = _re(
     r"preservad|mecaniza|aproveitav|de\s+(?:mata|reserva|pasto|pastage)|com\s+(?:mata|pasto|pastage|cana|eucalipto))"
 )
 
+# o que, antes da fração, a faz objeto da venda ou da titularidade ("leilão de 50% do imóvel")
+_RE_VENDA_DA_FRACAO = _re(
+    r"\b(?:leila|leilo|penhor|vend|alien|constri|arrest|arrematac|transmi|doac|doad|adquir|hipotec|arrend|particip|copropr|co-propr|"
+    r"titular|proprietari|propriedade|executad|devedor|condomin|pertenc|direito|quinhao|meacao)\w*|\b(?:hasta|partes?|quotas?|cotas?|frac(?:ao|oes)|usufruto|objeto)\b"
+)
+# o mesmo, colado à fração: aí o que o texto diz depois ("com pasto formado") descreve o imóvel, e não a fração
+_RE_VENDA_COLADA_A_FRACAO = _re(
+    rf"(?:{_RE_VENDA_DA_FRACAO.pattern})(?:\s+(?:judicial|ideal|ideais|publica|d[aeo]s?|sobre|correspondentes?|equivalentes?|referentes?|a|ao|apenas|somente|"
+    r"recai\w*|incid\w*|e|sera))*\s*$|\b(?:lances?|valor|preco)\s+(?:(?:minim|inicia)\w+\s+)?para\s*$"
+)
+# o que, colado antes da fração, mostra que ela mede o uso do solo ("a casa ocupa 1/3 do terreno", "irrigação em 60% da
+# fazenda"). Entre a palavra e a fração só cabe ligação: em "a casa construída e 50% do imóvel" as duas coisas vão a leilão
+_LIGA_A_MEDIDA = (
+    r"(?:\s*\(|\s+(?:em|de|d[oa]s?|cerca|aproximadamente|aprox\.?|quase|uns|os|as?|o|por|n[oa]s?|sobre|mais|menos|ate|torno|volta|equivale\w*|correspond\w*|represent\w*|"
+    r"compreend\w*|abrang\w*|cobr\w+|ocup\w*|perfaz\w*|esta|estao|sao|apenas|somente|total\w*|natural|nativa|formad[oa]|plantad[oa])\b)*\s*$"
+)
+_RE_FRACAO_DO_SOLO = _re(
+    r"\b(?:taxa\s+de\s+ocupacao|energia|planicie|(?:de|a)clive|cana(?:\s+de\s+acucar)?|topografia|relevo|varzea|brejo|solo|"
+    r"(?:ocupa|abastec|irriga|past|lavoura|eucalipt|cultiv|plant|mecaniz|cercad|"
+    rf"constru|edific|permeab|vegeta|alaga|aproveit|utiliz|cort[ao]|atravess|banh|pomar)\w*|plan[oa]s?|cafe\w*|reserva|mata)\b{_LIGA_A_MEDIDA}"
+)
+# ... ou o preço e o pagamento ("lance mínimo de 50% do bem", "entrada de 25% do imóvel")
+# "valor de 50% do imóvel: R$ 150.000,00" é o preço da parte vendida; só mede o preço o valor que se compara ("não inferior a
+# 50% do bem", "valor mínimo de 50%")
+_RE_FRACAO_DO_PRECO = _re(
+    r"\b(?:lances?|desagio|abatimento|arras|saldo|restante|entrada|pagament\w*|pagar\w*|pague|quit\w+|deposit\w+|recolh\w+|adiant\w+|"
+    r"(?:valor|preco)(?=[\s\w:]*?\b(?:minim|vil|inferior|superior|acima|abaixo|menor|maior|igual|correspond|equival|a\s+partir)))"
+    r"(?:[\s:]+(?:minim\w+|inicia\w+|vil|nao|ser|poder\w*|dever\w*|fica\w*|corresponde\w*|inferior|superior|acima|abaixo|menor|maior|igual|partir|de|d[oa]|a|ao|em|sera|e|for|no|na|correspond\w*|equival\w*|"
+    r"os|o|restantes?|total|ato|segund[oa]|primeir[oa]|praca|leilao|que|aos?)\b)*[\s:]*$"
+)
+# "lance mínimo de 50% do imóvel: R$ 250.000,00": o preço dado à fração tanto pode ser o da parte à venda quanto metade da
+# avaliação do todo, e sai "A confirmar:"
+_RE_PRECO_DA_FRACAO = _re(r"(?:\s+(?:rural|matriculad[oa]|sob|n[º°o.]*|descrit[oa]|acima|penhorad[oa]|objeto|da|matricula|[\d.]+)\b)*\s*(?:[:=\-(]|,?\s*(?:e|sera|no\s+valor|em)\s+(?:de\s+)?)\s*r\$")
+# "Bem: 1/3 do imóvel com pastagem": o rótulo diz que a parte é o que se vende
+_RE_ROTULO_DO_BEM = _re(r"(?:^|[\s|(])(?:bem|bens|objeto|lote(?:\s+[\w-]{1,6})?)(?:\s+(?:a\s+ser(?:em)?|d[oa]|objeto|levad[oa]|submetid[oa]|em)\s+\w+){0,2}\s*[:\-]\s*$")
+# "em 60% da fazenda" e "cerca de 30% do terreno" medem o terreno: ninguém vende "cerca de" uma parte
+_RE_FRACAO_APROXIMADA = _re(
+    r"\b(?:em|cerca\s+de|aproximadamente|aprox\.?|quase|mais\s+de|menos\s+de|em\s+torno\s+de|por\s+volta\s+de)\s+(?:os\s+)?$"
+)
+# "leilão do pasto correspondente a 50% do imóvel": o que se vende é o pasto, que é essa parte do imóvel
+_RE_VENDA_DO_QUE_CORRESPONDE = _re(
+    r"\b(?:leilao|venda|penhora|alienacao|arrematacao|hasta)\s+(?:judicial\s+)?d[aeo]s?\s+(?:\w+\s+){1,3}(?:correspondente|equivalente|referente|relativ[oa])s?\s+a\s*$"
+)
+# "metade do sítio é plana", "30% do terreno em declive": o que vem depois é o relevo ou o uso do solo
+_RE_FRACAO_DESCRITA_DEPOIS = _re(
+    r"\s+(?:(?:e|sao|esta|estao|era|fica|encontra-se|possui|tem|apresenta)\s+(?:(?:tod[oa]|totalmente|quase|area\s+de|compost[oa]\s+(?:de|por)|"
+    r"formad[oa]\s+(?:de|por)|em|de|com|por|terreno|terra|topografia|relevo|solo|bastante|bem|praticamente)\s+){0,3}|(?:em|de)\s+(?:area\s+de\s+)?)"
+    r"(?:matas?|past(?:o|os|agem|agens)|plan[oa]s?|(?:de|a)clive|montanh\w*|varzea|nativ\w*|vegeta\w*|lavoura\w*|cana\w*|cafe\w*|eucalip\w*|pinus|"
+    r"laranj\w*|agricult\w*|mecaniz\w*|irrigad\w*|aproveit\w*|reserva|app|brejo\w*|morro\w*|ondulad\w*|acidentad\w*|cultiv\w*|plantad\w*|"
+    r"gramad\w*|arborizad\w*|pomar\w*|capoeira|cerrado|produtiv\w*|improdutiv\w*|alaga\w*|inclinad\w*|ingreme\w*|preservad\w*|florest\w*)\b"
+)
+# ainda assim, a fração que o texto diz vendida, penhorada ou de alguém é a que vai a leilão
+_RE_FRACAO_VENDIDA_DEPOIS = _re(
+    r"[^;]{0,100}?\b(?:penhorad|leiload|alienad|vendid|ofertad|pertenc|executad|(?:vai|vao|ira|irao|levad[oa]s?)\s+a\s+(?:leilao|hasta|praca)|(?:a\s+)?outra\s+(?:metade|parte)|"
+    r"(?:os\s+)?demais\s+(?:proprietari|condomin|copropriet))")
+# "25% do imóvel à vista e o saldo em 30 parcelas"
+_RE_FRACAO_DO_PAGAMENTO = _re(r"\s+(?:a\s+vista|no\s+ato|de\s+entrada)\b[^.;]{0,40}?\b(?:saldo|restante|parcel)")
+# "os titulares de parte ideal", "condôminos com fração ideal": quem a cláusula manda intimar
+_RE_TITULAR_DA_PARTE = _re(
+    r"\b(?:titular|co-?proprietari|condomin|proprietari|detentor|possuidor|don[oa])\w*\s+(?:(?:d[aeo]s?|com|em)\s+)?"
+    r"(?:(?:as?|suas?|respectiv\w+|qualquer|outras?|demais|eventuais)\s+)?$"
+)
+_RE_FRACAO_COM_MEDIDA = _re(r"[^.;,]{0,30}?(?:\d\s*%|\d\s*/\s*\d|\bmetade\b)")
+
 # venda de posse ou de direitos aquisitivos, hereditários ou do devedor fiduciante
 _RE_DIREITOS = _re(
     r"\bdireitos?\s+possessorios?\b|\bdireitos?\s+de\s+posse\b|\bdireitos?\s+hereditarios?\b|\bdireitos?\s+aquisitivos?\b|"
@@ -268,6 +353,14 @@ _RE_CESSAO_VEDADA = _re(
 # "posse do imóvel" só quando é o que se vende ("imissão na posse" não conta)
 _RE_POSSE = _re(
     r"\b(?:venda|leilao|alienacao|arrematacao|penhora|cessao|objeto)\s*(?:d[aeo]s?\s+|:\s*)(?:a\s+)?posse\b(?!\s+direta)|"
+    r"\b(?:leilao|venda|alienacao|penhora)\s+(?:recai\w*|incid\w+)\s+(?:\w+\s+)?sobre\s+(?:a\s+)?posse\b(?!\s+direta)|"
+    # "imóvel de posse, com contrato de gaveta": a posse é o que existe; "em posse do executado" é ocupação
+    # só quando a oração para em "posse", mede a área ou diz que falta o título: "de posse regular", "de posse definitiva" e qualquer
+    # outro adjetivo gabam a posse de quem é dono, salvo a "mansa e pacífica", que é a da usucapião. O domínio afirmado depois afasta
+    r"\b(?:imovel|area|terreno|sitio|chacara|gleba)\s+(?:rural\s+)?de\s+posse\b"
+    r"(?=\s*(?:$|[,.;:()|/\-])|\s+(?:de\s+\d|sem|ainda|nao|ha\s+(?:mais\s+de\s+)?\w+\s+anos|mansa|pacifica|antiga|velha|apenas|somente|em|n[oa]|situad\w+|localizad\w+|com\s+(?:(?:area\s+(?:total\s+)?(?:de\s+)?|cerca\s+de\s+|aproximadamente\s+)*\d|casa|area|benfeit\w+|contrato|recibo|pomar|pasto|nascente))\b)"
+    r"(?!(?:(?!\b(?:sem|nao|nem|falta\w*|ausencia|inexist\w*|pend\w*|aguard\w*|gaveta|regularizar|futur[oa]|usucap\w*|cessao|possessori\w*)\b)(?:[^.;]|\.(?=\d))){0,120}?\b(?:matriculad[oa]|matricula(?!\s+(?:mae|maior|da\s+area\s+maior))|escritur\w*(?!\s+(?:publica\s+)?d[eao]\s+(?:posse|cess|direit))|registrad\w*|dominio)\b)|"
+    rf"\bvende(?:m)?-se\s+(?:a\s+)?posse\s+(?:d[aeo]s?|sobre)\s+(?:(?:um|uma|o|a)\s+)?{_BEM}\b|"
     r"\b(?:apenas|somente|tao[\s-]somente|mera|simples)\s+(?:a\s+|da\s+|de\s+)?posse\b(?!\s+direta)|"
     rf"\bposse\s+(?:d[eo]|sobre)\s+(?:o\s+|um\s+)?{_BEM}\s+(?:rural\s+)?sem\s+(?:titulo|escritura|matricula|registro)\b"
 )
@@ -281,11 +374,121 @@ _RE_USUFRUTO = _re(
     r"\busufruto\s+(?:vitalicio|temporario|reservado|instituido|constituido|registrado|averbado|em\s+(?:favor|nome)|"
     r"a\s+favor|pertencente)|\busufrutuari[oa]s?\b"
 )
+# usufruto dito sem "em favor" nem "registrado": no verbo que o afirma ou ressalva, no campo de ônus e no que se diz dele
+# depois. O uso comum da palavra ("usufruto de lago", "usufruto de todos os moradores") fica fora
+# O que vem depois de "usufruto de": com verbo de registro ("consta", "gravado", "reservado"), vale tudo o que não seja lazer ou uso
+# comum; com verbo de qualquer texto ("com", "possui", "tem"), só a pessoa, o imóvel ou o ato. "Usufruto pleno da natureza" é o comum
+_USUFRUTO_DE_LAZER = (
+    r"(?!\s+(?:(?:pleno|total|comum|livre|coletiv[oa]|exclusiv[oa]|compartilhad[oa])\s+)?(?:d[aeo]s?|pel[oa]s?)\s+(?:(?:uma?|uns|toda|todo|todas|todos|sua|seu|[oa]s?)\s+)*"
+    r"(?:lag|represa|acude|rio|riacho|corrego|piscina|natureza|clube|lazer|estrada|agua|nascente|cachoeira|praia|morador|(?:area|areas)\s+(?:comu[mn]|de\s+lazer|verde|socia)|"
+    r"condomin|espaco|vista|paisag|parque|salao|infraestrutura|beneficio|campo|quadra|playground|churrasqueira|horta|poco|pomar|trilha|bosque|mata|tranquil|sossego|ar\b|visitante|hospede|"
+    r"convidado|benfeitoria|estrutura|conforto|familias|todos|ambiente))"
+)
+# "usufruto total da natureza", "usufruto da piscina": o uso de uma comodidade, e não o direito real
+_RE_USUFRUTO_DE_COMODIDADE = _re(rf"usufruto\b(?!{_USUFRUTO_DE_LAZER})")
+_USUFRUTO_DE_ALGUEM = (
+    r"(?!\s+(?:pleno|total|comum|livre|coletiv|exclusiv|compartilhad|gratuit|ilimitad))(?!\s+(?:d[aeo]s?|pel[oa]s?)\s+(?:(?:seus?|suas?|[oa]s?|uma?)\s+)*"
+    r"(?!(?:executad|genitor|pais?\b|mae|av[oo]s?\b|doador|viuv|conjuge|terceir|proprietari\w*\s+(?:anterior|primitiv|falecid)|devedor|imove|be[mn]|propriedade|area\b(?!\s+(?:de\s+lazer|comum|verde|social))|"
+    r"sitio|chacara|fazenda|gleba|terreno|metade|matricula|\d+(?:[.,]\d+)?\s*%|\d+\s*/\s*\d|(?:r|av)\.?\s*\d|parte\s+ideal|familia\s+d[eo]|sr|dona|don\b)))"
+)
+_RE_USUFRUTO_SECO = _re(
+    r"\b(?:consta\w*|existencia\s+d[eo]|pesa\w*|recai\w*|incid\w+|subsist\w+|permanec\w+|remanesc\w+|onerad\w+|"
+    r"gravad\w+|respeit\w+|ressalv\w+|mant(?:id|em|ev)\w*|prejuizo|cientes?|ciencia|sujeit\w+|gravames?|onus|registro|averbacao|reserv(?:ou|aram|ando|ad[oa]s?)|ha|existe\w*)\s+"
+    r"(?:(?:para|si|a|se|mesm[oa]s?)\s+){0,3}"
+    r"(?:(?:ainda|tambem|[oa]|um|ao|d[eo]|por|com|(?:sobre\s+)?[oa]\s+(?:imovel|bem)|na\s+matricula|direito(?:\s+real)?|registro|averbacao|clausula|gravame|onus|"
+    rf"restricao)\s+){{0,4}}?usufruto\b{_USUFRUTO_DE_LAZER}|"
+    r"\b(?:com|possui\w*|tem)\s+(?:(?:ainda|tambem|[oa]|um|d[eo]|registro|averbacao|clausula|gravame|onus|direito|restricao)\s+){0,4}?"
+    rf"usufruto\b{_USUFRUTO_DE_ALGUEM}|"
+    r"\busufruto\s+(?:vitalicio\s+)?(?:de|sobre)\s+(?:\d+(?:[.,]\d+)?\s*%|\d+\s*/\s*\d|metade)|"
+    r"\busufruto\s+(?:(?:sobre\s+o\s+(?:imovel|bem)|d[oa]\s+(?:imovel|bem)|registrado\s+)?\s*(?:(?:ainda\s+)?nao\s+(?:(?:foi|esta|se\s+encontra)\s+)?(?:ainda\s+)?|a\s+ser\s+|por\s+|a\s+)"
+    r"(?:cancela|extin|baixa)|"
+    r"permanec\w+|subsist\w+|continu\w+|existente|vigente|em\s+vigor|ativo|constante|simultaneo|n[oa]\s+(?:matricula|r\b|av\b)|"
+    r"d[eoa]s?\s+(?:seus?\s+|suas?\s+)?(?:executad|genitor|pais?\b|mae|av[oo]s?\b|doador|viuv|conjuge|terceir|proprietari\w*\s+(?:anterior|primitiv|falecid)|devedor|imovel|bem\b|r\.?\s*\d))|"
+    # solto entre pontuação só vale no rol de ônus: "área de lazer, usufruto e descanso" é o uso comum da palavra
+    r"(?P<solto>(?:^|[:;,|(]|\s-)\s*usufruto\s*(?:$|[:,;|()]|-\s|e\b))|"
+    # o usufruto em segundo lugar no rol: "Ônus: penhora, hipoteca e usufruto", "Av.5 penhora e R.4 usufruto", "Ônus: R.4 usufruto"
+    r"(?:\b(?:penhoras?|hipotecas?|arrestos?|servid(?:ao|oes)|indisponibilidades?|alienacao\s+fiduciaria|arrendamentos?|clausulas?\s+\w+)(?:\s*,|\s+e|\s*/)\s*(?:(?:de|o|um)\s+)?"
+    r"(?:(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}\s*[\-:]?\s*)?|[:;,]\s*(?:r|av)\s*[.\-]?\s*\d{1,3}\s*[\-:]?\s*)usufruto\b"
+    rf"{_USUFRUTO_DE_LAZER}"
+)
+_RE_ROL_DE_ONUS = _re(
+    r"\b(?:onus|gravames?|restric(?:ao|oes)|penhoras?|hipotec\w+|arrestos?|sequestros?|servid(?:ao|oes)|indisponibilidades?|alienacao\s+fiduciaria|clausulas?|averb\w+|registr\w+|matricula|"
+    r"inalienab\w+|impenhorab\w+|incomunicab\w+|nua[\s-]propriedade|doac\w+|doador\w*|habitacao|vitalici\w+)\b|(?<![a-z0-9])(?:r|av)\s*[.\-]\s*\d")
+# "titular de usufruto, uso, habitação, enfiteuse, direito de superfície ...": a lista de direitos reais que o CPC (art. 889) e o
+# Código Civil (art. 1.225) enumeram. Com o ato ou "em favor de" logo depois, o usufruto é o do imóvel
+_RE_USUFRUTO_NA_LISTA_DA_LEI = _re(
+    r"(?:\s*(?:,|/|\b(?:e|ou|e/ou)\b)\s*)+(?:(?:de|do|o|a|direitos?|real|reais)\s+)*(?:uso|habitacao|enfiteuse|superficie|servid(?:ao|oes)|concess(?:ao|oes))\b"
+    r"(?=[^.;]{0,160}?\b(?:uso|habitacao|enfiteuse|superficie|concess(?:ao|oes)|laje)\b)(?![^.;]{0,160}?(?:\bem\s+favor\b|(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d))"
+)
+_RE_LISTA_DA_LEI_ANTES = _re(r"\b(?:uso|habitacao|enfiteuse|superficie|concess(?:ao|oes))\b[^.;]{0,80}?(?:,|\b(?:e|ou)\b)\s*(?:(?:de|do|o)\s+)?$")
+_RE_TITULAR_DO_DIREITO = _re(r"\btitular(?:es)?\s+(?:d[aeo]s?)?\s*:?\s*(?:direitos?\s+(?:reais|real)\s+(?:de\s+)?)?$")
+# "não consta o cancelamento do usufruto", "pendente a baixa do usufruto": o que se nega é o fim dele
+_RE_USUFRUTO_POR_CANCELAR = _re(
+    r"\b(?:nao\s+(?:consta|ha|houve)|pendente|falta\w*|aguarda\w*|sem)\s+(?:(?:noticias?|comprovac(?:ao|oes)|comprovantes?|prova|informac(?:ao|oes))\s+d[aeo]\s+)?(?:(?:averbar|registrar|promover|requerer|providenciar)\s+)?(?:[oa]\s+)?"
+    r"(?:cancelamento|baixa|extincao|averbacao\s+d[oa]\s+(?:cancelamento|baixa|extincao))\s+d[oe]\s+usufruto\b"
+)
+_RE_USUFRUTO_CONCRETO = _re(r"\s*,?\s*(?:(?:vitalicio|registrad[oa]|averbad[oa]|constituid[oa]|instituid[oa]|reservad[oa])\s+)*(?:em\s+favor|(?:(?:d?[oa]|n[oa]|sob\s+[oa])\s+)?(?:r|av)\s*[.\-]?\s*\d)")
+# só a ressalva do usufruto, sem dizer de quem é nem em que ato está
+_RE_USUFRUTO_RESSALVADO = _re(r"\b(?:respeit|ressalv|prejuizo)\w*\s+(?:\w+\s+){0,2}?usufruto\b(?!\s+(?:registrad|averbad|em\s+favor|vitalicio|d[aeo]s?\s))")
+# "Usufruto: não há", "Arrendamento: inexistente": o campo respondido com a negativa
+# Nega só quem responde "não" e para, ou diz que não há, não consta, não foi localizado. "Não paga", "não cumprido", "não há
+# comprovante" e qualquer outra palavra depois do "não" falam do que já existe, e o sinal fica
+_FECHA_O_CAMPO = (r"(?:\s+(?:nenhum\w*|qualquer|registrad\w+|averbad\w+|vigente|em\s+vigor|onus|gravames?|na\s+matricula|n[oa]\s+(?:imovel|bem|local|area|propriedade|momento)|sobre\s+o\s+(?:imovel|bem)|"
+                  r"ate\s+(?:a\s+presente\s+data|o\s+momento)|neste\s+momento|para\s+o\s+imovel))*\s*(?:$|[.;,|)(/]|-\s)(?!\s*(?:salvo|exceto|apenas|somente|so\b|mas|porem|a\s+nao\s+ser|alem))")
+_RESPONDE_QUE_NAO_HA = (
+    r"(?:\(\s*\)\s*sim\s*\(\s*x\s*\)\s*nao|nao(?!\s+(?:averbad|registrad|vigente|em\s+vigor))(?:\s+(?:ha|havia|houve|consta\w*|existe\w*|possui\w*|tem|ocorre\w*|se\s+aplica|aplicavel|(?:(?:foi|foram|se)\s+)?(?:identific|localiz|encontr|constat|detect)\w+))?|"
+    r"nada(?:\s+(?:consta|ha|a\s+(?:declarar|constar|registrar)))?|nenhum\w*|inexist\w+|negativ\w+)" + _FECHA_O_CAMPO)
+_RE_CAMPO_DO_SINAL_NEGADO = _re(
+    r"(?:\s+(?:rural|agricola|registrad[oa]|averbad[oa]|(?:sobre|d[eo]|n[oa])\s+(?:[oa]\s+)?\w+)){0,2}\s*[:\-]\s*(?:resposta\s*:\s*)?" + _RESPONDE_QUE_NAO_HA
+)
 # usufruto já extinto, cancelado ou renunciado
 _RE_USUFRUTO_EXTINTO = _re(
-    r"\busufruto\b(?:(?!\bsera\b|\bserao\b|\bate\b)[^.;]){0,60}?\b(?:extint|cancelad|baixad|renunciad)\w*|"
+    # "o usufruto não foi cancelado", "a ser cancelado" e "não consta o cancelamento do usufruto" dizem que ele continua
+    r"\busufruto\b(?:(?!\b(?:sera|serao|ser|ate|nao|deve\w*|pendente\w*|falta\w*|sem|aguard\w+|pedido|requer\w*)\b)(?:[^.;]|(?<=\bav)\.|(?<=\br)\.|\.(?=\d))){0,60}?\b(?:extint|cancelad|baixad|renunciad)\w*|"
     r"\b(?:extincao|extint[oa]|cancelamento|cancelad[oa]|baixa|renuncia)\s+(?:(?:d[eoa]|ao?)\s+)?(?:referid[oa]\s+|o\s+)?usufruto\b|"
     r"\b(?:livre\s+de|sem)\s+(?:qualquer\s+)?usufruto\b"
+)
+# o fim do usufruto que ainda não aconteceu: falta averbar, pediu-se, foi negado
+_RE_FIM_POR_ACONTECER = _re(
+    r"\b(?:nao|sem|falta\w*|pendente\w*|aguard\w+|pedidos?|requer\w*|acao|embargos|indefer\w*|negad\w*|rejeit\w*|visand\w*|sera|dever\w*|depend\w+|apos|ate)\b"
+    r"[^.;,]{0,50}$"
+)
+# a cláusula que manda intimar "os coproprietários, usufrutuários, arrendatários, credores e demais interessados" é a
+# fórmula do edital (CPC, art. 889) e não diz que exista um deles
+_RE_INTIMA = _re(r"\b(?:intimad|intimac|intimar|cientificad|cientificac|cientificar|notificad|notificac|notificar)\w*|\bcientes?\b|\bciencia\b")
+_RE_INTIMA_DEPOIS = _re(
+    r"(?P<vao>[^;]{0,220}?)\b(?:sera|serao|foi|foram|fica|ficam|dev(?:e|em|era|erao)\s+ser)\s+(?:\w+\s+){0,2}?(?:intimad|cientificad|notificad)"
+)
+# a oração que afirma interrompe a cláusula ("intimado o executado de que há arrendatários no imóvel")
+_RE_ROMPE_INTIMACAO = _re(
+    r";|(?<!quem\s)(?<!que\s)\btem\b|\b(?:ha|existe\w*|possui|esta|estao|encontra-se|pesa\w*|recai\w*)\b|\bde\s+que\b|(?:,|\be)\s*(?:consta|constam|constando)\b"
+)
+# "fica o arrematante ciente do usufruto": a ciência é do próprio gravame
+_RE_CIENTE_DO_GRAVAME = _re(r"\b(?:cientes?|ciencia|intimad[oa]s?)\s+(?:[oa]s?\s+(?!co-?propr|condomin|titular|proprietari|detentor)\w+\s+)?(?:d[aeo]s?|sobre|acerca\s+d[aeo]s?)\s+(?:\w+\s+){0,2}$")
+_PESSOA_GENERICA = (
+    r"(?:e|ou|[oa]s?|se|caso|quando|sera|serao|foi|foram|fica[m]?|ficar\w*|ficou|d[aeo]s?|n[oa]s?|em|que|com|ocupant\w*|credor\w*|terceir\w*|demais|eventua\w*|"
+    r"porventura|acaso|bem|assim|inclusive|conforme|registrad\w*|averbad\w*|constant\w*|existent\w*|interessad\w*|locatari\w*|inquilin\w*|"
+    r"co|coproprietari\w*|conjuge\w*|condomin\w*|senhori\w*|promit\w*|promiss\w*|compromiss\w*|fiduci\w*|hipotecari\w*|titular\w*|dev\w+|"
+    r"acerca|sobre|para|por|pel[ao]s?|ja|nao|via|mediante|atraves|proprietari\w*|executad\w*|exequente\w*|uniao|estado|municipio|fazenda|"
+    r"possuidor\w*|superfici\w*|enfiteut\w*|herdeir\w*|sucessor\w*|representant\w*|advogad\w*|parceir\w*|comodat\w*|arrend\w*|usufrut\w*|"
+    r"nu|nua|meeir\w*|rura\w*|resident\w*|moradore\w*|garantidor\w*|fiador\w*|avalist\w*|outr[oa]s?|tod[oa]s?|art|nos|ate|ainda|tambem|uso|"
+    r"habitacao|servidao|direito\w*|concession\w*|enfiteuse|foreir\w*)"
+)
+# "a usufrutuária Maria da Silva", "os usufrutuários (R.5)": a cláusula nomeia a pessoa ou o ato, e o direito existe
+_RE_PESSOA_NOMEADA = _re(
+    r"(?:\s+d[oa]\s+(?:imovel|bem|area|gleba))?(?:"
+    r"[^.;,]{0,40}?(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}\b(?!\s+de\s+[a-z])|\s*[,:(]?\s*(?:sr|sra)\b|"
+    # "os usufrutuários, conforme R.3", "o arrendatário da área, que permanecerá até a colheita"
+    r"[^.;,]{0,30},\s*(?:(?:conforme|segundo|nos\s+termos|constante|registrad|averbad|objeto)\w*[^.;]{0,60}?(?:(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}\b(?!\s+de\s+[a-z])|\bcontrato\b)|"
+    r"que\s+(?:permanec|resid|ocup|explor|cultiv|plant|mant|det[ec]m|mora|utiliz|tem\b|possu)\w*)|"
+    rf"\s*(?P<virgula>[,:(]?)\s*(?!{_PESSOA_GENERICA}\b)[a-z]{{2,}}\s+(?:d[aeo]s?\s+)?(?!{_PESSOA_GENERICA}\b)[a-z]{{2,}})"
+)
+
+# "II - o usufrutuário", "titular de: usufruto, uso ou habitação": o item da lista de intimados, que a pontuação separou dela
+_RE_ITEM_DE_PAPEIS = _re(
+    r"(?:(?:[ivxl]+|\d{1,2}|[a-z])\s*[\-).]+\s*(?:e\s+)?(?:[oa]s?\s+)?|(?:e\s+)?[oa]s\s+|(?=(?:[oa]\s+)?titular))"
+    r"(?=(?:[oa]\s+)?(?:titular|usufrutuari|arrendatari|comodatari|nu|eventua|co|demais))"
+    rf"(?:{_PESSOA_GENERICA}(?:[\s,:/()\-]+|$))+$"
 )
 
 # arrendamento, parceria rural ou comodato
@@ -295,8 +498,50 @@ _RE_ARRENDAMENTO = _re(
 )
 # arrendamento apenas como possibilidade de uso ("ideal para arrendamento")
 _RE_ARRENDAMENTO_POTENCIAL = _re(
-    r"\b(?:ideal|otim[oa]|excelente|potencial|possibilidade|apt[oa]|opcao|pode\s+ser|podendo\s+ser|vocacao|bom|boa)\s+"
+    r"\b(?:idea(?:l|is)|otim[oa]s?|excelentes?|potencial|possibilidade|apt[oa]s?|opcao|pode\s+ser|podendo\s+ser|vocacao|bom|bons|boas?)\s+"
     r"(?:(?:para|a|de|o|ser)\s+){0,2}$"
+)
+# com quem se contratou, por quanto: o arrendamento existe ("arrendamento com a usina", "pagando 40 toneladas por hectare")
+_RE_ARRENDAMENTO_CONTRATADO = _re(
+    r"\s+(?:(?:agricola|rural|de\s+(?:cana|soja|pasto|parte\s+da\s+area|terras?)|da\s+area)\s+)*(?:(?:com|para|a|pel[oa]|junto\s+a|em\s+favor\s+d[aeo])\s+(?:(?:[oa]|uma?)\s+)?(?:usina|cooperativa|empresa|"
+    r"terceir|vizinho|produtor|agricultor|frigorific|haras|grupo|sr\b|companhia|agropecuaria|destilaria)|(?:rend|pag)(?:endo|ando|e\b|a\b)|(?:no\s+valor|a\s+razao)\s+de|r\$|\d)"
+)
+# o uso possível que rege o arrendamento: "possibilidade de arrendamento", "ideal para pecuária, lazer ou arrendamento"
+# Entre a palavra que gaba ou oferece e o arrendamento só cabe o que continua a oferta ("vocação para", "gerar renda com",
+# "busca de áreas para"). Palavra de fora da lista, vírgula ou artigo definido deixam o arrendamento afirmado
+_OFERTA = (
+    r"(?:perfil(?=\s+(?:para|de)\b)|serve[m]?(?=\s+(?:para|a|ao)\b)|demanda(?=\s+(?:por|de|para|n[oa]|d[oa])\b)|procura\w*|busca\w*(?!\s+e\s+apreensao)|interesse|interessad[oa]s?(?=\s+(?:em|n[oa])\b)|potencial|vocacao|aptidao|possibilidades?|alternativas?|permit(?:e|em|indo|ir|ira)|"
+    r"pod(?:e|em|endo|era|erao)|viabili\w+|investidor\w*|opc(?:ao|oes)|oportunidades?|"
+    r"(?:ideal|ideais|otim[oa]s?|excelentes?|bom|boa|boas|bons|perfeit[oa]s?|indicad[oa]s?|propici[oa]s?|adequad[oa]s?|apt[oa]s?)(?:\s+(?:areas?|terras?|opcao|opcoes|regiao|imovel|sitio|fazenda|solo|negocio))?(?=\s+(?:para|a)\b))"
+)
+_CONTINUA_A_OFERTA = (
+    r"(?:de|d[oa]s?|para|em|por|a|ao|ser|seus?|suas?|n[oa]s?|e|ou|um|uma|via|mediante|atraves|que|quem|celebrar|firmar|fazer|novos?|futur[oa]s?|pecuaria|lazer|plantio|cultivo|moradia|agricultura|agropecuaria|turismo|"
+    r"ecoturismo|locacao|venda|explorac(?:ao|oes)|explorar|uso|usar|utilizac(?:ao|oes)|utilizar|destinar|destinad[oa]|destinacao|objeto|investimentos?|investir|investidor(?:es)?|buscam?|gerar|geracao|ganhar|obter|ter|(?:renda|receita|ganho)s?(?:\s+com)?|"
+    r"areas?|terras?|grande|forte|boa|boas|bom|regiao|local|mercado|soja|cana|cafe|pasto|pastagem|graos|gado|haras|criacao|animais|cavalos|hospedagem|integral|parcial|total|longo|curto|prazo|rural|agricola|negocios?|"
+    r"implantar|implantac(?:ao|oes)|formar|formacao|construir|construcao|desenvolver|montar|loteamento|ambos)"
+)
+_RE_USO_POTENCIAL_DIRETO = _re(
+    rf"\b{_OFERTA}(?:\s+{_CONTINUA_A_OFERTA}\b){{0,8}}?"
+    # "potencial para pecuária, turismo rural ou arrendamento": a vírgula só cabe na enumeração que o "ou" fecha
+    rf"(?:(?:\s+(?:de|para))?(?:\s+(?!com\b|ha\b|tem\b|possui\b|esta\b)[\w-]+){{1,4}}(?:,(?:\s+(?!com\b|ha\b|tem\b|possui\b|esta\b)[\w-]+){{1,3}}){{0,4}}\s+(?:ou|e/ou)(?:\s+(?:para|de|a))?)?"
+    r"\s*(?<!\so)(?<!\bdo)(?<!\bao)(?<!\bno)(?<!\bos)(?<!\bdos)\s*$"
+)
+_RE_TERRA_DO_VIZINHO = _re(r"\b(?:vizinh|lindeir|confront|confinant|proxim|entorno|redondeza|(?:fazendas|sitios|propriedades|imoveis|produtores)\s+d[ao]\s+regiao)")
+_TERRA = r"(?:terras?|areas?|imove(?:l|is)|propriedades?|sitios?|fazendas?|glebas?|lotes?|chacaras?|terrenos?)"
+# o que a frase diz da terra do vizinho, da região ou do mercado, e não do imóvel
+_RE_ARRENDAMENTO_ALHEIO = _re(
+    rf"\b{_TERRA}\s+(?:(?:vizinh|lindeir|confrontant|confinant|proxim)\w*|(?:d[oa]|n[oa])\s+(?:entorno|regiao|redondezas?|vizinhanca))\s+(?:ao\s+imovel\s+)?"
+    r"(?:(?!(?:aos?|as?|e|imovel|dest[ea]|sede)\b)[\w-]+\s+){0,3}$|"
+    r"\b(?:vizinh|proxim|lindeir|confront)\w*\s+(?:\w+\s+){0,2}?(?:fazenda|sitio|bairro|estrada|terras?|areas?)\s+$"
+)
+_RE_REGIAO_DE_ARRENDAMENTO = _re(
+    rf"\bregiao\s+(?:(?:com|onde|que|tem|tradicional|propicia|muito)\b(?:\s+(?:{_CONTINUA_A_OFERTA}|tem|se|faz|muit[oa]s?|bastante|grandes?|fortes?|procura|demanda|tradicao|tradicional|comum|frequente|habitual|pratica\w*|costume|predomin\w+)\b)*\s+|d[eo]\s+)(?:(?:comum|frequente|habitual|se\s+pratica|predomina)\s+o\s+)?$"
+)
+_RE_ARRENDAMENTO_ESTIMADO = _re(r"\s+(?:(?:rural|agricola|mensal|anual|de\s+(?:pasto|cana|soja|terras?))\s+)*(?:estimad|projetad|potencia(?:l|is)\b|possive(?:l|is)\b|pretendid)")
+# prazo, ato ou vigência: o arrendamento existe, ainda que a frase gabe a terra ("ótimo arrendamento vigente até 2029")
+_RE_ARRENDAMENTO_CONCRETO = _re(
+    r"\bvigent\w*|\bvigencia\b|\bem\s+vigor\b|\bate\s+(?:[\w/]+\s+){0,4}?\d|\bregistrad|\baverbad|(?<![a-z0-9])(?:r|av)\.\s*\d|\batual(?:mente)?\b|"
+    r"\bexistente\b|\bfirmad|\bem\s+curso\b|\bdesde\b|\b(?:mensal|anual)\s+(?:de|no\s+valor)\b"
 )
 
 # termo que indica débito do imóvel (despesas de transferência não contam)
@@ -309,25 +554,81 @@ _RE_ATRIBUICAO = _re(
     r"\b(?:por\s+conta|a\s+cargo|as\s+expensas|(?:sob|de)\s+(?:a\s+)?(?:(?:inteira|exclusiva|total|unica)\s+)?responsabilidade)\s+"
     r"(?:(?:exclusiva|unica|total|inteira)\s+)?(?:e\s+risco\s+)?(?:d[oa](?:\(a\))?|de)\s+(?:(?:futur[oa]|nov[oa])\s+)?"
     rf"{_COMPRADOR}|"
-    rf"\bresponsabilidade\b[^.;]{{0,80}}?\bsera\s+d[oa]\s+{_COMPRADOR}|"
+    # "Dívidas de IPTU: responsabilidade do arrematante", "os débitos são responsabilidade do arrematante"
+    rf"(?:[:(\-]\s*|\b(?:e|sao|sera|serao|fica|ficam|ficarao?)\s+)(?:(?:inteira|exclusiva|total|unica)\s+)?responsabilidade\s+(?:exclusiva\s+)?d[oa]\s+{_COMPRADOR}|"
+    rf"\bresponsabilidade\b[^.;]{{0,80}}?\bsera\s+d[oa]\s+{_COMPRADOR}|:\s*(?:pel[oa]\s+|[oa]\s+)?{_COMPRADOR}\s*$|"
+    # "os débitos de ITR são do arrematante", "os débitos de ITR, que serão do comprador"
+    rf"\b(?:debitos?|dividas?)(?:\s+(?:d[aeo]s?|e|itr|iptu|condominio|tribut\w+|fisca(?:l|is)|anteriores|existentes|pendentes|vencid[oa]s|em\s+aberto|eventuais|do\s+imovel)\b){{0,8}}(?:\s*,\s*que)?\s+(?:sao|serao)\s+d[oa]\s+{_COMPRADOR}\b|"
+    rf"(?P<sim>\b(?:e|mas)\s+sim\s+(?:d[oa]|pel[oa]|ao?)\s+{_COMPRADOR})|"
     rf"\b(?:cabe|cabera|caberao|cabendo|compete|competira)\s+ao?\s+{_COMPRADOR}(?!\s+(?:verificar|pesquisar|consultar|apurar|certificar|se\s+informar|informar))"
 )
 # o comprador como sujeito ("o arrematante arcará com os débitos")
 _RE_COMPRADOR_ARCA = _re(
-    rf"\b{_COMPRADOR}(?:\(a\))?\s+(?:arcar\w+|respondera|respondem|assumir\w+|pagara|quitara|suportara|"
-    r"(?:devera|ficara)\s+(?:arcar|quitar|pagar|assumir|suportar|responder|responsavel)|(?:e|sera)\s+(?:o\s+)?responsavel)\b"
+    rf"(?<!pelo\s)(?<!pela\s)\b{_COMPRADOR}(?:\(a\))?\s+(?:arcar\w+|respondera|respondem|assumir\w+|pagara|quitara|suportara|"
+    r"(?:devera|ficara)\s+(?:arcar|quitar|pagar|assumir|suportar|responder|responsavel|(?:se\s+)?responsabilizar(?:-se)?)|(?:e|sera)\s+(?:o\s+)?responsavel|"
+    r"(?P<hoje>assume|responde|paga|quita|suporta|(?:se\s+)?responsabiliza\w*(?:-se)?|responsavel))\b"
 )
+# no presente, o débito tem de ser o objeto do verbo ("paga os débitos", "responde por eventuais débitos") ou vir com o imóvel que
+# o comprador assume; "o comprador paga o preço e os débitos são do vendedor" fala de outra oração
+_RE_OBJETO_DIRETO = _re(
+    r"\s+(?:(?:(?:integral|exclusiva|total|pessoal|direta)\w*|por|pel[oa]s?|com|a|o|as|os|tod[oa]s?|eventuais|quaisquer|qualquer|demais|outr[oa]s?|tambem|ainda|apenas|somente|so|pagamento|quitacao|d[oa]s?|de|valor|"
+    r"(?:imovel|bem)\s+(?:\w+\s+){0,3}?com)\s+)*$")
+_RE_SOMADO_AO_OBJETO = _re(r"(?:,|\be)\s*(?:(?:com|por|pel[oa]s?|os|as|eventuais|tod[oa]s|demais|tambem|ainda|mais)\s+)*$")
+_RE_OUTRA_ORACAO = _re(
+    r"\b(?:vendedor|banco|leiloeiro|comitente|exequente|credor|executad|devedor|juizo|proprietari|recebe|quita|obtem|tem\b|leva|fica|entrega|sub[\s-]?rog|apos|depois|mediante)\w*")
+_RE_DEBITO_DE_OUTRO_DEPOIS = _re(
+    r"[^,;]{0,50}?\b(?:sao|serao|estao|foram|ficam|ficarao|cabe\w*|corre\w*|sub[\s-]?rog\w*|(?:d[oa]s?|pel[oa]s?|a[oa]?)\s+(?:vendedor|banco|executad|comitente|devedor|juizo|leiloeiro|proprietari)\w*)\b")
+_RE_DEBITO_JA_PAGO = _re(r"(?:(?!\b(?:nao|sem|a\s+serem?|por)\b)[^,;]){0,60}?\b(?:quitad|baixad|liquidad|zerad|regularizad|cancelad|pag[oa]s\b|em\s+dia\b)")
+
+# o débito como sujeito da passiva ("serão assumidos pelo arrematante", "a ser pago pelo comprador")
+_RE_PAGO_PELO_COMPRADOR = _re(
+    r"\b(?:assumid|pag|quitad|suportad|arcad|custead|honrad|satisfeit|liquidad|absorvid|adimplid|regularizad|herdad)[oa]s?\s+(?:(?:integral|exclusiva|direta)mente\s+)?"
+    rf"pel[oa](?:\(a\))?\s+(?:(?:futur[oa]|nov[oa])\s+)?{_COMPRADOR}"
+)
+_RE_SUB_ROGA = _re(r"\bsub[\s-]?rog")
+# "cabendo ao arrematante quitá-los": o pronome é o débito da oração anterior
+_RE_ARCA_COM_ELES = _re(r"\s+(?:quita|paga|assumi|suporta|regulariza|honra)-l[oa]s?\b")
+_RE_DEBITO_EM_SEGUIDA = _re(rf"(?:\s*,?\s*(?:tod[oa]s|eventuais|[oa]s?|quaisquer|tais)\b)*\s+(?:{_RE_DEBITO.pattern})")
+# entre o débito e o verbo, o que mostra que o pago pelo comprador é outra coisa ("sub-rogam-se no preço pago pelo arrematante")
+_RE_PAGO_E_OUTRA_COISA_NO_PRECO = _re(r"\bsub[\s-]?rog|\b(?:preco|produto|valor|lance|montante|quantia)\b")
+_RE_PAGO_E_OUTRA_COISA = _re(
+    rf"{_RE_PAGO_E_OUTRA_COISA_NO_PRECO.pattern}|"
+    r"(?:,|;|\be|\bsendo)\s+(?:sendo\s+)?(?:(?:a|o|as|os)\s+)(?:comiss|itbi|custas|emolument|registro|escritura|imposto\s+de\s+transm|saldo|sinal|caucao|ata)"
+)
+# o que o comprador pagar e lhe será devolvido não fica com ele
+_RE_PAGO_E_DEVOLVIDO = _re(r"(?:(?!\b(?:sem|nao|nem|nenhum\w*|vedad\w*|renuncia\w*)\b)[^.;]){0,60}?\b(?:reembols|ressarc|abatid|deduzid|descontad|compensad|restitu)")
 # divisão de uma frase em orações que tratam de assuntos diferentes
 _RE_ORACAO = _re(
     r",\s*(?=(?:ficando|cabendo|correndo|sendo\s+que|devendo|enquanto|ja|mas|porem)\b)|"
+    # "não há débitos de IPTU, e os débitos de ITR correm por conta do arrematante"
+    r",\s*e\s+(?=(?:os|as|eventuais)\s+(?:debitos|dividas|tributos)\b)|"
     r"\s+(?:enquanto|mas|porem)\s+|\s+e\s+(?=(?:o|a)\s+(?:arrematante|comprador|adquirente)\b)"
 )
 # pronome que retoma o débito citado na oração anterior
 _RE_RETOMADA = _re(r"\b(?:estes?|estas|esses?|essas|os\s+mesmos|as\s+mesmas|tais|referidos?|ambos)\b")
+# o que se nega a quem já ficou com a dívida
+_RECLAMACAO = r"(?:direito|reembols|ressarc|indeniz|reclam|abat|descont|compens|restitu|devoluc|regress|questiona|alega|pleite|alternativa|opc|recurs|exig|invoca|discut)"
+# "nada devendo o banco ao arrematante": o que se nega é do banco
+_SEM_OUTRA_PARTE = rf"(?:(?!\b{_COMPRADOR}|\b(?:banco|vendedor|leiloeir|comitente|exequente|credor|executad|juizo|proprietari))[^.;,])"
 # negação específica de débitos
 _RE_DEBITO_NEGADO = _re(
-    r"\bnao\s+(?:sera\w*|e|sao|ficara\w*|estara\w*|correra\w*|cabera\w*|ha|havera\w*|existe\w*|respondera\w*|arcara\w*|recaira\w*)\b|"
-    r"\bnenhum\w*|\bsem\s+(?:quaisquer\s+)?(?:debitos?|dividas?|onus)\b|\blivres?(?:\s+e\s+desembaracad\w+)?\s+de\b|\bisent\w+|\binexist\w+"
+    r"\bnao\s+(?:sera\w*|e|sao|ficara\w*|estara\w*|correra\w*|cabera\w*|respondera\w*|arcara\w*|recaira\w*)\b|"
+    # em "não há benfeitorias e os débitos correm por conta do arrematante", a negação é de outra coisa
+    r"\bnao\s+(?:ha|havera\w*|existe\w*)\b(?!\s+(?:outr[oa]s\s+)?(?:penhoras?|hipotecas?|gravames?|benfeitorias?|construc\w+|ocupantes?|acoes|recursos?)\b[^.;]{0,40},\s*(?:os\s+|as\s+|eventuais\s+)?"
+    r"(?:debito|divida|tribut|iptu|itr))(?!(?:(?!\b(?:debito|divida|tribut|responsab))[^.;]){0,60}?,?\s+e\s+(?:os|as|eventuais|tod[oa]s|quaisquer)\b)|"
+    r"(?<!banco\s)(?<!vendedor\s)(?<!leiloeiro\s)(?<!comitente\s)(?<!exequente\s)\bnenhum\w*|\bsem\s+(?:quaisquer\s+)?(?:debitos?|dividas?)\b|\blivres?(?:\s+e\s+desembaracad\w+)?\s+de\b(?!\s+(?:quaisquer\s+|qualquer\s+)?(?:pessoas?|coisas?|ocupa\w+|morador\w+|benfeit\w+|onus|gravames?|penhoras?|hipotecas?)\b(?!\s*(?:,|/|\be\b|\bou\b|\bnem\b)\s*(?:de\s+|quaisquer\s+|outr\w+\s+)*(?:debito|divida|tribut)))|(?<!banco\s)(?<!vendedor\s)(?<!leiloeiro\s)(?<!comitente\s)(?<!exequente\s)\bisent\w+(?!\s+d[aeo]s?\s+(?:comiss|custas|itbi|taxa)|\s+(?:[oa]s?\s+)?(?:banco|vendedor|leiloeir|comitente|exequente|credor|juizo|proprietari))|\binexist\w+|"
+    # "não sendo de responsabilidade do arrematante", "não restando dívidas a cargo dele", "nada cabendo ao arrematante"
+    # quem fica sem a dívida tem de ser o comprador: "não sendo de responsabilidade do banco" a deixa com ele
+    rf"\bnao\s+(?:sendo|ficando|correndo|estando)\b[^.;,]{{0,60}}?\b(?:responsab\w*|conta|cargo|expensas|encargo)\s+(?:\w+\s+)?d[oa]\s+(?:futur[oa]\s+)?{_COMPRADOR}|"
+    # a negação é da dívida: "não cabendo ao arrematante reembolso" e "não devendo pleitear abatimento" a deixam com ele
+    rf"\b(?:nao|nada)\s+(?:restando|cabendo|recaindo|havendo|remanescendo|sobrando|cabe|cabera|restara|deve|devera|devendo)\b"
+    rf"(?!(?:(?!\b{_COMPRADOR})[^.;,]){{0,60}}?\b{_COMPRADOR}\b[^.;]{{0,30}}?\b{_RECLAMACAO}|(?:(?!\b{_COMPRADOR})[^.;,]){{0,60}}?\b{_RECLAMACAO}){_SEM_OUTRA_PARTE}{{0,60}}?\b{_COMPRADOR}|"
+    rf"\bsem\s+(?:qualquer\s+)?(?:responsabilidade|encargo|onus)\s+(?:(?!banco|vendedor|leiloeir|comitente|exequente)\w+\s+){{0,2}}?{_COMPRADOR}"
+)
+# a negação que só diz que a dívida não sai do preço da venda, e por isso fica com quem compra
+_RE_NAO_SAI_DO_PRECO = _re(
+    r"\bnao\s+(?:(?:se|ha|havera|havendo|sera|serao|sendo|ocorre\w*|estao|sao)\s+){0,2}(?:sub[\s-]?rog\w*(?:-se)?|(?:pag|quitad|satisfeit|abatid|descontad)[oa]s?)\b"
+    r"(?:\s+(?:n[oa]|com|d[oa]|sobre|pel[oa])\s+(?:o\s+)?(?:preco|produto|valor)\w*(?:\s+d[ae]\s+(?:venda|arrematacao|alienacao))?)?"
 )
 # exceção que retira algo da atribuição ("exceto débitos de IPTU")
 _RE_EXCECAO = _re(r"\b(?:exceto|salvo|a\s+excecao|com\s+excecao|excetuad\w+|ressalvad\w+|excluid\w+|excluind\w+)\b.*")
@@ -340,8 +641,12 @@ _RE_EXCECAO_DAS_ANTIGAS = _re(r"\banterior\w*|\bsub[\s-]?rog\w+|\bvencid\w+|\bpr
 # tributos futuros, que são sempre de quem compra
 _RE_DEBITO_FUTURO = _re(
     r"\ba\s+partir\s+d|\b(?:apos|depois\s+d)\w*\s+(?:a\s+)?(?:data|arrematacao|imissao|assinatura|alienacao|compra)|"
-    r"\bposterior\w*|\bfutur[oa]s\b|\bvincend\w+|\bvenham\s+a\s+(?:vencer|incidir)"
+    r"(?<!reclamacao\s)(?<!cobranca\s)(?<!discussao\s)\bposterior\w*|\bfutur[oa]s\b|\bvincend\w+|\bvenham\s+a\s+(?:vencer|incidir)"
 )
+# "o ITR a vencer": só é futuro o débito que o texto qualifica assim por inteiro; "parcelas a vencer", "inclusive os a vencer" e
+# "presentes e a vencer" trazem junto a dívida que já existe
+_RE_DEBITO_A_VENCER = _re(rf"(?:{_RE_DEBITO.pattern})(?:\s+(?:d[aeo]s?|e|itr|iptu|condominio|tributos?|impostos?|municipais|estaduais|federais|fiscais|tributarios|ainda|que\s+estao)\b)*\s+a\s+(?:se\s+)?vencer(?:em)?\b")
+_RE_NAO_SO_A_VENCER = _re(r"\binclusive\b|\bparcel|\btod[oa]s\b|\bpresentes\b|\batuais\b|\b(?:e|ou|como|quanto)\s+(?:os\s+|as\s+)?a\s+(?:se\s+)?vencer|\bacord|\bfinanciad|\bconfess")
 # dívidas antigas (prevalecem sobre a ressalva de tributos futuros)
 _RE_DEBITO_ANTIGO = _re(r"\banterior\w*|\bvencid\w+|\batrasad\w+|\bem\s+atraso\b|\bexistentes?\b|\bpendentes?\b|\bem\s+aberto\b")
 # "IPTU" e "ITR" citados como cadastro ("lançadas no IPTU"), não como dívida
@@ -358,6 +663,7 @@ _RE_AMBIENTAL = _re(
     r"\bembargos?\s+ambienta(?:l|is)\b|\barea\s+embargada\b|"
     r"\bembargad[oa]s?\s+pel[oa]\s+(?:ibama|cetesb|policia\s+(?:militar\s+)?ambiental|orgao\s+ambiental)\b|"
     r"\bautos?\s+de\s+infracao\s+ambienta(?:l|is)\b|\binfrac(?:ao|oes)\s+ambienta(?:l|is)\b|\bmultas?\s+ambienta(?:l|is)\b|"
+    r"\bsupressao\s+(?:irregular|ilegal|clandestina|nao\s+autorizada)\s+d[aeo]\s+(?:vegetacao|mata|arvores)\b|"
     r"\bpassivos?\s+ambienta(?:l|is)\b|\brecuperacao\s+d[ea]s?\s+areas?\s+degradadas?\b|\bdesmatamento\b|"
     r"\btermo\s+de\s+ajustamento\s+de\s+conduta\b"
 )
@@ -367,6 +673,14 @@ _RE_ORGAO_AMBIENTAL = _re(r"\b(?:ibama|cetesb)\b")
 _RE_AUTUACAO = _re(r"\b(?:autuac\w+|autuad[oa]s?|autos?\s+de\s+infracao|multas?|embargos?|embargad[oa]s?|infrac\w+)\b")
 # desmatamento citado como algo a evitar
 _RE_AMBIENTAL_PREVENCAO = _re(r"\b(?:proibid\w+|vedad\w+|contra|combate|prevencao|evitar|protecao)\b[^,]{0,25}$")
+# "não houve supressão irregular", "a vistoria não identificou indícios de desmatamento"; em "não foi identificado o autor do
+# desmatamento" a negação é de outra coisa
+_RE_AMBIENTAL_NEGADO = _re(
+    r"\bnao\s+(?:se\s+|foi\s+|foram\s+)?(?:houve|ocorre\w*|identific\w+|constat\w+|verific\w+|encontr\w+|observ\w+|detect\w+|apur\w+|localiz\w+|registr\w+)"
+    r"(?:\s+(?:[oa]s?|se|qualquer|quaisquer|nenhum\w*|indicios?|sinais|vestigios?|ocorrencia|existencia|focos?|areas?|de|no\s+(?:imovel|local)|na\s+(?:area|vistoria|gleba|propriedade)))*\s*$"
+)
+_RE_RECUPERACAO_NAO_FEITA = _re(
+    r"\bnao\s+(?:se\s+|foi\s+|foram\s+|houve\s+|ha\s+)?(?:constat|verific|realiz|conclu|execut|promov|inici|comprov|efetu|efetiv|provid|cumpr)\w+\s+(?:a\s+|as\s+)?(?P<recuperacao>recuperacao\s+d[ea]s?\s+areas?\s+degradadas?)\b")
 # "TAC" em maiúsculas (procurado no texto original); tarifa bancária não conta
 _RE_TAC = _re(r"\bTAC\b(?!\s*[(-]?\s*(?:[Tt]axa|[Tt]arifa))")
 
@@ -387,6 +701,8 @@ _RE_GEO_CONDICIONAL = _re(r"\b(?:quando|caso|se\s+for|se\s+necessario|se\s+exigi
 _RE_RECURSO = _re(
     r"\brecursos?\s+(?:\w+\s+){0,2}?pendentes?\b(?!\s+de\s+(?:liberacao|pagamento))|\bpendentes?\s+de\s+julgamento\b|"
     r"\bsub[\s-]?judice\b|\bagravo\s+de\s+instrumento\b[^.;]{0,80}?\bpendente|\bpendente[^.;]{0,60}?\bagravo\s+de\s+instrumento\b|"
+    r"\bapelac(?:ao|oes)\b[^.;]{0,60}?\bpendentes?\b|\b(?:recursos?|agravos?|apelac(?:ao|oes)|embargos)\b[^.;,]{0,60}?\bnao\s+(?:foi\s+|foram\s+)?julgad[oa]s?\b|"
+    r"\baguarda\w*\s+(?:o\s+)?julgamento\s+d[eo]\s+(?:recursos?|agravos?|apelac(?:ao|oes)|embargos)\b|"
     r"\bembargos\b[^.;]{0,60}?\bpendentes?\b|\bpendem?\s+(?:de\s+julgamento\s+)?(?:os?\s+)?(?:recursos?|agravo|embargos|apelacao)\b"
 )
 # "o imóvel sub judice" (linguagem de laudo: o bem de que trata o processo), sem falar de recurso
@@ -428,39 +744,106 @@ _RE_ACAO_DESCARTAR_DEPOIS = _re(
 _RE_ACAO_ENCERRADA = _re(r"[^.;]{0,60}?\b(?:extint[oa]s?|arquivad[oa]s?|transitad[oa]s?\s+em\s+julgado|transito\s+em\s+julgado)\b")
 
 # indisponibilidade de bens decretada ou averbada (acende o sinal das penhoras)
-_INDISP = r"indisponibilidades?\b"
-_RE_PALAVRA_INDISP = _re(_INDISP)
-_RE_INDISPONIBILIDADE = _re(
-    rf"\b{_INDISP}\s+(?:(?:judicial|judiciais)\s+)?(?:d(?:e|os)\s+(?:todos\s+os\s+)?(?:seus\s+)?bens\b|"
-    rf"(?:d[eo]s?|sobre\s+[oa]s?)\s+{_REFERIDO}(?:{_BEM}|matriculas?)\b)|"
-    rf"\b{_INDISP}[^.;,]{{0,30}}?\b(?:na|nas|da)\s+{_REFERIDO}matriculas?\b|"
-    rf"\b{_INDISP}\s+(?:averbad|registrad|decretad|anotad|determinad|lancad|prenotad)\w*|"
-    rf"\b(?:averbac(?:ao|oes)|averbad[oa]s?|registro|registrad[oa]s?|decretacao|decretad[oa]s?|anotacao|anotad[oa]s?|ordens?|ordem|"
-    rf"determinacao|determinad[oa]s?|lancad[oa]s?|prenotad[oa]s?)\s+(?:(?:de|da|a|uma)\s+)?{_INDISP}|"
-    # "indisponibilidade, conforme Av.18 da matrícula": o ato da matrícula vem depois da palavra
-    rf"\b{_INDISP}\s*[,:(\-]?\s*(?:(?:conforme|objeto|constante|averbad[oa]s?|registrad[oa]s?|lancad[oa]s?)\s+)?(?:(?:sob|n[ao]s?|d[ao]s?)\s+)?"
-    rf"(?:[ao]s?\s+)?(?:av|r)\s*[.\-]?\s*\d{{1,3}}\b(?!\s+de\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b)|"
-    rf"\b(?:consta\w*|ha|existe\w*|existencia\s+de|pesa\w*|recai\w*|possui|com)\s+"
-    rf"(?:(?:sobre\s+o\s+(?:imovel|bem)|na\s+matricula)\s+)?(?:(?:a|as|uma|varias|diversas)\s+)?{_INDISP}|"
-    rf"\b(?:av|r)\s*[.\-]?\s*\d{{1,3}}\b[^.;]{{0,40}}?\b{_INDISP}|"
-    rf"\bmatriculas?\b[^.;]{{0,60}}?\b{_INDISP}"
+_RE_PALAVRA_INDISP = _re(r"\bindisponibilidades?\b")
+# a mesma restrição dita pelo adjetivo ("o imóvel encontra-se indisponível", "bens do executado declarados
+# indisponíveis"). O substantivo é o imóvel ou os bens, no mesmo número do adjetivo: "site indisponível", "fotos do
+# imóvel indisponíveis" e "matrícula indisponível para consulta" não entram
+_LIGA_AO_ADJETIVO = (
+    r"(?:\s+(?:esta|estao|encontra[m]?-se|se\s+encontra[m]?|encontra[m]?|acha[m]?-se|foi|foram|torna[m]?-se|torn(?:ou|aram)-se|fic(?:a|am|ou|aram)|"
+    r"permanece[m]?|continua[m]?|e|sao|ja|ainda|ora|judicialmente|totalmente|tornad[oa]s?|declarad[oa]s?|decretad[oa]s?|gravad[oa]s?|considerad[oa]s?|"
+    r"averbad[oa]s?|como)){0,5}\s+"
 )
-# indisponibilidade de outra natureza, cadastro do CNJ, consulta a fazer ou restrição ao participante
+_DONO_DOS_BENS = r"(?:\s+d[aeo]s?(?:\s+(?!(?:bens|imovel|imoveis)\b)[\w-]+){1,7}?)?"
+_BENS = r"(?:bens(?:\s+(?:imoveis|e\s+direitos))?|imoveis|matriculas\s+gravadas|direitos)"
+PADRAO_INDISPONIVEL = (
+    rf"(?:^|[:;,]\s*|-\s+)indisponive(?:l|is)\s+[oa]s?\s+(?:{_BEM}|{_BENS}|patrimonio)\b|"
+    rf"(?<!\bdo\s)(?<!\bda\s)(?<!\bao\s)(?<!\bno\s)(?<!\bna\s)\b(?:{_BEM}|area|lote|patrimonio)(?:\s+(?:rural|(?:objeto\s+)?d(?:[ao]|est[ae])\s+(?:leilao|matricula)|acima|supra))?"
+    rf"{_LIGA_AO_ADJETIVO}indisponivel\b|"
+    rf"\bpatrimonio{_DONO_DOS_BENS}{_LIGA_AO_ADJETIVO}indisponivel\b|"
+    rf"\b{_BENS}{_DONO_DOS_BENS}{_LIGA_AO_ADJETIVO}indisponiveis\b|"
+    rf"\b(?:tornad|declarad|decretad|gravad)[oa]s?\s+(?:como\s+)?indisponive(?:l|is)\s+(?:[oa]s?\s+)?(?:(?:referid|mesm|present)\w+\s+)?(?:{_BEM}|{_BENS}|area|patrimonio)\b|"
+    rf"\b(?:torn|declar|decret)(?:ou|aram|ando)\s+(?:como\s+)?indisponive(?:l|is)\s+(?:[oa]s?\s+)?(?:{_BEM}|{_BENS}|area|patrimonio)\b"
+)
+_RE_INDISPONIVEL = _re(PADRAO_INDISPONIVEL)
+# o bem que não se pode visitar, financiar ou consultar agora não está constrito
+_RE_INDISPONIVEL_NO_MOMENTO = _re(
+    r"\s*(?:,\s*)?(?:para\b|a\s+visita|no\s+(?:momento|site|portal|sistema|app)|na\s+(?:plataforma|pagina)|temporari|momentane|ate\s+(?:segunda|nova|novo|o\s+dia)|"
+    r"em\s+noss[oa]|(?:aos?|as|n[oa]s?|durante|em)\s+(?:\w+\s+)?(?:segundas?|tercas?|quartas?|quintas?|sextas?|sabados?|domingos?|feriados?|fina(?:l|is)|fim|fins|periodo|noite|dias?)\b|por\s+(?:chuva|obra|manutenc|reforma))"
+)
+# "bens indisponíveis não podem ser arrematados": a regra, e não os bens de alguém
+_RE_BENS_EM_GERAL = _re(r"(?:bens(?:\s+(?:imoveis|e\s+direitos))?|imoveis|direitos)\s+indisponiveis\s+(?:nao\s+)?(?:podem|poderao|serao|devem|sao)\b(?![^.;]{0,90}?(?:\bexecutad|(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d))")
+# o que mostra que a indisponibilidade é a decretada por um juízo ou averbada na matrícula
+_RE_INDISP_DECRETADA = _re(
+    r"(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}\b(?!\s+de\s+[a-z])|\b(?:averba|registrad|decret|anotad|determin|prenotad|judicia|juizo|vara|cnib|execuc|executad|autos|"
+    r"tribunal|justica|constri|bloque|penhor|arrest)|\bordem\b|\bprocesso\b|\d{7}-\d{2}"
+)
+# a de outra natureza: o que fica indisponível é o site, o documento, o financiamento, o horário
+_OUTRA_COISA = (
+    r"(?:sistema|site|internet|conexao|energia|agua|plataforma|portal|sinal|acesso|informac|visita|agendamento|agenda|fotos?|imagens|videos?|servico|rede|pagina|"
+    r"datas?|edital|documento|copias?|certid|laudo|financiamento|credito|fundos|saldo|vagas?|transporte|onibus|horario|leiloeir|cartorio|atendimento|"
+    r"telefon|dados|material|corretor|funcionari|equipe|estacionamento|chaves?|mao|insumo|maquin|consorcio|fgts)"
+)
 _RE_INDISP_DE_OUTRA_COISA = _re(
-    r"indisponibilidades?\s+(?:(?:tecnica|temporaria|momentanea)\s+)?(?:(?:d[eoa]s?|n[oa]s?)\s+)?"
-    r"(?:sistema|site|internet|conexao|energia|agua|plataforma|portal|sinal|acesso|informac\w+|visita\w*|"
-    r"agendamento|fotos?|servico|rede|pagina|datas?)\b|"
+    r"indisponibilidades?\s+(?:(?:tecnica|eventual|total|parcial)\s+)?(?:(?:temporaria|momentanea)\s+)?(?:(?:d[eoa]s?|n[oa]s?|para(?:\s+[oa])?)\s+)?"
+    rf"{_OUTRA_COISA}|"
+    r"indisponibilidades?\s+(?:tecnica|temporaria|momentanea|no\s+momento)\b|"
+    r"indisponibilidades?\s+(?:hidric|eletric|energetic)\w*|"
+    r"indisponibilidades?\s+d[aeo]\s+(?:area\s+de\s+(?:lazer|servico|convivencia)|piscina|quadra|salao)\b|"
+    # "em razão da indisponibilidade do proprietário, as visitas são às segundas": a agenda, e não os bens dele
+    r"indisponibilidades?\s+d[oa]\s+(?:proprietari|morador|caseir|vendedor|responsavel)\w*\s*,?\s*(?:as?|para|nao\s+ha)?\s*(?:visita|agendament)|"
     r"indisponibilidades?\s+(?:d(?:e|os)\s+bens\s+)?(?:(?:em\s+nome\s+)?d[oa]|contra\s+[oa])\s+(?:arrematante|licitante|comprador|interessado)\b|"
     r"indisponibilidades?[^.;,]{0,30}?\b(?:para|a)\s+visita"
 )
+# "Fotos: indisponibilidade", "site com indisponibilidade": o dono está antes
+_RE_OUTRA_COISA_ANTES = _re(rf"\b(?!certid|documento|copia|dados|material|informac|edital|laudo|cartorio){_OUTRA_COISA}\w*\s*(?::|(?:com|em|sofr\w+|apresent\w+|por)\s)\s*(?:a\s+)?$")
+# o complemento de quem tem bens indisponíveis ("dos direitos do executado", "da fração ideal", "do patrimônio")
+_RE_COMPLEMENTO = _re(
+    r"indisponibilidades?\s+(?:(?:judicial|judiciais|geral|generica|total|cnib)\s+)*(?:d[eoa]s?|sobre|n[oa]s?)\s+(?:(?:[oa]s?|tod[oa]s?|seus?|suas?|referid\w+|mesm\w+|"
+    r"presente|citad\w+|descrit\w+|penhorad\w+|eventuais)\s+){0,3}(?P<nome>[a-z]\w*)"
+)
+_RE_BENS_E_DIREITOS = _re(
+    rf"(?:{_BEM}|bens|area|lotes?|matriculas?|direitos?|patrimonio|frac|partes?|metade|meacao|quota|cota|executad|devedor|proprietari|requerid|re[u]?s?|soci|"
+    r"titular|conjuge|espolio|empresa|ativos|nua|propriedade|posse|\d)\w*"
+)
 _RE_INDISP_DESCARTAR_ANTES = _re(
-    r"\b(?:central\s+(?:nacional\s+)?(?:de\s+)?|certidao\s+negativa\s+(?:de\s+)?|"
+    r"\b(?:central\s+(?:nacional\s+)?(?:de\s+)?|negativ[oa]s?\s+(?:de|para|quanto\s+a|em\s+relacao\s+a|sobre)\s+(?:(?:\w+,?\s+){0,4}?(?:e|ou|de)\s+)?(?:as?\s+)?|"
     r"(?:consultar|verificar|pesquisar|apurar)\b[^,.;]{0,40})$"
 )
 _RE_INDISP_EXTINTA = _re(
-    r"(?:(?!\b(?:sera|serao|ser|dever\w*|ate|penhoras?|hipotecas?)\b)(?:[^.;,]|(?<=\bav)\.|\.(?=\d))){0,60}?"
-    r"\b(?:cancelad|levantad|revogad|baixad|extint)[oa]s?\b"
+    r"(?:(?!\b(?:sera|serao|ser|dever\w*|ate|nao|penhoras?|hipotecas?)\b)(?:[^.;,]|(?<=\bav)\.|\.(?=\d))){0,60}?"
+    r"(?:,\s*(?:mas|porem|contudo)?,?\s*(?:ja|posteriormente|depois|ora)\s+(?:foi\s+|foram\s+)?)?"
+    r"\b(?P<feito>(?:cancelad|levantad|revogad|baixad|extint)[oa]s?)\b(?!\s+[oa]s?\s+(?!indisp)[a-z]{3})"
 )
+# antes da palavra, o ato que a desfaz: "cancelada a indisponibilidade da Av.7", "a Av.8 cancelou a indisponibilidade",
+# "Av.9 - cancelamento da indisponibilidade"
+_RE_INDISP_DESFEITA_ANTES = _re(
+    r"\b(?:(?P<feito>(?:cancelad|baixad|revogad|levantad|extint|liberad|desconstituid)[oa]s?|cancel(?:ou|aram)|baix(?:ou|aram)|revog(?:ou|aram)|levant(?:ou|aram)|liber(?:ou|aram))|"
+    r"(?P<nome>cancelamento|baixa|levantamento|revogacao|liberacao|extincao|desconstituicao))\s+"
+    r"(?:(?:d?[aeo]s?|referidas?|averbac(?:ao|oes)|registros?|ordens?|ordem|penhoras?|hipotecas?|arrestos?|onus|gravames?|e|de)\s+|,\s*)*$"
+)
+# o substantivo só diz que já se desfez quando abre a oração, é o título do ato ou vem regido por quem o dá por feito
+_RE_DESFAZIMENTO_FEITO = _re(
+    r"(?:^|[:;(,|]|\s-|(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}(?:/[\d.]+)?|\b(?:houve|ocorreu|deu-se|com|apos|averbad[oa]|registrad[oa]|averbac(?:ao|oes)\s+d[aeo]|"
+    r"registro\s+d[aeo]|feit[oa]|efetivad[oa]|realizad[oa]|comprovad[oa]|averba-se|procede-se\s+ao?|em\s+razao\s+d[oa]|diante\s+d[oa]|ante))\s*(?:[oa]s?\s+)?$"
+)
+# o que ainda vai ser feito, ou cabe a alguém fazer, não desfez nada
+_RE_DESFAZIMENTO_POR_FAZER = _re(
+    r"\b(?:sera|serao|dever\w*|pendent\w*|aguard\w*|depend\w*|condicion\w*|a\s+cargo|por\s+conta|arrematante|comprador|adquirente|ainda|requer\w*|solicit\w*|"
+    r"nao|cabe|cabera|incumb\w*|providenci\w*|promov\w*|pedidos?|indefer\w*|neg(?:ou|ad[oa])|em\s+(?:andamento|curso|tramite))\b"
+)
+_RE_INDISP_QUE_FICA = _re(
+    r"\b(?:permanec|remanesc|subsist|manten|mantid|mantev|continua)\w*\s+(?:\w+\s+){0,3}?(?:[oa]s?\s+d[ao]s?\s+(?:av|r)\b|[oa]s?\s+(?:averbad|registrad|outra)|em\s+vigor|vigente)"
+)
+# "não consta o cancelamento da indisponibilidade": a negação é do cancelamento
+_RE_DESFAZIMENTO_NEGADO = _re(
+    r"\b(?:nao|sem|falta|pendente|aguard\w+|ausencia|inexist\w+|nenhum\w*)\b[^.;,]{0,50}?\b(?:cancelamento|baixa|levantamento|revogacao|liberacao|extincao)\s+"
+    r"(?:(?:d?[aeo]s?|averbacao|registro|penhoras?|e)\s+)*$|"
+    # "ainda não foi cancelada a indisponibilidade da Av.7"
+    r"\bnao\s+(?:(?:foi|foram|esta|estao|houve|ha|se\s+encontra|ainda)\s+){1,3}(?:cancelad|baixad|levantad|revogad|liberad)[oa]s?\s+(?:(?:[oa]s?|penhoras?|e)\s+)*$"
+)
+# "serão canceladas as penhoras e indisponibilidades averbadas na matrícula": cláusula de limpeza, sem dizer de que ato
+_RE_LIMPEZA_ANTES = _re(r"\b(?:sera|serao)\s+(?:\w+\s+){0,2}?(?:cancelad|baixad|levantad)[oa]s\s+(?:(?:[oa]s|tod[oa]s|eventuais|demais|penhoras|arrestos|hipotecas|onus|gravames|e)\s+|,\s*)*$")
+_RE_ATO_OU_PROCESSO = _re(r"(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}\b|\d{7}-\d{2}")
 _RE_PARTICIPACAO_VEDADA = _re(
     r"\b(?:nao\s+(?:podera\w*|sera\w*\s+(?:admitid|aceit)\w*)|impedid\w+|vedad\w+|proibid\w+)\b[^.;]{0,80}?\b(?:particip|arremat|ofert|habilit|lance)\w*|"
     r"\b(?:particip|arremat|ofert|habilit)\w*[^.;]{0,80}?\b(?:nao\s+podera\w*|vedad\w+|proibid\w+)\b"
@@ -469,11 +852,29 @@ _RE_PARTICIPACAO_VEDADA = _re(
 # proteções comuns a indisponibilidade e ações
 # nova afirmação que encerra a negação anterior ("sem benfeitorias e consta indisponibilidade")
 _RE_NOVA_AFIRMACAO = _re(r"(?:,|\be)\s*(?:consta\w*|existe\w*|ha|pesa\w*|recai\w*|com|possui\w*|tem)\b")
-_RE_NADA_CONSTA = _re(r"\bnada\s+consta\b|\bnao\s+(?:pesa\w*|se\s+encontra\w*)")
+# "não registra o cancelamento da penhora" nega o cancelamento, e não a penhora
+# O que se nega tem de ser o próprio gravame: entre a negação e a menção só cabem artigo, qualificação e outros gravames da mesma
+# lista. Em "o executado não apresentou defesa, e foi decretada a indisponibilidade" a negação é de outra coisa
+_RE_NADA_CONSTA = _re(
+    r"\b(?:nada\s+consta\w*|nao\s+(?:se\s+|foi\s+|foram\s+)?(?:pesa\w*|encontr\w+|localiz\w+|identific\w+|constat\w+|apur\w+|apresent\w+|registr\w+|ostent\w+|acus\w+|revel\w+|detect\w+|contem|traz|trouxe|"
+    r"exib\w+|verific\w+|observ\w+|mencion\w+|indic\w+|apont\w+|informa\w*|cita\w*))"
+    r"(?:\s*[,/(]|\s+(?:d?[aeo]s?|n[oa]s?|ou|nem|em|nenhum\w*|qualquer|quaisquer|outr[oa]s?|novas?|novos?|tipos?|existencia|presenca|quanto|inclusive|incluindo|tampouco|aos?|sobre|relac\w+|relativ\w+|referente|contra|nome|imovel|bem|bens|"
+    r"matricula|registros?|averbac(?:ao|oes)|averbad[oa]s?|registrad[oa]s?|anotac(?:ao|oes)|ordem|ordens|onus|gravames?|restric(?:ao|oes)|constric(?:ao|oes)|judicia(?:l|is)|penhoras?|hipotecas?|arrestos?|"
+    r"sequestros?|usufruto|servid(?:ao|oes)|alienac(?:ao|oes)|fiduciarias?|indisponibilidades?|acoes|debitos?|dividas?|executad[oa]|proprietari[oa]|ate|presente|data|momento|cnib|pesquisa|consulta)\b)*\s*$"
+)
+_RE_ATO_LOGO_DEPOIS = _re(r"\s*(?:\w+\s+){0,3}?[(]?(?:n[oa]\s+)?(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}\b")
+
+
+def nada_consta(frase: str, pos: int, fim: int) -> bool:
+    """A frase diz que o gravame em ``[pos, fim)`` não foi encontrado? O que vem depois da vírgula com ato próprio ("não
+    apresenta hipoteca, indisponibilidade na Av.7") não entra na negação."""
+    antes = frase[max(0, pos - 180):pos]
+    m = _RE_NADA_CONSTA.search(antes)
+    return bool(m) and not ("," in m.group(0) and _RE_ATO_LOGO_DEPOIS.match(frase, fim))
 # negação depois da menção ("indisponibilidade de bens: nada consta")
 _RE_NEGADO_DEPOIS = _re(
-    r"(?:\s+de\s+bens)?\s*(?:[:\-]\s*(?:nao\b|nada\b|nenhum\w*|inexist\w+|negativ\w+)|"
-    r"[^.;,]{0,30}?\b(?:nao\s+(?:consta\w*|ha\b|existe\w*)|inexistentes?)\b)"
+    r"(?:\s+(?:de\s+bens|sobre\s+o\s+(?:imovel|bem)|d[oa]\s+(?:imovel|bem)|na\s+matricula|averbad[oa]s?|registrad[oa]s?)){0,2}\s*(?:[:\-]\s*(?:resposta\s*:\s*)?"
+    + _RESPONDE_QUE_NAO_HA + r"|[^.;,]{0,30}?\b(?:nao\s+(?:consta\w*|ha\b|existe\w*)(?!\s+(?:\w+\s+){0,3}?(?:cancel|baix|levant|revog|extin|liber|renunc|quita))|inexistentes?)\b)"
 )
 # hipótese posta depois da menção ("ações pendentes, se houver")
 _RE_HIPOTESE_DEPOIS = _re(
@@ -514,14 +915,44 @@ _RE_PENHORAS_DECLARADAS = _re(
     r"(?<![\d.,/])(?:[3-9]|[1-9]\d)\s+penhoras\b"
 )
 # hipoteca ou outros credores afirmados (a citação do "credor hipotecário" no edital não basta)
+# a hipoteca dita pelo adjetivo ("cédula rural pignoratícia e hipotecária", "garantia hipotecária"): a cédula só
+# pignoratícia é penhor, e não gravame do imóvel
+_HIPOTECA_ADJETIVA = (r"(?:(?:cedulas?|notas?)\s+(?:de\s+)?(?:[a-z/]+\s+(?:e\s+|e/ou\s+)?){0,7}?|(?:garantias?|onus|gravames?)\s+(?:real\s+)?)"
+                      r"hipotecari[oa]s?\b")
 _RE_GRAVAME_DE_TERCEIRO = _re(
     r"\b(?:consta\w*|ha|existe\w*|possui|registrad[oa]s?|averbad[oa]s?|com)\s+"
     r"(?:(?:uma|duas|a|as|na\s+matricula|o\s+registro\s+de|registro\s+de|averbacao\s+de)\s+)*hipotecas?\b|"
     r"\bhipotecas?\s+(?:registrad\w|averbad\w|em\s+favor|a\s+favor|constituid\w|cedular|de\s+(?:primeiro|segundo|1|2))|"
     r"\bimovel\s+(?:(?:esta|encontra-se|se\s+encontra)\s+)?hipotecado\b|"
-    r"\b(?:consta\w*|ha|existe\w*)\s+(?:outros|diversos|varios)\s+credores\b"
+    r"\b(?:consta\w*|ha|existe\w*)\s+(?:outros|diversos|varios)\s+credores\b|"
+    rf"\b(?:consta\w*|ha|existe\w*)\s+(?:(?:uma|a|o|registro\s+de)\s+)?{_HIPOTECA_ADJETIVA}|"
+    rf"\b{_HIPOTECA_ADJETIVA}[^.;]{{0,30}}?\b(?:registrad\w|averbad\w|em\s+favor|a\s+favor|(?:r|av)\s*[.\-]\s*\d)"
 )
-_RE_GRAVAME_EXTINTO = _re(r"[^.;]{0,60}?\b(?:cancelad|baixad|extint|quitad|levantad|liberad)[oa]s?\b")
+# a garantia do lance parcelado não é gravame que já exista
+# "pagamento parcelado, com hipoteca do próprio bem": a garantia de quem compra (CPC, art. 895), e não gravame existente
+_RE_PARCELADO_COM = _re(r"\b(?:parcel\w+|prestac\w+|saldo\b)[^.;]{0,80}?\b(?:com|por|mediante|garanti\w+\s+por)\s+(?:a\s+)?$")
+_RE_HIPOTECA_DO_BEM_COMPRADO = _re(
+    r"hipoteca\s+(?:judicial\s+)?(?:d[oe]|sobre\s+o)\s+(?:proprio\s+)?(?:bem|imovel)\b"
+    r"(?![^.;]{0,80}?(?:\bem\s+favor\b|\bregistrad|\baverbad|\bexistente|\banterior|\bbanco\b|(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d))"
+)
+_RE_GARANTIA_DO_PARCELAMENTO = _re(r"\b(?:parcel\w+|prestac\w+|saldo|arrematante|lance)\b")
+# depois do gravame, o que o dá por extinto; o ponto de "R.5" não encerra a oração
+_RE_GRAVAME_EXTINTO = _re(
+    r"(?P<vao>(?:[^.;]|\.(?=\s?\d)){0,90}?)\b(?P<extinto>(?:cancelad|baixad|extint|quitad|levantad|liberad|resgatad)[oa]s?)\b")
+# antes dele: "cancelada a hipoteca", "a Av.9 cancelou a hipoteca", "cancelamento da hipoteca"
+_RE_EXTINGUE_ANTES = _re(
+    r"\b(?P<extinto>(?:cancelad|baixad|extint|quitad|levantad|liberad)[oa]s?|cancel(?:ou|aram|amento)|baix(?:ou|aram|a)|quitacao|quitou|liberacao|liberou)\s+"
+    r"(?:(?:d?[aeo]s?|referida|registro|averbacao)\s+)*$")
+# a promessa e a negação não extinguem ("será baixada com a arrematação", "ainda não cancelada")
+_RE_NAO_EXTINGUE = _re(
+    r"\b(?:nao|nem|sem|sera|serao|ser|serem|devera|pend\w+|aguard\w+|falta\w*|pedidos?|requerimentos?|requer\w*|indefer\w+|eventual|apos|ate)\s+"
+    r"(?:(?:foi|foram|esta|estao|ainda|ser|sido|haver|oportunamente|d[aeo]s?|o|a|que|seja|registro|judicialmente|devidamente)\s+)*$")
+_RE_OUTRO_GRAVAME = _re(r"\b(?:penhoras?|arrestos?|sequestros?|hipotecas?|usufruto|indisponibilidades?|servid(?:ao|oes)|alienac(?:ao|oes))\b")
+# "Hipoteca registrada: não consta", e a resposta à pergunta do quesito ("Há hipoteca? Não.")
+_NAO_CONSTA = r"(?:resposta\s*[:\-]?\s*)?(?:nao|nada|nenhuma?|negativ[oa])(?:\s+(?:ha|consta\w*|existe\w*|possui|tem|registrad\w+|averbad\w+))*"
+_RE_CAMPO_NEGADO = _re(rf"[^.;:]{{0,40}}:\s*{_NAO_CONSTA}\s*(?:$|[,|])")
+_RE_RESPOSTA_NEGADA = _re(rf"{_NAO_CONSTA}$")
+_RE_RESPONDE_NAO = _re(r"\W*(?:resposta\s*[:\-]?\s*)?(?:nao|nenhum[a]?)\b(?!\s+(?:foi\s+possivel|se\s+sabe|sei\b|sabe|soube|informad|dispo|temos|consegu|pude|ha\s+(?:como|informac)))")
 
 # penhora do próprio processo do leilão: peças processuais antes da palavra
 _RE_PENHORA_PECA = _re(r"\b(?:auto|termo|laudo|intimacao|mandado|conversao\s+em|reducao\s+a\s+termo\s+da)\s+(?:(?:de|da)\s+)?$")
@@ -535,6 +966,14 @@ _RE_ATO_MATRICULA = _re(r"\b(?:r|av)\s*[.\-]?\s*(\d{1,3})\b[^.;]{0,30}$")
 # parcelamento em chácaras ou sítios
 _RE_CONDOMINIO_CHACARAS = _re(
     r"\b(?:condominio|loteamento)\s+(?:(?:fechado|rural|residencial)\s+)?(?:de|das)\s+(?:chacaras|sitios)\b|\bchacaras?\s+de\s+recreio\b"
+)
+# condomínio ou chácaras do entorno ("próximo a chácaras de recreio", "vizinho ao condomínio de chácaras X")
+# a vírgula encerra o entorno ("próximo à rodovia, chácaras de recreio em condomínio fechado"), e as chácaras têm de vir regidas
+# por ele ("vizinho a chácaras", "cercado por condomínios e chácaras")
+_RE_CHACARAS_DO_ENTORNO = _re(
+    r"\b(?:vizinh\w+|proxim\w+|perto|ao\s+lado|frente|divisa\w*|regiao|entorno|arredores|lindeir\w+|confront\w+|cercad\w+|rodead\w+)\s+"
+    r"(?:(?!(?:n[oa]s?|em|dentro|situad\w*|localizad\w*|integra\w*|parte|pertenc\w*|lote)\b)[\w-]+\s+){0,4}?"
+    r"(?:aos?|as?|d[aeo]s?|por|com|e|uma?|outr[oa]s?|vari[oa]s|divers[oa]s|demais|muit[oa]s|condominios?|loteamentos?|bairros?)\s+$"
 )
 # lote numerado de loteamento (só conta para chácara)
 _RE_LOTE_DE_LOTEAMENTO = _re(
@@ -634,6 +1073,254 @@ _RE_NASCENTE_CARDEAL = _re(r"\b(?:ao|face|sol|lado|sentido|para\s+o|pelo|no)\s+$
 
 
 # --------------------------------------------------------------------------- #
+# O gravame cancelado
+# --------------------------------------------------------------------------- #
+
+# só formas inequívocas: tirar da lista um ônus em vigor é o erro mais caro ("quitação" e "baixa"
+# soltas aparecem em quem constitui a garantia e em nome de lugar)
+_RE_CANCELA = re.compile(
+    r"\b(?:cancelamento|cancelad[oa]s?|cancela-se|cancelo|baixa\s+d[aeo]s?|baixad[oa]s?|levantamento|levantad[oa]s?|"
+    r"extincao(?!\s+d[eo]\s+condominio)|extint[oa]s?|liberacao\s+d[aeo]s?)\b"
+)
+# além delas, a desconstituição, a insubsistência, a revogação, o "sem efeito" e as formas do verbo
+_RE_DESFAZ = re.compile(
+    _RE_CANCELA.pattern + r"|\b(?:cancel(?:ou|aram)|baix(?:ou|aram)|desconstitu(?:ic(?:ao|oes)|id[oa]s?|iu)|insubsisten(?:tes?|cia)|"
+    r"revog(?:ac(?:ao|oes)|ad[oa]s?|ou)|sem\s+efeito)\b")
+# onde acaba o período, sem tomar por fim o ponto de "Av.5", de "S.A." e do número
+_RE_FIM_DE_PERIODO = re.compile(r"(?<!\bav)(?<!\b[a-z])(?<!\bart)(?<!\bfls)(?<!\bproc)(?<!\bno)(?<!\bn[º°])\.(?=\s|$)|;")
+_RE_CANCELAMENTO_COMO_NOME = re.compile(r"(?:cancelamento|levantamento|extincao|baixa\s|liberacao|desconstituic|revogac|insubsistencia)")
+# Só desfaz o gravame o cancelamento que o texto AFIRMA, no passado e sobre o gravame. Por isso as três listas abaixo dizem
+# o que vale, e não o que não vale: o objeto tem de ser o gravame, o registro ou o ato (a prenotação, a nomeação do
+# depositário, a cláusula e a decisão que o próprio ato revoga não são), e o substantivo ("cancelamento", "baixa") tem de abrir
+# a oração, como título, ou vir regido por quem o dá por feito. O pedido, a ação, os embargos, o recurso, o mandado e toda
+# palavra desconhecida deixam o gravame na lista
+_RE_ALVO_DO_CANCELAMENTO = re.compile(
+    r"(?:\s*(?:(?:d?[aeo]s?|ao|total|integral|definitiv[oa]|judicial|referid[oa]s?|mencionad[oa]s?|citad[oa]s?|presentes?|respectiv[oa]s?|tod[oa]s?|"
+    r"ambas|ambos|outr[oa]s|demais|diversas|eventuais|supra|\w+mente|ex\s+officio|de\s+oficio|objeto|constantes?|parcial)\b|[\"'(]))*\s*"
+    r"(?P<alvo>(?:penhor|hipotec|arrest|sequestr|indisponi|usufruto|onus\b|gravame|constric|restric|registr|averbac|ato[s]?\b|cedula|garantia|"
+    r"(?:alienac\w+|propriedade)\s+fiduciari|(?:execuc\w+|acao|acoes)\s+(?:\w+\s+){0,3}?averbad|servid|arrolament|protesto|premonit|bloqueio|inscric\w+\s+hipotec|(?:r|av)\s*[.\-]?\s*\d))")
+# nada que se cancele vem depois: o objeto está antes ("a hipoteca do R.3, cancelada pela Av.9") ou noutra oração ("CANCELAMENTO. ...")
+_RE_SEM_OBJETO_DEPOIS = re.compile(
+    r"\s*(?:(?:\w+mente|ja|ora|hoje|tambem|parcial|total|integral|ex\s+officio|de\s+oficio)\s*)*(?:$|[.,;:)|\-\u2013(/\d]|(?:pel[oa]s?|conforme|consoante|segundo|n[oa]s?|sob|em|por|atraves|mediante|"
+    r"desde|e|ou|ha|nos|nas|com|a\s+(?:pedido|requerimento)|ante|apos|quando|para|mas|porem|cf|vide|permanec\w+|restando|subsist\w+|ficando)\b)")
+_RE_CAMPO_RESPONDIDO_NAO = re.compile(r"(?:\s+(?:na\s+matricula|no\s+registro|d[aeo]s?\s+\w+))?\s*[:\-\u2013(]\s*(?:resposta\s*:\s*)?(?:nao|nenhum\w*|negativ\w*|pendente)\b")
+_RE_NOME_DADO_POR_FEITO = re.compile(
+    r"(?:^[\W\d]*|[.;:|(]\s*|\s[-\u2013]\s*|,\s*|(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d{1,3}(?:\s?/\s?[\w.\-]+)?[\s:.\-\u2013]*|"
+    r"\b(?:proced\w+(?:-se)?|faco|averb\w+(?:-se)?|registr\w+(?:-se)?|anot\w+(?:-se)?|consta(?:r|m|ndo|va)?|houve|ocorr(?:eu|ido)|deu-se|efetu\w+|efetiv\w+|"
+    r"realiz\w+|feit[oa]|comprovad[oa]|com|teve|apos|ante|conforme|cancelamento|baixa|levantamento|desconstituicao|extincao|liberacao)"
+    r"(?:\s+(?:constar|de|d[oa]|em|ao?|o|a|e|presente|seu|sua|para|diante|tambem|hoje|nesta\s+data|posterior|respectiv[oa]|total|integral))*)\s*$")
+_RE_RECONHECIDO = re.compile(r"\b(?:declar|reconhec|decret|julg)\w+\s+(?:a\s+)?$")
+# o que, na oração do verbo ou do particípio, tira dele a afirmação: a negação, o futuro, o pedido e o que só se alega
+_RE_VERBO_SEM_EFEITO = re.compile(
+    r"\b(?:nao(?!\s+obstante)|nem|nunca|jamais|sem(?!\s+(?:efeito|custas|onus))|sera|serao|ser|serem|seja|sejam|seria|seriam|estaria|estariam|teria|fosse|dever\w*|deve[m]?|"
+    r"pode\w*|requer\w*|requeiram?|pede[m]?|pedidos?|pleite\w+|aleg\w+|sustenta\w*|pretend\w+|pretens\w+|suposta\w*|visand\w+|objetivand\w+|eventual\w*|caso|"
+    r"indefer\w+|neg(?:ad[oa]s?|ou|ando)|rejeit\w+|deneg\w+|improced\w+|pend\w+|aguard\w+|falta\w*|depend\w+|ate)\b")
+# "revogada a decisão que cancelou a penhora", "agravo contra a sentença que levantou a penhora"
+_RE_DESFEITO_O_PROPRIO_CANCELAMENTO = re.compile(
+    r"\b(?:revog|reform|cass|anul|suspen|sust|modific|afast|impugn|recorr|agrav|recurs|apelac|embarg|contra\b|nulidade|inefica|insubsist|improced|desprov|"
+    r"sem\s+efeito)\w*\b[^;]{0,140}?\b(?:que|qual|ter|haver)\b[^;,]{0,50}$")
+_RE_DESFEITA_A_DECISAO = re.compile(
+    r"\b(?:decis(?:ao|oes)|sentenca|acordao|despacho|julgado|cancelamento|levantamento|baixa|desconstituicao|liberacao)\b(?:\s+(?!que\b)[\w./º°-]+){0,9}\s*$")
+_RE_NOME_SEM_EFEITO = re.compile(
+    r"(?:[^.;]|(?<=\bav)\.|(?<=\br)\.|\.(?=\d)){0,110}?\b(?:indeferid|negad[oa]s?\b|rejeitad|denegad|improced|desprovid|impugnad|suspens|sustad|pendent|devolvid|revogad|"
+    r"prejudicad|sem\s+(?:efeito\b(?!\s+suspens)|cumprimento)|em\s+(?:analise|andamento|tramite|curso)\b|aguard\w+|(?:foi|sendo|esta|ora)\s+(?:requerid|solicitad|pleitead)|"
+    r"a\s+cargo\b|por\s+conta\b|cab(?:e|era|endo)\b|sera\b|devera\b|nao\s+(?:foi\s+|se\s+)?(?:autoriz|admit|efetiv|deferid|acolh|conhec|cumprid|averb|registr|concretiz|ocorr|consum))")
+_RE_PARTICIPIO_SEM_EFEITO = re.compile(
+    r"(?:[^.;]|(?<=\bav)\.|(?<=\br)\.|\.(?=\d)){0,70}?\b(?:indeferid|negad[oa]s?\b|rejeitad|denegad|nao\s+(?:foi\s+)?(?:autoriz|admit|efetiv|deferid)|(?:apenas|somente)\s+(?:quanto|em\s+relacao|sobre|em\s+parte))")
+
+
+# A decisão que cancelou pode ter caído depois, ser provisória, estar pendente de recurso ou só alcançar parte do gravame: em
+# todos esses casos ele continua na lista. Procura-se na oração do cancelamento e no que a completa, sem passar para outro gravame.
+_DECISAO = r"(?:decis(?:ao|oes)|sentencas?|acordao|julgado|despacho|ordem|mandado|cancelamento|levantamento|baixa|desconstituicao|revogacao)"
+_CAIU = (r"(?:(?:reformad|cassad|anulad|revogad|revertid|rescindid|suspens|sustad|modificad|desfeit|invalidad|afastad|derrubad)[oa]s?|ineficaz(?:es)?|"
+         r"(?:tornad|declarad)[oa]s?\s+(?:nul[oa]s?|insubsistentes?|sem\s+efeito|ineficaz(?:es)?))\b")
+_DERRUBOU = r"(?:reformou|cassou|anulou|reverteu|suspendeu|sustou|modificou|restabeleceu|invalidou|derrubou)\b"
+_DEPOIS_DISSO = r"(?:posteriormente|depois|mais\s+tarde|ulteriormente|em\s+seguida|apos|ja|hoje|ora|logo|entao|recentemente|mais\s+adiante)"
+_RE_CAIU_DEPOIS = re.compile(
+    rf"\b{_DECISAO}\b[^.;]{{0,60}}?\b{_DEPOIS_DISSO}\s+(?:foi\s+|veio\s+a\s+ser\s+)?{_CAIU}|"
+    rf"\b{_DEPOIS_DISSO}\s*,?\s+(?:(?:foi|sendo|tendo\s+sido|veio\s+a\s+ser)\s+)?{_CAIU}|"
+    rf"\b(?:mas|porem|contudo|todavia|entretanto|no\s+entanto|sobrevei\w+|sobreveio|posteriormente|depois)\b[^.;]{{0,70}}?\b{_DERRUBOU}|"
+    rf"\b(?:mas|porem|contudo|todavia|entretanto|no\s+entanto)\b[^.;]{{0,70}}?\b{_DECISAO}\b[^.;]{{0,40}}?\b{_CAIU}")
+_RE_CAIU = re.compile(
+    rf"\b{_DECISAO}\b(?:\s+(?!que\b|exequend)[\w.º/-]+){{0,6}}?\s+{_CAIU}|\b{_DECISAO}\b[^.;,]{{0,40}},?\s+que\s+(?:(?:foi|veio\s+a\s+ser|acabou|restou|ja|teria\s+sido|se\s+encontra|esta)\s+)*{_CAIU}|"
+    rf"(?<!\bem)\s+que\s+(?:[oa]\s+)?(?:\w+\s+){{1,4}}?{_DERRUBOU}|"
+    rf"\b(?:tribunal|acordao|st[jf]|t[jr][a-z]{{0,3}}|turma|camara|corte|instancia|relator\w*|desembargador\w*)\b(?:\s+(?!que\b)[\w.-]+){{0,6}}?\s+{_DERRUBOU}|"
+    rf"\b(?:reformad|cassad|anulad|revertid|rescindid)[oa]s?\s+(?:pel\w+\s+\w+\s+)?(?:[oa]\s+)?(?:sentenca|decisao|acordao|cancelamento)\b(?!\s+que\s+(?:[oa]\s+)?(?:mant|indefer|rejeit|neg|decret|determin|constitu))")
+# a queda da decisão dita como a razão do cancelamento ("pois a sentença foi anulada") é a da dívida, e não a do cancelamento
+_RE_RAZAO_ANTES = re.compile(
+    r"\b(?:pois|porque|porquanto|(?:ja|vez|visto|posto|eis|dado)\s+que|haja\s+vista|tendo\s+em\s+vista|por\s+ter(?:em)?|em\s+(?:razao|virtude|face|decorrencia)\s+d[ao])\b[^,;]*$")
+# o que voltou a valer é o gravame ("restabelecida a penhora", "restabelecida pelo Tribunal"), e não o acesso ou a propriedade plena
+_RE_VOLTOU_A_VALER = re.compile(
+    r"\b(?:restabelec|restaurad|revigor|repristin|reaverbad|reativad|ressurg)\w*\b(?!\s+(?:[oa]s?|su[ao]s?)\s+(?!(?:referid\w+\s+|mencionad\w+\s+)?(?:penhor|hipotec|arrest|sequestr|usufrut|indispon|onus|gravame|"
+    r"constric|restric|averbac|registr|ato\b|servid|alienac|garantia|vig|efeito|eficac|valid)))|"
+    r"\b(?:volt|torn|pass)\w+\s+(?:\w+\s+)?a\s+(?:vig|val|produz|subsist)\w+|\bretom\w+\s+(?:\w+\s+)?vig\w+|\bde\s+volta\s+(?:a|em)\s+vig\w+")
+_LIMINAR = r"(?:liminar|tutela\s+(?:de\s+(?:urgencia|evidencia)|provisor\w+|antecipad\w+|cautelar|recursal)|antecipacao\s+d[ae]\s+tutela|(?:medida\s+)?cautelar)"
+_RE_POR_LIMINAR = re.compile(
+    r"(?P<verbo>\b(?:decretad|impost|averbad|registrad|constituid|ordenad|determinad|deferid|lavrad|efetivad|realizad|havid|oriund)[oa]s?\s+)?"
+    r"\b(?:por|em|mediante|conforme|consoante|via|segundo|ante|nos\s+termos\s+d[aeo]|em\s+cumprimento\s+(?:a|de|d[ao]))\s+"
+    rf"(?:(?:a|o|sede|carater|decisao|medida|ordem|forca|deferimento|concessao|virtude|razao|de|da|do|em)\s+){{0,6}}{_LIMINAR}\b")
+_RE_PROVISORIO = re.compile(
+    r"\b(?:liminar|provisoria|temporaria|cautelar|precaria)mente\b|\b(?:carater|titulo|forma|modo|cancelamento|levantamento|baixa|desconstituicao|liberacao)\s+(?:provisori|precari|temporari|liminar)\w*|"
+    r"\bate\s+(?:(?:o|a|que|seja|sejam|ulterior|nova|final|posterior|eventual|decisao|sentenca|o\s+seu|seu|definitiv[oa]|o\s+final)\s+){0,5}(?:julg|transit|decis|delibera|sentenc|pronunciament|apreciac|analise|desfecho|resolu|solucao|decid)\w*|"
+    r"\benquanto\s+(?:nao\b|pend\w+|perdur\w+|dur\w+|tramit\w+|se\s+(?:julg|discut)\w+)")
+_RE_CONFIRMADA = re.compile(r"(?<!nao )\b(?:confirmad[oa]|tornad[oa]\s+definitiv[oa]|ratificad[oa]|convertid[oa]\s+em\s+definitiv[oa])\b")
+_RE_SEM_TRANSITO = re.compile(
+    r"\b(?:nao|nem|sem)\s+(?:(?:ainda|se|ter|haver|foi|houve|havia|o|esta|estar|ja|tenha|certificad[oa])\s+)*(?:transit\w+|definitiv[oa]\b)|\b(?:pend|aguard)\w+\s+(?:(?:de|do|o|a|da|ainda)\s+)*"
+    r"(?:transito|julgamento|confirmac\w+|homologac\w+|reexame|decisao)\b")
+_RECURSO = r"(?:recurso\b(?!\s+(?:propri|financeir))|apelac(?:ao|oes)\b|agravo\b|reexame\s+necessario|embargos\s+(?:de\s+(?:declarac|divergenc)|infringente)\w*)"
+_RE_COM_RECURSO = re.compile(
+    rf"\bsujeit[oa]s?\s+(?:ainda\s+)?a\s+(?:{_RECURSO}|reexame|confirmac|homologac|referend|revis)|"
+    rf"(?<!nao )(?<!sem )\b(?:com|havendo|houve|ha|cabe|cabendo|existe|existindo|objeto\s+de|alvo\s+de|atacad[oa]\s+por|desafiad[oa]\s+por|pend\w+|em\s+grau\s+de|em\s+fase\s+de)\s+"
+    rf"(?:(?:interposicao|ainda|novo|um|de|o|a|julgamento|eventual|tempestiv[oa])\s+)*{_RECURSO}|"
+    rf"\b{_RECURSO}[^.;,]{{0,50}}?\b(?:pend\w+|em\s+(?:tramite|andamento|curso)|nao\s+(?:foi\s+)?julgad\w+|efeito\s+suspensivo|a\s+ser\s+julg\w+|aguard\w+)|"
+    r"(?<!nao )\b(?:recorreu|apelou|agravou|recorreram|apelaram|agravaram)\b|\bem\s+(?:primeir[oa]|1\s*[aoºª°]?)\s*(?:grau|instancia)\b|\bsub\s+judice\b")
+_RE_DEFINITIVA = re.compile(
+    r"(?<!nao )\b(?:transitad[oa]s?\s+em|transitou\s+em|(?:com|apos|havendo|houve|certificad[oa]|certidao\s+d[eo])\s+(?:o\s+)?transito\s+em)\s+julgado|"
+    r"\b(?:desprovid|improvid|nao\s+(?:foi\s+)?(?:provid|conhecid)|neg(?:ad[oa]|ou)\s+(?:se\s+)?(?:provimento|seguimento)|confirmad[oa]\s+(?:pel|em))")
+_PARTE = (r"(?:(?:meacao|meacoes|partes?(?!\s+(?:autora|re\b|contraria|exequente|executada|credora|final|dispositiva))|frac(?:ao|oes)|metade|quinh(?:ao|oes)|quotas?|cotas?|conjuge|espos[oa]|viuv[oa]|meeir[oa]|coproprietari[oa]s?|"
+          r"condomin[oa]s?|herdeir[oa]s?|benfeitorias?|unidades?|safras?|nua)\b|(?:areas?|glebas?|lotes?|quadras?)\b(?!\s+(?:total|toda|dest[ea]|desta|objeto|do\s+imovel|matriculad|em\s+questao|retro))|"
+          r"(?:um|uma|dois|duas|tres|alguns|algumas)\s+d|\d+(?:[.,]\d+)?\s*%|\d+\s*/\s*\d+\b(?!/)|(?:um|dois|duas)\s+(?:terco|quarto|quinto)|\d+(?:[.,]\d+)?\s+(?:hectares|ha|alqueires)\b)")
+_RE_SO_UMA_PARTE = re.compile(
+    r"\bparcialmente\b|\bem\s+parte\b|\bmantid[oa]s?\s+(?:no\s+(?:restante|mais|resto)|n?os\s+demais|quanto|em\s+(?:favor|relacao|parte)|sobre|na\s+parte|para|a\s+parte|apenas|somente)(?![^,;]{0,25}(?:\b(?:r|av)\s*[.\-]?\s*\d|\batos?\b))|"
+    r"\b(?:permanec|subsist|remanesc|persist|continu)\w*\s+(?:(?:em\s+vigor|valid[oa]|integr[oa]|a\s+constricao|o\s+gravame|o\s+onus)\s+)?(?:no\s+(?:restante|mais)|quanto|em\s+(?:favor|relacao)|sobre|na\s+parte|apenas|somente)(?![^,;]{0,25}(?:\b(?:r|av)\s*[.\-]?\s*\d|\batos?\b))|"
+    r"\b(?:apenas|somente|so|unicamente|exclusivamente|tao[\s-]*so(?:mente)?|limitad[oa]|restrit[oa]|restringindo-se)\s+(?:quanto|em\s+(?:relacao|parte|favor)|com\s+relacao|sobre|no\s+(?:que|tocante)|na\s+parte|n[oa]s?\s+|para|a[os]?\s+)(?!\s*(?:imovel|bem)\b)")
+_RE_SOBRE_UMA_PARTE = re.compile(
+    r"(?P<verbo>\b(?:reca\w+|incid\w+|averbad\w+|registrad\w+|constituid\w+|havid\w+|existente\w*|lavrad\w+|efetivad\w+|efetuad\w+|realizad\w+|grava\w*|onera\w*)\s+)?"
+    r"\b(?:quanto|(?:em|com)\s+relacao|relativamente|no\s+(?:que\s+(?:toca|tange|se\s+refere|diz\s+respeito|concerne|respeita)|tocante|concernente|atinente)|sobre)"
+    rf"(?:\s+(?:aos?|as?|os?|sobre|n[ao]|quanto|uma?|respectiv[oa]|referid[oa]|propri[oa]|sua|seu|citad[oa]))*\s+{_PARTE}")
+_RE_ENUMERA_GRAVAMES = re.compile(
+    r"(?:\s*(?:(?:d?[aeo]s?|tod[oa]s|ambas|ambos|referid[oa]s?|sob|n[º°o.]*s?|numeros?|averbad\w+|registrad\w+|averbac\w+|registros?|objeto|constantes?|matriculas?|na|no|processo|"
+    r"penhoras?|arrestos?|sequestros?|hipotecas?|usufruto|indisponibilidades?|servid(?:ao|oes)|alienac(?:ao|oes)|fiduciarias?|bens|(?:r|av)\s*[.\-]?\s*\d{1,3}(?:/[\d.]+)?)\b|[,(\")/]|\d[\d./-]*))*")
+_RE_CONTINUA_NA_SEGUINTE = re.compile(
+    rf"\.\s+(?:(?:a|o|tal|ess[ae]|est[ae]|referid[oa]|mencionad[oa]|contudo|porem|todavia|entretanto|no\s+entanto|posteriormente|depois|mas|houve|ha|pende\w*|v|egregi[oa]|e)\b\W*){{0,3}}(?:{_DECISAO}|tribunal|recurso|apelacao|agravo|st[jf]\b|t[jr]\w{{0,3}}\b|reformad|cassad|anulad|revogad|decid)")
+
+
+def _oracao_do_cancelamento(n: str, m: re.Match[str]) -> str:
+    """O que vem depois da palavra de cancelamento e ainda fala dele: o período, e o seguinte quando abre pela decisão."""
+    limite = min(len(n), m.end() + 320)
+    fecha = _RE_FIM_DE_PERIODO.search(n, m.end(), limite)
+    if fecha and fecha.group(0) == "." and _RE_CONTINUA_NA_SEGUINTE.match(n, fecha.start()):
+        fecha = _RE_FIM_DE_PERIODO.search(n, fecha.end(), limite)
+    trecho = n[m.end():fecha.start() if fecha else limite]
+    enumera = _RE_ENUMERA_GRAVAMES.match(trecho)
+    outro = _RE_OUTRO_GRAVAME.search(trecho, enumera.end())
+    nome = (_RE_OUTRO_GRAVAME.search(trecho, 0, enumera.end()) or _RE_OUTRO_GRAVAME.search(n, max(0, m.start() - 60), m.start()))
+    if outro and not (nome and nome.group(0)[:6] == outro.group(0)[:6]):
+        corte = max(trecho.rfind(x, 0, outro.start()) for x in (",", " e ", " mas "))
+        trecho = trecho[:max(corte, 0)]
+    return trecho
+
+
+def duvida_do_cancelamento(n: str, m: re.Match[str]) -> str:
+    """Por que o cancelamento dito em ``m`` não tira o gravame da lista, ou vazio quando o tira.
+
+    "caiu": a decisão foi reformada, cassada, anulada ou revogada, ou o gravame voltou a valer; "provisorio": só até outra
+    decisão; "recurso": ainda sem trânsito em julgado; "parcial": fica o resto; "fracao": só diz a parte de que trata.
+    """
+    depois = _oracao_do_cancelamento(n, m)
+    antes = n[max(0, m.start() - 200):m.start()]
+    antes = antes[max((x.end() for x in _RE_FIM_DE_PERIODO.finditer(antes)), default=0):]
+    if _RE_CAIU_DEPOIS.search(depois):
+        return "caiu"
+    for trecho in (depois, antes):
+        m2 = _RE_CAIU.search(trecho)
+        if m2 and not _RE_RAZAO_ANTES.search(trecho[:m2.start()]):
+            return "caiu"
+    if re.search(rf"\b{_DECISAO}\b[^.;]{{0,60}}?\b{_DEPOIS_DISSO}\s+(?:foi\s+)?{_CAIU}", antes):
+        return "caiu"
+    if _RE_VOLTOU_A_VALER.search(depois):
+        return "caiu"
+    volta = _RE_VOLTOU_A_VALER.search(antes)
+    if volta and len(_RE_OUTRO_GRAVAME.findall(antes, volta.start())) <= 1:
+        return "caiu"
+    for trecho in (depois, antes):
+        if _RE_CONFIRMADA.search(depois) or _RE_CONFIRMADA.search(antes):
+            break
+        liminar = _RE_POR_LIMINAR.search(trecho)
+        # "a indisponibilidade decretada por liminar" é o gravame; "o cancelamento determinado em liminar" é o cancelamento
+        if liminar and not (liminar.group("verbo") and not (
+                liminar.group("verbo").strip().endswith("o") and re.match(r"cancelamento|levantamento", m.group(0)))):
+            return "provisorio"
+        if _RE_PROVISORIO.search(trecho):
+            return "provisorio"
+    if _RE_SEM_TRANSITO.search(depois) or re.search(r"\b(?:nao|sem)\s+(?:ainda\s+)?transit\w+", antes):
+        return "recurso"
+    if _RE_COM_RECURSO.search(depois) and not _RE_DEFINITIVA.search(depois):
+        return "recurso"
+    if _RE_SO_UMA_PARTE.search(depois) or re.match(r"\s*parcial", depois) or re.search(r"\b(?:parcialmente|em\s+parte)\s+(?:\w+\s+)?$", antes):
+        return "parcial"
+    sobre = _RE_SOBRE_UMA_PARTE.search(depois)
+    return "fracao" if sobre and not sobre.group("verbo") else ""
+
+
+def decisao_que_caiu(frase: str) -> bool:
+    """A frase que vem depois da que cancela diz que essa decisão caiu ("A decisão foi reformada pelo Tribunal.")?"""
+    return bool(_RE_CONTINUA_NA_SEGUINTE.match(". " + frase.lstrip()) and (
+        _RE_CAIU.search(frase) or _RE_CAIU_DEPOIS.search(frase) or _RE_VOLTOU_A_VALER.search(frase)))
+
+
+def desfaz_mesmo(n: str, m: re.Match[str]) -> bool:
+    """A palavra de cancelamento em ``m`` afirma que o gravame, o registro ou o ato foi desfeito, e por decisão que vale?"""
+    return _diz_que_desfaz(n, m) and not duvida_do_cancelamento(n, m)
+
+
+def _diz_que_desfaz(n: str, m: re.Match[str]) -> bool:
+    """A palavra de cancelamento em ``m`` é dita do gravame, do registro ou do ato, no passado e sem negação?"""
+    palavra = m.group(0)
+    alvo = _RE_ALVO_DO_CANCELAMENTO.match(n, m.end())
+    if _RE_CAMPO_RESPONDIDO_NAO.match(n, m.end()):
+        return False  # "Hipoteca baixada: não"
+    if not alvo and not _RE_SEM_OBJETO_DEPOIS.match(n, m.end()):
+        return False
+    antes = n[max(0, m.start() - 260):m.start()]
+    antes = antes[max((x.end() for x in _RE_FIM_DE_PERIODO.finditer(antes)), default=0):]
+    if _RE_CANCELAMENTO_COMO_NOME.match(palavra):
+        feito = _RE_NOME_DADO_POR_FEITO.search(antes)
+        regente = antes[:feito.start()] if feito else antes
+        if not feito and re.match(r"desconst|insubsist", palavra):
+            feito = _RE_RECONHECIDO.search(antes)
+            regente = antes[:feito.start()] if feito else antes
+        if not feito or _RE_VERBO_SEM_EFEITO.search(regente[regente.rfind(",") + 1:][-60:] + feito.group(0)):
+            return False
+        # a vírgula só abre a oração do cancelamento quando não continua o que veio antes ("ação de nulidade, cancelamento e ...")
+        if feito.group(0).startswith(",") and re.search(r"\b(?:acao|acoes|embargos|agravo|recurso|pedido|requerimento)\b", regente):
+            return False
+        return not _RE_NOME_SEM_EFEITO.match(n, m.end())
+    oracao = antes[max(antes.rfind(x) for x in ",;:") + 1:]
+    if not alvo and _RE_DESFEITA_A_DECISAO.search(oracao):
+        return False  # "por decisão revogada", "baixa da hipoteca tornada sem efeito"
+    if _RE_VERBO_SEM_EFEITO.search(oracao) or _RE_PARTICIPIO_SEM_EFEITO.match(n, m.end()) or _RE_DESFEITO_O_PROPRIO_CANCELAMENTO.search(antes):
+        return False
+    if re.match(r"insubsist|sem\s", palavra):
+        # o predicativo precisa de quem o declare ("foi declarada insubsistente", "fica sem efeito"), ou abre a oração com o gravame
+        return bool(re.search(r"\b(?:fic(?:a|am|ou|aram|ando)|torn\w+|declar\w+|julg\w+|consider\w+)\b", oracao) or alvo and not oracao.strip(" -\u2013"))
+    return True
+
+
+# a dívida quitada com o registro ainda de pé, ou que alguém só diz quitada: a hipoteca fica, "A confirmar:"
+_RE_QUITADO_SEGUNDO_ALGUEM = re.compile(
+    r"\b(?:aleg|afirm|diz\b|dizem\b|inform|segundo|supost|estaria|teria|declar|sustent|noticia|parcial|nao\b|nem\b|sem\b|sera\b|serao\b|ser\b|seja\b|apos\b|quando\b|caso\b|"
+    r"pend|aguard|falta|dever)\w*")
+_RE_QUITADO_SEM_BAIXA = re.compile(
+    r"(?:[^.;]|(?<=\bav)\.|(?<=\br)\.|\.(?=\d)){0,160}?\b(?:pend\w+|aguard\w+|falta\w*|embora|mas|porem|contudo|todavia|entretanto|ainda|parcial\w*|em\s+parte|segundo|"
+    r"cab(?:e|era|endo)|por\s+conta|a\s+cargo|dever\w*|depend\w+|necessari\w+|requer\w*|providenci\w*|aleg\w+|inform\w+|afirm\w+|declar\w+|diz|"
+    r"(?:a|por)\s+baixar|sem\s+(?:\w+\s+){0,2}?(?:baix|cancel|averb|registr|comprov|prova)\w*|"
+    r"nao\s+(?:\w+\s+){0,3}?(?:baix|cancel|averb|registr|levant|comprov|consta|houve|ha\b)\w*)\b")
+
+
+def quitacao_em_duvida(n: str, m: re.Match[str]) -> bool:
+    """A quitação dita em ``m`` é só alegada, parcial ou futura, ou o próprio texto diz que falta a baixa?"""
+    antes = n[max(0, m.start() - 110):m.start()]
+    antes = antes[max((x.end() for x in _RE_FIM_DE_PERIODO.finditer(antes)), default=0):]
+    if _RE_QUITADO_SEGUNDO_ALGUEM.search(antes):
+        return True
+    if _RE_CAMPO_RESPONDIDO_NAO.match(n, m.end()):
+        return True
+    sem_baixa = _RE_QUITADO_SEM_BAIXA.match(n, m.end())
+    return bool(sem_baixa) and not any(desfaz_mesmo(n, d) for d in _RE_DESFAZ.finditer(n, m.end(), sem_baixa.end()))
+
+
+# --------------------------------------------------------------------------- #
 # Leitura das frases
 # --------------------------------------------------------------------------- #
 
@@ -674,6 +1361,12 @@ def _frases_com_original(*textos: str) -> list[tuple[str, str]]:
     return pares
 
 
+@lru_cache(maxsize=512)
+def na_frase(padrao: re.Pattern[str], frase: str) -> Optional[re.Match[str]]:
+    """``padrao.search(frase)``, lido uma vez só: um texto sem ponto final é uma frase com milhares de menções."""
+    return padrao.search(frase)
+
+
 def _negado(frase: str, posicao: int, janela: int = 70, lista: bool = False) -> bool:
     """Há negação antes de ``posicao``? Com ``lista``, ela atravessa as vírgulas de uma enumeração.
 
@@ -686,15 +1379,21 @@ def _negado(frase: str, posicao: int, janela: int = 70, lista: bool = False) -> 
     cortes = list(_RE_FIM_NEGACAO.finditer(antes))
     if cortes:
         antes = antes[cortes[-1].end():]
-    return bool(_RE_NEGACAO.search(antes))
+    antes = _RE_NEGA_O_FIM.sub(" ", antes)
+    return bool(_RE_NEGACAO.search(antes) or _RE_NAO_SE_ACHOU.search(antes, antes.rfind(",") + 1))
 
 
 # "se" reflexivo no indicativo ("o imóvel se encontra arrendado"): não abre hipótese
-_RE_SE_REFLEXIVO = _re(r"\bse\s+(?:encontra|acha|situa|verifica)(?:m|va|vam)?\b")
+_RE_SE_REFLEXIVO = _re(r"\bse\s+(?:encontra|acha|situa|verifica|vende|leiloa|aliena|oferta|penhora|localiza)(?:m|va|vam)?\b|"
+                       # "como não se localizaram outros bens", "pelo que se averbou": no passado, não há hipótese
+                       r"\bse\s+\w{3,}(?:ou|aram|eu|eram|iu|iram)\b|\bnao\s+se\s+(?:localiz|encontr|identific|constat|apur)\w*")
 
 
 def _hipotetico(frase: str, posicao: int, janela: int = 80) -> bool:
     antes = _RE_SE_REFLEXIVO.sub(" ", frase[max(0, posicao - janela):posicao])
+    cortes = list(_RE_FIM_HIPOTESE.finditer(antes))
+    if cortes:
+        antes = antes[cortes[-1].end():]
     return bool(_RE_HIPOTESE.search(antes))
 
 
@@ -708,23 +1407,188 @@ def _afirmacoes(
                 yield frase, m
 
 
+# quem pergunta se o gravame foi baixado, ou se o imóvel está livre dele, e ouve "não" ficou sabendo que ele existe
+_RE_PERGUNTA_PELA_BAIXA = _re(
+    r"\b(?:baixad|quitad|cancelad|extint|levantad|rescindid|resolvid|liberad|revogad|desfeit|encerrad|sanad|resgatad|desconstituid|renunciad)[oa]s?\b|"
+    r"\b(?:baixa|quitacao|cancelamento|levantamento|extincao|rescisao|liberacao)\b|\blivres?\s+(?:e\s+desembaracad\w+\s+)?d[aeo]s?\b|\bdesembaracad"
+)
+# "Há hipoteca não baixada?", "existe penhora pendente de baixa?": o "não" volta a negar o gravame
+_RE_PERGUNTA_PELO_QUE_FICOU = _re(r"\b(?:nao|pend\w+|sem|falta\w*|aguard\w+|ainda)\b[^?]{0,30}?\b(?:baix|quit|cancel|levant|extin|liber)")
+# "não consta baixa da hipoteca", "sem notícia do cancelamento das penhoras": o que se nega é o fim do gravame
+_RE_NEGACAO_DA_BAIXA = _re(
+    r"\b(?:nao|sem|nem|inexist\w+|ausencia|falta\w*|pendente\w*|nenhum\w*)\b[^.;:,]{0,60}?\b(?:baixa|cancelamento|quitacao|levantamento|liberacao|extincao|desconstituicao|resgate)\s+"
+    r"(?:(?:d[aeo]s?|[oa]s?|registro|averbacao|penhoras?|hipotecas?|arrestos?|e|ou|referid\w+|eventua\w+|mencionad\w+)\s+)*$"
+)
+
+
+@lru_cache(maxsize=256)
+def pergunta_pela_baixa(pergunta: str) -> bool:
+    """A pergunta é se o gravame ou o direito já acabou ("As hipotecas foram quitadas?", "O imóvel está livre de hipoteca?")?"""
+    return bool(_RE_PERGUNTA_PELA_BAIXA.search(pergunta)) and not _RE_PERGUNTA_PELO_QUE_FICOU.search(pergunta)
+
+
+def negacao_da_baixa(frase: str, pos: int) -> bool:
+    """O que se nega antes de ``pos`` é a baixa do gravame, e não o gravame?"""
+    return bool(_RE_NEGACAO_DA_BAIXA.search(frase[max(0, pos - 140):pos]))
+
+
+_RE_NEGACAO_VERBAL = _re(r"^(?:nao\b|livres?\b|desembaracad|isent)")
+
+
+def negado_em_lista(frase: str, pos: int) -> bool:
+    """"Não há penhora, arrendamento ou usufruto": a negação alcança todos os itens.
+
+    Complementa :func:`_negado`, que de propósito para na vírgula.
+    """
+    antes = frase[max(0, pos - 150):pos]
+    negacoes = list(_RE_NEGACAO.finditer(antes))
+    if not negacoes:
+        return False
+    negacao = negacoes[-1]
+    entre = antes[negacao.end():]
+    if _RE_FIM_NEGACAO.search(entre) or re.search(r"\d|%|:|\b(?:fracao|parte\s+ideal)\b", entre):
+        return False
+    if not re.search(r"(?:,|\bou\b|\bnem\b|\be\b)\s*(?:de\s+|qualquer\s+)?$", entre):
+        return False
+    return bool(_RE_NEGACAO_VERBAL.match(negacao.group(0))) or bool(re.search(r"\b(?:ou|nem)\b", entre + frase[pos:pos + 80]))
+
+
+# quem mais a cláusula de praxe manda intimar: sem outro papel na lista, "o arrendatário será intimado" fala de um certo.
+# O executado e o exequente não contam, porque são partes do processo
+_RE_OUTRO_PAPEL = _re(
+    r"\b(?:co-?proprietari|condomin|credor|conjuge|companheir|usufrutuari|locatari|inquilin|arrendatari|comodatari|parceir|titular|senhori|enfiteu|superfici|promitente|promissari|"
+    r"compromissari|ocupante|possuidor|terceir|interessad|uniao\b|estado\b|municipio|fiduciari|hipotecari|meeir|nu[\s-]proprietari|demais\b|eventua|porventura|herdeir|sucessor|"
+    r"se\s+houver|se\s+for\s+o\s+caso|caso\s+(?:haja|exist)|quando\s+houver|acaso|art\b|artigo\b|qualquer|quaisquer|outros?\b)\w*"
+)
+_RE_OUTRO_PAPEL_DE_TERCEIRO = _re(
+    r"\b(?:co-?proprietari|condomin|credor|locatari|inquilin|comodatari|parceir|titular|senhori|enfiteu|superfici|promitente|promissari|compromissari|ocupante|possuidor|terceir|interessad|"
+    r"uniao\b|estado\b|municipio|fiduciari|hipotecari|demais\b|herdeir|sucessor)\w*")
+_RE_NOME_DEPOIS_DO_PAPEL = _re(
+    r"\b(?:co-?proprietari[oa]s?|condomin[oa]s?|titular(?:es)?|proprietari[oa]s?|detentor(?:a|es)?|possuidor(?:a|es)?|conjuge|meeir[oa]|herdeir[oa]s?|sr|sra)\.?\s*[,:(]?\s+"
+    r"(?!(?:cuj|alhei|qualificad|indicad|mencionad|minoritari|remanescent|cadastrad|frac|parte|quota|cota|dess|dest|nest|deste|aquel|estranh|citad|referid|menor|maior|anterior|interven|ausent)\w*)"
+    rf"(?!{_PESSOA_GENERICA}\b)[a-z]{{2,}}\s+(?:(?:d[aeo]s?|e)\s+)?(?!{_PESSOA_GENERICA}\b)[a-z]{{2,}}"
+)
+
+
+def _pessoa_chamada_pelo_nome(frase: str, pos: int) -> bool:
+    """"a coproprietária Maria da Silva, titular de parte ideal": o nome vem entre o papel e a menção em ``pos``."""
+    return bool(_RE_NOME_DEPOIS_DO_PAPEL.search(frase[max(0, pos - 160):pos]))
+
+
+# quem a cláusula dá por existente sem chamar pelo nome: "a usufrutuária", "o arrendatário do imóvel", "na qualidade de
+# nu-proprietários", "os coproprietários de parte ideal do imóvel", "foram intimados os arrendatários"
+_RE_SE_HOUVER = _re(r"\b(?:se\s+(?:houver|for\s+o\s+caso|existente)|caso\s+(?:haja|exist)|quando\s+houver|eventua\w+|porventura|acaso|qualquer|quaisquer)\b|\bart(?:igo)?s?\b\.?\s*(?:889|799|804|n?\d)")
+_RE_DO_IMOVEL_DEPOIS = _re(r"\s+(?:n?d?[oa]s?)\s+(?:referid[oa]\s+|penhorad[oa]\s+|citad[oa]\s+)?(?:imovel|bem\b(?!\s+indivis)|area|gleba|propriedade|sitio|fazenda|chacara|terreno|matricula)\b")
+_RE_PARENTE_DEPOIS = _re(r"[^.;]{0,30}?,?\s*\b(?:genitor|mae\b|pai\b|pais\b|av[oa]s?\b|viuv|irma|filh|sogr|doador|na\s+qualidade|ocupante\s+d[oa]\b|residente|morador|que\s+(?:reside|ocupa|permanece))")
+# "o arrendatário João,": um nome só, logo depois do papel no singular
+_RE_NOME_SOLTO = _re(rf"\s+(?!{_PESSOA_GENERICA}\b|(?:rural|agricol|vitalici|legal|atual|qualificad|citad|referid|mencionad|acima|abaixo|nos|nas|para|por|sobre|at)\w*\b)[a-z]{{3,}}\s*(?:$|[,;)])")
+_RE_FRACAO_QUE_EXISTE = _re(r"(?:\s+(?:remanescentes?|restantes?|pertencentes?|penhorad[oa]s?))|" + _RE_DO_IMOVEL_DEPOIS.pattern)
+
+
+def _pessoa_que_existe(frase: str, inicio: int, fim: int) -> bool:
+    """A cláusula de intimação trata a pessoa como certa? "Os credores, usufrutuários e demais interessados" é fórmula."""
+    if na_frase(_RE_SE_HOUVER, frase):
+        return False
+    palavra, antes, depois = frase[inicio:fim], frase[max(0, inicio - 160):inicio], frase[fim:fim + 160]
+    passado = bool(re.search(r"\b(?:foi|foram)\s+(?:\w+\s+)?(?:intimad|cientificad|notificad)", frase[max(0, inicio - 160):fim + 160]))
+    if re.match(r"(?:frac|parte|metade|quota|cota)", palavra):
+        titular = _RE_TITULAR_DA_PARTE.search(antes)
+        regente = antes[:titular.start()] if titular else antes
+        outros = _RE_OUTRO_PAPEL_DE_TERCEIRO.search(regente) or _RE_OUTRO_PAPEL_DE_TERCEIRO.search(depois)
+        return bool(passado or not outros or _RE_FRACAO_QUE_EXISTE.match(depois) or re.search(r"\b(?:demais|outras|da|das)\s+$", antes))
+    if len(frase) < 200 and _RE_ITEM_DE_PAPEIS.match(frase):  # "II - o usufrutuário": item da lista que o edital manda intimar
+        return bool(_RE_DO_IMOVEL_DEPOIS.match(depois))
+    com_artigo = re.search(r"(?<![a-z])(?:[oa]s?|pel[oa]s?|ao?s?|d[oa]s?)\s+$", antes)
+    if (re.search(r"\bna\s+qualidade\s+de\s+$", antes) or com_artigo and (palavra.endswith("a") or passado or _RE_DO_IMOVEL_DEPOIS.match(depois))
+            or _RE_PARENTE_DEPOIS.match(depois) or com_artigo and not palavra.endswith("s") and _RE_NOME_SOLTO.match(depois)):
+        return True
+    if (com_artigo and not palavra.endswith("s") and re.search(r"\bnu[\s-]+proprietari", frase) and "usufrutuari" in frase
+            and not re.search(r"\bproprietario\s+de\s+terreno|\benfiteu|\bsuperfici", frase)):
+        return True  # "o nu-proprietário e o usufrutuário": a fórmula da lei não traz o par
+    # "o executado, seu cônjuge e o arrendatário": sem credor, condômino ou terceiro na lista, não é a enumeração da lei
+    return not (_RE_OUTRO_PAPEL_DE_TERCEIRO.search(antes) or _RE_OUTRO_PAPEL_DE_TERCEIRO.search(depois))
+
+
+def intimado_sem_nome(frase: str, inicio: int, fim: int) -> bool:
+    """O direito só se conhece pela cláusula que manda intimar o titular, sem nome nem ato? Sai "A confirmar:"."""
+    return _na_lista_de_intimados(frase, inicio, fim) and _pessoa_que_existe(frase, inicio, fim)
+
+
+def _intimacao_de_praxe(frase: str, inicio: int, fim: int) -> bool:
+    """O usufrutuário ou o arrendatário só aparece na lista de quem o edital manda intimar?
+
+    A cláusula que dá o nome da pessoa ou o ato da matrícula ("a usufrutuária Maria da Silva", "os usufrutuários da
+    R.5"), ou que a trata como certa ("o arrendatário do imóvel"), diz que o direito existe e não é de praxe.
+    """
+    return _na_lista_de_intimados(frase, inicio, fim) and not _pessoa_que_existe(frase, inicio, fim)
+
+
+def _na_lista_de_intimados(frase: str, inicio: int, fim: int) -> bool:
+    if len(frase) < 200 and _RE_ITEM_DE_PAPEIS.match(frase):
+        return True
+    antes = frase[max(0, inicio - 400):inicio]
+    if _RE_CIENTE_DO_GRAVAME.search(antes[-60:]):
+        return False
+    intimam = list(_RE_INTIMA.finditer(antes))
+    governa = bool(intimam) and not _RE_ROMPE_INTIMACAO.search(antes, intimam[-1].end())
+    if not governa:
+        m = _RE_INTIMA_DEPOIS.match(frase, fim)
+        governa = bool(m) and not _RE_ROMPE_INTIMACAO.search(m.group("vao")) and not _RE_ROMPE_INTIMACAO.search(antes[-60:])
+    if not governa or not (_RE_OUTRO_PAPEL.search(antes) or _RE_OUTRO_PAPEL.search(frase, fim, fim + 300)):
+        return False
+    nomeada = _RE_PESSOA_NOMEADA.match(frase, fim)
+    # depois da vírgula, no plural, o que vem é o item seguinte da lista
+    return not (nomeada and not (nomeada.group("virgula") == "," and frase[inicio:fim].endswith("s")))
+
+
 # --------------------------------------------------------------------------- #
-# Um detector por sinal
+# Um leitor por sinal: a posição de cada menção que o afirma, ``(frase, posição)``
 # --------------------------------------------------------------------------- #
 
-def _fracao_ideal(frases: list[str]) -> bool:
-    for frase in frases:
+Mencoes = Iterator[tuple[int, int]]
+
+
+def _fracao_mede_outra_coisa(frase: str, m: re.Match[str]) -> bool:
+    """"30% do terreno em declive", "lance mínimo de 50% do bem", "a casa ocupa 1/3 do terreno": não é a parte à venda.
+
+    A medida tem de estar colada à fração, e cede ao que o texto diz da própria fração ("50% do imóvel penhorado",
+    "metade do imóvel, com pastagem, será leiloada").
+    """
+    antes = frase[max(0, m.start() - 90):m.start()]
+    antes = antes[max(antes.rfind(","), antes.rfind(";")) + 1:]
+    if _RE_VENDA_COLADA_A_FRACAO.search(antes) or _RE_VENDA_DO_QUE_CORRESPONDE.search(antes):
+        return False
+    if _RE_FRACAO_DO_PAGAMENTO.match(frase, m.end()) or _RE_FRACAO_DO_SOLO.search(antes):
+        return True
+    if _RE_FRACAO_VENDIDA_DEPOIS.match(frase, m.end()):
+        return False
+    if _RE_ROTULO_DO_BEM.search(antes) and not re.match(r"\s+(?:e|esta|sao|em|de)\b", frase[m.end():m.end() + 8]):
+        return False
+    preco = _RE_FRACAO_DO_PRECO.search(antes)
+    if preco and re.match(r"lance|valor|preco", preco.group(0)) and _RE_PRECO_DA_FRACAO.match(frase, m.end()):
+        return False
+    if preco and not re.search(r"\bda\s+$", antes):  # "preço mínimo da metade do imóvel"
+        return True
+    venda = _RE_VENDA_DA_FRACAO.search(antes)
+    return bool(_RE_FRACAO_DESCRITA_DEPOIS.match(frase, m.end()) or not venda and _RE_FRACAO_APROXIMADA.search(antes))
+
+
+def _le_fracao_ideal(frases: list[str]) -> Mencoes:
+    for i, frase in enumerate(frases):
+        if _RE_CONDOMINIO_EDILICIO.search(frase):
+            continue
         for m in _RE_FRACAO_TERMO.finditer(frase):
             antes = frase[max(0, m.start() - 70):m.start()]
             if _negado(frase, m.start()) or re.search(r"\be\s+nao\s+(?:apenas\s+|somente\s+)?(?:(?:a|de|uma)\s+)?$", antes):
                 continue
-            if _RE_CONDOMINIO_EDILICIO.search(frase):
-                continue
             if _RE_FRACAO_LOCADA.search(antes) or _RE_FRACAO_ACESSORIA.match(frase, m.end()):
                 continue
-            if m.group("quota") and (_RE_QUOTA_NO_PRECO.search(frase) or _RE_QUOTA_DE_DESPESA.match(frase, m.end())):
+            if m.group("quota") and (na_frase(_RE_QUOTA_NO_PRECO, frase) or _RE_QUOTA_DE_DESPESA.match(frase, m.end())):
                 continue
-            return True
+            if (_RE_TITULAR_DA_PARTE.search(antes) and not _pessoa_chamada_pelo_nome(frase, m.start()) and not _RE_FRACAO_COM_MEDIDA.match(frase, m.end())
+                    and _intimacao_de_praxe(frase, m.start(), m.end())):
+                continue
+            yield i, m.start()
         for padrao in (_RE_FRACAO_PERCENTUAL, _RE_FRACAO_ORDINARIA, _RE_FRACAO_DECLARADA):
             for m in padrao.finditer(frase):
                 partes = m.groupdict()
@@ -733,102 +1597,289 @@ def _fracao_ideal(frases: list[str]) -> bool:
                 antes = frase[max(0, m.start() - 70):m.start()]
                 if _negado(frase, m.start()) or _RE_PERCENTUAL_ANTES.search(antes):
                     continue
-                if _RE_PERCENTUAL_DEPOIS.match(frase, m.end()) or _RE_CONDOMINIO_EDILICIO.search(frase):
+                # "leilão de 50% do imóvel, formado por pasto": o que se descreve é o imóvel
+                colada = padrao is not _RE_FRACAO_DECLARADA and (_RE_VENDA_COLADA_A_FRACAO.search(antes) or _RE_ROTULO_DO_BEM.search(antes)
+                                                                 and not re.match(r"\s+(?:e|esta|sao|em|de)\b", frase[m.end():m.end() + 8]))
+                if not colada and _RE_PERCENTUAL_DEPOIS.match(frase, m.end()) and not _RE_FRACAO_VENDIDA_DEPOIS.match(frase, m.end()):
                     continue
+                if padrao is not _RE_FRACAO_DECLARADA and _fracao_mede_outra_coisa(frase, m):
+                    continue
+                yield i, m.start()
+
+
+def _afirma_em(frases: list[str], padrao: re.Pattern[str]) -> Iterator[tuple[int, str, re.Match[str]]]:
+    for i, frase in enumerate(frases):
+        for _, m in _afirmacoes([frase], padrao):
+            yield i, frase, m
+
+
+def _le_direitos_possessorios(frases: list[str]) -> Mencoes:
+    for i, frase, m in _afirma_em(frases, _RE_DIREITOS):
+        if "preferencia" not in frase[max(0, m.start() - 20):m.end()]:
+            yield i, m.start()
+    for i, frase, m in _afirma_em(frases, _RE_CESSAO):
+        if not na_frase(_RE_CESSAO_VEDADA, frase):
+            yield i, m.start()
+    for i, _, m in _afirma_em(frases, _RE_POSSE):
+        yield i, m.start()
+
+
+def _respondida_que_nao(frases: list[str], i: int) -> bool:
+    return i + 1 < len(frases) and bool(_RE_RESPOSTA_NEGADA.match(frases[i + 1]))
+
+
+def _baixa_perguntada(frases: list[str], i: int) -> bool:
+    """"As hipotecas foram quitadas? Não.": quem pergunta pela baixa e ouve que não ficou sabendo que o gravame está de pé."""
+    return pergunta_pela_baixa(frases[i]) and i + 1 < len(frases) and bool(_RE_RESPONDE_NAO.match(frases[i + 1]))
+
+
+def _sem_resposta_negativa(frases: list[str], i: int) -> bool:
+    """A frase seguinte não responde "Não" ao que esta pergunta ("Há usufruto sobre o imóvel? Não.")."""
+    return not _respondida_que_nao(frases, i) or pergunta_pela_baixa(frases[i])
+
+
+def _usufruto_extinto(frases: list[str]) -> bool:
+    """O texto dá o usufruto por extinto? A extinção pedida, negada, por averbar ou só perguntada não conta."""
+    for i, frase in enumerate(frases):
+        for m in _RE_USUFRUTO_EXTINTO.finditer(frase):
+            if m.group(0).startswith(("livre", "sem")):
+                return not _baixa_perguntada(frases, i)
+            if not (_RE_FIM_POR_ACONTECER.search(frase[max(0, m.start() - 70):m.start()]) or _baixa_perguntada(frases, i)
+                    or re.match(r"[^.;]{0,40}?\b(?:indefer|negad|rejeit|pendente|nao\s+(?:foi|averb))", frase[m.end():m.end() + 60])
+                    or _RE_CAMPO_DO_SINAL_NEGADO.match(frase, m.end()) or _fim_em_duvida(frases, i, m)):
                 return True
     return False
 
 
-def _direitos_possessorios(frases: list[str]) -> bool:
-    for frase, m in _afirmacoes(frases, _RE_DIREITOS):
-        if "preferencia" not in frase[max(0, m.start() - 20):m.end()]:
-            return True
-    for frase, _ in _afirmacoes(frases, _RE_CESSAO):
-        if not _RE_CESSAO_VEDADA.search(frase):
-            return True
-    return any(True for _ in _afirmacoes(frases, _RE_POSSE))
+def _fim_em_duvida(frases: list[str], i: int, m: re.Match[str]) -> bool:
+    """O fim do usufruto dito em ``m`` foi revertido, é provisório, pende de recurso ou só alcança parte dele?"""
+    return (any(duvida_do_cancelamento(frases[i], d) for d in _RE_DESFAZ.finditer(frases[i], m.start(), m.end()))
+            or i + 1 < len(frases) and decisao_que_caiu(frases[i + 1]))
 
 
-def _nua_propriedade(frases: list[str]) -> bool:
-    if any(_RE_USUFRUTO_EXTINTO.search(f) for f in frases):
+def _usufruto_na_lista_da_lei(frase: str, palavra: int, fim: int) -> bool:
+    """O usufruto só está na enumeração dos direitos reais cujo titular se manda intimar?"""
+    antes = frase[max(0, palavra - 160):palavra]
+    if _RE_USUFRUTO_NA_LISTA_DA_LEI.match(frase, fim):
+        return True
+    if re.match(r"[^.;]{0,60}?(?:\bem\s+favor\b|(?<![a-z0-9])(?:r|av)\s*[.\-]?\s*\d|\b(?:registrad|averbad|vitalici|reservad|instituid))", frase[fim:fim + 90]):
         return False
-    return any(True for padrao in (_RE_NUA, _RE_USUFRUTO) for _ in _afirmacoes(frases, padrao))
+    return bool(_RE_LISTA_DA_LEI_ANTES.search(antes) or _RE_TITULAR_DO_DIREITO.search(antes) and na_frase(_RE_INTIMA, frase))
 
 
-def _arrendamento(frases: list[str]) -> bool:
-    for frase, m in _afirmacoes(frases, _RE_ARRENDAMENTO):
-        if not _RE_ARRENDAMENTO_POTENCIAL.search(frase[:m.start()]):
-            return True
-    return False
+def _le_nua_propriedade(frases: list[str]) -> Mencoes:
+    if _usufruto_extinto(frases):
+        return
+    for padrao in (_RE_NUA, _RE_USUFRUTO):
+        for i, frase, m in _afirma_em(frases, padrao):
+            papel = re.match(r"(?:nu[\s-]+proprietari|usufrutuari)", m.group(0))
+            if (_RE_HIPOTESE_DEPOIS.match(frase, m.end()) or _RE_CAMPO_DO_SINAL_NEGADO.match(frase, m.end())
+                    or papel and _intimacao_de_praxe(frase, m.start(), m.end())):
+                continue
+            if _sem_resposta_negativa(frases, i):
+                yield i, m.start()
+    for i, frase in enumerate(frases):
+        if "usufruto" not in frase:
+            continue
+        for m in _RE_USUFRUTO_POR_CANCELAR.finditer(frase):
+            yield i, m.start()
+        for m in _RE_USUFRUTO_EXTINTO.finditer(frase):  # "cancelado o usufruto por liminar": ele continua
+            if not m.group(0).startswith(("livre", "sem")) and _fim_em_duvida(frases, i, m):
+                yield i, m.start() + m.group(0).index("usufruto")
+        if _baixa_perguntada(frases, i):
+            yield i, frase.index("usufruto")  # "O usufruto foi extinto? Não."
+        for m in _RE_USUFRUTO_SECO.finditer(frase):
+            if m.group("solto") and not re.match(r"\s*usufruto\s*(?:$|[:|(\-])", m.group(0)) and not na_frase(_RE_ROL_DE_ONUS, frase):
+                continue
+            palavra = frase.index("usufruto", m.start())
+            fim = palavra + len("usufruto")
+            # a negação se mede da palavra: em "não consta usufruto", o verbo faz parte do achado
+            if (_desmentida(frase, palavra, fim) or _RE_CAMPO_DO_SINAL_NEGADO.match(frase, fim)
+                    or _intimacao_de_praxe(frase, palavra, fim) or _usufruto_na_lista_da_lei(frase, palavra, fim)):
+                continue
+            if _sem_resposta_negativa(frases, i):
+                yield i, palavra
 
 
-def _oracao_atribui_debito(oracao: str, anterior: str) -> bool:
-    arca = _RE_COMPRADOR_ARCA.search(oracao)
-    atribuicao = _RE_ATRIBUICAO.search(oracao)
+def _arrendamento_possivel(frase: str, m: re.Match[str]) -> bool:
+    """A frase fala da terra do vizinho, da região ou de um uso possível, e não de arrendamento do imóvel?"""
+    antes = frase[max(0, m.start() - 160):m.start()]
+    fim = frase.find(";", m.end(), m.end() + 100)
+    contratado = _RE_ARRENDAMENTO_CONTRATADO.match(frase, m.end())
+    # "terras da região de Atibaia com arrendamento para a usina": a região situa a terra, e o contrato é dela
+    if contratado and re.search(r"\b(?:com|ha|tem|possui|sob|em|existe)\s+(?:um\s+|o\s+)?$", antes) and not _RE_TERRA_DO_VIZINHO.search(antes):
+        return False
+    if _RE_ARRENDAMENTO_ALHEIO.search(antes) and not re.match(r"[^.;]{0,40}?\bd[oa]\s+(?:referid\w+\s+)?imovel\b", frase[m.end():]):
+        return True
+    if _RE_ARRENDAMENTO_CONCRETO.search(frase, max(0, m.start() - 30), fim if fim >= 0 else m.end() + 100):
+        return False
+    regido = _RE_ARRENDAMENTO_POTENCIAL.search(antes)
+    if regido:
+        # "ótimo arrendamento com a Usina Exemplar" gaba o contrato; "ótimo para arrendamento" gaba a terra
+        return not (contratado and re.fullmatch(r"(?:otim[oa]|excelente|bom|boa)s?\s+", regido.group(0)))
+    if contratado and (not _RE_USO_POTENCIAL_DIRETO.search(antes) or re.search(r"\bcom\s+[ao]\s", contratado.group(0))):
+        return False  # "opção de renda, arrendamento com usina pagando 40 toneladas por hectare"
+    if not re.match(r"arrendamento|parceria|comodato", m.group(0)):
+        return False  # "excelente fazenda arrendada a usina" e "o arrendatário" não são uso possível
+    return bool(_RE_USO_POTENCIAL_DIRETO.search(antes) or _RE_REGIAO_DE_ARRENDAMENTO.search(antes)
+                or _RE_ARRENDAMENTO_ESTIMADO.match(frase, m.end()))
+
+
+def _le_arrendamento(frases: list[str]) -> Mencoes:
+    for i, frase, m in _afirma_em(frases, _RE_ARRENDAMENTO):
+        if (_arrendamento_possivel(frase, m) or _RE_HIPOTESE_DEPOIS.match(frase, m.end()) or nada_consta(frase, m.start(), m.end())
+                or _RE_CAMPO_DO_SINAL_NEGADO.match(frase, m.end())):
+            continue
+        if re.match(r"(?:arrendatari|comodatari)", m.group(0)) and _intimacao_de_praxe(frase, m.start(), m.end()):
+            continue
+        if _sem_resposta_negativa(frases, i):
+            yield i, m.start()
+
+
+def _pago_pelo_comprador(oracao: str) -> Optional[int]:
+    """Onde a oração diz que o débito citado nela será pago pelo comprador ("serão assumidos pelo arrematante")."""
+    oracao = _RE_NAO_SAI_DO_PRECO.sub(_em_branco, oracao)
+    for m in _RE_PAGO_PELO_COMPRADOR.finditer(oracao):
+        # "serão pagos pelo arrematante os débitos de ITR em aberto"
+        if (_RE_DEBITO_EM_SEGUIDA.match(oracao, m.end()) and not _RE_PAGO_E_OUTRA_COISA.search(oracao, 0, m.start())
+                and not _RE_PAGO_E_DEVOLVIDO.match(oracao, m.end())):
+            return m.start()
+        debitos = [d for d in _RE_DEBITO.finditer(oracao, 0, m.start())
+                   if not _RE_DEBITO_COMO_CADASTRO.search(oracao[max(0, d.start() - 40):d.start()])]
+        entre = oracao[debitos[-1].end():m.start()] if debitos else ""
+        # "os débitos de ITR e a comissão serão pagos pelo arrematante": o plural abrange os dois
+        juntos = re.match(r"\w+os\b", m.group(0)) and not re.search(r"\bpel[oa]\b|\bsub[\s-]?rog|\bsendo\b", entre)
+        if (debitos and not (_RE_PAGO_E_OUTRA_COISA_NO_PRECO if juntos else _RE_PAGO_E_OUTRA_COISA).search(entre)
+                and not _RE_PAGO_E_DEVOLVIDO.match(oracao, m.end())):
+            return m.start()
+    return None
+
+
+def _assume_hoje(oracao: str, pos: int) -> bool:
+    """Depois do verbo no presente ("o arrematante paga", "assume", "responsável"), o objeto é o débito do imóvel?"""
+    resto = oracao[pos:pos + 300]
+    debito = _RE_DEBITO.search(resto)
+    if not debito:
+        return False
+    entre = resto[:debito.start()]
+    if _RE_DEBITO_JA_PAGO.match(resto, debito.end()):
+        return False  # "assume o imóvel com os débitos de ITR quitados"
+    if _RE_OBJETO_DIRETO.match(entre):
+        return True
+    return bool(_RE_SOMADO_AO_OBJETO.search(entre) and not _RE_OUTRA_ORACAO.search(entre) and not _RE_DEBITO_DE_OUTRO_DEPOIS.match(resto, debito.end()))
+
+
+def _oracao_atribui_debito(oracao: str, anterior: str) -> Optional[int]:
+    """Posição, na oração, da fórmula que põe o débito por conta do comprador; ``None`` se ela não o faz."""
+    arca = next((m for m in islice(_RE_COMPRADOR_ARCA.finditer(oracao), 6) if not m.group("hoje") or _assume_hoje(oracao, m.end())), None)
+    # "comissão por conta do arrematante, ..., e débitos de ITR por conta do arrematante": a fórmula junto do débito
+    atribuicoes = list(islice(_RE_ATRIBUICAO.finditer(oracao), 8))
+    junto = [m for m in atribuicoes if _RE_DEBITO.search(oracao, max(0, m.start() - 110), m.end() + 60)]
+    atribuicao = (junto or atribuicoes or [None])[0]
+    pago = None if atribuicao else _pago_pelo_comprador(oracao)
     if atribuicao:
+        onde = atribuicao.start()
         alvo = oracao
         # "..., ficando a cargo do arrematante" e "ficando estes por conta" retomam o débito anterior
-        retoma = _RE_RETOMADA.search(oracao) or (
+        retoma = _RE_RETOMADA.search(oracao) or _RE_ARCA_COM_ELES.match(oracao, atribuicao.end()) or (
             not oracao[atribuicao.end():].strip(" ,)") and "sub-rog" not in anterior and "subrog" not in anterior
         )
         if not _RE_DEBITO.search(alvo) and retoma:
             alvo = f"{anterior} {oracao}"
+    elif pago is not None:
+        onde = pago
+        alvo = oracao
     elif arca:
+        onde = arca.start()
         alvo = oracao[arca.end():]  # o débito precisa ser o objeto do verbo
+        # "paga a comissão, e os débitos sub-rogam-se no preço": o débito é sujeito de outra oração
+        primeiro = _RE_DEBITO.search(alvo)
+        # "paga o lance e os débitos de ITR são quitados pelo juízo"
+        if primeiro and re.search(r"\be\s+(?:os|as|eventuais)\s+$", alvo[:primeiro.start()]) and re.match(
+                rf"[^.;,]{{0,50}}?\b(?:sao|serao|estao|foram|ficam|ficarao)\s+(?:\w+\s+)?(?:quitad|pag|satisfeit|abatid|descontad|sub[\s-]?rog)\w*(?![^.;]{{0,40}}?\b{_COMPRADOR})", alvo[primeiro.end():]):
+            return None
+        if primeiro and "," in alvo[:primeiro.start()] and _RE_SUB_ROGA.search(_RE_NAO_SAI_DO_PRECO.sub(" ", alvo)):
+            return None
     else:
-        return False
+        return None
     if atribuicao and _RE_SO_VERIFICAR_DEPOIS.match(oracao, atribuicao.end()):
-        return False  # "é de responsabilidade do arrematante a verificação dos débitos"
+        return None  # "é de responsabilidade do arrematante a verificação dos débitos"
     achados = [m for m in _RE_DEBITO.finditer(alvo)
                if not _RE_DEBITO_COMO_CADASTRO.search(alvo[max(0, m.start() - 40):m.start()])]
     # "a verificação de eventuais débitos de IPTU é de responsabilidade do arrematante"
     if not arca and any(_RE_SO_VERIFICAR_ANTES.search(alvo[max(0, m.start() - 60):m.start()]) for m in achados):
-        return False
+        return None
     debitos = [m.group(0) for m in achados]
-    if not debitos or _RE_DEBITO_NEGADO.search(oracao):
-        return False
+    # "não serão de responsabilidade do banco, e sim do arrematante": a negação é do outro
+    e_dele = bool(atribuicao and atribuicao.group("sim"))
+    if not debitos or not e_dele and _RE_DEBITO_NEGADO.search(_RE_NAO_SAI_DO_PRECO.sub(" ", oracao)):
+        return None
     if all(d.startswith("tributo") for d in debitos) and _RE_TRIBUTO_DE_TRANSFERENCIA.search(oracao):
-        return False
-    return not (_RE_DEBITO_FUTURO.search(oracao) and not _RE_DEBITO_ANTIGO.search(oracao))
+        return None
+    if (_RE_DEBITO_FUTURO.search(oracao) or _RE_DEBITO_A_VENCER.search(oracao) and not _RE_NAO_SO_A_VENCER.search(f"{anterior} {oracao}")
+            ) and not _RE_DEBITO_ANTIGO.search(oracao):
+        return None
+    return onde
 
 
-def _debitos_arrematante(frases: list[str]) -> bool:
-    for frase in frases:
-        frase = _RE_RESSALVA_DE_PRAXE.sub(" ", frase)
+def _em_branco(m: re.Match[str]) -> str:
+    return " " * len(m.group(0))
+
+
+def _le_debitos_arrematante(frases: list[str]) -> Mencoes:
+    for i, frase in enumerate(frases):
+        frase = _RE_RESSALVA_DE_PRAXE.sub(_em_branco, frase)
         excecao = _RE_EXCECAO.search(frase)
         if excecao:
             if _RE_EXCECAO_DAS_ANTIGAS.search(excecao.group(0)):
                 continue  # na dúvida, não marca
             frase = frase[:excecao.start()]
-        anterior = ""
-        for oracao in _RE_ORACAO.split(frase):
-            if _oracao_atribui_debito(oracao, anterior):
-                return True
-            anterior = oracao
-    return False
+        anterior, inicio = "", 0
+        cortes = [(m.start(), m.end()) for m in _RE_ORACAO.finditer(frase)]
+        for corte, proximo in cortes + [(len(frase), len(frase))]:
+            oracao = frase[inicio:corte]
+            onde = _oracao_atribui_debito(oracao, anterior)
+            if onde is not None:
+                # o débito citado logo antes abre o trecho; longe dele, vale a fórmula
+                alvo = inicio + onde
+                perto = [d.start() for d in _RE_DEBITO.finditer(frase, max(0, alvo - 110), alvo)]
+                yield i, perto[0] if perto else alvo
+            anterior, inicio = oracao, proximo
 
 
-def _passivo_ambiental(frases: list[str], original: str) -> bool:
-    for frase, m in _afirmacoes(frases, _RE_AMBIENTAL, lista=True):
-        if m.group(0) == "desmatamento" and _RE_AMBIENTAL_PREVENCAO.search(frase[:m.start()]):
-            continue
-        return True
-    for frase, m in _afirmacoes(frases, _RE_ORGAO_AMBIENTAL, lista=True):
-        if any(not _negado(frase, a.start()) for a in _RE_AUTUACAO.finditer(frase)):
-            return True
+def _le_passivo_ambiental(frases: list[str], original: str) -> Mencoes:
+    """``original`` é o texto das frases como foi escrito: "TAC" só vale em maiúsculas."""
+    for i, frase in enumerate(frases):
+        for _, m in _afirmacoes([frase], _RE_AMBIENTAL, lista=True):
+            # "não houve a recuperação da área degradada", "recuperação: não iniciada" e "termo não cumprido" confirmam o dano
+            dano = not m.group(0).startswith(("recupera", "termo"))
+            if dano and _RE_AMBIENTAL_NEGADO.search(frase[max(0, m.start() - 110):m.start()]):
+                continue
+            if _RE_CAMPO_DO_SINAL_NEGADO.match(frase, m.end()) and (dano or not re.match(r"[^.;]{0,40}?\bnao\s+(?:houve|ocorre|(?:foi\s+|se\s+)?(?:constat|identific|detect|localiz|encontr))", frase[m.end():m.end() + 70])):
+                continue
+            if m.group(0).startswith("supress") and _RE_AMBIENTAL_PREVENCAO.search(frase[max(0, m.start() - 60):m.start()]):
+                continue
+            if m.group(0) == "desmatamento" and (_RE_AMBIENTAL_PREVENCAO.search(frase[max(0, m.start() - 60):m.start()])
+                                                 or re.match(r"\s+zero\b", frase[m.end():m.end() + 8])):
+                continue
+            yield i, m.start()
+        for m in _RE_RECUPERACAO_NAO_FEITA.finditer(frase):  # "não foi constatada a recuperação da área degradada"
+            yield i, m.start("recuperacao")
+        autuado = any(not _negado(frase, a.start()) for a in _RE_AUTUACAO.finditer(frase))
+        for _, m in _afirmacoes([frase], _RE_ORGAO_AMBIENTAL, lista=True):
+            if autuado:
+                yield i, m.start()
     for m in _RE_TAC.finditer(original):
         trecho = sem_acento(original[max(0, m.start() - 70):m.start()])
         if not _RE_NEGACAO.search(trecho) and not _RE_HIPOTESE.search(trecho):
-            return True
-    return False
+            yield 0, m.start() if len(frases) == 1 else 0
 
 
-def _sem_georreferenciamento(frases: list[str]) -> bool:
-    for frase in frases:
+def _le_sem_georreferenciamento(frases: list[str]) -> Mencoes:
+    for i, frase in enumerate(frases):
         for m in _RE_SEM_GEO.finditer(frase):
-            if not _RE_GEO_CONDICIONAL.search(frase) and not _hipotetico(frase, m.start()):
-                return True
-    return False
+            if not na_frase(_RE_GEO_CONDICIONAL, frase) and not _hipotetico(frase, m.start()):
+                yield i, m.start()
 
 
 def _desmentida(frase: str, inicio: int, fim: int) -> bool:
@@ -841,130 +1892,292 @@ def _desmentida(frase: str, inicio: int, fim: int) -> bool:
     cortes = list(_RE_NOVA_AFIRMACAO.finditer(antes))
     if cortes:
         antes = antes[cortes[-1].start():]
-    if _negado(antes, len(antes), 100, lista=True) or _RE_NADA_CONSTA.search(antes):
+    # "o executado não possui outros bens, indisponibilidade averbada na Av.7": o ato próprio depois da vírgula não é mais um negado
+    com_ato = bool(re.search(r",\s*$", antes) and _RE_ATO_LOGO_DEPOIS.match(frase, fim))
+    if not com_ato and _negado(antes, len(antes), 100, lista=True) or nada_consta(frase, inicio, fim):
         return True
-    anterior = _RE_SE_PRONOME.sub(" ", frase[:inicio])
+    anterior = _RE_SE_PRONOME.sub(" ", frase[max(0, inicio - 300):inicio])
     if _hipotetico(anterior, len(anterior)):
         return True
     return bool(_RE_NEGADO_DEPOIS.match(frase, fim) or _RE_HIPOTESE_DEPOIS.match(frase, fim))
 
 
-def _indisponibilidade(frases: list[str]) -> bool:
-    for frase in frases:
-        if _RE_PARTICIPACAO_VEDADA.search(frase):
-            continue
-        for m in _RE_INDISPONIBILIDADE.finditer(frase):
-            palavra = frase.index("indisponibilidade", m.start())
-            fim = _RE_PALAVRA_INDISP.match(frase, palavra).end()
-            if (_RE_INDISP_DE_OUTRA_COISA.match(frase, palavra)
-                    or _RE_INDISP_DESCARTAR_ANTES.search(frase[:palavra])
-                    or _RE_INDISP_EXTINTA.match(frase, fim)):
-                continue
-            # a negação pode estar antes do verbo ("não consta indisponibilidade")
-            if not _desmentida(frase, palavra, max(fim, m.end())):
-                return True
-    return False
+def _indisponibilidade_desfeita(frase: str, palavra: int, fim: int) -> bool:
+    """O texto dá a indisponibilidade por cancelada, antes ou depois da palavra? O que está por fazer não conta."""
+    if _RE_INDISP_QUE_FICA.search(frase, fim, fim + 200):
+        return False
+    m = _RE_INDISP_EXTINTA.match(frase, fim)
+    if m and _baixa_afirmada(frase, m.start("feito")):
+        return True
+    antes = frase[max(0, palavra - 160):palavra]
+    m = _RE_INDISP_DESFEITA_ANTES.search(antes)
+    if not m:
+        return False
+    regente = antes[max(0, m.start() - 40):m.start()]
+    if _RE_LIMPEZA_ANTES.search(antes) and frase[palavra:fim].endswith("s") and not _RE_ATO_OU_PROCESSO.search(frase, fim):
+        return True
+    if not _baixa_afirmada(frase, max(0, palavra - 160) + m.start()):
+        return False
+    if m.group("feito"):
+        return not _RE_DESFAZIMENTO_POR_FAZER.search(regente)
+    return bool(_RE_DESFAZIMENTO_FEITO.search(regente)) and not (
+        _RE_DESFAZIMENTO_POR_FAZER.search(regente) or _RE_DESFAZIMENTO_POR_FAZER.search(frase, fim, fim + 120))
 
 
-def _acao_pendente(frases: list[str]) -> bool:
-    for frase in frases:
+def indisponibilidade_afirmada(frase: str, palavra: int, fim: int) -> bool:
+    """A menção em ``[palavra, fim)``, pelo substantivo ou pelo adjetivo, diz que os bens estão indisponíveis?
+
+    Ficam fora a indisponibilidade de outra coisa (site, edital, financiamento, horário), a cancelada, a negada, a
+    posta como hipótese, a consulta ao cadastro e a restrição a quem participa do leilão.
+    """
+    if na_frase(_RE_PARTICIPACAO_VEDADA, frase):
+        return False
+    depois = frase[fim:fim + 160]
+    if not _RE_PALAVRA_INDISP.match(frase, palavra):  # o adjetivo
+        no_momento = _RE_INDISPONIVEL_NO_MOMENTO.match(frase, fim)
+        if no_momento and re.match(r"\s*(?:,\s*)?para\s+(?:a\s+|sua\s+)?(?:venda|alienac|oneracao|transferencia|transmiss|negociac|comercializac|registro|qualquer)", frase[fim:fim + 50]):
+            no_momento = not _RE_INDISP_DECRETADA.search(depois)  # "indisponível para venda por ordem judicial"
+        if (no_momento or _RE_BENS_EM_GERAL.match(frase, palavra) or re.search(r"\bnao\b", frase[palavra:fim])
+                or re.search(r"\bnao\s+(?:esta\w*\s+|se\s+\w+\s+|foi\s+|foram\s+)?(?:[oa]s?\s+)?$", frase[max(0, palavra - 40):palavra])
+                or re.search(r"\b(?:quem|licitantes?|arrematantes?|interessados?)\b[^.;]{0,40}$", frase[max(0, palavra - 60):palavra])):
+            return False
+        extinta = _RE_INDISP_EXTINTA.match(frase, fim)
+        return not (extinta and _baixa_afirmada(frase, extinta.start("feito")) or _desmentida(frase, palavra, fim))
+    antes = frase[max(0, palavra - 160):palavra]
+    averbada = re.match(r"[^.;]{0,60}?\b(?:averbad|decretad|cnib\b)", depois)
+    if (_RE_INDISP_DE_OUTRA_COISA.match(frase, palavra) and not averbada or _RE_OUTRA_COISA_ANTES.search(antes) and not _RE_INDISP_DECRETADA.search(depois)
+            or _RE_INDISP_DESCARTAR_ANTES.search(antes) and not _RE_ATO_OU_PROCESSO.search(depois)):
+        return False
+    complemento = _RE_COMPLEMENTO.match(frase, palavra)
+    if complemento and not _RE_BENS_E_DIREITOS.match(complemento.group("nome")) and not _RE_INDISP_DECRETADA.search(antes[-60:] + "|" + depois):
+        return False  # "indisponibilidade de transporte público": nada a liga a um juízo ou à matrícula
+    if _RE_DESFAZIMENTO_NEGADO.search(antes):
+        return True  # "não consta o cancelamento da indisponibilidade"
+    return not (_indisponibilidade_desfeita(frase, palavra, fim) or _desmentida(frase, palavra, fim))
+
+
+def indisponivel_sem_dizer_por_que(frase: str, palavra: int, fim: int) -> bool:
+    """"Imóvel indisponível.", sem juízo, ato ou processo: pode ser só a situação do anúncio."""
+    return (frase.endswith("indisponivel", palavra, fim) and not na_frase(_RE_INDISP_DECRETADA, frase)
+            and not re.search(r"\b(?:torn|declar)\w+\b", frase[palavra:fim]))
+
+
+def _le_indisponibilidade(frases: list[str]) -> Mencoes:
+    for i, frase in enumerate(frases):
+        for padrao in (_RE_PALAVRA_INDISP, _RE_INDISPONIVEL):
+            for m in padrao.finditer(frase):
+                if _baixa_perguntada(frases, i) or indisponibilidade_afirmada(frase, m.start(), m.end()) and _sem_resposta_negativa(frases, i):
+                    yield i, m.start()
+
+
+def _le_acao_pendente(frases: list[str]) -> Mencoes:
+    for i, frase in enumerate(frases):
         for m in _RE_ACAO.finditer(frase):
-            if (_RE_ACAO_DESCARTAR_ANTES.search(frase[:m.start()])
+            if (_RE_ACAO_DESCARTAR_ANTES.search(frase[max(0, m.start() - 160):m.start()])
                     or _RE_ACAO_DESCARTAR_DEPOIS.match(frase, m.end())
                     or _RE_ACAO_ENCERRADA.match(frase, m.end())):
                 continue
             if not _desmentida(frase, m.start(), m.end()):
-                return True
-    return False
+                yield i, m.start()
 
 
-def _maior_area(frases: list[str]) -> bool:
-    for frase, m in ((f, m) for f in frases for m in _RE_MAIOR_AREA.finditer(f)):
-        antes = frase[:m.start()]
+def _le_maior_area(frases: list[str]) -> Mencoes:
+    for i, frase, m in ((i, f, m) for i, f in enumerate(frases) for m in _RE_MAIOR_AREA.finditer(f)):
+        antes = frase[max(0, m.start() - 160):m.start()]
         if _hipotetico(frase, m.start()) or _RE_HIPOTESE_DEPOIS.match(frase, m.end()):
             continue
         if _RE_MAIOR_AREA_NEGADA.search(antes) or re.search(r"\banterior(?:es|mente)?\s*$", antes):
             continue  # "inscrição anterior em área maior": o cadastro atual já é do lote
         if "desmembra" in m.group(0) and _RE_DESMEMBRAR_POSSIVEL.search(antes):
             continue
-        return True
-    return False
+        yield i, m.start()
+
+
+def hipoteca_do_parcelamento(frase: str, palavra: int) -> bool:
+    """A hipoteca em ``palavra`` é a garantia do lance parcelado?"""
+    return bool(_RE_HIPOTECA_DO_BEM_COMPRADO.match(frase, palavra)
+                and _RE_PARCELADO_COM.search(frase[max(0, palavra - 160):palavra]))
 
 
 def _penhoras_multiplas(frases: list[str]) -> bool:
     """Várias penhoras, hipoteca ou outros credores. A indisponibilidade tem sinal próprio."""
     if any(True for _ in _afirmacoes(frases, _RE_PENHORAS_DECLARADAS, lista=True)):
         return True
-    for frase in frases:
+    for i, frase in enumerate(frases):  # "As hipotecas foram quitadas? Não.", "O imóvel está livre de hipoteca? Não."
+        if re.search(r"\bhipotecas?\b", frase) and _baixa_perguntada(frases, i):
+            return True
+    for i, frase in enumerate(frases):
         for m in _RE_GRAVAME_DE_TERCEIRO.finditer(frase):
             # a negação se mede do substantivo: em "não há hipoteca", o verbo faz parte do achado
             palavra = m.start() + max(m.group(0).find("hipotec"), m.group(0).find("credores"), 0)
-            if not (_negado(frase, palavra, lista=True) or _hipotetico(frase, m.start())
-                    or _RE_GRAVAME_EXTINTO.match(frase, m.end())):
+            adjetivo = (hipoteca_do_parcelamento(frase, palavra) or "hipotecari" in m.group(0)
+                        and _RE_GARANTIA_DO_PARCELAMENTO.search(frase[max(0, m.start() - 160):m.start()]))
+            if _baixa_perguntada(frases, i):
+                return True  # "A hipoteca registrada no R.3 foi quitada? Não."
+            if not (_negado(frase, palavra, lista=True) and not negacao_da_baixa(frase, palavra) or _hipotetico(frase, m.start()) or adjetivo
+                    or _gravame_extinto(frase, palavra, m.end()) or _RE_CAMPO_NEGADO.match(frase, m.end())
+                    or i + 1 < len(frases) and _RE_RESPOSTA_NEGADA.match(frases[i + 1])):
                 return True
     atos: set[str] = set()
     avulsas = 0
-    for frase, m in _afirmacoes(frases, _RE_PENHORA, lista=True):
-        antes = frase[:m.start()]
-        if _RE_PENHORA_PECA.search(antes) or _RE_PENHORA_PROPRIA.match(frase, m.end()):
-            continue
-        ato = _RE_ATO_MATRICULA.search(antes)
+    for _, _, ato in _penhoras_contadas(frases):
         if ato:
-            atos.add(ato.group(1))
+            atos.add(ato)
         else:
             avulsas += 1
     return len(atos) + avulsas >= 3
 
 
-def _recurso_pendente(frases: list[str]) -> bool:
-    if _acao_pendente(frases):
+def _baixa_afirmada(frase: str, pos: int) -> bool:
+    """A palavra em ``pos`` ("cancelada", "quitada", "baixa") afirma que o gravame acabou?"""
+    quitado = re.compile(r"\b(?:quitad[oa]s?|resgatad[oa]s?|liberad[oa]s?|quitou|liberou|quitacao)\b").match(frase, pos)
+    if quitado:
+        return not quitacao_em_duvida(frase, quitado)
+    m = _RE_DESFAZ.match(frase, pos)
+    return bool(m) and desfaz_mesmo(frase, m)
+
+
+def _gravame_extinto(frase: str, palavra: int, fim: int) -> bool:
+    """O texto dá o gravame por cancelado ou quitado? Não contam a promessa de baixa, o pedido, a quitação sem o
+    cancelamento do registro e o cancelamento de outro gravame."""
+    desde = max(0, palavra - 90)
+    m = _RE_EXTINGUE_ANTES.search(frase[desde:palavra])
+    if m and not _RE_NAO_EXTINGUE.search(frase[desde:desde + m.start()]) and _baixa_afirmada(frase, desde + m.start("extinto")):
         return True
-    for frase in frases:
+    m = _RE_GRAVAME_EXTINTO.match(frase, fim)
+    if not m or _RE_NAO_EXTINGUE.search(frase[fim:m.start("extinto")]) or not _baixa_afirmada(frase, m.start("extinto")):
+        return False
+    return m.group("extinto").endswith("s") or not _RE_OUTRO_GRAVAME.search(m.group("vao"))
+
+
+def _penhoras_contadas(frases: list[str]) -> Iterator[tuple[int, int, str]]:
+    """As penhoras que contam para o sinal: ``(frase, posição, número do ato ou vazio)``.
+
+    Ficam fora a negada, a hipotética, a peça do processo ("auto de penhora") e a do próprio processo do leilão.
+    """
+    for i, frase in enumerate(frases):
+        for _, m in _afirmacoes([frase], _RE_PENHORA, lista=True):
+            antes = frase[max(0, m.start() - 80):m.start()]
+            if _RE_PENHORA_PECA.search(antes) or _RE_PENHORA_PROPRIA.match(frase, m.end()):
+                continue
+            ato = _RE_ATO_MATRICULA.search(antes)
+            yield i, m.start(), ato.group(1) if ato else ""
+
+
+def _le_recurso_pendente(frases: list[str]) -> Mencoes:
+    yield from _le_acao_pendente(frases)
+    for i, frase in enumerate(frases):
         for m in _RE_RECURSO.finditer(frase):
             if _RE_RECURSO_DINHEIRO.match(m.group(0)):
                 continue
             if m.group(0).startswith("sub") and _RE_BEM_SUB_JUDICE.search(frase[max(0, m.start() - 20):m.start()]):
                 continue
             # a negação pode estar longe ("não consta recurso ou causa pendente de julgamento")
-            if _negado(frase, m.start(), 100, lista=True) or _negado(frase, m.end(), len(m.group(0)), lista=True):
+            dentro = re.search(r"(?:\bainda\s+)?\bnao\s+(?:foi\s+|foram\s+)?julgad\w+$", m.group(0))  # este "não" é o do recurso em aberto
+            if _negado(frase, m.start(), 100, lista=True) or _negado(frase, m.end() - len(dentro.group(0) if dentro else ""), len(m.group(0)), lista=True):
                 continue
-            if not _hipotetico(frase, m.start()):
-                return True
-    return False
+            if re.search(r"\bnao\s+(?:se\s+|mais\s+)?$", frase[max(0, m.start() - 12):m.start()]) or _RE_CAMPO_DO_SINAL_NEGADO.match(frase, m.end()):
+                continue  # "não aguarda julgamento de recurso", "Recurso pendente: não há"
+            if not _hipotetico(frase, m.start()) and _sem_resposta_negativa(frases, i):
+                yield i, m.start()
 
 
-def _condominio_rural(frases: list[str], tipo: Optional[str]) -> bool:
-    if any(True for _ in _afirmacoes(frases, _RE_CONDOMINIO_CHACARAS)):
-        return True
-    if tipo == "chacara" and any(True for _ in _afirmacoes(frases, _RE_LOTE_DE_LOTEAMENTO)):
-        return True
-    return any(
-        not _RE_CONDOMINIO_EDILICIO.search(frase) for frase, _ in _afirmacoes(frases, _RE_FRACAO_EM_CONDOMINIO)
-    )
+def _chacaras_do_imovel(frase: str, m: re.Match[str]) -> bool:
+    """O condomínio de chácaras é o do imóvel, e não o do entorno nem um projeto possível?"""
+    antes = frase[max(0, m.start() - 160):m.start()]
+    if _RE_CHACARAS_DO_ENTORNO.search(antes):
+        return False
+    # "excelente chácara de recreio" gaba o imóvel; "ideal para chácara de recreio" fala de um uso possível
+    return not (_RE_USO_POTENCIAL_DIRETO.search(antes) or re.search(r"\b(?:projeto\s+(?:de|para)\s+|para\s+)?(?:implantar|implantacao\s+de)\s+(?:um\s+|o\s+)?$", antes)
+                or re.search(r"\b(?:para|ser|de)\s+$", antes) and _RE_ARRENDAMENTO_POTENCIAL.search(antes))
 
 
-def _sem_matricula(frases: list[str]) -> bool:
-    for frase in frases:
+def _le_condominio_rural(frases: list[str], tipo: Optional[str]) -> Mencoes:
+    for i, frase, m in _afirma_em(frases, _RE_CONDOMINIO_CHACARAS):
+        if _chacaras_do_imovel(frase, m):
+            yield i, m.start()
+    if tipo == "chacara":
+        for i, _, m in _afirma_em(frases, _RE_LOTE_DE_LOTEAMENTO):
+            yield i, m.start()
+    for i, frase, m in _afirma_em(frases, _RE_FRACAO_EM_CONDOMINIO):
+        if not na_frase(_RE_CONDOMINIO_EDILICIO, frase):
+            yield i, m.start()
+
+
+def _le_sem_matricula(frases: list[str]) -> Mencoes:
+    for i, frase in enumerate(frases):
         if _RE_MATRICULA_DE_LEILOEIRO.search(frase):
             continue
         for m in _RE_SEM_MATRICULA.finditer(frase):
             if not _hipotetico(frase, m.start()):
+                yield i, m.start()
+
+
+_LEITORES: dict[str, Callable[[list[str]], Mencoes]] = {
+    "fracao_ideal": _le_fracao_ideal,
+    "direitos_possessorios": _le_direitos_possessorios,
+    "nua_propriedade": _le_nua_propriedade,
+    "arrendamento": _le_arrendamento,
+    "debitos_arrematante": _le_debitos_arrematante,
+    "sem_georreferenciamento": _le_sem_georreferenciamento,
+    "recurso_pendente": _le_recurso_pendente,
+    "indisponibilidade": _le_indisponibilidade,
+    "maior_area": _le_maior_area,
+    "sem_matricula": _le_sem_matricula,
+}
+
+
+def mencoes_do_sinal(sinal: str, frases: list[str], original: str = "", tipo: Optional[str] = None) -> Mencoes:
+    """``(frase, posição)`` de cada menção que afirma o sinal (menos o das penhoras, que depende do conjunto)."""
+    if sinal == "passivo_ambiental":
+        return _le_passivo_ambiental(frases, original)
+    if sinal == "condominio_rural":
+        return _le_condominio_rural(frases, tipo)
+    return _LEITORES[sinal](frases)
+
+
+def a_confirmar(sinal: str, frase: str, pos: int) -> bool:
+    """A menção em ``pos`` afirma o risco por um caminho que admite outra leitura: a análise a dá como "A confirmar:"."""
+    if sinal == "fracao_ideal":
+        termo = _RE_FRACAO_TERMO.match(frase, pos)
+        if termo:
+            return (bool(_RE_TITULAR_DA_PARTE.search(frase[max(0, pos - 70):pos])) and not _pessoa_chamada_pelo_nome(frase, pos)
+                    and not _RE_FRACAO_COM_MEDIDA.match(frase, termo.end()) and intimado_sem_nome(frase, pos, termo.end()))
+        m = _RE_FRACAO_PERCENTUAL.match(frase, pos) or _RE_FRACAO_ORDINARIA.match(frase, pos)
+        antes = frase[max(0, pos - 90):pos]
+        preco = m and _RE_FRACAO_DO_PRECO.search(antes[max(antes.rfind(","), antes.rfind(";")) + 1:])
+        return bool(preco) and not re.search(r"\bda\s+$", antes) and not _RE_FRACAO_VENDIDA_DEPOIS.match(frase, m.end())
+    if sinal == "nua_propriedade" and frase.startswith("usufruto", pos):
+        # "não consta o cancelamento do usufruto", sem dizer de quem é nem em que ato está
+        for m in _RE_USUFRUTO_POR_CANCELAR.finditer(frase, max(0, pos - 160)):
+            if m.end() == pos + len("usufruto") and not _RE_USUFRUTO_CONCRETO.match(frase, m.end()):
                 return True
+    if sinal in ("arrendamento", "nua_propriedade"):
+        papel = _RE_PAPEL_INTIMADO.match(frase, pos)
+        return bool(papel) and intimado_sem_nome(frase, pos, papel.end())
     return False
 
 
-_DETECTORES: dict[str, Callable[[list[str]], bool]] = {
-    "fracao_ideal": _fracao_ideal,
-    "direitos_possessorios": _direitos_possessorios,
-    "nua_propriedade": _nua_propriedade,
-    "arrendamento": _arrendamento,
-    "debitos_arrematante": _debitos_arrematante,
-    "sem_georreferenciamento": _sem_georreferenciamento,
-    "penhoras_multiplas": _penhoras_multiplas,
-    "recurso_pendente": _recurso_pendente,
-    "indisponibilidade": _indisponibilidade,
-    "maior_area": _maior_area,
-}
+_RE_PAPEL_INTIMADO = _re(r"(?:nu[\s-]+proprietari|usufrutuari|arrendatari|comodatari)[oa]s?\b")
+
+
+def _afirma_o_sinal(sinal: str, frases: list[str], original: str = "", tipo: Optional[str] = None) -> bool:
+    if sinal == "penhoras_multiplas":
+        return _penhoras_multiplas(frases)
+    if sinal == "debitos_arrematante":  # o débito é sujeito de oração própria, e não item de lista negada
+        return next(mencoes_do_sinal(sinal, frases), None) is not None
+    return any(not negado_em_lista(frases[i], pos) for i, pos in mencoes_do_sinal(sinal, frases, original, tipo))
+
+
+def _indisponibilidade(frases: list[str]) -> bool:
+    return _afirma_o_sinal("indisponibilidade", frases)
+
+
+def _maior_area(frases: list[str]) -> bool:
+    return _afirma_o_sinal("maior_area", frases)
+
+
+_SINAIS_DO_TEXTO = (*_LEITORES, "penhoras_multiplas", "passivo_ambiental", "condominio_rural")
 
 # sinais recalculados a partir dos campos do imóvel, nunca herdados de uma leitura anterior
 _SINAIS_DERIVADOS = frozenset({"ocupado", "preco_vil_risco", "area_abaixo_fmp"})
@@ -978,13 +2191,7 @@ def detectar_sinais(titulo: str, descricao: str = "", tipo: Optional[str] = None
     """
     original = " . ".join(t for t in (titulo, descricao) if t)
     frases = _frases(_normalizar(titulo, descricao))
-    achados = {nome for nome, detector in _DETECTORES.items() if detector(frases)}
-    if _passivo_ambiental(frases, original):
-        achados.add("passivo_ambiental")
-    if _condominio_rural(frases, tipo):
-        achados.add("condominio_rural")
-    if _sem_matricula(frases):
-        achados.add("sem_matricula")
+    achados = {sinal for sinal in _SINAIS_DO_TEXTO if _afirma_o_sinal(sinal, frases, original, tipo)}
     return [s for s in SINAIS if s in achados]
 
 
@@ -996,7 +2203,7 @@ def detectar_sinais(titulo: str, descricao: str = "", tipo: Optional[str] = None
 _ANCORAS: dict[str, tuple[re.Pattern[str], ...]] = {
     "fracao_ideal": (_RE_FRACAO_TERMO, _RE_FRACAO_PERCENTUAL, _RE_FRACAO_ORDINARIA, _RE_FRACAO_DECLARADA),
     "direitos_possessorios": (_RE_DIREITOS, _RE_CESSAO, _RE_POSSE),
-    "nua_propriedade": (_RE_NUA, _RE_USUFRUTO),
+    "nua_propriedade": (_RE_NUA, _RE_USUFRUTO, _RE_USUFRUTO_SECO),
     "maior_area": (_RE_MAIOR_AREA,),
     "ocupado": (_re(
         r"(?<!des)ocupad\w+|\binvadid\w+|\binvas(?:ao|oes)\b|\bposseir\w+|(?<!des)ocupac(?:ao|oes)\b|\bocupa(?:m|ndo)?\b|\bocupantes?\b|\bmorador\w*|\bhabitad\w+|"
@@ -1011,7 +2218,7 @@ _ANCORAS: dict[str, tuple[re.Pattern[str], ...]] = {
     "debitos_arrematante": (_RE_ATRIBUICAO, _RE_COMPRADOR_ARCA, _RE_DEBITO),
     "passivo_ambiental": (_RE_AMBIENTAL, _RE_ORGAO_AMBIENTAL),
     "sem_georreferenciamento": (_RE_SEM_GEO,),
-    "indisponibilidade": (_RE_INDISPONIBILIDADE,),
+    "indisponibilidade": (_RE_PALAVRA_INDISP, _RE_INDISPONIVEL),
     "penhoras_multiplas": (_RE_PENHORAS_DECLARADAS, _RE_GRAVAME_DE_TERCEIRO, _RE_PENHORA),
     "recurso_pendente": (_RE_ACAO, _RE_RECURSO),
     "condominio_rural": (_RE_CONDOMINIO_CHACARAS, _RE_LOTE_DE_LOTEAMENTO, _RE_FRACAO_EM_CONDOMINIO),
@@ -1032,14 +2239,7 @@ def _aciona(sinal: str, original: str, frase: str, tipo: Optional[str]) -> bool:
     """A frase, sozinha, dispara o sinal."""
     if sinal == "ocupado":
         return detectar_ocupacao(original) == "ocupado"
-    if sinal == "passivo_ambiental":
-        return _passivo_ambiental([frase], original)
-    if sinal == "condominio_rural":
-        return _condominio_rural([frase], tipo)
-    if sinal == "sem_matricula":
-        return _sem_matricula([frase])
-    detector = _DETECTORES.get(sinal)
-    return bool(detector and detector([frase]))
+    return (sinal in _SINAIS_DO_TEXTO) and _afirma_o_sinal(sinal, [frase], original, tipo)
 
 
 # onde uma frase longa muda de assunto: ponto e vírgula, ponto, barra, marcador de lista e os rótulos
@@ -1109,7 +2309,9 @@ def _recorte_que_sustenta(sinal: str, original: str, frase: str, tipo: Optional[
     por oração em volta de cada âncora e, se nenhum servir, por janela em volta de cada uma. Sem nenhum
     que sirva, fica a janela em volta da primeira âncora.
     """
-    posicoes = _ancoras(sinal, frase)[:8] or [0]
+    fundam = [] if sinal in ("ocupado", "penhoras_multiplas") else list(islice(mencoes_do_sinal(sinal, [frase], original, tipo), 8))
+    # primeiro as menções que fundaram o sinal; depois, tudo o que os padrões dele acham
+    posicoes = list(dict.fromkeys([p for _, p in fundam] + _ancoras(sinal, frase)[:8])) or [0]
     if len(original) <= TRECHO_MAX:
         return _recorte(original, posicoes[0])
     for por_oracao in (True, False):
@@ -1132,7 +2334,12 @@ def _trecho_do_texto(sinal: str, frases: list[tuple[str, str]], tipo: Optional[s
     for original, frase in frases:
         if _aciona(sinal, original, frase, tipo):
             return _recorte_que_sustenta(sinal, original, frase, tipo)
-    # sinais que só saem do conjunto (várias penhoras em frases separadas): a primeira menção
+    if sinal == "penhoras_multiplas":
+        # várias penhoras em frases separadas: a primeira das que a regra contou, e não a do próprio processo
+        contada = next(_penhoras_contadas([frase for _, frase in frases]), None)
+        if contada:
+            return _recorte(frases[contada[0]][0], contada[1])
+    # sinais que só saem do conjunto: a primeira menção
     padroes = _ANCORAS_DE_MENCAO.get(sinal) or _ANCORAS.get(sinal, ())
     for original, frase in frases:
         achados = [m.start() for padrao in padroes if (m := padrao.search(frase))]
